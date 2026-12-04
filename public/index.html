@@ -33,16 +33,13 @@
   /* Loading screen: a small WebGL2 shader and a progress tentacle, in the inline script after #loader */
   #loader { position:fixed; inset:0; z-index:1; display:flex; flex-direction:column; align-items:center; justify-content:center;
     transition:opacity 1.4s ease; background:radial-gradient(circle at 50% 50%, #2E2139 0, #1D1424 48%, #110B15 100%); }
-  #loader canvas, #loader > svg { display:block; width:min(82vmin, 640px); height:min(82vmin, 640px); }
-  #loader > svg, #loader.flat canvas { display:none; }
+  #loader canvas.sea, #loader > svg { display:block; width:min(82vmin, 640px); height:min(82vmin, 640px); }
+  #loader > svg, #loader.flat canvas.sea { display:none; }
   #loader.flat > svg { display:block; }
   #loader .row { display:flex; align-items:center; gap:10px; margin-top:calc(min(82vmin, 640px) * -.1); }
-  #loader .bar svg { display:block; width:min(56vmin, 236px); height:auto; overflow:visible; opacity:.85; filter:blur(.3px); }
-  #loader .trk { fill:none; stroke:#8C7F98; stroke-opacity:.22; stroke-dasharray:1 5; }
-  #loader .arm { fill:#45384D; stroke:#251C2B; stroke-width:.8; }
-  #loader .lit { fill:none; stroke:#B9AAC2; stroke-opacity:.16; stroke-width:1.2; stroke-linecap:round; }
-  #loader .suck { fill:#A898A6; fill-opacity:.35; }
-  #loader .val { min-width:4ch; color:#D9D6C6; opacity:.7; font:400 16px "IM Fell English SC", Georgia, serif; font-variant-numeric:tabular-nums; }
+  #loader .bar { position:relative; width:min(56vmin, 236px); aspect-ratio:252 / 60; }
+  #loader .bar canvas { position:absolute; left:0; top:-33.333%; width:100%; height:160%; opacity:.85; filter:blur(.3px); }
+  #loader canvas.val { display:block; width:46px; height:22px; }
   #loader p { position:absolute; left:0; right:0; bottom:9vh; margin:0; text-align:center; color:#8C7F98; font:italic 400 16px "IM Fell English", Georgia, serif; letter-spacing:.02em; }
   body.loaded #loader { opacity:0; pointer-events:none; }
   header, #nogpu { z-index:2; }
@@ -59,20 +56,445 @@
 </script>
 </head>
 <body>
-<div id="loader" role="status"><canvas aria-hidden="true"></canvas><!-- loader --><svg viewBox="0 0 400 400" aria-hidden="true"><defs><radialGradient id="lf"><stop offset=".34" stop-color="#fff"/><stop offset=".64" stop-color="#fff" stop-opacity=".22"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient><mask id="lm"><rect width="400" height="400" fill="url(#lf)"/></mask></defs><g mask="url(#lm)"><rect width="400" height="170" fill="#2A2530"/><rect y="150" width="400" height="14" fill="#38392F" opacity=".6"/><path d="M-15 161.5 L-9 160.9 L-4 159.7 L-1 158.6 L1 158.7 L4 159.7 L9 161 L15 161.5 L21 160.9 L26 159.6 L29 158.6 L31 158.7 L34 159.7 L39 161 L45 161.5 L51 160.9 L56 159.6 L59 158.6 L61 158.7 L64 159.7 L69 161 L75 161.5 L81 160.9 L86 159.6 L89 158.6 L91 158.7 L94 159.8 L99 161 L105 161.5 L112 160.9 L116 159.6 L119 158.6 L121 158.7 L124 159.8 L129 161 L136 161.5 L142 160.8 L146 159.5 L149 158.6 L151 158.7 L155 159.8 L159 161 L166 161.5 L172 160.8 L176 159.5 L179 158.6 L181 158.7 L185 159.8 L190 161.1 L196 161.5 L202 160.8 L206 159.5 L209 158.6 L211 158.7 L215 159.9 L220 161.1 L226 161.5 L232 160.8 L236 159.5 L239 158.6 L241 158.8 L245 159.9 L250 161.1 L256 161.5 L262 160.7 L267 159.4 L269 158.6 L272 158.8 L275 159.9 L280 161.1 L286 161.5 L292 160.7 L297 159.4 L299 158.6 L302 158.8 L305 159.9 L310 161.1 L316 161.5 L322 160.7 L327 159.4 L329 158.5 L332 158.8 L335 160 L340 161.1 L346 161.5 L352 160.7 L357 159.4 L359 158.5 L362 158.8 L365 160 L370 161.2 L377 161.5 L382 160.7 L387 159.4 L389 158.5 L392 158.8 L395 160 L400 161.2 L407 161.5 L413 160.6 L417 159.3 L420 158.5 L422 158.8 L425 160 L400 400 L0 400Z" fill="#3e3049"/><path d="M-29 204.5 L-17 203.3 L-8 200.5 L-2 198.3 L2 198.3 L8 200.5 L17 203.3 L29 204.5 L41 203.2 L50 200.4 L55 198.3 L60 198.3 L66 200.6 L75 203.3 L87 204.5 L98 203.2 L107 200.4 L113 198.3 L117 198.4 L123 200.7 L133 203.4 L144 204.5 L156 203.1 L165 200.3 L171 198.2 L175 198.4 L181 200.7 L190 203.4 L202 204.5 L214 203.1 L223 200.3 L228 198.2 L233 198.4 L239 200.8 L248 203.5 L260 204.5 L272 203 L280 200.2 L286 198.2 L290 198.5 L296 200.8 L306 203.5 L318 204.5 L329 203 L338 200.2 L343 198.2 L348 198.5 L354 200.9 L363 203.5 L375 204.5 L387 202.9 L396 200.1 L401 198.2 L405 198.5 L411 200.9 L421 203.6 L433 204.5 L445 202.9 L453 200.1 L459 198.1 L400 400 L0 400Z" fill="#2e2337"/><path d="M-42 266.5 L-25 264.6 L-12 260.4 L-3 257 L3 257 L12 260.5 L25 264.7 L43 266.5 L60 264.6 L74 260.3 L82 257 L88 257.1 L97 260.6 L111 264.8 L128 266.5 L146 264.5 L159 260.2 L167 256.9 L173 257.1 L182 260.6 L196 264.8 L214 266.5 L231 264.4 L244 260.2 L252 256.9 L259 257.2 L267 260.7 L281 264.9 L299 266.5 L316 264.4 L329 260.1 L337 256.9 L344 257.2 L353 260.8 L367 265 L384 266.5 L401 264.3 L414 260 L423 256.8 L429 257.2 L438 260.9 L452 265 L470 266.5 L487 264.2 L400 400 L0 400Z" fill="#251b2c"/><path d="M-56 338.7 L-33 336.2 L-15 330.5 L-4 325.9 L4 325.9 L16 330.6 L34 336.3 L57 338.7 L80 336.1 L97 330.4 L109 325.8 L117 326 L128 330.7 L146 336.4 L170 338.7 L193 336 L210 330.2 L221 325.8 L230 326 L241 330.8 L259 336.5 L283 338.7 L306 335.9 L323 330.1 L334 325.8 L342 326.1 L354 330.9 L372 336.5 L396 338.7 L418 335.8 L436 330 L447 325.7 L455 326.2 L467 331 L485 336.6 L509 338.7 L400 400 L0 400Z" fill="#1c1423"/><path d="M-70 418.5 L-41 415.3 L-19 408.1 L-5 402.3 L5 402.4 L19 408.2 L42 415.4 L71 418.5 L99 415.2 L121 407.9 L135 402.3 L145 402.4 L160 408.3 L182 415.5 L211 418.5 L240 415.1 L262 407.8 L275 402.2 L286 402.5 L300 408.5 L323 415.6 L352 418.5 L380 414.9 L402 407.7 L416 402.1 L426 402.6 L440 408.6 L463 415.7 L492 418.5 L521 414.8 L542 407.5 L400 400 L0 400Z" fill="#150e1a"/><g transform="translate(200 232)"><path d="M-30 -2 Q-31 14 0 16 Q31 14 30 -2Z" fill="#3B211D"/><path d="M-27 -18 L-27 -2 Q0 5 27 -2 L27 -18Z" fill="#5A2D24"/><ellipse cy="-18" rx="27" ry="5" fill="#6E3B2A"/><path d="M-25.0 -20 L0 -62 L25.0 -20Z" fill="none" stroke="#3A2A26" stroke-width="2.4" stroke-linejoin="round"/><path d="M-12.5 -20 L0.0 -49.4 L12.5 -20" fill="none" stroke="#3A2A26" stroke-width="1.2"/><path d="M-19.0 -46 L-3 -84 L19.0 -46Z" fill="none" stroke="#3A2A26" stroke-width="2.4" stroke-linejoin="round"/><path d="M-9.5 -46 L-1.7999999999999998 -72.6 L9.5 -46" fill="none" stroke="#3A2A26" stroke-width="1.2"/><path d="M-13.0 -70 L2 -100 L13.0 -70Z" fill="none" stroke="#3A2A26" stroke-width="2.4" stroke-linejoin="round"/><path d="M-6.5 -70 L1.2 -91.0 L6.5 -70" fill="none" stroke="#3A2A26" stroke-width="1.2"/><path d="M2 -100 q1 -5 5 -8" stroke="#3A2A26" stroke-width="2" fill="none"/><circle cx="8" cy="-110" r="3.5" fill="#6E3B2A"/><circle cx="-17" cy="-24" r="6" fill="#EFD98E" opacity=".12"/><circle cx="-17" cy="-24" r="1.8" fill="#EFD98E" opacity=".55"/><circle cx="12" cy="-34" r="6" fill="#C4513A" opacity=".12"/><circle cx="12" cy="-34" r="1.8" fill="#C4513A" opacity=".55"/><circle cx="-10" cy="-50" r="6" fill="#4F9A7A" opacity=".12"/><circle cx="-10" cy="-50" r="1.8" fill="#4F9A7A" opacity=".55"/><circle cx="8" cy="-58" r="6" fill="#6C8CC0" opacity=".12"/><circle cx="8" cy="-58" r="1.8" fill="#6C8CC0" opacity=".55"/><circle cx="-12" cy="-72" r="6" fill="#EFD98E" opacity=".12"/><circle cx="-12" cy="-72" r="1.8" fill="#EFD98E" opacity=".55"/><circle cx="11" cy="-78" r="6" fill="#C4513A" opacity=".12"/><circle cx="11" cy="-78" r="1.8" fill="#C4513A" opacity=".55"/><circle cx="-5" cy="-92" r="6" fill="#4F9A7A" opacity=".12"/><circle cx="-5" cy="-92" r="1.8" fill="#4F9A7A" opacity=".55"/></g></g></svg><!-- /loader --><div class="row"><div class="bar" role="progressbar" aria-label="Loading" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><svg viewBox="0 0 252 60" aria-hidden="true"><defs><linearGradient id="lr"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset=".08" stop-color="#fff"/></linearGradient><mask id="lk"><rect y="-20" width="252" height="96" fill="url(#lr)"/></mask></defs><path class="trk" d="M12 20H248"/><g mask="url(#lk)"><path class="arm"/><path class="lit"/><path class="suck"/></g></svg></div><span class="val" aria-hidden="true">0%</span></div><p>Loading the calendar</p></div>
+<div id="loader" role="status"><canvas class="sea" aria-hidden="true"></canvas><!-- loader --><svg viewBox="0 0 400 400" aria-hidden="true"><defs><radialGradient id="lf"><stop offset=".34" stop-color="#fff"/><stop offset=".64" stop-color="#fff" stop-opacity=".22"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient><mask id="lm"><rect width="400" height="400" fill="url(#lf)"/></mask></defs><g mask="url(#lm)"><rect width="400" height="170" fill="#2A2530"/><rect y="150" width="400" height="14" fill="#38392F" opacity=".6"/><path d="M-15 161.5 L-9 160.9 L-4 159.7 L-1 158.6 L1 158.7 L4 159.7 L9 161 L15 161.5 L21 160.9 L26 159.6 L29 158.6 L31 158.7 L34 159.7 L39 161 L45 161.5 L51 160.9 L56 159.6 L59 158.6 L61 158.7 L64 159.7 L69 161 L75 161.5 L81 160.9 L86 159.6 L89 158.6 L91 158.7 L94 159.8 L99 161 L105 161.5 L112 160.9 L116 159.6 L119 158.6 L121 158.7 L124 159.8 L129 161 L136 161.5 L142 160.8 L146 159.5 L149 158.6 L151 158.7 L155 159.8 L159 161 L166 161.5 L172 160.8 L176 159.5 L179 158.6 L181 158.7 L185 159.8 L190 161.1 L196 161.5 L202 160.8 L206 159.5 L209 158.6 L211 158.7 L215 159.9 L220 161.1 L226 161.5 L232 160.8 L236 159.5 L239 158.6 L241 158.8 L245 159.9 L250 161.1 L256 161.5 L262 160.7 L267 159.4 L269 158.6 L272 158.8 L275 159.9 L280 161.1 L286 161.5 L292 160.7 L297 159.4 L299 158.6 L302 158.8 L305 159.9 L310 161.1 L316 161.5 L322 160.7 L327 159.4 L329 158.5 L332 158.8 L335 160 L340 161.1 L346 161.5 L352 160.7 L357 159.4 L359 158.5 L362 158.8 L365 160 L370 161.2 L377 161.5 L382 160.7 L387 159.4 L389 158.5 L392 158.8 L395 160 L400 161.2 L407 161.5 L413 160.6 L417 159.3 L420 158.5 L422 158.8 L425 160 L400 400 L0 400Z" fill="#3e3049"/><path d="M-29 204.5 L-17 203.3 L-8 200.5 L-2 198.3 L2 198.3 L8 200.5 L17 203.3 L29 204.5 L41 203.2 L50 200.4 L55 198.3 L60 198.3 L66 200.6 L75 203.3 L87 204.5 L98 203.2 L107 200.4 L113 198.3 L117 198.4 L123 200.7 L133 203.4 L144 204.5 L156 203.1 L165 200.3 L171 198.2 L175 198.4 L181 200.7 L190 203.4 L202 204.5 L214 203.1 L223 200.3 L228 198.2 L233 198.4 L239 200.8 L248 203.5 L260 204.5 L272 203 L280 200.2 L286 198.2 L290 198.5 L296 200.8 L306 203.5 L318 204.5 L329 203 L338 200.2 L343 198.2 L348 198.5 L354 200.9 L363 203.5 L375 204.5 L387 202.9 L396 200.1 L401 198.2 L405 198.5 L411 200.9 L421 203.6 L433 204.5 L445 202.9 L453 200.1 L459 198.1 L400 400 L0 400Z" fill="#2e2337"/><path d="M-42 266.5 L-25 264.6 L-12 260.4 L-3 257 L3 257 L12 260.5 L25 264.7 L43 266.5 L60 264.6 L74 260.3 L82 257 L88 257.1 L97 260.6 L111 264.8 L128 266.5 L146 264.5 L159 260.2 L167 256.9 L173 257.1 L182 260.6 L196 264.8 L214 266.5 L231 264.4 L244 260.2 L252 256.9 L259 257.2 L267 260.7 L281 264.9 L299 266.5 L316 264.4 L329 260.1 L337 256.9 L344 257.2 L353 260.8 L367 265 L384 266.5 L401 264.3 L414 260 L423 256.8 L429 257.2 L438 260.9 L452 265 L470 266.5 L487 264.2 L400 400 L0 400Z" fill="#251b2c"/><path d="M-56 338.7 L-33 336.2 L-15 330.5 L-4 325.9 L4 325.9 L16 330.6 L34 336.3 L57 338.7 L80 336.1 L97 330.4 L109 325.8 L117 326 L128 330.7 L146 336.4 L170 338.7 L193 336 L210 330.2 L221 325.8 L230 326 L241 330.8 L259 336.5 L283 338.7 L306 335.9 L323 330.1 L334 325.8 L342 326.1 L354 330.9 L372 336.5 L396 338.7 L418 335.8 L436 330 L447 325.7 L455 326.2 L467 331 L485 336.6 L509 338.7 L400 400 L0 400Z" fill="#1c1423"/><path d="M-70 418.5 L-41 415.3 L-19 408.1 L-5 402.3 L5 402.4 L19 408.2 L42 415.4 L71 418.5 L99 415.2 L121 407.9 L135 402.3 L145 402.4 L160 408.3 L182 415.5 L211 418.5 L240 415.1 L262 407.8 L275 402.2 L286 402.5 L300 408.5 L323 415.6 L352 418.5 L380 414.9 L402 407.7 L416 402.1 L426 402.6 L440 408.6 L463 415.7 L492 418.5 L521 414.8 L542 407.5 L400 400 L0 400Z" fill="#150e1a"/><g transform="translate(200 232)"><path d="M-30 -2 Q-31 14 0 16 Q31 14 30 -2Z" fill="#3B211D"/><path d="M-27 -18 L-27 -2 Q0 5 27 -2 L27 -18Z" fill="#5A2D24"/><ellipse cy="-18" rx="27" ry="5" fill="#6E3B2A"/><path d="M-25.0 -20 L0 -62 L25.0 -20Z" fill="none" stroke="#3A2A26" stroke-width="2.4" stroke-linejoin="round"/><path d="M-12.5 -20 L0.0 -49.4 L12.5 -20" fill="none" stroke="#3A2A26" stroke-width="1.2"/><path d="M-19.0 -46 L-3 -84 L19.0 -46Z" fill="none" stroke="#3A2A26" stroke-width="2.4" stroke-linejoin="round"/><path d="M-9.5 -46 L-1.7999999999999998 -72.6 L9.5 -46" fill="none" stroke="#3A2A26" stroke-width="1.2"/><path d="M-13.0 -70 L2 -100 L13.0 -70Z" fill="none" stroke="#3A2A26" stroke-width="2.4" stroke-linejoin="round"/><path d="M-6.5 -70 L1.2 -91.0 L6.5 -70" fill="none" stroke="#3A2A26" stroke-width="1.2"/><path d="M2 -100 q1 -5 5 -8" stroke="#3A2A26" stroke-width="2" fill="none"/><circle cx="8" cy="-110" r="3.5" fill="#6E3B2A"/><circle cx="-17" cy="-24" r="6" fill="#EFD98E" opacity=".12"/><circle cx="-17" cy="-24" r="1.8" fill="#EFD98E" opacity=".55"/><circle cx="12" cy="-34" r="6" fill="#C4513A" opacity=".12"/><circle cx="12" cy="-34" r="1.8" fill="#C4513A" opacity=".55"/><circle cx="-10" cy="-50" r="6" fill="#4F9A7A" opacity=".12"/><circle cx="-10" cy="-50" r="1.8" fill="#4F9A7A" opacity=".55"/><circle cx="8" cy="-58" r="6" fill="#6C8CC0" opacity=".12"/><circle cx="8" cy="-58" r="1.8" fill="#6C8CC0" opacity=".55"/><circle cx="-12" cy="-72" r="6" fill="#EFD98E" opacity=".12"/><circle cx="-12" cy="-72" r="1.8" fill="#EFD98E" opacity=".55"/><circle cx="11" cy="-78" r="6" fill="#C4513A" opacity=".12"/><circle cx="11" cy="-78" r="1.8" fill="#C4513A" opacity=".55"/><circle cx="-5" cy="-92" r="6" fill="#4F9A7A" opacity=".12"/><circle cx="-5" cy="-92" r="1.8" fill="#4F9A7A" opacity=".55"/></g></g></svg><!-- /loader --><div class="row"><div class="bar" role="progressbar" aria-label="Loading" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><canvas aria-hidden="true"></canvas></div><canvas class="val" aria-hidden="true"></canvas></div><p>Loading the calendar</p></div>
 <script>
   // Loading screen. A buoy with a rusted iron tree and weak bulbs, alone on a purple night sea,
-  // raymarched in a small WebGL2 canvas; under it a tentacle unrolls with real progress. main.js
-  // reports through __progress(0..1) and calls __loaded after its third frame. The loader is held for
-  // at least 1.6 s so it never just flashes; ?loader keeps it up for checking. Without WebGL2 the
-  // static SVG from tools/loader.py shows instead.
+  // raymarched in a small WebGL2 canvas; under it a tentacle unrolls with real progress, and the
+  // percentage beside it. All three canvases are drawn by `loader` below in a dedicated worker, on
+  // OffscreenCanvases, so the screen keeps moving however long main.js holds the main thread; where
+  // a worker can't take a canvas, the same function runs here on the main thread instead. main.js
+  // reports through __progress(0..1), which posts the value across, and calls __loaded after its
+  // third frame. The loader is held for at least 1.6 s so it never just flashes; ?loader keeps it up
+  // for checking. Without WebGL2 the static SVG from tools/loader.py shows behind the tentacle.
   {
+    const loader = (port, init) => {
+      let goal = 0, shown = 0, fast = false, pct = -1, raf = 0, last = -1e9, prev = 0, stop = false, redraw = false, face = 'Georgia, serif';
+      let still, t0, origin, cv, sea = null, armCv, armX, valCv, valX, dpr = 1;
+      const stats = { first: 0, frames: 0, maxGap: 0, gaps: [] };
+      const page = () => performance.timeOrigin + performance.now() - origin;   // ms on the page's clock
+      // reduced motion ticks on a timer: a worker's rAF can stall when most callbacks submit no frame
+      const frame = (f) => self.requestAnimationFrame && !still ? requestAnimationFrame(f) : setTimeout(() => f(performance.now()), still ? 100 : 16);
+
+      // The tentacle: straight up to the progress point, past it an ever-tighter curl (curvature
+      // rising along the length), so it unrolls from a coil as progress grows.
+      const LEN = 236, N = 110, ds = LEN / N, f1 = (v) => v.toFixed(1);
+      const drawArm = (p, t) => {
+        const su = p * LEN, up = [], dn = [], c = [];
+        let sd = '';
+        let x = 12, y = 20, a = 0, sk = 9;
+        for (let i = 0; i <= N; i++) {
+          const s = i * ds, w = 8.6 * Math.pow(1 - s / LEN, 0.8) + 0.8, nx = -Math.sin(a), ny = Math.cos(a);
+          up.push(f1(x - nx * w / 2) + ' ' + f1(y - ny * w / 2));
+          dn.push(f1(x + nx * w / 2) + ' ' + f1(y + ny * w / 2));
+          c.push(f1(x - nx * w * 0.22) + ' ' + f1(y - ny * w * 0.22));
+          if (s >= sk && s < LEN - 6) {   // suckers along the inner side of the curl
+            const r = w * 0.3, sx = x + nx * (w / 2 - r * 0.7), sy = y + ny * (w / 2 - r * 0.7);
+            sd += `M${f1(sx - r)} ${f1(sy)}a${f1(r)} ${f1(r)} 0 1 0 ${f1(2 * r)} 0a${f1(r)} ${f1(r)} 0 1 0 ${f1(-2 * r)} 0`;
+            sk += 2.1 * w + 1.4;
+          }
+          const past = Math.max(0, s - su);
+          const k = 0.0009 * past + 0.026 * Math.min(1, past / 18) + (still ? 0 : 0.006 * Math.sin(s * 0.07 - t * 1.1) * s / LEN);
+          // never tighter than the arm is thick, or the inner edge folds over
+          a += Math.min(k, 1.5 / w) * ds; x += Math.cos(a) * ds; y += Math.sin(a) * ds;
+        }
+        return ['M' + up.join('L') + 'L' + dn.reverse().join('L') + 'Z', 'M' + c.slice(2, -3).join('L'), sd];
+      };
+
+      const drawBar = (p, t) => {
+        const [a, l, s] = drawArm(p, t), k = armCv.width / 252, x = armX;
+        x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(0, 0, armCv.width, armCv.height);
+        x.setTransform(k, 0, 0, k, 0, 20 * k);
+        x.globalCompositeOperation = 'source-over';
+        const pa = new Path2D(a);
+        x.fillStyle = '#45384D'; x.fill(pa); x.strokeStyle = '#251C2B'; x.lineWidth = .8; x.stroke(pa);
+        x.strokeStyle = 'rgba(185,170,194,.16)'; x.lineWidth = 1.2; x.lineCap = 'round'; x.stroke(new Path2D(l));
+        if (s) { x.fillStyle = 'rgba(168,152,166,.35)'; x.fill(new Path2D(s)); }
+        // the base fades in from nothing, then the dotted track goes in underneath
+        const g = x.createLinearGradient(0, 0, 252, 0);
+        g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(.08, '#000');
+        x.globalCompositeOperation = 'destination-in'; x.fillStyle = g; x.fillRect(0, -20, 252, 96);
+        x.globalCompositeOperation = 'destination-over';
+        x.strokeStyle = 'rgba(140,127,152,.22)'; x.lineWidth = 1; x.lineCap = 'butt'; x.setLineDash([1, 5]);
+        x.beginPath(); x.moveTo(12, 20); x.lineTo(248, 20); x.stroke(); x.setLineDash([]);
+      };
+      const drawVal = (v) => {
+        const x = valX;
+        x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(0, 0, valCv.width, valCv.height);
+        x.font = `400 ${16 * dpr}px ${face}`; x.textBaseline = 'middle';
+        x.fillStyle = 'rgba(217,214,198,.7)'; x.fillText(v + '%', 0, valCv.height / 2);
+      };
+
+      // --- the sea, buoy and bulbs
+      const makeSea = () => {
+        const gl = cv.getContext('webgl2', { alpha: true, antialias: false, depth: false, stencil: false });
+        if (!gl) return null;
+        // Swell first (also moves the buoy), then ripples that only shade the surface:
+        // [direction, wavelength m, amplitude m] -> [kx, kz, angular speed, amplitude].
+        const W = [[.3, 23, .34], [-.9, 14, .2], [1.7, 9, .12], [2.6, 6.3, .07], [-2.1, 4.1, .045],
+          [.8, 2.7, .025], [-.4, 1.8, .016], [2.2, 1.2, .01], [-1.5, .8, .006]]
+          .map(([d, l, h]) => { const k = 2 * Math.PI / l; return [Math.cos(d) * k, Math.sin(d) * k, Math.sqrt(9.81 * k) * 0.7, h]; });
+        const fs = `#version 300 es
+  precision highp float;
+  uniform vec2 R;
+  uniform float T;
+  uniform mat3 Q;
+  uniform vec3 P;
+  uniform vec4 L[21];
+  uniform vec3 C[21];
+  out vec4 o;
+  #define SQ(c) ((c) * (c))
+  const float S = 1.3, FAR = 260., F = 2.6, HMAX = .95, HMIN = -.52, SEC = 6.2831853 / 7., PENT = 3.14159265 / 5.;
+  const vec3 RO = vec3(0., 2.4, 0.), GD = normalize(vec3(-.3, 0., -1.));
+  const vec4 W[9] = vec4[9](${W.map((w) => `vec4(${w.map((v) => v.toFixed(5)).join(',')})`).join(',')});
+  const vec3 ZEN = SQ(vec3(.075, .052, .1)), MID = SQ(vec3(.15, .11, .18)), HZ = SQ(vec3(.175, .155, .19)),
+    GLW = SQ(vec3(.16, .18, .115)), DEEP = SQ(vec3(.07, .042, .09)), SSS = SQ(vec3(.2, .15, .23)), SKYL = SQ(vec3(.3, .26, .33)),
+    RUSTD = SQ(vec3(.23, .12, .095)), RUST = SQ(vec3(.43, .2, .14)), RUSTL = SQ(vec3(.6, .33, .2)), IROND = SQ(vec3(.12, .085, .08)),
+    IRON = SQ(vec3(.26, .17, .14)), VERD = SQ(vec3(.3, .48, .41)), WEED = SQ(vec3(.13, .19, .15)), BONE = SQ(vec3(.56, .53, .44));
+  float PX, ID;
+
+  float hs(vec2 p) {
+    uvec2 q = uvec2(ivec2(floor(p)) + 50000);
+    uint h = (q.x * 0x9E3779B9u) ^ (q.y * 0x85EBCA6Bu);
+    h ^= h >> 15; h *= 0x2C1B3C6Du; h ^= h >> 12;
+    return float(h) / 4294967295.;
+  }
+  float vn(vec2 p) {
+    vec2 i = floor(p), f = fract(p); f *= f * (3. - 2. * f);
+    return mix(mix(hs(i), hs(i + vec2(1, 0)), f.x), mix(hs(i + vec2(0, 1)), hs(i + 1.), f.x), f.y);
+  }
+  // Peaked waves: exp(S(sin - 1)) gives narrow crests and wide troughs; the .4 keeps the mean level near 0.
+  float H(vec2 p) {
+    float h = 0.;
+    for (int i = 0; i < 5; i++) { vec4 w = W[i]; h += w.w * (exp(S * (sin(dot(w.xy, p) - w.z * T + float(i) * 1.7) - 1.)) - .4); }
+    return 2. * h;
+  }
+  vec3 G(vec2 p, float t) {   // height and slope, ripples fading with distance
+    vec3 r = vec3(0);
+    for (int i = 0; i < 9; i++) {
+      vec4 w = W[i]; float f = dot(w.xy, p) - w.z * T + float(i) * 1.7, e = exp(S * (sin(f) - 1.));
+      r += w.w * vec3(e - .4, e * S * cos(f) * w.xy * (i < 5 ? 1. : exp(-t * .035)));
+    }
+    return 2. * r;
+  }
+  vec3 haze(vec3 d) {
+    float y = max(d.y, 0.), g = max(dot(normalize(vec3(d.x, 0., d.z)), GD), 0.);
+    vec3 c = mix(mix(HZ, MID, smoothstep(0., .1, y)), ZEN, smoothstep(.08, .55, y));
+    return c + GLW * (pow(g, 5.) * .5 + pow(g, 40.) * .5) * exp(-y * 9.);
+  }
+  vec3 sky(vec3 d) {   // an overcast ceiling, barely lit
+    float y = max(d.y, 0.);
+    vec2 u = d.xz / (y + .06) * .22 + T * vec2(.003, .001);
+    return haze(d) * mix(1., .72 + .56 * (vn(u) * .65 + vn(u * 2.7 + 7.3) * .35), smoothstep(0., .12, y));
+  }
+  float fogK(float t) { return 1. - exp(-t * .02); }
+
+  float cap(vec3 p, vec3 a, vec3 b, float r) { vec3 pa = p - a, ba = b - a; return length(pa - ba * clamp(dot(pa, ba) / dot(ba, ba), 0., 1.)) - r; }
+  mat2 rot(float a) { float c = cos(a), s = sin(a); return mat2(c, s, -s, c); }
+  float star(vec2 p) {
+    float a = atan(p.x, p.y); a = abs(mod(a + PENT, 2. * PENT) - PENT);
+    vec2 q = length(p) * vec2(sin(a), cos(a)), A = vec2(0., .15), e = .062 * vec2(sin(PENT), cos(PENT)) - A, w = q - A;
+    float d = length(w - e * clamp(dot(w, e) / dot(e, e), 0., 1.));
+    return e.x * w.y - e.y * w.x < 0. ? -d : d;
+  }
+  // One lattice cone: seven legs to the apex, a zigzag of braces on each face, a polygonal hem.
+  float tier(vec3 p, float yb, float ya, float rb, float lean, float off) {
+    float hh = ya - yb;
+    p.x -= lean * clamp((p.y - yb) / hh, 0., 1.);
+    float rr = length(p.xz), a = atan(p.z, p.x) + off;
+    a = abs(mod(a + SEC * .5, SEC) - SEC * .5);
+    vec3 q = vec3(rr * cos(a), p.y, rr * sin(a)), b0 = vec3(rb, yb, 0.);
+    float ap = rb * .55 * cos(SEC * .5), hm = rb * cos(SEC * .5);
+    vec3 m = vec3(ap * cos(SEC * .5), yb + hh * .45, ap * sin(SEC * .5));
+    float d = cap(q, b0, vec3(0., ya, 0.), .024);
+    d = min(d, cap(q, b0, m, .016));
+    d = min(d, cap(q, m, vec3(rb * .2, yb + hh * .8, 0.), .016));
+    return min(d, cap(q, b0, vec3(hm * cos(SEC * .5), yb, hm * sin(SEC * .5)), .028));
+  }
+  float bm(vec3 p) {   // the buoy, in its own frame, waterline at y = 0
+    vec3 h = p + vec3(0., .05, 0.);
+    vec2 e = vec2(length(h.xz) - .62 - .04 * cos(h.y * 2.4), abs(h.y) - .38);
+    float d = min(max(e.x, e.y), 0.) + length(max(e, 0.)) - .12; ID = 0.;
+    float c = length(vec2(length(p.xz) - .74, p.y - .44)) - .06;
+    if (c < d) { d = c; ID = 1.; }
+    for (int j = 0; j < 3; j++) {   // weed hanging off the collar
+      float a = 2.1 + float(j) * .62; vec3 r0 = vec3(cos(a), 0., sin(a)) * .8;
+      float w = cap(p, r0 + vec3(0., .42, 0.), r0 * 1.05 + vec3(sin(T * .8 + float(j) * 2.) * .05, -.12 - float(j) * .06, 0.), .026);
+      if (w < d) { d = w; ID = 4.; }
+    }
+    if (max(length(p.xz) - .78, max(.38 - p.y, p.y - 3.)) < d) {
+      float t = min(cap(p, vec3(0., .42, 0.), vec3(0., 2.5, 0.), .03), tier(p, .55, 1.5, .62, 0., 0.));
+      t = min(t, min(tier(p, 1.15, 2.05, .46, -.07, .45), tier(p, 1.7, 2.52, .31, .05, .9)));
+      if (t < d) { d = t; ID = 2.; }
+      float s = min(cap(p, vec3(0., 2.48, 0.), vec3(.03, 2.6, 0.), .016), cap(p, vec3(.03, 2.6, 0.), vec3(.1, 2.66, .02), .014));
+      vec3 q = p - vec3(.13, 2.77, .03);
+      q.xy = rot(-.49) * q.xy; q.yz = rot(-.35) * q.yz;
+      vec2 w = vec2(star(q.xy), abs(q.z) - .012);
+      s = min(s, min(max(w.x, w.y), 0.) + length(max(w, 0.)) - .004);
+      if (s < d) { d = s; ID = 3.; }
+    }
+    return d;
+  }
+  vec3 nrm(vec3 p) {
+    const vec2 k = vec2(.004, -.004);
+    return normalize(k.xyy * bm(p + k.xyy) + k.yyx * bm(p + k.yyx) + k.yxy * bm(p + k.yxy) + k.xxx * bm(p + k.xxx));
+  }
+  vec3 shade(vec3 lp, vec3 rd, float t) {
+    vec3 n = Q * nrm(lp), wp = RO + rd * t, al;
+    bm(lp);
+    float an = atan(lp.z, lp.x);
+    if (ID < .5) {
+      float st = vn(vec2(an * 7., lp.y * 2.)), dr = vn(vec2(an * 26., lp.y * .7));
+      al = mix(RUSTD, RUST, st);
+      al = mix(al, RUSTL, smoothstep(.55, .85, dr) * .7);                                      // streaks running down
+      al = mix(al, BONE, smoothstep(.06, 0., abs(lp.y - .2)) * smoothstep(.3, .6, st) * .5);  // what is left of a painted band
+      al = mix(al, VERD * .5, smoothstep(.12, -.08, lp.y));                                    // slime at the waterline
+    } else if (ID < 1.5) al = mix(RUSTL, VERD, smoothstep(.45, .75, vn(vec2(an * 5., 1.))));
+    else if (ID < 2.5) {
+      float g = vn(vec2((lp.x + lp.z) * 9., lp.y * 11.));
+      al = mix(mix(IROND, IRON, g), RUSTL, smoothstep(.7, .9, g) * .6);
+      al = mix(al, VERD, smoothstep(.8, .95, vn(lp.xy * 13. + 3.)) * .5);
+    } else if (ID < 3.5) al = RUSTL;
+    else al = WEED;
+    vec3 li = mix(SQ(vec3(.05, .04, .06)), SKYL, n.y * .5 + .5);
+    li += GLW * pow(1. - max(dot(n, -rd), 0.), 3.) * (.5 + .7 * max(dot(n, GD), 0.));   // the glow behind catches the edges
+    for (int i = 0; i < 21; i++) { vec3 v = L[i].xyz - wp; float d2 = dot(v, v); li += C[i] * L[i].w * max(dot(n, v) * inversesqrt(d2), 0.) * .012 / (d2 + .01); }
+    return al * li;
+  }
+  float hullShadow(vec3 hp, vec3 rf) {   // the buoy's dark shape in the reflection, roughly
+    float lr = length(rf.xz);
+    if (lr < 1e-3) return 0.;
+    vec2 dx = rf.xz / lr, A = P.xz - hp.xz;
+    float al = dot(A, dx), y = hp.y + rf.y * al / lr - P.y, w = y < .5 ? .76 : .62 * (2.6 - y) / 2.1;
+    return al > 0. && y > -.2 && y < 2.6 ? smoothstep(w + .06, w - .06, length(A - dx * al)) * (y < .5 ? .85 : .4) : 0.;
+  }
+
+  void main() {
+    vec2 uv = (gl_FragCoord.xy - .5 * R) / (.5 * R.y);
+    float r = length(uv);
+    if (r > 1.) { o = vec4(0); return; }
+    PX = 2. / (F * R.y);
+    vec3 fw = normalize(vec3(0., -.077, -1.)), rt = vec3(1., 0., 0.), up = cross(rt, fw);
+    vec3 rd = normalize(uv.x * rt + uv.y * up + F * fw), col;
+
+    // sea: bracket the surface between the wave-height planes, then refine
+    float tw = -1.;
+    if (rd.y < -.0005) {
+      float t0 = (HMAX - RO.y) / rd.y, t1 = min((HMIN - RO.y) / rd.y, FAR);
+      float ta = t0, fa = RO.y + rd.y * ta - H(RO.xz + rd.xz * ta), tb = ta, fb = fa;
+      for (int i = 1; i <= 26; i++) {
+        float k = float(i) / 26.; tb = t0 + (t1 - t0) * k * k;
+        fb = RO.y + rd.y * tb - H(RO.xz + rd.xz * tb);
+        if (fb < 0.) break;
+        ta = tb; fa = fb;
+      }
+      if (fb >= 0.) tw = t1;
+      else {
+        for (int i = 0; i < 4; i++) {
+          float tm = ta + (tb - ta) * fa / (fa - fb), fm = RO.y + rd.y * tm - H(RO.xz + rd.xz * tm);
+          if (fm < 0.) { tb = tm; fb = fm; } else { ta = tm; fa = fm; }
+        }
+        tw = ta + (tb - ta) * fa / (fa - fb);
+      }
+    }
+    if (tw > 0.) {
+      vec3 hp = RO + rd * tw, g = G(hp.xz, tw);
+      float sm = 1. / (1. + tw * .012);
+      vec3 n = normalize(vec3(-g.y * sm, 1., -g.z * sm)), rf = reflect(rd, n);
+      float fr = .02 + .98 * pow(1. - max(dot(n, -rd), 0.), 5.);
+      vec3 body = DEEP + SSS * smoothstep(-.3, .9, g.x) * (.5 + .5 * pow(max(dot(normalize(rd.xz), GD.xz), 0.), 3.));
+      vec3 rc = mix(sky(vec3(rf.x, abs(rf.y), rf.z)), RUSTD * .25, hullShadow(hp, rf));
+      col = mix(body, rc, fr);
+      vec3 sp = vec3(0);
+      for (int i = 0; i < 21; i++) {
+        float s = max(dot(rf, normalize(L[i].xyz - hp)), 0.);
+        sp += C[i] * L[i].w * (pow(s, 3000.) * .4 + pow(s, 260.) * .01);
+      }
+      col += sp * (.3 + fr);
+      float ring = length(hp.xz - P.xz) - .8;   // a pale scum where the hull meets the water
+      col += SQ(vec3(.33, .31, .34)) * exp(-ring * ring * 90.) * .25;
+      col = mix(col, haze(rd), fogK(tw));
+    } else col = sky(rd);
+
+    // buoy: march in its own frame, keeping the nearest miss so thin iron is drawn as partial cover
+    vec3 lo = transpose(Q) * (RO - P), ld = transpose(Q) * rd, oc = lo - vec3(0., 1.2, 0.);
+    float b = dot(oc, ld), hh = b * b - dot(oc, oc) + 3.3, bt = -1., cov = 0.;
+    if (hh > 0.) {
+      hh = sqrt(hh);
+      float t = max(-b - hh, 0.), tf = -b + hh, best = 1e9;
+      for (int i = 0; i < 64; i++) {
+        float d = bm(lo + ld * t), q = d / (PX * t);
+        if (q < best) { best = q; bt = t; }
+        if (q < .25 || t > tf) break;
+        t += max(d * .9, PX * t * .35);
+      }
+      cov = smoothstep(1.1, .25, best);
+      if (tw > 0. && bt > tw) cov *= smoothstep(.15, 0., bt - tw);
+      if (cov > 0.) col = mix(col, mix(shade(lo + ld * bt, rd, bt), haze(rd), fogK(bt)), cov);
+    }
+
+    // bulbs: a hot point, a small glow and a wider bloom in the haze
+    for (int i = 0; i < 21; i++) {
+      if (L[i].w <= 0.) continue;
+      vec3 v = L[i].xyz - RO; float dl = length(v), a2 = max(2. - 2. * dot(rd, v / dl), 0.) / (PX * PX);
+      float hid = bt > 0. && bt < dl - .06 ? 1. - .85 * cov : 1.;
+      col += C[i] * L[i].w * (exp(-a2 * .55) * 1.2 * hid + exp(-a2 * .04) * .09 + exp(-a2 * .004) * .02) * (1. - .6 * fogK(dl));
+    }
+
+    col = sqrt(max(col, 0.)) + (hs(gl_FragCoord.xy + fract(T * 7.) * 517.) - .5) / 150.;
+    float a = pow(1. - smoothstep(.3, 1., r), 1.6);
+    o = vec4(col * a, a);
+  }`;
+        const sh = (type, src) => { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); return s; };
+        const pr = gl.createProgram(), fsh = sh(gl.FRAGMENT_SHADER, fs);
+        gl.attachShader(pr, sh(gl.VERTEX_SHADER, '#version 300 es\nvoid main(){gl_Position=vec4(vec2(gl_VertexID&1,gl_VertexID>>1)*4.-1.,0,1);}'));
+        gl.attachShader(pr, fsh);
+        gl.linkProgram(pr);
+        if (!gl.getProgramParameter(pr, gl.LINK_STATUS)) { console.warn('loader shader:', gl.getShaderInfoLog(fsh) || gl.getProgramInfoLog(pr)); return null; }
+        gl.useProgram(pr);
+        const u = (n) => gl.getUniformLocation(pr, n), uR = u('R'), uT = u('T'), uQ = u('Q'), uP = u('P'), uL = u('L');
+
+        // Bulbs hang off the legs of the three tiers: [base y, apex y, base radius, lean, turn].
+        const rnd = ((s) => () => (s = (s * 16807) % 2147483647) / 2147483647)(24);
+        const TIERS = [[.55, 1.5, .62, 0, 0], [1.15, 2.05, .46, -.07, .45], [1.7, 2.52, .31, .05, .9]];
+        const HUES = [[.94, .85, .56], [.77, .32, .23], [.31, .6, .48], [.42, .55, .75], [.94, .85, .56]];
+        const DEAD = new Set([3, 9, 16]), bulbs = [], cols = new Float32Array(63);
+        for (const [yb, ya, rb, lean, off] of TIERS) for (let j = 0; j < 7; j++) {
+          const s = .12 + .62 * rnd(), th = j * 2 * Math.PI / 7 - off, r = rb * (1 - s) + .035, i = bulbs.length;
+          bulbs.push({ p: [r * Math.cos(th) + lean * s, yb + s * (ya - yb) - .03, r * Math.sin(th)], dur: 2.6 + 3.6 * rnd(), at: 6 * rnd(), gain: .8 + .4 * rnd() });
+          HUES[i % 5].forEach((v, k) => { cols[i * 3 + k] = v * v; });
+        }
+        gl.uniform3fv(u('C'), cols);
+        // The weak flicker the CSS version had: [phase, brightness], held until the next step.
+        const FLICK = [[0, .22], [.41, .6], [.44, .25], [.63, .18], [.71, .5], [.73, .3], [.9, .2]];
+        // The bob: slow roll, a long hold leaning over, then one short lurch back. [phase, roll deg, heave m]
+        const BOB = [[0, -2, 0], [.38, 3.2, -.1], [.61, 3.5, -.11], [.66, -1.2, .035], [1, -2, 0]];
+        const EASE = [(x) => x * x * (3 - 2 * x), (x) => x, (x) => x * x * x, (x) => x * x * (3 - 2 * x)];
+        const swell = (t) => {   // height and slope of the swell under the buoy, as the shader has it
+          let h = 0, gx = 0, gz = 0;
+          for (let i = 0; i < 5; i++) {
+            const [kx, kz, w, a] = W[i], f = kz * -22 - w * t + i * 1.7, e = Math.exp(1.3 * (Math.sin(f) - 1)), g = 2 * a * e * 1.3 * Math.cos(f);
+            h += 2 * a * (e - .4); gx += g * kx; gz += g * kz;
+          }
+          return [h, gx, gz];
+        };
+        const Lf = new Float32Array(84), q = new Float32Array(9);
+        const size = (px) => { cv.width = cv.height = px; gl.viewport(0, 0, px, px); gl.uniform2f(uR, px, px); };
+        cv.addEventListener('webglcontextlost', () => { sea.dead = true; });
+        const draw = (now) => {
+          const s = (now - t0) / 1000, T = still ? 8 : s + 8, tb = still ? s / 3 : s;
+          let roll = 3.3, heave = -.1;
+          if (!still) {
+            const ph = (T / 7.4) % 1; let i = 0;
+            while (ph > BOB[i + 1][0]) i++;
+            const [p0, r0, h0] = BOB[i], [p1, r1, h1] = BOB[i + 1], k = EASE[i]((ph - p0) / (p1 - p0));
+            roll = r0 + (r1 - r0) * k; heave = h0 + (h1 - h0) * k;
+          }
+          const [h, gx, gz] = swell(T), th = Math.atan(gx) * .5 - roll * 2.2 * Math.PI / 180, fi = -Math.atan(gz) * .5;
+          const c = Math.cos(th), sn = Math.sin(th), cp = Math.cos(fi), sp = Math.sin(fi), py = h * .85 + heave;
+          q.set([c, sn, 0, -sn * cp, c * cp, sp, sn * sp, -c * sp, cp]);
+          const sag = .78 + .22 * Math.sin(tb * .37) * Math.sin(tb * .23 + 1);   // the whole string dims together now and then
+          bulbs.forEach((b, i) => {
+            const [x, y, z] = b.p, ph = ((tb + b.at) / b.dur) % 1;
+            let j = 0; while (j < FLICK.length - 1 && ph >= FLICK[j + 1][0]) j++;
+            let v = DEAD.has(i) ? 0 : FLICK[j][1] * b.gain * sag * 1.6;
+            if (i === 7 && Math.sin(tb * 31) * Math.sin(tb * 17) < .2) v *= .15;   // one that sputters
+            Lf.set([c * x - sn * cp * y + sn * sp * z, py + sn * x + c * cp * y - c * sp * z, -22 + sp * y + cp * z, v], i * 4);
+          });
+          gl.uniform1f(uT, T); gl.uniformMatrix3fv(uQ, false, q); gl.uniform3f(uP, 0, py, -22); gl.uniform4fv(uL, Lf);
+          gl.drawArrays(gl.TRIANGLES, 0, 3);
+        };
+        const sea = { draw, size, dead: false, end() { gl.getExtension('WEBGL_lose_context')?.loseContext(); } };
+        return sea;
+      };
+
+      const tick = (now) => {
+        if (stop) return;
+        const at = page();
+        if (prev) { const g = at - prev; stats.frames++; if (g > stats.maxGap) stats.maxGap = g; if (g > 50 && stats.gaps.length < 200) stats.gaps.push([Math.round(prev), Math.round(g)]); }
+        prev = at;
+        raf = frame(tick);
+        const dt = Math.min(.25, (at - last) / 1000);
+        if (dt < (still ? .09 : .03)) return;   // ~30 fps; ~10 with reduced motion
+        last = at;
+        shown += (goal - shown) * (1 - Math.exp(-dt * (fast ? 9 : 2.6)));
+        if (goal - shown < .002) shown = goal;
+        drawBar(shown, at / 1000);
+        const v = Math.floor(shown * 100);
+        if (v !== pct || redraw) { pct = v; redraw = false; drawVal(v); }
+        if (sea && !sea.dead) sea.draw(at);
+        if (!stats.first) stats.first = Math.round(page());
+      };
+      const resize = (m) => {
+        dpr = m.dpr; armCv.width = m.armW; armCv.height = m.armH; valCv.width = m.valW; valCv.height = m.valH;
+        sea?.size(m.seaPx); pct = -1; last = -1e9;
+      };
+      const start = (m) => {
+        ({ still, t0, origin } = m); cv = m.sea; armCv = m.arm; valCv = m.val;
+        armX = armCv.getContext('2d'); valX = valCv.getContext('2d');
+        sea = makeSea();
+        if (!sea) port.postMessage({ flat: true });
+        resize(m);
+        // the percentage's face; the page's @font-face doesn't reach a worker
+        if (self.FontFace) {
+          const f = new FontFace('IM Fell English SC', `url(${m.font})`);
+          (self.fonts || document.fonts).add(f);
+          // a worker keeps whatever a font string resolved to before the face arrived, so name it only once loaded
+          f.load().then(() => { face = '"IM Fell English SC", Georgia, serif'; redraw = true; }, () => {});
+        }
+        tick(performance.now());   // the first frame now
+      };
+      port.onmessage = ({ data: m }) => {
+        if (m.init) start(m);
+        if (m.size) resize(m);
+        if (m.goal !== undefined) { goal = Math.max(goal, m.goal); fast ||= !!m.fast; }
+        if (m.stats) port.postMessage({ stats });
+        if (m.end) {
+          stop = true; sea?.end();
+          port.postMessage({ stats, ended: true });
+          if (typeof WorkerGlobalScope !== 'undefined') close();
+        }
+      };
+      if (init) start(init);
+    };
+
     const t0 = performance.now(), hold = new URLSearchParams(location.search).has('loader');
-    const box = document.querySelector('#loader'), cv = box.querySelector('canvas'), bar = box.querySelector('.bar');
-    const arm = bar.querySelector('.arm'), lit = bar.querySelector('.lit'), suck = bar.querySelector('.suck'), val = box.querySelector('.val');
+    const box = document.querySelector('#loader'), bar = box.querySelector('.bar');
+    const seaCv = box.querySelector('canvas.sea'), armCv = bar.querySelector('canvas'), valCv = box.querySelector('canvas.val');
     const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
-    let goal = 0, shown = 0, fast = false, pct = -1, raf = 0, last = -1e9, watch = null;
-    window.__progress = (f) => { goal = Math.max(goal, Math.min(1, +f || 0)); };
+    let goal = 0, port = null, worker = null, watch = null, stats = null;
+    const send = (m) => port?.postMessage(m);
+    window.__progress = (f) => {
+      const g = Math.max(goal, Math.min(1, +f || 0));
+      if (g === goal) return;
+      goal = g; bar.setAttribute('aria-valuenow', Math.floor(g * 100)); send({ goal: g });
+    };
+    // canvas sizes in device pixels, matching the CSS boxes
+    const dims = () => {
+      const dpr = Math.min(devicePixelRatio || 1, 2), m = Math.min(innerWidth, innerHeight), w = Math.min(.56 * m, 236);
+      return { size: true, dpr, seaPx: Math.round(Math.min(560, m * .82 * Math.min(devicePixelRatio || 1, 1.5))),
+        armW: Math.round(w * dpr), armH: Math.round(w * 96 / 252 * dpr), valW: Math.round(46 * dpr), valH: Math.round(22 * dpr) };
+    };
+    const init = { init: true, still, t0, origin: performance.timeOrigin, font: new URL('fonts/im-fell-english-sc.woff2', location.href).href, ...dims() };
+    try {
+      if (!seaCv.transferControlToOffscreen || !self.Worker) throw 0;
+      worker = new Worker(URL.createObjectURL(new Blob([`(${loader})(self, null)`], { type: 'text/javascript' })));
+      const off = [seaCv, armCv, valCv].map((c) => c.transferControlToOffscreen());
+      worker.postMessage({ ...init, sea: off[0], arm: off[1], val: off[2] }, off);
+      port = worker;
+    } catch {
+      worker?.terminate(); worker = null;
+      const ch = new MessageChannel();
+      port = ch.port1;
+      loader(ch.port2, { ...init, sea: seaCv, arm: armCv, val: valCv });
+    }
+    port.onmessage = ({ data: m }) => {
+      if (m.flat) box.classList.add('flat');
+      if (m.stats) stats = m.stats;
+      if (m.ended) worker?.terminate();
+    };
+    addEventListener('resize', () => send(dims()));
+    // the worker's own frame record: first frame, rAF gaps (debugging)
+    window.__loaderStats = () => (send({ stats: true }), stats);
     // Until main.js runs, its modules arriving are the progress; three.webgpu.js is most of the bytes.
     try {
       let n = 0;
@@ -81,339 +503,11 @@
       watch.observe({ type: 'resource', buffered: true });
     } catch {}
 
-    // The tentacle: straight up to the progress point, past it an ever-tighter curl (curvature
-    // rising along the length), so it unrolls from a coil as progress grows.
-    const LEN = 236, N = 110, ds = LEN / N, f1 = (v) => v.toFixed(1);
-    const drawArm = (p, t) => {
-      const su = p * LEN, up = [], dn = [], c = [];
-      let sd = '';
-      let x = 12, y = 20, a = 0, sk = 9;
-      for (let i = 0; i <= N; i++) {
-        const s = i * ds, w = 8.6 * Math.pow(1 - s / LEN, 0.8) + 0.8, nx = -Math.sin(a), ny = Math.cos(a);
-        up.push(f1(x - nx * w / 2) + ' ' + f1(y - ny * w / 2));
-        dn.push(f1(x + nx * w / 2) + ' ' + f1(y + ny * w / 2));
-        c.push(f1(x - nx * w * 0.22) + ' ' + f1(y - ny * w * 0.22));
-        if (s >= sk && s < LEN - 6) {   // suckers along the inner side of the curl
-          const r = w * 0.3, sx = x + nx * (w / 2 - r * 0.7), sy = y + ny * (w / 2 - r * 0.7);
-          sd += `M${f1(sx - r)} ${f1(sy)}a${f1(r)} ${f1(r)} 0 1 0 ${f1(2 * r)} 0a${f1(r)} ${f1(r)} 0 1 0 ${f1(-2 * r)} 0`;
-          sk += 2.1 * w + 1.4;
-        }
-        const past = Math.max(0, s - su);
-        const k = 0.0009 * past + 0.026 * Math.min(1, past / 18) + (still ? 0 : 0.006 * Math.sin(s * 0.07 - t * 1.1) * s / LEN);
-        // never tighter than the arm is thick, or the inner edge folds over
-        a += Math.min(k, 1.5 / w) * ds; x += Math.cos(a) * ds; y += Math.sin(a) * ds;
-      }
-      arm.setAttribute('d', 'M' + up.join('L') + 'L' + dn.reverse().join('L') + 'Z');
-      lit.setAttribute('d', 'M' + c.slice(2, -3).join('L'));
-      suck.setAttribute('d', sd);
-    };
-
-    // --- the sea, buoy and bulbs
-    const sea = (() => {
-      const gl = cv.getContext('webgl2', { alpha: true, antialias: false, depth: false, stencil: false });
-      if (!gl) return null;
-      // Swell first (also moves the buoy), then ripples that only shade the surface:
-      // [direction, wavelength m, amplitude m] -> [kx, kz, angular speed, amplitude].
-      const W = [[.3, 23, .34], [-.9, 14, .2], [1.7, 9, .12], [2.6, 6.3, .07], [-2.1, 4.1, .045],
-        [.8, 2.7, .025], [-.4, 1.8, .016], [2.2, 1.2, .01], [-1.5, .8, .006]]
-        .map(([d, l, h]) => { const k = 2 * Math.PI / l; return [Math.cos(d) * k, Math.sin(d) * k, Math.sqrt(9.81 * k) * 0.7, h]; });
-      const fs = `#version 300 es
-precision highp float;
-uniform vec2 R;
-uniform float T;
-uniform mat3 Q;
-uniform vec3 P;
-uniform vec4 L[21];
-uniform vec3 C[21];
-out vec4 o;
-#define SQ(c) ((c) * (c))
-const float S = 1.3, FAR = 260., F = 2.6, HMAX = .95, HMIN = -.52, SEC = 6.2831853 / 7., PENT = 3.14159265 / 5.;
-const vec3 RO = vec3(0., 2.4, 0.), GD = normalize(vec3(-.3, 0., -1.));
-const vec4 W[9] = vec4[9](${W.map((w) => `vec4(${w.map((v) => v.toFixed(5)).join(',')})`).join(',')});
-const vec3 ZEN = SQ(vec3(.075, .052, .1)), MID = SQ(vec3(.15, .11, .18)), HZ = SQ(vec3(.175, .155, .19)),
-  GLW = SQ(vec3(.16, .18, .115)), DEEP = SQ(vec3(.07, .042, .09)), SSS = SQ(vec3(.2, .15, .23)), SKYL = SQ(vec3(.3, .26, .33)),
-  RUSTD = SQ(vec3(.23, .12, .095)), RUST = SQ(vec3(.43, .2, .14)), RUSTL = SQ(vec3(.6, .33, .2)), IROND = SQ(vec3(.12, .085, .08)),
-  IRON = SQ(vec3(.26, .17, .14)), VERD = SQ(vec3(.3, .48, .41)), WEED = SQ(vec3(.13, .19, .15)), BONE = SQ(vec3(.56, .53, .44));
-float PX, ID;
-
-float hs(vec2 p) {
-  uvec2 q = uvec2(ivec2(floor(p)) + 50000);
-  uint h = (q.x * 0x9E3779B9u) ^ (q.y * 0x85EBCA6Bu);
-  h ^= h >> 15; h *= 0x2C1B3C6Du; h ^= h >> 12;
-  return float(h) / 4294967295.;
-}
-float vn(vec2 p) {
-  vec2 i = floor(p), f = fract(p); f *= f * (3. - 2. * f);
-  return mix(mix(hs(i), hs(i + vec2(1, 0)), f.x), mix(hs(i + vec2(0, 1)), hs(i + 1.), f.x), f.y);
-}
-// Peaked waves: exp(S(sin - 1)) gives narrow crests and wide troughs; the .4 keeps the mean level near 0.
-float H(vec2 p) {
-  float h = 0.;
-  for (int i = 0; i < 5; i++) { vec4 w = W[i]; h += w.w * (exp(S * (sin(dot(w.xy, p) - w.z * T + float(i) * 1.7) - 1.)) - .4); }
-  return 2. * h;
-}
-vec3 G(vec2 p, float t) {   // height and slope, ripples fading with distance
-  vec3 r = vec3(0);
-  for (int i = 0; i < 9; i++) {
-    vec4 w = W[i]; float f = dot(w.xy, p) - w.z * T + float(i) * 1.7, e = exp(S * (sin(f) - 1.));
-    r += w.w * vec3(e - .4, e * S * cos(f) * w.xy * (i < 5 ? 1. : exp(-t * .035)));
-  }
-  return 2. * r;
-}
-vec3 haze(vec3 d) {
-  float y = max(d.y, 0.), g = max(dot(normalize(vec3(d.x, 0., d.z)), GD), 0.);
-  vec3 c = mix(mix(HZ, MID, smoothstep(0., .1, y)), ZEN, smoothstep(.08, .55, y));
-  return c + GLW * (pow(g, 5.) * .5 + pow(g, 40.) * .5) * exp(-y * 9.);
-}
-vec3 sky(vec3 d) {   // an overcast ceiling, barely lit
-  float y = max(d.y, 0.);
-  vec2 u = d.xz / (y + .06) * .22 + T * vec2(.003, .001);
-  return haze(d) * mix(1., .72 + .56 * (vn(u) * .65 + vn(u * 2.7 + 7.3) * .35), smoothstep(0., .12, y));
-}
-float fogK(float t) { return 1. - exp(-t * .02); }
-
-float cap(vec3 p, vec3 a, vec3 b, float r) { vec3 pa = p - a, ba = b - a; return length(pa - ba * clamp(dot(pa, ba) / dot(ba, ba), 0., 1.)) - r; }
-mat2 rot(float a) { float c = cos(a), s = sin(a); return mat2(c, s, -s, c); }
-float star(vec2 p) {
-  float a = atan(p.x, p.y); a = abs(mod(a + PENT, 2. * PENT) - PENT);
-  vec2 q = length(p) * vec2(sin(a), cos(a)), A = vec2(0., .15), e = .062 * vec2(sin(PENT), cos(PENT)) - A, w = q - A;
-  float d = length(w - e * clamp(dot(w, e) / dot(e, e), 0., 1.));
-  return e.x * w.y - e.y * w.x < 0. ? -d : d;
-}
-// One lattice cone: seven legs to the apex, a zigzag of braces on each face, a polygonal hem.
-float tier(vec3 p, float yb, float ya, float rb, float lean, float off) {
-  float hh = ya - yb;
-  p.x -= lean * clamp((p.y - yb) / hh, 0., 1.);
-  float rr = length(p.xz), a = atan(p.z, p.x) + off;
-  a = abs(mod(a + SEC * .5, SEC) - SEC * .5);
-  vec3 q = vec3(rr * cos(a), p.y, rr * sin(a)), b0 = vec3(rb, yb, 0.);
-  float ap = rb * .55 * cos(SEC * .5), hm = rb * cos(SEC * .5);
-  vec3 m = vec3(ap * cos(SEC * .5), yb + hh * .45, ap * sin(SEC * .5));
-  float d = cap(q, b0, vec3(0., ya, 0.), .024);
-  d = min(d, cap(q, b0, m, .016));
-  d = min(d, cap(q, m, vec3(rb * .2, yb + hh * .8, 0.), .016));
-  return min(d, cap(q, b0, vec3(hm * cos(SEC * .5), yb, hm * sin(SEC * .5)), .028));
-}
-float bm(vec3 p) {   // the buoy, in its own frame, waterline at y = 0
-  vec3 h = p + vec3(0., .05, 0.);
-  vec2 e = vec2(length(h.xz) - .62 - .04 * cos(h.y * 2.4), abs(h.y) - .38);
-  float d = min(max(e.x, e.y), 0.) + length(max(e, 0.)) - .12; ID = 0.;
-  float c = length(vec2(length(p.xz) - .74, p.y - .44)) - .06;
-  if (c < d) { d = c; ID = 1.; }
-  for (int j = 0; j < 3; j++) {   // weed hanging off the collar
-    float a = 2.1 + float(j) * .62; vec3 r0 = vec3(cos(a), 0., sin(a)) * .8;
-    float w = cap(p, r0 + vec3(0., .42, 0.), r0 * 1.05 + vec3(sin(T * .8 + float(j) * 2.) * .05, -.12 - float(j) * .06, 0.), .026);
-    if (w < d) { d = w; ID = 4.; }
-  }
-  if (max(length(p.xz) - .78, max(.38 - p.y, p.y - 3.)) < d) {
-    float t = min(cap(p, vec3(0., .42, 0.), vec3(0., 2.5, 0.), .03), tier(p, .55, 1.5, .62, 0., 0.));
-    t = min(t, min(tier(p, 1.15, 2.05, .46, -.07, .45), tier(p, 1.7, 2.52, .31, .05, .9)));
-    if (t < d) { d = t; ID = 2.; }
-    float s = min(cap(p, vec3(0., 2.48, 0.), vec3(.03, 2.6, 0.), .016), cap(p, vec3(.03, 2.6, 0.), vec3(.1, 2.66, .02), .014));
-    vec3 q = p - vec3(.13, 2.77, .03);
-    q.xy = rot(-.49) * q.xy; q.yz = rot(-.35) * q.yz;
-    vec2 w = vec2(star(q.xy), abs(q.z) - .012);
-    s = min(s, min(max(w.x, w.y), 0.) + length(max(w, 0.)) - .004);
-    if (s < d) { d = s; ID = 3.; }
-  }
-  return d;
-}
-vec3 nrm(vec3 p) {
-  const vec2 k = vec2(.004, -.004);
-  return normalize(k.xyy * bm(p + k.xyy) + k.yyx * bm(p + k.yyx) + k.yxy * bm(p + k.yxy) + k.xxx * bm(p + k.xxx));
-}
-vec3 shade(vec3 lp, vec3 rd, float t) {
-  vec3 n = Q * nrm(lp), wp = RO + rd * t, al;
-  bm(lp);
-  float an = atan(lp.z, lp.x);
-  if (ID < .5) {
-    float st = vn(vec2(an * 7., lp.y * 2.)), dr = vn(vec2(an * 26., lp.y * .7));
-    al = mix(RUSTD, RUST, st);
-    al = mix(al, RUSTL, smoothstep(.55, .85, dr) * .7);                                      // streaks running down
-    al = mix(al, BONE, smoothstep(.06, 0., abs(lp.y - .2)) * smoothstep(.3, .6, st) * .5);  // what is left of a painted band
-    al = mix(al, VERD * .5, smoothstep(.12, -.08, lp.y));                                    // slime at the waterline
-  } else if (ID < 1.5) al = mix(RUSTL, VERD, smoothstep(.45, .75, vn(vec2(an * 5., 1.))));
-  else if (ID < 2.5) {
-    float g = vn(vec2((lp.x + lp.z) * 9., lp.y * 11.));
-    al = mix(mix(IROND, IRON, g), RUSTL, smoothstep(.7, .9, g) * .6);
-    al = mix(al, VERD, smoothstep(.8, .95, vn(lp.xy * 13. + 3.)) * .5);
-  } else if (ID < 3.5) al = RUSTL;
-  else al = WEED;
-  vec3 li = mix(SQ(vec3(.05, .04, .06)), SKYL, n.y * .5 + .5);
-  li += GLW * pow(1. - max(dot(n, -rd), 0.), 3.) * (.5 + .7 * max(dot(n, GD), 0.));   // the glow behind catches the edges
-  for (int i = 0; i < 21; i++) { vec3 v = L[i].xyz - wp; float d2 = dot(v, v); li += C[i] * L[i].w * max(dot(n, v) * inversesqrt(d2), 0.) * .012 / (d2 + .01); }
-  return al * li;
-}
-float hullShadow(vec3 hp, vec3 rf) {   // the buoy's dark shape in the reflection, roughly
-  float lr = length(rf.xz);
-  if (lr < 1e-3) return 0.;
-  vec2 dx = rf.xz / lr, A = P.xz - hp.xz;
-  float al = dot(A, dx), y = hp.y + rf.y * al / lr - P.y, w = y < .5 ? .76 : .62 * (2.6 - y) / 2.1;
-  return al > 0. && y > -.2 && y < 2.6 ? smoothstep(w + .06, w - .06, length(A - dx * al)) * (y < .5 ? .85 : .4) : 0.;
-}
-
-void main() {
-  vec2 uv = (gl_FragCoord.xy - .5 * R) / (.5 * R.y);
-  float r = length(uv);
-  if (r > 1.) { o = vec4(0); return; }
-  PX = 2. / (F * R.y);
-  vec3 fw = normalize(vec3(0., -.077, -1.)), rt = vec3(1., 0., 0.), up = cross(rt, fw);
-  vec3 rd = normalize(uv.x * rt + uv.y * up + F * fw), col;
-
-  // sea: bracket the surface between the wave-height planes, then refine
-  float tw = -1.;
-  if (rd.y < -.0005) {
-    float t0 = (HMAX - RO.y) / rd.y, t1 = min((HMIN - RO.y) / rd.y, FAR);
-    float ta = t0, fa = RO.y + rd.y * ta - H(RO.xz + rd.xz * ta), tb = ta, fb = fa;
-    for (int i = 1; i <= 26; i++) {
-      float k = float(i) / 26.; tb = t0 + (t1 - t0) * k * k;
-      fb = RO.y + rd.y * tb - H(RO.xz + rd.xz * tb);
-      if (fb < 0.) break;
-      ta = tb; fa = fb;
-    }
-    if (fb >= 0.) tw = t1;
-    else {
-      for (int i = 0; i < 4; i++) {
-        float tm = ta + (tb - ta) * fa / (fa - fb), fm = RO.y + rd.y * tm - H(RO.xz + rd.xz * tm);
-        if (fm < 0.) { tb = tm; fb = fm; } else { ta = tm; fa = fm; }
-      }
-      tw = ta + (tb - ta) * fa / (fa - fb);
-    }
-  }
-  if (tw > 0.) {
-    vec3 hp = RO + rd * tw, g = G(hp.xz, tw);
-    float sm = 1. / (1. + tw * .012);
-    vec3 n = normalize(vec3(-g.y * sm, 1., -g.z * sm)), rf = reflect(rd, n);
-    float fr = .02 + .98 * pow(1. - max(dot(n, -rd), 0.), 5.);
-    vec3 body = DEEP + SSS * smoothstep(-.3, .9, g.x) * (.5 + .5 * pow(max(dot(normalize(rd.xz), GD.xz), 0.), 3.));
-    vec3 rc = mix(sky(vec3(rf.x, abs(rf.y), rf.z)), RUSTD * .25, hullShadow(hp, rf));
-    col = mix(body, rc, fr);
-    vec3 sp = vec3(0);
-    for (int i = 0; i < 21; i++) {
-      float s = max(dot(rf, normalize(L[i].xyz - hp)), 0.);
-      sp += C[i] * L[i].w * (pow(s, 3000.) * .4 + pow(s, 260.) * .01);
-    }
-    col += sp * (.3 + fr);
-    float ring = length(hp.xz - P.xz) - .8;   // a pale scum where the hull meets the water
-    col += SQ(vec3(.33, .31, .34)) * exp(-ring * ring * 90.) * .25;
-    col = mix(col, haze(rd), fogK(tw));
-  } else col = sky(rd);
-
-  // buoy: march in its own frame, keeping the nearest miss so thin iron is drawn as partial cover
-  vec3 lo = transpose(Q) * (RO - P), ld = transpose(Q) * rd, oc = lo - vec3(0., 1.2, 0.);
-  float b = dot(oc, ld), hh = b * b - dot(oc, oc) + 3.3, bt = -1., cov = 0.;
-  if (hh > 0.) {
-    hh = sqrt(hh);
-    float t = max(-b - hh, 0.), tf = -b + hh, best = 1e9;
-    for (int i = 0; i < 64; i++) {
-      float d = bm(lo + ld * t), q = d / (PX * t);
-      if (q < best) { best = q; bt = t; }
-      if (q < .25 || t > tf) break;
-      t += max(d * .9, PX * t * .35);
-    }
-    cov = smoothstep(1.1, .25, best);
-    if (tw > 0. && bt > tw) cov *= smoothstep(.15, 0., bt - tw);
-    if (cov > 0.) col = mix(col, mix(shade(lo + ld * bt, rd, bt), haze(rd), fogK(bt)), cov);
-  }
-
-  // bulbs: a hot point, a small glow and a wider bloom in the haze
-  for (int i = 0; i < 21; i++) {
-    if (L[i].w <= 0.) continue;
-    vec3 v = L[i].xyz - RO; float dl = length(v), a2 = max(2. - 2. * dot(rd, v / dl), 0.) / (PX * PX);
-    float hid = bt > 0. && bt < dl - .06 ? 1. - .85 * cov : 1.;
-    col += C[i] * L[i].w * (exp(-a2 * .55) * 1.2 * hid + exp(-a2 * .04) * .09 + exp(-a2 * .004) * .02) * (1. - .6 * fogK(dl));
-  }
-
-  col = sqrt(max(col, 0.)) + (hs(gl_FragCoord.xy + fract(T * 7.) * 517.) - .5) / 150.;
-  float a = pow(1. - smoothstep(.3, 1., r), 1.6);
-  o = vec4(col * a, a);
-}`;
-      const sh = (type, src) => { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); return s; };
-      const pr = gl.createProgram(), fsh = sh(gl.FRAGMENT_SHADER, fs);
-      gl.attachShader(pr, sh(gl.VERTEX_SHADER, '#version 300 es\nvoid main(){gl_Position=vec4(vec2(gl_VertexID&1,gl_VertexID>>1)*4.-1.,0,1);}'));
-      gl.attachShader(pr, fsh);
-      gl.linkProgram(pr);
-      if (!gl.getProgramParameter(pr, gl.LINK_STATUS)) { console.warn('loader shader:', gl.getShaderInfoLog(fsh) || gl.getProgramInfoLog(pr)); return null; }
-      gl.useProgram(pr);
-      const u = (n) => gl.getUniformLocation(pr, n), uR = u('R'), uT = u('T'), uQ = u('Q'), uP = u('P'), uL = u('L');
-
-      // Bulbs hang off the legs of the three tiers: [base y, apex y, base radius, lean, turn].
-      const rnd = ((s) => () => (s = (s * 16807) % 2147483647) / 2147483647)(24);
-      const TIERS = [[.55, 1.5, .62, 0, 0], [1.15, 2.05, .46, -.07, .45], [1.7, 2.52, .31, .05, .9]];
-      const HUES = [[.94, .85, .56], [.77, .32, .23], [.31, .6, .48], [.42, .55, .75], [.94, .85, .56]];
-      const DEAD = new Set([3, 9, 16]), bulbs = [], cols = new Float32Array(63);
-      for (const [yb, ya, rb, lean, off] of TIERS) for (let j = 0; j < 7; j++) {
-        const s = .12 + .62 * rnd(), th = j * 2 * Math.PI / 7 - off, r = rb * (1 - s) + .035, i = bulbs.length;
-        bulbs.push({ p: [r * Math.cos(th) + lean * s, yb + s * (ya - yb) - .03, r * Math.sin(th)], dur: 2.6 + 3.6 * rnd(), at: 6 * rnd(), gain: .8 + .4 * rnd() });
-        HUES[i % 5].forEach((v, k) => { cols[i * 3 + k] = v * v; });
-      }
-      gl.uniform3fv(u('C'), cols);
-      // The weak flicker the CSS version had: [phase, brightness], held until the next step.
-      const FLICK = [[0, .22], [.41, .6], [.44, .25], [.63, .18], [.71, .5], [.73, .3], [.9, .2]];
-      // The bob: slow roll, a long hold leaning over, then one short lurch back. [phase, roll deg, heave m]
-      const BOB = [[0, -2, 0], [.38, 3.2, -.1], [.61, 3.5, -.11], [.66, -1.2, .035], [1, -2, 0]];
-      const EASE = [(x) => x * x * (3 - 2 * x), (x) => x, (x) => x * x * x, (x) => x * x * (3 - 2 * x)];
-      const swell = (t) => {   // height and slope of the swell under the buoy, as the shader has it
-        let h = 0, gx = 0, gz = 0;
-        for (let i = 0; i < 5; i++) {
-          const [kx, kz, w, a] = W[i], f = kz * -22 - w * t + i * 1.7, e = Math.exp(1.3 * (Math.sin(f) - 1)), g = 2 * a * e * 1.3 * Math.cos(f);
-          h += 2 * a * (e - .4); gx += g * kx; gz += g * kz;
-        }
-        return [h, gx, gz];
-      };
-      const Lf = new Float32Array(84), q = new Float32Array(9);
-      const size = () => {
-        const px = Math.round(Math.min(560, Math.min(innerWidth, innerHeight) * .82 * Math.min(devicePixelRatio || 1, 1.5)));
-        cv.width = cv.height = px; gl.viewport(0, 0, px, px); gl.uniform2f(uR, px, px);
-      };
-      size(); addEventListener('resize', size);
-      cv.addEventListener('webglcontextlost', () => { sea.dead = true; });
-      const draw = (now) => {
-        const s = (now - t0) / 1000, T = still ? 8 : s + 8, tb = still ? s / 3 : s;
-        let roll = 3.3, heave = -.1;
-        if (!still) {
-          const ph = (T / 7.4) % 1; let i = 0;
-          while (ph > BOB[i + 1][0]) i++;
-          const [p0, r0, h0] = BOB[i], [p1, r1, h1] = BOB[i + 1], k = EASE[i]((ph - p0) / (p1 - p0));
-          roll = r0 + (r1 - r0) * k; heave = h0 + (h1 - h0) * k;
-        }
-        const [h, gx, gz] = swell(T), th = Math.atan(gx) * .5 - roll * 2.2 * Math.PI / 180, fi = -Math.atan(gz) * .5;
-        const c = Math.cos(th), sn = Math.sin(th), cp = Math.cos(fi), sp = Math.sin(fi), py = h * .85 + heave;
-        q.set([c, sn, 0, -sn * cp, c * cp, sp, sn * sp, -c * sp, cp]);
-        const sag = .78 + .22 * Math.sin(tb * .37) * Math.sin(tb * .23 + 1);   // the whole string dims together now and then
-        bulbs.forEach((b, i) => {
-          const [x, y, z] = b.p, ph = ((tb + b.at) / b.dur) % 1;
-          let j = 0; while (j < FLICK.length - 1 && ph >= FLICK[j + 1][0]) j++;
-          let v = DEAD.has(i) ? 0 : FLICK[j][1] * b.gain * sag * 1.6;
-          if (i === 7 && Math.sin(tb * 31) * Math.sin(tb * 17) < .2) v *= .15;   // one that sputters
-          Lf.set([c * x - sn * cp * y + sn * sp * z, py + sn * x + c * cp * y - c * sp * z, -22 + sp * y + cp * z, v], i * 4);
-        });
-        gl.uniform1f(uT, T); gl.uniformMatrix3fv(uQ, false, q); gl.uniform3f(uP, 0, py, -22); gl.uniform4fv(uL, Lf);
-        gl.drawArrays(gl.TRIANGLES, 0, 3);
-      };
-      const sea = { draw, dead: false, end() { removeEventListener('resize', size); gl.getExtension('WEBGL_lose_context')?.loseContext(); } };
-      return sea;
-    })();
-    if (!sea) box.classList.add('flat');
-
-    const tick = (now) => {
-      const dt = Math.min(.25, (now - last) / 1000);
-      if (dt < (still ? .1 : .03)) { raf = requestAnimationFrame(tick); return; }   // ~30 fps; ~10 with reduced motion
-      last = now;
-      shown += (goal - shown) * (1 - Math.exp(-dt * (fast ? 9 : 2.6)));
-      if (goal - shown < .002) shown = goal;
-      drawArm(shown, now / 1000);
-      const v = Math.floor(shown * 100);
-      if (v !== pct) { pct = v; val.textContent = v + '%'; bar.setAttribute('aria-valuenow', v); }
-      if (sea && !sea.dead) sea.draw(now);
-      raf = requestAnimationFrame(tick);
-    };
-    tick(performance.now());   // the first frame now, before main.js gets going
-    const stop = () => { cancelAnimationFrame(raf); watch?.disconnect(); sea?.end(); };
+    const stop = () => { watch?.disconnect(); send({ end: true }); setTimeout(() => worker?.terminate(), 1000); };
 
     window.__loaded = () => {
       if (window.__loaded.done) return;
-      window.__loaded.done = true; goal = 1; fast = true;
+      window.__loaded.done = true; goal = 1; bar.setAttribute('aria-valuenow', 100); send({ goal: 1, fast: true });
       if (hold) return;
       setTimeout(() => { document.body.classList.add('loaded'); setTimeout(() => { box.remove(); stop(); }, 1500); },
         Math.max(450, 1600 - (performance.now() - t0)));
