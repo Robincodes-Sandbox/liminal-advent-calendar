@@ -4,14 +4,14 @@
  * Tight painted over them (materials in world/weathered.js). */
 import * as THREE from 'three/webgpu';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { uv, smoothstep, vec2, float, positionLocal, normalLocal, abs, min, max } from 'three/tsl';
+import { uv, smoothstep, vec2, vec3, float, positionLocal, normalLocal, abs, min, max, attribute, uniform, color, length } from 'three/tsl';
 import { seaWood, rustIron } from '../world/weathered.js';
 import { DOORS, BOX_W, BOX_H, DEPTH, PANEL, holeOf } from './layout.js';
 import { PALETTE } from '../horrors/kit.js';
+import { buildFoldingDoor, BOARD_T, boardCount } from './folding.js';
 
 const BEVEL = 0.035;
 const CLEAR = 0.012;          // gap between a door and its hole
-const DOOR_T = 0.08;          // door thickness
 const PANEL_BACK = -(PANEL + 2 * BEVEL);
 const CAVITY = 1.15;          // tray depth behind the panel
 
@@ -116,42 +116,42 @@ export function buildBox() {
   back.castShadow = back.receiveShadow = true;
   group.add(back);
 
-  // Inside each tray: the same iron, darker and less streaked, so a horror stands clear of it.
-  const trayMat = rustIron({ st: vec2(positionLocal.x.add(positionLocal.z.mul(0.7)), positionLocal.y.add(positionLocal.z.mul(0.4))), seed: 4, streak: 0.4, darken: 0.1 });
-  trayMat.side = THREE.BackSide;
+  // Inside each tray: the same iron, darker and less streaked, so a horror stands clear of it. Each
+  // tray has its own lamp level: a light hidden behind the top lip, bright while its horror is
+  // performing and for the newest open door, dim in the older ones (the director sets `lamp`).
+  const LAMP = color('#EFD98E');
+  const trayMatFor = (lamp, hh) => {
+    const m = rustIron({ st: vec2(positionLocal.x.add(positionLocal.z.mul(0.7)), positionLocal.y.add(positionLocal.z.mul(0.4))), seed: 4, streak: 0.4, darken: 0.1 });
+    m.side = THREE.BackSide;
+    const toLamp = positionLocal.sub(vec3(0, hh / 2, CAVITY / 2 - 0.18));
+    const fall = float(1).div(float(1).add(length(toLamp).div(0.42).pow(2)));
+    m.emissiveNode = LAMP.mul(lamp).mul(fall.mul(0.85).add(0.1));
+    return m;
+  };
   const doors = new Map();
 
   for (const d of DOORS) {
     const o = holeOf(d), hw = o.w + 2 * CLEAR, hh = o.h + 2 * CLEAR;
 
     // Tray: a box seen from inside, so its front face culls away and leaves the opening.
-    const tray = new THREE.Mesh(new THREE.BoxGeometry(hw, hh, CAVITY, 1, 1, 1), trayMat);
+    const lamp = uniform(0);
+    const tray = new THREE.Mesh(new THREE.BoxGeometry(hw, hh, CAVITY, 1, 1, 1), trayMatFor(lamp, hh));
     tray.position.set(o.x, o.y, PANEL_BACK - CAVITY / 2 + 0.001);
     tray.receiveShadow = true;
     tray.castShadow = false;
     group.add(tray);
 
-    // Door: hinged on its left edge.
+    // Door: upright boards that fold inward and stack against the left of the opening (folding.js).
     const hex = doorColour(d.day);
-    const pivot = new THREE.Group();
-    pivot.position.set(o.x - o.w / 2, o.y, -DOOR_T / 2 - 0.012);
-    const body = new THREE.Mesh(new RoundedBoxGeometry(o.w, o.h, DOOR_T, 2, 0.018),
-      seaWood({ p: vec2(positionLocal.x.add(positionLocal.z.mul(3)), positionLocal.y), size: [o.w, o.h], paint: hex, seed: d.day + 40, edgeWear: 2.5 }));
-    body.position.x = o.w / 2;
-    body.castShadow = body.receiveShadow = true;
+    const n = boardCount(o.w);
+    const bodyMat = seaWood({ p: attribute('doorP', 'vec2'), size: [o.w, o.h], planks: n, paint: hex, seed: d.day + 40, edgeWear: 2.5 });
     const num = numberTexture(d.day, o.w, o.h, hex);
-    const faceMat = seaWood({ p: uv().sub(0.5).mul(vec2(o.w - 0.03, o.h - 0.03)), size: [o.w - 0.03, o.h - 0.03], paint: hex, seed: d.day, number: num.tex, numberHex: num.ink });
-    const face = new THREE.Mesh(new THREE.PlaneGeometry(o.w - 0.03, o.h - 0.03), faceMat);
-    face.position.set(o.w / 2, 0, DOOR_T / 2 + 0.0015);
-    face.receiveShadow = true;
+    const faceMat = seaWood({ p: uv().sub(0.5).mul(vec2(o.w - 0.03, o.h - 0.03)), size: [o.w - 0.03, o.h - 0.03], planks: n, paint: hex, seed: d.day, number: num.tex, numberHex: num.ink });
     // the back of the door: bare boards with a ghost of the paint, the colour it bounces into the cavity
-    const inside = new THREE.Mesh(new THREE.PlaneGeometry(o.w - 0.05, o.h - 0.05),
-      seaWood({ p: uv().sub(0.5).mul(vec2(o.w - 0.05, o.h - 0.05)).mul(vec2(-1, 1)), size: [o.w - 0.05, o.h - 0.05], paint: pale(hex, 0.2), seed: d.day + 80, edgeWear: 3 }));
-    inside.position.set(o.w / 2, 0, -DOOR_T / 2 - 0.0015);
-    inside.rotation.y = Math.PI;
-    inside.receiveShadow = true;
-    pivot.add(body, face, inside);
-    for (const m of [body, face, inside]) m.userData.day = d.day;
+    const insideMat = seaWood({ p: uv().sub(0.5).mul(vec2(o.w - 0.05, o.h - 0.05)).mul(vec2(-1, 1)), size: [o.w - 0.05, o.h - 0.05], planks: n, paint: pale(hex, 0.2), seed: d.day + 80, edgeWear: 3 });
+    const door = buildFoldingDoor({ w: o.w, h: o.h, bodyMat, faceMat, insideMat, day: d.day });
+    const pivot = door.group;
+    pivot.position.set(o.x - o.w / 2, o.y, -BOARD_T / 2 - 0.012);
     group.add(pivot);
 
     // Where the horror lives: the centre of the opening, z = 0 at the panel's front face,
@@ -163,9 +163,12 @@ export function buildBox() {
     group.add(anchor);
 
     doors.set(d.day, {
-      ...d, hole: o, pivot, body, face, hex, anchor,
+      ...d, hole: o, pivot, door, hex, anchor, lamp, scale,
+      lampAt: new THREE.Vector3(o.x, o.y + o.h / 2 - 0.1, PANEL_BACK - 0.16),
       cavity: { w: o.w / scale, h: o.h / scale, d: (CAVITY - PANEL_BACK) / scale },
-      pickables: [body, face],
+      // the door in horror units, for kit.keepOut: its frame origin is the hinge, at the door's mid thickness
+      doorFrame: { x: -o.w / 2 / scale, z: (-BOARD_T / 2 - 0.012) / scale, unit: 1 / scale },
+      pickables: door.pickables,
     });
   }
 

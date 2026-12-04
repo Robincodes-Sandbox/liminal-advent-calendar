@@ -4,7 +4,7 @@
  * the frame time), ?still pauses drift, ?webgl forces the WebGL 2 backend. */
 import * as THREE from 'three/webgpu';
 import { buildBox } from './calendar/box.js';
-import { makeDirector, loadOpened } from './calendar/doors.js';
+import { makeDirector, loadOpened, LAMP_OLD } from './calendar/doors.js';
 import { DOORS, BOX_W, BOX_H } from './calendar/layout.js';
 import { makeAdapter } from './render/adapt.js';
 import { makePipeline } from './render/pipeline.js';
@@ -54,6 +54,11 @@ const rim = new THREE.DirectionalLight('#F2C79A', 0.6);
 rim.position.set(8, -3, -6);
 scene.add(rim);
 
+// One real lamp, inside whichever door is performing: hidden behind the top lip of its opening,
+// warm, no shadow. The other open doors glow from their tray material alone (box.js).
+const lamp = new THREE.PointLight('#F3DC92', 0, 3.2, 1.6);
+lamp.castShadow = false;
+
 const world = buildVoid(scene);
 
 // The calendar floats in a holder group: the holder drifts, the calendar turns to the pointer.
@@ -61,6 +66,7 @@ const holder = new THREE.Group();
 scene.add(holder);
 const { group: calendar, doors } = buildBox();
 holder.add(calendar);
+calendar.add(lamp);
 
 const fit = () => {
   const aspect = innerWidth / innerHeight;
@@ -181,6 +187,9 @@ renderer.setAnimationLoop((ms) => {
   key.position.set(-7 - smoothP.x * 3, 9 + smoothP.y * 2, 11);
 
   director.update(dt);
+  const lit = director.litDay();
+  if (lit) { lamp.position.copy(doors.get(lit.day).lampAt); lamp.intensity = 7 * Math.max(0, (lit.lamp - LAMP_OLD) / (1 - LAMP_OLD)) * doors.get(lit.day).scale; }
+  else lamp.intensity = 0;
 
   // The camera leans in towards an opening door: it starts in the door's held beat, before the
   // swing, comes in slowly and evenly over 3 s, holds while the horror performs and for a beat
@@ -233,7 +242,7 @@ window.__advent = {
   tierLog: () => adapt.probe?.() ?? null,
   frames: () => stats(frames),
   backend: () => (renderer.backend.isWebGPUBackend ? 'webgpu' : 'webgl2'),
-  pipe, scene, camera, doors, director, lights: { key, hemi, rim }, camHome: CAM_HOME, lookHome: LOOK_HOME,
+  pipe, scene, camera, doors, director, lights: { key, hemi, rim, lamp }, camHome: CAM_HOME, lookHome: LOOK_HOME,
 };
 
 if (params.has('day')) {

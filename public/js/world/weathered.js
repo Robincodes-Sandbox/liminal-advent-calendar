@@ -57,10 +57,10 @@ const SALT = color('#D9D6C6');
  * the face, for edge wear. paint: hex or null for bare wood. number: optional canvas texture whose
  * alpha is the painted day number, in numberHex.
  */
-export function seaWood({ p, size = [1, 1], paint = null, seed = 0, number = null, numberHex = '#1A1C24', edgeWear = 1 }) {
+export function seaWood({ p, size = [1, 1], planks: plankCount = 0, paint = null, seed = 0, number = null, numberHex = '#1A1C24', edgeWear = 1 }) {
   const m = new THREE.MeshStandardNodeMaterial({ roughness: 0.9, metalness: 0 });
   const [w, h] = size;
-  const planks = Math.max(1, Math.round(w / 0.36));
+  const planks = plankCount || Math.max(1, Math.round(w / 0.36));
   const pw = w / planks;
   const sd = seed * 3.17;
 

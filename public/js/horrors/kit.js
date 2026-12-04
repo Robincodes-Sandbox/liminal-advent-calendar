@@ -75,12 +75,9 @@ function printMask(kind, scale) {
  * @param {object} o
  * @param {number} o.day       the door's day, 1 to 24
  * @param {{w:number,h:number,d:number}} o.cavity  the cavity in horror units (see the contract)
+ * @param {{x0:number,x1:number,z0:number,z1:number}} [o.fold]  the door's boards, live (doors.js)
  */
-/** How far an open door swings (radians) and how thick it is, in horror units of a 1 x 1 door. */
-export const OPEN_ANGLE = 1.95;
-const DOOR_T = 0.1;
-
-export function makeKit({ day, cavity }) {
+export function makeKit({ day, cavity, fold = null }) {
   const u = {
     grey: uniform(0),      // 0 alive, 1 greyed static form; the lifecycle drives it
     dissolve: uniform(0),  // 0 to 1: transient parts are eaten away; the lifecycle drives it
@@ -212,11 +209,10 @@ export function makeKit({ day, cavity }) {
 
 
   /* Keep a point (a tube control point, a part's centre) of radius r off every solid surface: the
-   * cavity walls and back, the calendar's front face outside the opening, and the open door leaf
-   * (hinged on the left edge, swung out to OPEN_ANGLE). Moves v in place and returns it. Call it
-   * on every point you pose while the horror can reach those surfaces. */
-  const LEAF = { x: Math.cos(OPEN_ANGLE), z: Math.sin(OPEN_ANGLE) };   // along the open leaf
-  const LEAF_N = { x: LEAF.z, z: -LEAF.x };                           // its normal, towards the opening
+   * cavity walls and back, the calendar's front face outside the opening, and the door's boards
+   * where they are right now (they fold inward and stack against the left of the opening; `fold`
+   * is their bounding box in horror units, kept current by the director). Moves v in place and
+   * returns it. Call it on every point you pose while the horror can reach those surfaces. */
   function keepOut(v, r = 0) {
     const w2 = cavity.w / 2, h2 = cavity.h / 2;
     const fx = Math.max(0, w2 - r), fy = Math.max(0, h2 - r);
@@ -229,14 +225,12 @@ export function makeKit({ day, cavity }) {
     } else if (v.z < r && !inFoot) {
       v.z = r;                                    // rest on the front face, never sink into it
     }
-    // the door leaf, a slab of thickness DOOR_T standing out from the hinge at x = -w/2
-    const hx = v.x + w2, along = (hx * LEAF.x + v.z * LEAF.z) / cavity.w;
-    if (Math.abs(v.y) <= h2 + r && along > -r / cavity.w && along < 1 + r / cavity.w) {
-      const d = hx * LEAF_N.x + v.z * LEAF_N.z, clear = r + DOOR_T / 2;
-      if (Math.abs(d) < clear) {
-        const push = (d >= 0 ? clear : -clear) - d;
-        v.x += LEAF_N.x * push; v.z += LEAF_N.z * push;
-      }
+    // the folded boards: out of their box by the shortest way that is not into the left wall
+    if (fold && Math.abs(v.y) <= h2 + r && v.x < fold.x1 + r && v.z > fold.z0 - r && v.z < fold.z1 + r) {
+      const right = fold.x1 + r - v.x, deeper = v.z - (fold.z0 - r), front = fold.z1 + r - v.z;
+      if (right <= deeper && right <= front) v.x = fold.x1 + r;
+      else if (deeper <= front && fold.z0 - r > -cavity.d + r) v.z = fold.z0 - r;
+      else v.z = fold.z1 + r;
     }
     return v;
   }

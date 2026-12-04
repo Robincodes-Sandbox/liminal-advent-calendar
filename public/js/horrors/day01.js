@@ -1,14 +1,27 @@
-/* Day 1: a knot of tentacles behind the door. They shoot out of the opening, flail and slap the
- * air for a few seconds, then draw back in and curl up around the small eye they grow from.
- * Static form: seven short coiled stubs around a closed-ish eye, all inside the cavity. */
+/* Day 1: a knot of tentacles round an eye. The eye opens first, already looking at you. Then the
+ * tentacles feel their way out of the opening, slowly, and lay themselves over the front of the
+ * calendar. Everything stops for a beat; then, in a few frames, every tentacle is somewhere else.
+ * They carry on as if nothing happened, and draw back in.
+ * Static form: seven short coiled stubs round an eye that stays half open. */
 
 const COUNT = 7;
 const POINTS = 14;       // control points per tentacle
 const SUCKERS = 9;       // per tentacle
 
+// The tentacles' own clock: slow, then held still, then a jump, then slow again.
+const HOLD_AT = 2.15, HOLD_FOR = 0.75, JUMP = 1.4, JUMP_TIME = 0.07;
+function motionTime(t) {
+  if (t < HOLD_AT) return t;
+  if (t < HOLD_AT + HOLD_FOR) return HOLD_AT;
+  const after = t - HOLD_AT - HOLD_FOR;
+  // three or four frames of stepped movement, not an ease
+  const jump = after < JUMP_TIME ? Math.floor((after / JUMP_TIME) * 3) / 3 : 1;
+  return HOLD_AT + JUMP * jump + after * 0.6;
+}
+
 export default {
   name: 'The knot',
-  presentFor: 4.2,
+  presentFor: 4.8,
 
   build(kit) {
     const { THREE, PALETTE, ease, smooth, clamp01, lerp, cavity } = kit;
@@ -16,108 +29,132 @@ export default {
     const root = new THREE.Group();
 
     const backZ = -cavity.d * 0.82;
-    const body = kit.mat(PALETTE.purple, { rough: 0.62, print: 'dots', printScale: 22 });
+    const body = kit.mat(kit.blend(PALETTE.purple, PALETTE.slate, 0.25), { rough: 0.55, print: 'dots', printScale: 26 });
+    const underside = kit.mat(kit.tint(PALETTE.purple, 0.35), { rough: 0.6 });
     const sucker = kit.mat(PALETTE.bone, { rough: 0.7 });
-    const tip = kit.mat(kit.tint(PALETTE.purple, 0.25), { rough: 0.6 });
 
-    // The eye the tentacles grow from: bone sclera, amber iris that glows, ink pupil, two lids.
+    // The eye: a bone ball, a thin amber ring, and a long horizontal slit for a pupil. It does not blink.
     const eye = new THREE.Group();
     eye.position.set(0, 0, backZ + 0.08);
-    const sclera = kit.mesh(new THREE.SphereGeometry(0.15, 32, 24), kit.mat(PALETTE.bone, { rough: 0.35 }));
-    const iris = kit.mesh(new THREE.CircleGeometry(0.085, 32), kit.mat(PALETTE.amber, { rough: 0.4, emissive: 0.9 }));
-    iris.position.z = 0.1485;
-    const pupil = kit.mesh(new THREE.CircleGeometry(0.038, 24), kit.mat(PALETTE.ink, { rough: 0.3 }));
-    pupil.position.z = 0.1495;
+    const sclera = kit.mesh(new THREE.SphereGeometry(0.14, 40, 28), kit.mat(PALETTE.bone, { rough: 0.3 }));
+    const iris = kit.mesh(new THREE.RingGeometry(0.05, 0.078, 48), kit.mat(PALETTE.amber, { rough: 0.4, emissive: 0.35 }));
+    iris.position.z = 0.1395;
+    const irisDisc = kit.mesh(new THREE.CircleGeometry(0.05, 40), kit.mat(kit.shade(PALETTE.amber, 0.35), { rough: 0.5 }));
+    irisDisc.position.z = 0.1392;
+    const pupil = kit.mesh(new THREE.CircleGeometry(0.05, 32), kit.mat(PALETTE.ink, { rough: 0.25 }));
+    pupil.scale.set(1.15, 0.16, 1);
+    pupil.position.z = 0.1398;
     const look = new THREE.Group();
-    look.add(sclera, iris, pupil);
-    const lidMat = kit.mat(kit.shade(PALETTE.purple, 0.15), { rough: 0.7, side: 'double' });
-    const lidGeo = new THREE.SphereGeometry(0.162, 32, 12, 0, Math.PI * 2, 0, Math.PI / 2);
+    look.add(sclera, irisDisc, iris, pupil);
+    const lidMat = kit.mat(kit.shade(PALETTE.purple, 0.2), { rough: 0.6, side: 'double' });
+    const lidGeo = new THREE.SphereGeometry(0.152, 40, 12, 0, Math.PI * 2, 0, Math.PI / 2);
     const lidTop = kit.mesh(lidGeo, lidMat), lidBot = kit.mesh(lidGeo, lidMat);
     lidBot.rotation.x = Math.PI;
     eye.add(look, lidTop, lidBot);
     root.add(eye);
 
-    // Tentacles: each with its own root on a ring round the eye, its own rhythm and side.
+    // Tentacles: rooted on a ring round the eye, leaving the opening on every side but the hinge
+    // side, where the open door stands.
     const arms = [];
     for (let i = 0; i < COUNT; i++) {
-      const a = (i / COUNT) * Math.PI * 2 + r.range(-0.2, 0.2);
-      const thick = r.range(0.055, 0.075);
-      const m = kit.tube(i % 3 === 0 ? tip : body, { segments: 48, radial: 12, radius: (s) => thick * Math.pow(1 - s, 0.8) + 0.006 });
+      const a = -2.2 + (i / (COUNT - 1)) * 4.4 + r.range(-0.12, 0.12);
+      const thick = r.range(0.042, 0.056);
+      const radius = (s) => thick * Math.pow(1 - s, 1.1) + 0.004;
+      const m = kit.tube(i % 3 === 0 ? underside : body, { segments: 64, radial: 12, radius });
       const suckers = kit.instanced(new THREE.CylinderGeometry(1, 0.8, 0.5, 12), sucker, SUCKERS);
       root.add(m, suckers);
+      const c = Math.cos(a), sn = Math.sin(a);
+      // where it crosses the lip of the opening
+      const toRim = Math.min((cavity.w / 2 - 0.07) / Math.max(1e-3, Math.abs(c)), (cavity.h / 2 - 0.07) / Math.max(1e-3, Math.abs(sn)));
       arms.push({
-        m, suckers, a,
-        base: new THREE.Vector3(Math.cos(a) * 0.17, Math.sin(a) * 0.17, backZ + 0.04),
-        len: r.range(2.0, 2.8),
+        m, suckers, a, c, sn, radius, thick,
+        base: new THREE.Vector3(c * 0.2, sn * 0.2, backZ + 0.04),
+        rim: new THREE.Vector3(c * toRim, sn * toRim, 0.02),
+        out: r.range(0.75, 1.0),          // how far it crawls over the face
         stub: r.range(0.42, 0.55),
-        speed: r.range(5.5, 8.5),
+        speed: r.range(0.55, 0.85),
         phase: r.range(0, 6.28),
-        delay: r.range(0, 0.25),
+        delay: r.range(0.35, 1.1),
+        lift: r.range(0.18, 0.3),
         curl: r.sign() * r.range(0.5, 0.7),
-        thick,
         pts: Array.from({ length: POINTS }, () => new THREE.Vector3()),
+        coil: Array.from({ length: POINTS }, () => new THREE.Vector3()),
       });
     }
 
     const dir = new THREE.Vector3(), m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), sc = new THREE.Vector3();
-    const up = new THREE.Vector3(0, 1, 0), out = new THREE.Vector3();
+    const up = new THREE.Vector3(0, 1, 0), out = new THREE.Vector3(), at = new THREE.Vector3();
 
-    function poseArm(arm, t, live) {
-      // live: 1 while present, 0 at the static form. Everything time-driven is scaled by it.
-      const shoot = ease.outBack(clamp01((t - arm.delay) / 0.55), 1.4);
-      const length = lerp(arm.stub, arm.len * shoot, live);
-      const step = length / (POINTS - 1);
-      // heading: out of the door and away from the eye, drooping as it reaches
-      let yaw = Math.cos(arm.a) * lerp(0.4, 0.75, live);
-      let pitch = Math.sin(arm.a) * lerp(0.4, 0.6, live);
-      arm.pts[0].copy(arm.base);
+    // The static pose: a short coiled stub inside the cavity.
+    function coilPose(arm) {
+      const step = arm.stub / (POINTS - 1);
+      let yaw = arm.c * 0.4, pitch = arm.sn * 0.4;
+      arm.coil[0].copy(arm.base);
       for (let k = 1; k < POINTS; k++) {
-        const f = k / (POINTS - 1);
-        const wave = Math.sin(t * arm.speed - k * 0.55 + arm.phase) * 0.32 * f * live;
-        const wave2 = Math.cos(t * arm.speed * 0.7 - k * 0.4 + arm.phase * 1.3) * 0.22 * f * live;
-        // the coil: strong when static, a lazy curl at the tip when alive
-        const coil = arm.curl * (lerp(0.75, 0.12, live) * (0.3 + f));
-        yaw += (wave + coil * Math.sin(arm.a + 1.2));
-        pitch += (wave2 + coil * Math.cos(arm.a + 1.2)) - 0.035 * f * live;
+        const f = k / (POINTS - 1), coil = arm.curl * 0.75 * (0.3 + f);
+        yaw += coil * Math.sin(arm.a + 1.2);
+        pitch += coil * Math.cos(arm.a + 1.2);
         dir.set(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch));
-        arm.pts[k].copy(arm.pts[k - 1]).addScaledVector(dir, step);
+        arm.coil[k].copy(arm.coil[k - 1]).addScaledVector(dir, step);
+        if (arm.coil[k].z > -0.06) arm.coil[k].z = -0.06;
       }
-      // keep the static stubs inside the box: pull points back behind the opening
-      if (live < 1) for (const v of arm.pts) {
-        const lim = lerp(-0.06, 3, live);
-        if (v.z > lim) v.z = lim;
-        const w = lerp(cavity.w * 0.46, 3, live), h = lerp(cavity.h * 0.46, 3, live);
-        v.x = Math.max(-w, Math.min(w, v.x)); v.y = Math.max(-h, Math.min(h, v.y));
+    }
+
+    // The live pose: from the root, forward to the lip, over it, and out across the face,
+    // swaying in the plane of the face, the tip lifting off it to feel the air.
+    const inLen = (arm) => arm.base.distanceTo(arm.rim);
+    function livePoint(arm, sAlong, mt, v) {
+      const L1 = inLen(arm);
+      if (sAlong <= L1) return v.lerpVectors(arm.base, arm.rim, sAlong / L1);
+      const o = sAlong - L1, f = o / arm.out;
+      const sway = Math.sin(mt * arm.speed - o * 3.2 + arm.phase) * 0.16 * f;
+      const x = arm.rim.x + arm.c * o - arm.sn * sway;
+      const y = arm.rim.y + arm.sn * o + arm.c * sway;
+      const lift = arm.lift * smooth(0.55, 1, f) * (0.6 + 0.4 * Math.sin(mt * arm.speed * 0.7 + arm.phase));
+      return v.set(x, y, arm.thick + 0.012 + lift);
+    }
+
+    function poseArm(arm, t, mt, live) {
+      const reach = ease.inOutCubic(clamp01((t - arm.delay) / 2.0));
+      const total = (inLen(arm) + arm.out) * lerp(0.08, 1, reach);
+      for (let k = 0; k < POINTS; k++) {
+        livePoint(arm, (k / (POINTS - 1)) * total, mt, at);
+        arm.pts[k].lerpVectors(arm.coil[k], at, live);
       }
+      // never through the walls, the face or the door
+      for (let k = 1; k < POINTS; k++) kit.keepOut(arm.pts[k], arm.radius(k / (POINTS - 1)) + 0.01);
       arm.m.setPoints(arm.pts);
-      // suckers along the inside of the curl
+      // suckers along the underside
       for (let s = 0; s < SUCKERS; s++) {
         const u = 0.14 + (s / (SUCKERS - 1)) * 0.66;
         const fr = arm.m.frameAt(u);
         out.copy(fr.n).negate();
         const size = fr.r * 0.42;
         q.setFromUnitVectors(up, out);
-        m4.compose(dir.copy(fr.p).addScaledVector(out, fr.r * 0.92), q, sc.set(size, size * 0.6, size));
+        m4.compose(at.copy(fr.p).addScaledVector(out, fr.r * 0.92), q, sc.set(size, size * 0.6, size));
         arm.suckers.setMatrixAt(s, m4);
       }
       arm.suckers.instanceMatrix.needsUpdate = true;
     }
+    for (const arm of arms) coilPose(arm);
 
     return {
       root,
       update(s) {
         const live = 1 - ease.inOutCubic(s.settle);
         const t = s.phase === 'static' ? 0 : s.t;
-        for (const arm of arms) poseArm(arm, t, live);
-        // the eye darts about while alive and settles half shut
-        const dart = live > 0 ? Math.floor(t * 2.2) : 0;
-        look.rotation.y = (Math.sin(dart * 12.9898) * 0.45) * live;
-        look.rotation.x = (Math.sin(dart * 78.233) * 0.3) * live;
-        const blink = live * (Math.abs(Math.sin(t * 1.7)) > 0.97 ? 1 : 0);
-        const open = lerp(0.55, 1.05, live) - blink * 0.9;
+        const mt = motionTime(t);
+        for (const arm of arms) poseArm(arm, t, mt, live);
+        // The eye opens slowly before anything else moves, and looks straight out. When the
+        // tentacles jump it is suddenly looking past you, over your left shoulder, for a moment.
+        const opened = smooth(0.0, 0.9, t);
+        const away = t > HOLD_AT + HOLD_FOR && t < HOLD_AT + HOLD_FOR + 0.9 ? 1 : 0;
+        look.rotation.y = -0.38 * away * live;
+        look.rotation.x = 0.12 * away * live;
+        const open = lerp(0.5, lerp(0.15, 0.9, opened), live);
         lidTop.rotation.x = -open * 0.75;
         lidBot.rotation.x = Math.PI + open * 0.75;
-        eye.scale.setScalar(lerp(0.85, 1.15, live) + Math.sin(t * 9) * 0.03 * live);
+        eye.scale.setScalar(lerp(0.85, 1, live));
       },
     };
   },

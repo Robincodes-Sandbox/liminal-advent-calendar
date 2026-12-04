@@ -2,11 +2,10 @@
  * greyed static form, then static and frozen. The director owns the timeline and drives each
  * horror's kit uniforms; the horror module only builds geometry and poses it from the state it
  * is handed. See docs/HORROR-CONTRACT.md. */
-import { makeKit, ease, smooth, clamp01, OPEN_ANGLE } from '../horrors/kit.js';
-export { OPEN_ANGLE };
+import { makeKit, ease, smooth, clamp01 } from '../horrors/kit.js';
 
-/** The door's openness (0..1) at time t: it gives a crack, holds as if something is deciding, then
- * swings slowly open, slowing hard as it reaches the stop. No bounce. */
+/** The door's fold (0..1) at time t: the boards give a crack, hold as if something is deciding, then
+ * fold slowly inward, slowing hard as they stack against the side. No bounce, nothing comes outward. */
 function swing(t) {
   const give = 0.05 * smooth(0, 0.35, t);
   const k = clamp01((t - 0.75) / (DOOR_TIME - 0.75));
@@ -15,9 +14,11 @@ function swing(t) {
 }
 
 const DOOR_TIME = 2.8;            // seconds for the swing: a give, a held beat, a slow heavy swing
-const HORROR_DELAY = 1.9;         // seconds into the swing before the horror starts (the leaf is mostly clear)
+const HORROR_DELAY = 1.9;         // seconds into the fold before the horror starts (kit.keepOut follows the boards)
 export const SETTLE_TIME = 1.6;   // seconds from present to static
 const STORE = 'liminal-advent:opened';
+// Lamp levels inside an open door: bright while its horror performs, dim once it is static.
+export const LAMP_ACTIVE = 1, LAMP_OLD = 0.2;
 
 const placeholder = {
   name: 'Something not yet arrived',
@@ -62,7 +63,8 @@ export function makeDirector({ doors, onEvent = () => {} }) {
   function runtimeFor(day) {
     let r = live.get(day);
     if (!r) {
-      r = { day, phase: 'closed', door: 0, doorT: 0, t: 0, hover: 0, rattle: 0, horror: null, module: null, frozen: false };
+      r = { day, phase: 'closed', door: 0, doorT: 0, t: 0, hover: 0, rattle: 0, horror: null, module: null, frozen: false,
+        lamp: 0, foldBox: { x0: 0, x1: 0, z0: 0, z1: 0 } };
       live.set(day, r);
     }
     return r;
@@ -71,7 +73,7 @@ export function makeDirector({ doors, onEvent = () => {} }) {
   async function mount(r) {
     const d = doors.get(r.day);
     const mod = await loadHorror(r.day);
-    const kit = makeKit({ day: r.day, cavity: d.cavity });
+    const kit = makeKit({ day: r.day, cavity: d.cavity, fold: r.foldBox });
     let h;
     try { h = mod.build(kit); } catch (e) { console.error(`day ${r.day} build:`, e); h = placeholder.build(kit); r.module = placeholder; }
     r.module = r.module || mod;
@@ -101,6 +103,8 @@ export function makeDirector({ doors, onEvent = () => {} }) {
     await mount(r);
     if (instant) {
       r.door = 1;
+      r.lamp = LAMP_OLD;
+      setDoor(r, doors.get(day), 1);
       r.phase = 'static';
       pose(r, 'static', r.presentFor + SETTLE_TIME, 0);
       r.frozen = true;
@@ -110,6 +114,13 @@ export function makeDirector({ doors, onEvent = () => {} }) {
     }
     opened.add(day); saveOpened(opened);
     return true;
+  }
+
+  /** Fold a door to k and record where its boards are, in horror units, for kit.keepOut. */
+  function setDoor(r, d, k) {
+    const b = d.door.setFold(k), f = d.doorFrame, u = f.unit;
+    r.foldBox.x0 = f.x + b.x0 * u; r.foldBox.x1 = f.x + b.x1 * u;
+    r.foldBox.z0 = f.z + b.z0 * u; r.foldBox.z1 = f.z + b.z1 * u;
   }
 
   function rattle(day) { runtimeFor(day).rattle = 1; }
@@ -125,9 +136,14 @@ export function makeDirector({ doors, onEvent = () => {} }) {
       }
       r.hover += ((r.hoverTarget || 0) - r.hover) * Math.min(1, dt * 10);
       r.rattle = Math.max(0, r.rattle - dt * 1.6);
-      const shake = r.rattle > 0 ? Math.sin(r.rattle * 60) * 0.035 * r.rattle : 0;
-      const ajar = r.phase === 'closed' ? r.hover * 0.07 : 0;
-      d.pivot.rotation.y = -(r.door * OPEN_ANGLE + ajar + shake);
+      // hover parts the boards a crack; a locked door's boards knock against their catch
+      const shake = r.rattle > 0 ? Math.abs(Math.sin(r.rattle * 60)) * 0.03 * r.rattle : 0;
+      const ajar = r.phase === 'closed' ? r.hover * 0.045 : 0;
+      setDoor(r, d, Math.min(1, r.door + ajar + shake));
+      // the lamp inside: up with the fold, held while the horror is live, down to a glow once static
+      const lampTo = r.phase === 'closed' ? 0 : r.frozen ? LAMP_OLD : LAMP_ACTIVE * smooth(0.6, DOOR_TIME, r.doorT);
+      r.lamp += (lampTo - r.lamp) * Math.min(1, dt * (r.frozen ? 0.8 : 3));
+      d.lamp.value = r.lamp;
 
       if (!r.horror || r.frozen) continue;
       r.t += dt;
@@ -144,7 +160,7 @@ export function makeDirector({ doors, onEvent = () => {} }) {
   /** What is going on, for the debug API and recorded verification. */
   function state() {
     return [...live.values()].map((r) => ({
-      day: r.day, phase: r.phase, t: +r.t.toFixed(3), door: +r.door.toFixed(3),
+      day: r.day, phase: r.phase, t: +r.t.toFixed(3), door: +r.door.toFixed(3), lamp: +r.lamp.toFixed(3),
       name: r.module?.name || null, frozen: r.frozen,
       grey: r.kit ? +r.kit.uniforms.grey.value.toFixed(3) : 0,
     }));
@@ -153,5 +169,8 @@ export function makeDirector({ doors, onEvent = () => {} }) {
   function isActive() { for (const r of live.values()) if ((r.horror && !r.frozen) || r.rattle > 0 || Math.abs((r.hoverTarget || 0) - r.hover) > 0.001 || (r.phase !== 'closed' && r.doorT < DOOR_TIME)) return true; return false; }
   function activeDay() { let best = null; for (const r of live.values()) if (r.horror && !r.frozen && r.t >= 0 && (!best || r.t < best.t)) best = r; return best; }
 
-  return { open, rattle, hover, update, state, opened, isActive, activeDay, runtimeFor };
+  /** The brightest lamp, for the one real light; it fades to nothing as that door's lamp drops to the old glow. */
+  function litDay() { let best = null; for (const r of live.values()) if (r.lamp > LAMP_OLD + 0.005 && (!best || r.lamp > best.lamp)) best = r; return best; }
+
+  return { open, rattle, hover, update, state, opened, isActive, activeDay, litDay, runtimeFor };
 }

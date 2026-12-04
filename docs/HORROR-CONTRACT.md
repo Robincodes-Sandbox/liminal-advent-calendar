@@ -29,7 +29,7 @@ last call is `update` with `s.settle === 1`.
 
 | field | meaning |
 |---|---|
-| `s.t` | seconds since the horror started. It starts 1.9 s into a 2.8 s door swing, while the leaf is still crossing the left part of the opening, so keep the first 0.5 s inside the cavity |
+| `s.t` | seconds since the horror started. It starts 1.9 s into the 2.8 s door fold, while the boards are still folding back across the left of the opening; `kit.keepOut` follows them |
 | `s.dt` | seconds since the last frame (0 on the static call) |
 | `s.phase` | `'present'` (t < presentFor), `'settle'` (the next 1.6 s), `'static'` |
 | `s.settle` | 0 while present, rising 0 to 1 through settle, 1 when static |
@@ -51,12 +51,18 @@ on the front face of the calendar.
   - Outside the opening, nothing may go behind the calendar's front face: wherever |x| > w/2 or
     |y| > h/2, z must be at least the part's radius. Things leaving the box go out through the opening,
     then can lie on or slide over the front face, resting on it rather than sinking into it.
-  - The open door: it is hinged on the left edge and swings out to 1.95 rad, so its leaf stands out to
-    the left of the opening, from (x = -w/2, z = 0) towards (x = -w/2 + w*cos(1.95), z = w*sin(1.95)),
-    the full door height. Keep clear of that slab.
+  - The door: nothing swings outward any more (Robin, 2026-12-04: *"nothing swings outwards"*). Each
+    door is a row of upright boards that fold inward like a concertina and stack against the left side
+    of the opening, inside the cavity: fully open, the stack is about a quarter of a 1-wide door across
+    and about 0.3 deep, from x = -w/2. `kit.keepOut` knows where the boards are on every frame, so a
+    horror that calls it never passes through them. Static forms should leave that strip clear.
   - Your own parts should not interpenetrate either (a tentacle through the eye, petals through each
     other). Clamp control points with the part's radius, not just its centre line.
 - The camera leans in towards the open door while a horror is present.
+- Light (Robin, 2026-12-04: *"a bright light on the inside of any that are active. dimmer light on older
+  open days"*): a warm lamp hidden behind the top lip of the opening lights the active door's cavity
+  brightly, and fades to a dim glow once the horror is static. Horrors are lit from above-front inside
+  the box, so an eye or a face turned up into it catches the light.
 
 ## The static form
 
@@ -93,7 +99,7 @@ automatically.
   `tube.setPoints(vec3[])` each frame with a few control points; `tube.frameAt(u)` gives the point,
   tangent, normal, binormal and radius there, to hang suckers, spines or eyes on.
 - `kit.keepOut(v, r)`: moves point `v` (radius `r`) off every solid surface: the cavity walls and back,
-  the front face outside the opening, and the open door leaf. Run it on every tube control point and
+  the front face outside the opening, and the folded door boards where they are that frame. Run it on every tube control point and
   every part centre you pose; it is the no-clipping rule in one call. Your own parts colliding with
   each other are still yours to prevent.
 - `kit.rng(seed)` (seeded: `()`, `.range(a, b)`, `.pick(arr)`, `.sign()`), `kit.noise1(x, seed)`,
