@@ -15,6 +15,7 @@ import { beamLight } from './world/lighthouse.js';
 import { buildEncrust } from './world/encrust.js';
 import { updateAtmosphere } from './world/atmosphere.js';
 import { PALETTE, tint } from './horrors/kit.js';
+import { setReliefTier } from './calendar/relief.js';
 
 const params = new URLSearchParams(location.search);
 if (params.has('reset')) localStorage.removeItem('liminal-advent:opened');
@@ -45,9 +46,13 @@ camera.position.copy(CAM_HOME);
 // Light: a weak moon from the top left as the key, a cold dim fill from the cloud and a darker one
 // off the sea, and the lighthouse behind to the right, which brightens the box's edge each time a
 // beam comes round. Kept close to neutral: a strongly tinted key greys the blue and purple doors.
-const hemi = new THREE.HemisphereLight('#C9D3E0', '#3A3446', 0.95);
+// Sky and key at 60% of what they were (Robin: "lower light level overall about 40%"), so the
+// pointer lamp below carries the scene; the door lamps keep their own levels.
+const DIM = 0.6;
+const hemi = new THREE.HemisphereLight('#C9D3E0', '#3A3446', 0.95 * DIM);
 scene.add(hemi);
-const key = new THREE.DirectionalLight('#E6ECF2', 2.9);
+const key = new THREE.DirectionalLight('#E6ECF2', 2.9 * DIM);
+key.userData.reliefShadow = true; // the surface relief shadows itself from this light (calendar/relief.js)
 key.position.set(-7, 9, 11);
 key.castShadow = true;
 key.shadow.mapSize.set(2048, 2048);
@@ -76,6 +81,61 @@ const { group: calendar, doors } = buildBox();
 holder.add(calendar);
 calendar.add(buildEncrust().group);
 calendar.add(lamp);
+
+// The pointer lamp: a weak hand-held lamp a short way out in front of the calendar's face, aimed
+// where the pointer ray meets it. Warm, short falloff, a modest shadow map; the surface relief
+// shadows itself from it too. It lives in the calendar's frame, so it rides with the box as it
+// turns. Mouse: it fades in over the page and out when the pointer leaves. Touch: it stays on,
+// at the centre until the first touch, then at the last one.
+const torch = new THREE.SpotLight('#FFC27A', 0, 5, 1.3, 0.9, 2);
+torch.castShadow = true;
+torch.shadow.mapSize.set(512, 512);
+torch.shadow.radius = 3;
+torch.shadow.autoUpdate = false; // redrawn in updateTorch, only while it is lit
+torch.shadow.bias = -0.0006;
+torch.shadow.normalBias = 0.02;
+Object.assign(torch.shadow.camera, { near: 0.3, far: 3 });
+torch.userData.reliefShadow = true;
+calendar.add(torch, torch.target);
+const TORCH = { power: 5, out: 1.1, margin: 0.7 };
+const torchNdc = new THREE.Vector2(), torchAt = new THREE.Vector3(0, 0, TORCH.out), torchGoal = new THREE.Vector3(0, 0, TORCH.out);
+const torchRay = new THREE.Raycaster(), torchPlane = new THREE.Plane(), torchHit = new THREE.Vector3(), _q = new THREE.Quaternion();
+const torchTouch = matchMedia('(pointer: coarse)').matches;
+let torchWant = torchTouch ? 1 : 0, torchK = 0, torchTick = 0;
+const torchShot = new THREE.Vector3(0, 0, -1);
+const aimTorch = (ev) => {
+  torchNdc.set((ev.clientX / innerWidth) * 2 - 1, -(ev.clientY / innerHeight) * 2 + 1);
+  if (ev.pointerType === 'mouse') torchWant = 1;
+};
+addEventListener('pointermove', aimTorch);
+addEventListener('pointerdown', aimTorch);
+addEventListener('pointerout', (ev) => { if (!ev.relatedTarget && ev.pointerType === 'mouse') torchWant = 0; });
+addEventListener('blur', () => { if (!torchTouch) torchWant = 0; });
+function updateTorch(dt) {
+  calendar.updateWorldMatrix(true, false);
+  calendar.getWorldQuaternion(_q);
+  calendar.getWorldPosition(torchHit);
+  torchPlane.setFromNormalAndCoplanarPoint(new THREE.Vector3(0, 0, 1).applyQuaternion(_q), torchHit);
+  torchRay.setFromCamera(torchNdc, camera);
+  if (torchRay.ray.intersectPlane(torchPlane, torchHit)) {
+    calendar.worldToLocal(torchHit);
+    torchGoal.set(
+      THREE.MathUtils.clamp(torchHit.x, -BOX_W / 2 - TORCH.margin, BOX_W / 2 + TORCH.margin),
+      THREE.MathUtils.clamp(torchHit.y, -BOX_H / 2 - TORCH.margin, BOX_H / 2 + TORCH.margin), TORCH.out);
+  }
+  torchAt.lerp(torchGoal, 1 - Math.exp(-dt * 7));
+  torch.position.copy(torchAt);
+  torch.target.position.set(torchAt.x, torchAt.y, 0);
+  torchK += (torchWant - torchK) * (1 - Math.exp(-dt * 3));
+  torch.intensity = TORCH.power * torchK;
+  // the shadow map is redrawn when the lamp has moved, and a few times a second for what moves
+  // under it (doors, horrors); never while it is dark
+  torchTick++;
+  if (torchK > 0.01 && (torchAt.distanceToSquared(torchShot) > 4e-6 || torchTick % 3 === 0)) {
+    torch.shadow.needsUpdate = true;
+    torchShot.copy(torchAt);
+  }
+}
 
 const fit = () => {
   const aspect = innerWidth / innerHeight;
@@ -138,12 +198,13 @@ addEventListener('pointermove', (ev) => {
   const r = day && director.runtimeFor(day);
   hoverDay = r && r.phase === 'closed' ? day : null;
   director.hover(hoverDay);
-  canvas.style.cursor = hoverDay ? 'pointer' : 'default';
+  canvas.style.cursor = hoverDay || (r && r.frozen) || director.gaze(ray.ray) ? 'pointer' : 'default';
 });
 canvas.addEventListener('pointerleave', () => { mouseOver = false; });
 canvas.addEventListener('click', (ev) => {
   if (downAt && Math.hypot(ev.clientX - downAt[0], ev.clientY - downAt[1]) > 12) return;
-  const day = pick(ev);
+  // an open door's horror sits in front of its folded boards, so find it by the opening as well
+  const day = pick(ev) ?? director.gaze(ray.ray);
   if (day) tryOpen(day);
 });
 
@@ -153,7 +214,7 @@ function tryOpen(day) {
     live.textContent = `Day ${day} stays shut until ${day} December.`;
     return;
   }
-  director.open(day);
+  if (!director.replay(day)) director.open(day);
 }
 
 // Keyboard and screen readers: a button per door.
@@ -205,6 +266,8 @@ renderer.setAnimationLoop((ms) => {
   // an open door's static horror under the pointer wakes a little and looks at it (doors.js gaze)
   if (mouseOver) { ray.setFromCamera(pointer, camera); director.gaze(ray.ray); } else director.gaze(null);
   director.update(dt);
+  updateTorch(dt);
+  setReliefTier(pipe.tier);
   const lit = director.litDay();
   if (lit) { lamp.position.copy(doors.get(lit.day).lampAt); lamp.intensity = 7 * Math.max(0, (lit.lamp - LAMP_OLD) / (1 - LAMP_OLD)) * doors.get(lit.day).scale; }
   else lamp.intensity = 0;
@@ -265,6 +328,9 @@ window.__advent = {
   backend: () => (renderer.backend.isWebGPUBackend ? 'webgpu' : 'webgl2'),
   pipe, scene, camera, doors, director, lights: { key, hemi, beam: beamLight, lamp }, camHome: CAM_HOME, lookHome: LOOK_HOME,
 };
+
+Object.assign(window.__advent.lights, { torch });
+window.__advent.torchParams = TORCH;
 
 if (params.has('day')) {
   const n = +params.get('day');
