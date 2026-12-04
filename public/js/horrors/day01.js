@@ -1,7 +1,10 @@
-/* Day 1: a knot of tentacles round an eye. The eye opens first, already looking at you. Then the
- * tentacles feel their way out of the opening, slowly, and lay themselves over the front of the
- * calendar. Everything stops for a beat; then, in a few frames, every tentacle is somewhere else.
- * They carry on as if nothing happened, and draw back in the way they came.
+/* Day 1: a knot of tentacles round an eye. The eye cracks open first, already looking at you. Then the
+ * tentacles creep out at an even, dead speed; each tip finds the lip of the opening, stops on it, and
+ * flops over it in a few frames. The two by the hinge drag along the folded door, which gives. Everything
+ * stops for a beat; then, in a few frames, every tentacle is somewhere else and the eye is looking past
+ * you. Their sway runs from the tip back to the root, as if something outside is moving them, and now and
+ * then one is pulled sideways by nothing. Then one hinge-side tentacle gathers itself and shoves the door
+ * in (jo-ha-kyu), and they all draw back in the way they came. Motion: docs/MOTION.md.
  * Static form: seven short coiled stubs round an eye that stays half open.
  * Woken by the pointer: the eye turns to it and opens a little further, and the stubs lean after it. */
 
@@ -9,23 +12,22 @@ const COUNT = 7;
 const POINTS = 14;       // control points per tentacle
 const SUCKERS = 9;       // per tentacle
 
-// The tentacles' own clock: slow, then held still, then a jump, then slow again.
-const HOLD_AT = 2.15, HOLD_FOR = 0.75, JUMP = 1.4, JUMP_TIME = 0.07;
-function motionTime(t) {
-  if (t < HOLD_AT) return t;
-  if (t < HOLD_AT + HOLD_FOR) return HOLD_AT;
-  const after = t - HOLD_AT - HOLD_FOR;
-  // three or four frames of stepped movement, not an ease
-  const jump = after < JUMP_TIME ? Math.floor((after / JUMP_TIME) * 3) / 3 : 1;
-  return HOLD_AT + JUMP * jump + after * 0.6;
-}
+// The tentacles' own clock: running, then dead still, then a jump of 1.4 s of motion in three frames.
+const HOLD_AT = 2.15, HOLD_FOR = 0.75, JUMP = 1.4;
+const REACH = 2.0;       // seconds of clock to crawl from the root to full length, at an even speed
+const SHOVE_AT = 3.35;   // the hinge-side tentacle's one big move
 
 export default {
   name: 'The knot',
   presentFor: 4.8,
 
   build(kit) {
-    const { THREE, PALETTE, ease, smooth, clamp01, lerp, cavity } = kit;
+    const { THREE, PALETTE, ease, smooth, clamp01, lerp, cavity, motion: M } = kit;
+    const motionTime = M.freeze([[HOLD_AT, HOLD_FOR, JUMP]]);
+    // the eye's lids: a crack at once, held, then open in held frames; half shut as it withdraws
+    const lidOpen = M.track([[0.05, 0.15], [0.13, 0.42, 'snap'], [0.75, 0.42], [1.35, 0.9, 'step6']]);
+    // the shove: gathers slowly against the boards, breaks, ends at once; holds; lets go in a snap
+    const shove = M.track([[SHOVE_AT, 0], [SHOVE_AT + 0.9, 1, 'jhk'], [SHOVE_AT + 1.15, 1], [SHOVE_AT + 1.22, 0.35, 'snap']]);
     const r = kit.rng(101);
     const root = new THREE.Group();
 
@@ -78,6 +80,11 @@ export default {
         delay: r.range(0.35, 1.1),
         lift: r.range(0.18, 0.3),
         curl: r.sign() * r.range(0.5, 0.7),
+        // the two by the hinge run their inside length along the folded boards
+        hinge: c < -0.4,
+        seed: 17 + i * 13,
+        // half of them on stop-motion time (held frames at 8 a second), half smooth: they keep different time
+        held: i % 2 === 0,
         pts: Array.from({ length: POINTS }, () => new THREE.Vector3()),
         coil: Array.from({ length: POINTS }, () => new THREE.Vector3()),
       });
@@ -102,30 +109,61 @@ export default {
     }
 
     // The live pose: from the root, forward to the lip, over it, and out across the face,
-    // swaying in the plane of the face, the tip lifting off it to feel the air.
+    // swaying in the plane of the face, the tip lifting off it to feel the air. The sway travels from
+    // the tip back to the root (the reverse of drag) and the tip is yanked sideways now and then.
     const inLen = (arm) => arm.base.distanceTo(arm.rim);
-    function livePoint(arm, sAlong, mt, v) {
+    // A hinge-side tentacle's inside length is drawn sideways onto the folded boards' open face (kit.fold.x1),
+    // lying against it; `turn` swings its outside length towards the hinge.
+    function livePoint(arm, sAlong, mt, v, hug = 0, jerk = 0, turn = 0) {
       const L1 = inLen(arm);
-      if (sAlong <= L1) return v.lerpVectors(arm.base, arm.rim, sAlong / L1);
+      if (sAlong <= L1) {
+        const u = sAlong / L1;
+        v.lerpVectors(arm.base, arm.rim, u);
+        if (hug > 0 && kit.fold) {
+          const onBoards = kit.fold.x1 + arm.thick + 0.022;
+          v.x = lerp(v.x, onBoards, Math.min(1, hug) * Math.sin(Math.PI * Math.min(1, u * 1.15)));
+        }
+        return v;
+      }
       const o = sAlong - L1, f = o / arm.out;
-      const sway = Math.sin(mt * arm.speed - o * 3.2 + arm.phase) * 0.16 * f;
-      const x = arm.rim.x + arm.c * o - arm.sn * sway;
-      const y = arm.rim.y + arm.sn * o + arm.c * sway;
+      const sway = Math.sin(mt * arm.speed + o * 3.2 + arm.phase) * 0.16 * f + jerk * f * f;
+      const ca = turn ? Math.cos(arm.a - turn) : arm.c, sa = turn ? Math.sin(arm.a - turn) : arm.sn;
+      const x = arm.rim.x + ca * o - sa * sway;
+      const y = arm.rim.y + sa * o + ca * sway;
       const lift = arm.lift * smooth(0.55, 1, f) * (0.6 + 0.4 * Math.sin(mt * arm.speed * 0.7 + arm.phase));
       return v.set(x, y, arm.thick + 0.012 + lift);
     }
 
+    // Length crawled: an even speed (no ease), stopped at the lip for a beat, then over it in a snap.
+    function reachOf(arm, mt) {
+      const L = inLen(arm) + arm.out, free = L * M.ease.creep((mt - arm.delay) / REACH);
+      return M.caught(free, inLen(arm) + 0.03, (L / REACH) * 0.32);
+    }
     // `back` draws the tentacle in along its own path (over the lip, then down its line to the root);
     // only once it is all inside does it curl into its stub, `live` going from 1 to 0.
     function poseArm(arm, t, mt, back, live) {
-      const reach = ease.inOutCubic(clamp01((t - arm.delay) / 2.0)) * (1 - back);
-      const total = (inLen(arm) + arm.out) * lerp(0.08, 1, reach);
+      const amt = arm.held ? M.frames(mt, 8) : mt;
+      const L = inLen(arm) + arm.out;
+      const total = lerp(L * 0.08, Math.max(L * 0.08, reachOf(arm, amt)), 1 - back);
+      // a hinge-side tentacle drags on the boards from the moment it passes them; the lower one shoves
+      let hug = 0, turn = 0;
+      const shoving = arm.hinge && arm.sn < 0 ? shove(t) * (1 - back) : 0;
+      if (arm.hinge && live > 0) hug = clamp01((total - inLen(arm) * 0.6) / 0.25) * (1 - back);
+      if (live > 0) turn = -0.5 * shoving;
+      const jerk = live > 0 ? M.yank(t, arm.seed, { every: 1.3, chance: 0.55, from: HOLD_AT + HOLD_FOR + 0.2 }) * 0.13 : 0;
       for (let k = 0; k < POINTS; k++) {
-        livePoint(arm, (k / (POINTS - 1)) * total, mt, at);
+        livePoint(arm, (k / (POINTS - 1)) * total, amt, at, hug, jerk, turn);
         arm.pts[k].lerpVectors(arm.coil[k], at, live);
       }
       // never through the walls, the face or the door
       for (let k = 1; k < POINTS; k++) kit.keepOut(arm.pts[k], arm.radius(k / (POINTS - 1)) + 0.01);
+      // lying on the boards it presses on them, a brush as it drags, a shove at the jo-ha-kyu; they give
+      if (hug > 0.05 && live > 0 && kit.fold) {
+        let best = -1, bz = 1e9;
+        const zMid = (kit.fold.z0 + kit.fold.z1) / 2;
+        for (let k = 1; k < POINTS; k++) { const dz = Math.abs(arm.pts[k].z - zMid); if (dz < bz && arm.pts[k].x < kit.fold.x1 + 0.12) { bz = dz; best = k; } }
+        if (best > 0) kit.touch(at.set(kit.fold.x1, arm.pts[best].y, arm.pts[best].z), hug * live * (0.3 + 0.7 * shoving));
+      }
       arm.m.setPoints(arm.pts);
       placeSuckers(arm);
     }
@@ -149,26 +187,38 @@ export default {
     const armAim = kit.follow({ hold: 0.9, cut: 0.5, rate: 0.7 });
     const eyeAt = new THREE.Vector3(0, 0, backZ + 0.08), tip = new THREE.Vector3(), lagged = new THREE.Vector3();
 
+    const JUMPED = HOLD_AT + HOLD_FOR;
+    let probe = {};
+    root.userData.probe = () => probe;
     return {
       root,
       update(s) {
-        const live = 1 - ease.inOutCubic(s.settle);
+        const live = 1 - M.ease.creep(s.settle);
         const t = s.phase === 'static' ? 0 : s.t;
         const mt = motionTime(t);
-        // draw back in over the first two thirds of the settle, curl up over the last third
-        const back = ease.inOutCubic(clamp01(s.settle / 0.62));
-        const uncurl = 1 - ease.inOutCubic(clamp01((s.settle - 0.6) / 0.4));
+        // draw back in over the first two thirds of the settle, at an even speed on held frames,
+        // then curl up over the last third
+        const back = M.steps(s.settle / 0.62, 12);
+        const uncurl = 1 - M.ease.creep((s.settle - 0.6) / 0.4);
         for (const arm of arms) poseArm(arm, t, mt, back, uncurl);
-        // The eye opens slowly before anything else moves, and looks straight out. When the
-        // tentacles jump it is suddenly looking past you, over your left shoulder, for a moment.
-        const opened = smooth(0.0, 0.9, t);
-        const away = t > HOLD_AT + HOLD_FOR && t < HOLD_AT + HOLD_FOR + 0.9 ? 1 : 0;
-        look.rotation.y = -0.38 * away * live;
-        look.rotation.x = 0.12 * away * live;
-        const open = lerp(0.5, lerp(0.15, 0.9, opened), live);
+        // The eye cracks open before anything else moves, and stares straight out. It does not follow
+        // the tentacles. When they jump it is suddenly looking past you, over your left shoulder; after
+        // that it fixes, jumps, fixes, on small seeded glances, and comes back to you in a snap.
+        let yaw = 0, pitch = 0;
+        if (t > JUMPED && t < JUMPED + 0.9) { yaw = -0.38; pitch = 0.12; }
+        else if (t >= JUMPED + 0.9 && t < 4.55) { yaw = 0.16 * M.glance(t, 5, { every: 0.55 }); pitch = 0.08 * M.glance(t, 6, { every: 0.55 }); }
+        look.rotation.y = yaw * live;
+        look.rotation.x = pitch * live;
+        // the slit pupil narrows in one cut when they jump, and stays narrow
+        pupil.scale.y = lerp(0.16, lerp(0.16, 0.09, M.snap(t, JUMPED, 0.05, 2)), live);
+        const open = lerp(0.5, lidOpen(t), live);
         lidTop.rotation.x = -open * 0.75;
         lidBot.rotation.x = Math.PI + open * 0.75;
         eye.scale.setScalar(lerp(0.85, 1, live));
+        const a0 = arms.find((a) => a.hinge && a.sn < 0), a3 = arms[3];
+        probe = { mt, eyeYaw: look.rotation.y, lid: lidTop.rotation.x, pupil: pupil.scale.y, shove: shove(t),
+          reach0: a0.m && reachOf(a0, a0.held ? M.frames(mt, 8) : mt), reach3: reachOf(a3, a3.held ? M.frames(mt, 8) : mt),
+          tip3: [a3.pts[POINTS - 1].x, a3.pts[POINTS - 1].y, a3.pts[POINTS - 1].z], mid0: [a0.pts[6].x, a0.pts[6].y, a0.pts[6].z] };
       },
 
       // Posed from the static form every frame, so it settles back to it exactly.
@@ -193,7 +243,9 @@ export default {
             const len = tip.length();
             if (len > 1e-4) tip.multiplyScalar((Math.min(len, 0.07) / len) * lean);
             arm.pts[k].copy(c).addScaledVector(tip, f).addScaledVector(at.subVectors(c, arm.base), 0.05 * s.wake);
-            if (k > 0) kit.keepOut(arm.pts[k], arm.radius(k / (POINTS - 1)) + 0.01);
+            // now and then one is pulled sideways, hard, and creeps back
+            arm.pts[k].x += M.yank(s.t, arm.seed, { every: 0.9, chance: 0.5, hold: 0.25, back: 0.6 }) * 0.045 * f * s.wake;
+            if (k > 0) kit.keepOut(arm.pts[k], arm.radius(k / (POINTS - 1)) + 0.01, 0.5 * s.wake);
           }
           arm.m.setPoints(arm.pts);
           placeSuckers(arm);
