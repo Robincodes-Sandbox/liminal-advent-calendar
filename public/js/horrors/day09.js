@@ -1,10 +1,14 @@
-/* Day 9: the bell. A jellyfish bell lifts off the tray floor and swims out of the door in pulses,
- * each contraction pushing it up and towards the viewer. Eight small eyes ring its margin and blink
- * out of step; four horseshoe glows show through underneath; frilled arms and sixteen long
- * tendrils trail behind it, lagging its path. Static form: the bell deflated on the tray floor,
- * wrinkled and flat, eyes shut, tendrils pooled round it in loose curls. */
+/* Day 9: the bell. A jellyfish bell fills on the tray floor, then rises out of the door in two
+ * slow pulses and hangs in front of the box, perfectly still. Eight small eyes ring its margin and
+ * every one of them turns to the viewer and stays there, unblinking; four horseshoe glows show
+ * through underneath. Arms and sixteen long tendrils trail behind it, except one, which never left:
+ * it runs taut from the bell back into the box, anchored to the floor at the back. While it hangs,
+ * the bell is suddenly tilted, all at once, and holds the new angle.
+ * Static form: the bell deflated on the tray floor, eyes shut, tendrils pooled round it. */
 
-const PERIOD = 1.05;      // one pulse, seconds
+const PERIOD = 1.5;       // one pulse, seconds
+const PULSES = 2;
+const START = 0.4;        // it fills in the box first
 const TENDRILS = 16;
 const T_ROWS = 30;        // points per tendril
 const ARMS = 4;
@@ -165,28 +169,34 @@ export default {
     // The swim: one pulse per PERIOD, each contraction a push along a rising curve.
     const P0 = V(0, -0.16, -cavity.d * 0.5), P1 = V(0.05, -0.05, 0.9), P2 = V(0.3, 1.0, 1.55);
     const pulse = (t) => {
-      const ph = (Math.max(0, t) % PERIOD) / PERIOD;
-      return ph < 0.28 ? ease.outCubic(ph / 0.28) : 1 - ease.inOutCubic((ph - 0.28) / 0.72);
+      t -= START;
+      if (t <= 0 || t >= PERIOD * PULSES) return 0;
+      const ph = (t % PERIOD) / PERIOD;
+      return ph < 0.4 ? ease.inOutCubic(ph / 0.4) : 1 - ease.inOutCubic((ph - 0.4) / 0.6);
     };
     const progress = (t) => {
-      t = Math.max(0, t);
+      t = Math.max(0, t - START);
       const n = Math.floor(t / PERIOD), ph = (t % PERIOD) / PERIOD;
-      return Math.min(1, (n + (ph < 0.45 ? ease.outCubic(ph / 0.45) : 1)) / 4.4);
+      return Math.min(1, (n + (ph < 0.6 ? ease.inOutCubic(ph / 0.6) : 1)) / PULSES);
     };
+    // the jarring beat: three frames and the bell is at a new angle
+    const snap = (t) => smooth(3.72, 3.77, t);
     const qb = new THREE.Quaternion(), eu = new THREE.Euler();
     /** The live pose at time t: position into p, rotation into q. */
     function poseAt(t, p, q) {
       const u = progress(t), a = 1 - u;
       p.set(0, 0, 0).addScaledVector(P0, a * a).addScaledVector(P1, 2 * a * u).addScaledVector(P2, u * u);
       const tt = Math.max(0, t);
-      p.x += Math.sin(tt * 1.4) * 0.12 * smooth(0, 0.3, u);
+      p.x += Math.sin(tt * 0.5) * 0.06 * smooth(0, 0.3, u);
       p.y += pulse(t) * 0.03;
-      eu.set(lerp(0.2, -0.22, smooth(0, 0.5, u)) + Math.sin(tt * 2.1) * 0.08, 0, Math.sin(tt * 0.9) * 0.16);
+      const sn = snap(tt);
+      p.y -= sn * 0.05;
+      eu.set(lerp(0.2, -0.22, smooth(0, 0.5, u)) + sn * 0.16, 0, 0.06 - sn * 0.38);
       q.setFromEuler(eu);
     }
 
     // The static places: the bell slumped on the floor, tendrils curled round it.
-    const SB = V(0.02, floorY + 0.06, -cavity.d * 0.55);
+    const SB = V(0.02, floorY + 0.073, -cavity.d * 0.55);
     const sq = new THREE.Quaternion().setFromEuler(new THREE.Euler(0.12, 0.3, -0.05));
     const staticT = [];
     for (let k = 0; k < TENDRILS; k++) {
@@ -216,6 +226,8 @@ export default {
     const bp = V(0, 0, 0), bq = new THREE.Quaternion(), tmp = V(0, 0, 0), tmp2 = V(0, 0, 0), up = V(0, 1, 0), fwd = V(0, 0, 1);
     const m4 = new THREE.Matrix4(), sc = V(1, 1, 1), qe = new THREE.Quaternion(), Z = V(0, 0, 1);
     const rimLocal = V(0, 0, 0);
+    const TETHER = 5, ANCHOR = V(-0.18, floorY + 0.014, -cavity.d + 0.08);
+    const VIEW = V(0, 0.3, 8), invBell = new THREE.Matrix4();
 
     return {
       root,
@@ -235,6 +247,7 @@ export default {
         shape.wr = k;
         bell.scale.setScalar(1);
         bell.updateMatrix();
+        invBell.copy(bell.matrix).invert();
         rebuildBell();
 
         // glows under the dome
@@ -253,9 +266,10 @@ export default {
           const j = Math.round(((e + 0.5) / RIM_EYES) * COLS) % COLS;
           surf(0.9, j, false, rimLocal);
           tmp2.set(rimLocal.x, -0.25, rimLocal.z).normalize();
-          let blink = 0;
-          if (live > 0) { const ph = ((t + eyeBlink[e]) % 1.7) / 1.7; blink = ph < 0.1 ? Math.sin((ph / 0.1) * Math.PI) : 0; }
-          const open = live * (1 - blink);
+          // every eye turns to the viewer and stays there
+          da.copy(VIEW).applyMatrix4(invBell).sub(rimLocal).normalize();
+          tmp2.lerp(da, live * smooth(0.1, 0.6, t) * 0.85).normalize();
+          const open = live * smooth(0.0, 0.35, t);
           const es = 0.04 * lerp(0.6, 1, live);
           tmp.copy(rimLocal).addScaledVector(tmp2, es * 0.3);
           qe.setFromUnitVectors(Z, tmp2);
@@ -273,24 +287,26 @@ export default {
           for (let i = 0; i < T_ROWS; i++) {
             const f = i / (T_ROWS - 1), lag = i * 0.045;
             const P = TP[i];
-            if (live > 0) {
+            if (live > 0 && n === TETHER) {
+              // the one that never left: taut from the margin to the back of the tray
+              surf(0.98, inf.j, false, rimLocal);
+              rimLocal.applyMatrix4(bell.matrix);
+              P.copy(rimLocal).lerp(ANCHOR, f);
+              P.y -= Math.sin(Math.PI * f) * 0.04;
+            } else if (live > 0) {
               poseAt(t - lag, tmp, qe);
               surf(0.98, inf.j, false, rimLocal);
               rimLocal.multiplyScalar(1 - 0.35 * f).applyQuaternion(qe);
               P.copy(tmp).add(rimLocal);
               P.y -= i * seg * 0.62;
               P.z -= i * seg * 0.35;
-              const w = Math.sin(t * 3.2 * inf.w - i * 0.32 + inf.ph) * 0.06 * f;
-              P.x += w; P.z += Math.cos(t * 2.7 * inf.w - i * 0.27 + inf.ph) * 0.04 * f;
-              // inside the box they lie on the floor
-              if (P.z < 0.02) {
-                P.y = Math.max(P.y, floorY + 0.015); P.z = Math.max(P.z, -cavity.d + 0.05);
-                P.x = Math.max(-halfW + 0.03, Math.min(halfW - 0.03, P.x));
-              }
+              const w = Math.sin(t * 0.8 * inf.w - i * 0.2 + inf.ph) * 0.03 * f;
+              P.x += w; P.z += Math.cos(t * 0.7 * inf.w - i * 0.18 + inf.ph) * 0.02 * f;
               P.x = Math.max(-1.5, Math.min(1.5, P.x)); P.y = Math.max(-1.5, P.y);
             }
             if (k > 0) { if (live > 0) P.lerp(staticT[n][i], k); else P.copy(staticT[n][i]); }
             TR[i] = inf.thick * (1 - 0.75 * f) * lerp(0.8, 1, live) + 0.002;
+            kit.keepOut(P, TR[i] + 0.004);
           }
           tend.set(n, TP, TR, fwd);
         }
@@ -307,11 +323,11 @@ export default {
               rimLocal.set(Math.cos(inf.a) * 0.05 * (1 + f), shape.H * 0.15, -Math.sin(inf.a) * 0.05 * (1 + f)).applyQuaternion(qe);
               P.copy(tmp).add(rimLocal);
               P.y -= i * seg * 0.75; P.z -= i * seg * 0.25;
-              P.x += Math.sin(t * 2.4 - i * 0.4 + inf.ph) * 0.05 * f;
-              if (P.z < 0.02) { P.y = Math.max(P.y, floorY + 0.03); P.z = Math.max(P.z, -cavity.d + 0.05); }
+              P.x += Math.sin(t * 0.7 - i * 0.2 + inf.ph) * 0.025 * f;
             }
             if (k > 0) { if (live > 0) P.lerp(staticA[n][i], k); else P.copy(staticA[n][i]); }
-            AR[i] = (0.032 * (1 - 0.6 * f) * (1 + 0.4 * Math.abs(Math.sin(f * 34 + n))) + 0.003) * lerp(0.6, 1, live);
+            AR[i] = (0.03 * (1 - 0.6 * f) + 0.003) * lerp(0.6, 1, live);
+            kit.keepOut(P, AR[i] + 0.004);
           }
           arms.set(n, AP, AR, fwd);
         }
