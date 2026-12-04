@@ -1,0 +1,201 @@
+/* Boot: renderer, camera, lights, the void, the calendar, input and the frame loop.
+ * URL switches: ?all opens every door regardless of date, ?reset forgets opened doors,
+ * ?day=N opens door N on load, ?tier=high|medium|low fixes the quality tier, ?still pauses drift. */
+import * as THREE from 'three/webgpu';
+import { buildBox } from './calendar/box.js';
+import { makeDirector, loadOpened } from './calendar/doors.js';
+import { DOORS, BOX_W, BOX_H } from './calendar/layout.js';
+import { makePipeline } from './render/pipeline.js';
+import { buildVoid } from './world/void.js';
+import { PALETTE, tint } from './horrors/kit.js';
+
+const params = new URLSearchParams(location.search);
+if (params.has('reset')) localStorage.removeItem('liminal-advent:opened');
+
+const canvas = document.querySelector('canvas#scene');
+const live = document.querySelector('#live');
+const counter = document.querySelector('#count');
+
+await document.fonts.load('600 100px "Inter Tight"').catch(() => {});
+
+const renderer = new THREE.WebGPURenderer({ canvas, antialias: false });
+renderer.setSize(innerWidth, innerHeight);
+renderer.toneMapping = THREE.NeutralToneMapping;
+renderer.toneMappingExposure = 1.18;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFShadowMap;
+await renderer.init();
+
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(26, innerWidth / innerHeight, 0.5, 120);
+const CAM_HOME = new THREE.Vector3(0, 0.4, 26);
+camera.position.copy(CAM_HOME);
+
+// Light: a key from the top left as in the diagrams, a sky and ground fill, and a faint warm rim.
+const hemi = new THREE.HemisphereLight(tint(PALETTE.wash, 0.5), '#8C8273', 1.1);
+scene.add(hemi);
+const key = new THREE.DirectionalLight('#FFF6E8', 2.6);
+key.position.set(-7, 9, 11);
+key.castShadow = true;
+key.shadow.mapSize.set(2048, 2048);
+key.shadow.bias = -0.0004;
+key.shadow.normalBias = 0.02;
+key.shadow.radius = 4;
+Object.assign(key.shadow.camera, { left: -9, right: 9, top: 8, bottom: -8, near: 1, far: 40 });
+scene.add(key, key.target);
+const rim = new THREE.DirectionalLight('#F2C79A', 0.6);
+rim.position.set(8, -3, -6);
+scene.add(rim);
+
+const world = buildVoid(scene);
+
+// The calendar floats in a holder group: the holder drifts, the calendar turns to the pointer.
+const holder = new THREE.Group();
+scene.add(holder);
+const { group: calendar, doors } = buildBox();
+holder.add(calendar);
+
+const fit = () => {
+  const aspect = innerWidth / innerHeight;
+  const needW = (BOX_W + 2.4) / aspect, needH = BOX_H + 2.2;
+  const h = Math.max(needW, needH);
+  CAM_HOME.z = h / 2 / Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
+};
+fit();
+
+const today = new Date();
+const allowAll = params.has('all') || today.getMonth() !== 11;
+const allowed = (day) => allowAll || day <= today.getDate();
+
+const director = makeDirector({
+  doors,
+  onEvent(e) {
+    if (e.type === 'open') live.textContent = `Day ${e.day}: ${e.name}.`;
+    updateCount();
+  },
+});
+
+function updateCount() {
+  counter.textContent = `${director.opened.size} of 24 opened`;
+}
+
+// Restore what was opened before, straight into static form.
+for (const day of loadOpened()) await director.open(day, { instant: true });
+updateCount();
+
+const tierParam = params.get('tier');
+const pipe = makePipeline(renderer, scene, camera, tierParam || 'high');
+
+// Pointer: turn the box, hover and click doors.
+const pointer = new THREE.Vector2(), target = new THREE.Vector2(), smoothP = new THREE.Vector2();
+const ray = new THREE.Raycaster();
+const pickables = [...doors.values()].flatMap((d) => d.pickables);
+let hoverDay = null;
+
+function pick(ev) {
+  pointer.set((ev.clientX / innerWidth) * 2 - 1, -(ev.clientY / innerHeight) * 2 + 1);
+  ray.setFromCamera(pointer, camera);
+  const hit = ray.intersectObjects(pickables, false)[0];
+  return hit ? hit.object.userData.day : null;
+}
+addEventListener('pointermove', (ev) => {
+  target.set((ev.clientX / innerWidth) * 2 - 1, -(ev.clientY / innerHeight) * 2 + 1);
+  const day = pick(ev);
+  const r = day && director.runtimeFor(day);
+  hoverDay = r && r.phase === 'closed' ? day : null;
+  director.hover(hoverDay);
+  canvas.style.cursor = hoverDay ? 'pointer' : 'default';
+});
+canvas.addEventListener('click', (ev) => {
+  const day = pick(ev);
+  if (day) tryOpen(day);
+});
+
+function tryOpen(day) {
+  if (!allowed(day)) {
+    director.rattle(day);
+    live.textContent = `Day ${day} stays shut until ${day} December.`;
+    return;
+  }
+  director.open(day);
+}
+
+// Keyboard and screen readers: a button per door.
+const nav = document.querySelector('#doors');
+for (const d of [...DOORS].sort((a, b) => a.day - b.day)) {
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.textContent = `Open day ${d.day}`;
+  b.addEventListener('click', () => tryOpen(d.day));
+  nav.append(b);
+}
+
+addEventListener('resize', () => {
+  camera.aspect = innerWidth / innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight);
+  fit();
+});
+
+// Frame loop, with a frame-time series kept for verification.
+// At rest the box sits turned a little, so its side and top show.
+const REST_YAW = -0.3, REST_PITCH = 0.14;
+const clock = new THREE.Timer();
+const frames = [];
+const still = params.has('still');
+const focus = new THREE.Vector3(), focusTarget = new THREE.Vector3(), lookAt = new THREE.Vector3();
+let focusK = 0;
+
+renderer.setAnimationLoop((ms) => {
+  clock.update(ms);
+  const dt = Math.min(0.05, clock.getDelta());
+  const t = clock.getElapsed();
+
+  smoothP.lerp(target, 1 - Math.exp(-dt * 2.2));
+  const drift = still ? 0 : 1;
+  holder.position.y = Math.sin(t * 0.45) * 0.12 * drift;
+  holder.rotation.z = Math.sin(t * 0.31) * 0.012 * drift;
+  calendar.rotation.y = REST_YAW + smoothP.x * 0.42 + Math.sin(t * 0.13) * 0.05 * drift;
+  calendar.rotation.x = REST_PITCH - smoothP.y * 0.2 + Math.sin(t * 0.17) * 0.02 * drift;
+
+  // The key light leans against the pointer a little, so light sweeps across the faces.
+  key.position.set(-7 - smoothP.x * 3, 9 + smoothP.y * 2, 11);
+
+  director.update(dt);
+
+  // While a horror is present the camera leans in towards its door, then eases home.
+  const a = director.activeDay();
+  const want = a && a.phase !== 'static' ? (a.phase === 'settle' ? 1 - (a.t - a.presentFor) / 1.6 : 1) : 0;
+  focusK += (Math.max(0, want) - focusK) * (1 - Math.exp(-dt * 2.5));
+  if (a) doors.get(a.day).anchor.getWorldPosition(focusTarget);
+  focus.lerp(focusTarget, 1 - Math.exp(-dt * 4));
+  camera.position.copy(CAM_HOME).lerp(focus.clone().setZ(focus.z + CAM_HOME.z * 0.62), focusK * 0.28);
+  lookAt.set(0, 0, 0).lerp(focus, focusK * 0.35);
+  camera.lookAt(lookAt);
+
+  world.update(t, camera);
+  pipe.render();
+
+  frames.push(dt);
+  if (frames.length > 600) frames.shift();
+});
+
+// The debug API: open doors, read state, read frame times.
+window.__advent = {
+  open: (day) => director.open(day),
+  state: () => director.state(),
+  tier: (n) => (n ? pipe.setTier(n) : pipe.tier),
+  frames: () => {
+    const s = [...frames].sort((a, b) => a - b);
+    const q = (p) => +(1000 * s[Math.floor(p * (s.length - 1))]).toFixed(2);
+    return { n: s.length, p50: q(0.5), p95: q(0.95), max: q(1) };
+  },
+  backend: () => (renderer.backend.isWebGPUBackend ? 'webgpu' : 'webgl2'),
+  pipe, scene, camera, doors, director,
+};
+
+if (params.has('day')) {
+  const n = +params.get('day');
+  if (n >= 1 && n <= 24) director.open(n);
+}
+document.body.classList.add('ready');

@@ -1,0 +1,7 @@
+{
+    "title": "liminal-advent-calendar",
+    "description": "A floating advent calendar in a liminal void. Twenty-four doors, an eldritch thing behind each, animated in three.js WebGPU with screen-space GI, then left behind greyed out.",
+    "tags": ["threejs", "webgpu", "tsl", "advent", "animation"],
+    "color": "#C4513A",
+    "status": "active"
+}
