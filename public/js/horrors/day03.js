@@ -59,8 +59,11 @@ export default {
       ...Array.from({ length: INNER }, (_, i) => ({ mesh: inner, k: i, a: ((i + 0.5) / INNER) * Math.PI * 2 + 0.2, ring: 0.05, closed: -0.32, open: r.range(1.05, 1.25), delay: r.range(0.22, 0.34), wob: r.range(0, 6) })),
     ];
 
+    // kit.tube winds its triangles inside out (front faces point into the tube), so turn them round.
+    const outward = (m) => { const ix = m.geometry.index.array; for (let i = 0; i < ix.length; i += 3) { const k = ix[i + 1]; ix[i + 1] = ix[i + 2]; ix[i + 2] = k; } return m; };
+
     // ---- The stem from the back wall to the bud.
-    const stem = kit.tube(stemMat, { segments: 24, radial: 12, radius: (s) => lerp(0.06, 0.042, s) });
+    const stem = outward(kit.tube(stemMat, { segments: 24, radial: 12, radius: (s) => lerp(0.06, 0.042, s) }));
     root.add(stem);
     const stemPts = Array.from({ length: 5 }, () => new THREE.Vector3());
 
@@ -69,7 +72,7 @@ export default {
     for (let i = 0; i < STALKS; i++) {
       const a = (i / STALKS) * Math.PI * 2 + r.range(-0.25, 0.25);
       const thick = r.range(0.018, 0.024);
-      const m = kit.tube(stalkMat, { segments: 36, radial: 9, radius: (s) => thick * (1 - 0.45 * s) + 0.004 });
+      const m = outward(kit.tube(stalkMat, { segments: 36, radial: 9, radius: (s) => thick * (1 - 0.45 * s) + 0.004 }));
       root.add(m);
       stalks.push({
         m, a, thick,
