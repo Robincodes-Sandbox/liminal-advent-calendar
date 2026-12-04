@@ -44,8 +44,18 @@ on the front face of the calendar.
 - A 1 by 1 door's cavity spans x and y from -0.5 to 0.5 and z from about -1.3 (the back) to 0 (the
   opening). Big doors are scaled up by their shorter side, so a horror is the same at every size;
   long doors give a wider `cavity.w` or taller `cavity.h` instead. Use `s.cavity`, not constants.
-- While present a horror may come out of the box: up to z = 2.5 and x, y within plus or minus 1.5. It
-  can overlap neighbouring doors. It is the moment; make it worth it.
+- While present a horror may come out of the box, up to z = 2.5 and x, y within plus or minus 1.5,
+  but it must never pass through anything solid (Robin, 2026-12-04: "shouldn't clip through things"):
+  - Inside the cavity, stay off the walls: x and y within plus or minus (`cavity.w/2`, `cavity.h/2`)
+    less the part's own radius, z above `-cavity.d` plus its radius.
+  - Outside the opening, nothing may go behind the calendar's front face: wherever |x| > w/2 or
+    |y| > h/2, z must be at least the part's radius. Things leaving the box go out through the opening,
+    then can lie on or slide over the front face, resting on it rather than sinking into it.
+  - The open door: it is hinged on the left edge and swings out to 1.95 rad, so its leaf stands out to
+    the left of the opening, from (x = -w/2, z = 0) towards (x = -w/2 + w*cos(1.95), z = w*sin(1.95)),
+    the full door height. Keep clear of that slab.
+  - Your own parts should not interpenetrate either (a tentacle through the eye, petals through each
+    other). Clamp control points with the part's radius, not just its centre line.
 - The camera leans in towards the open door while a horror is present.
 
 ## The static form
@@ -95,13 +105,24 @@ automatically.
 
 - The solarise.dev diagram look in proper 3D: flat palette colours, matte, lit from the top left,
   faint prints on big faces. Curves are allowed here (the diagrams are blocky; this is not).
-- Detailed, not horrible to look at. Eldritch and strange, never gory: no blood, no flesh wounds, no
+- Liminal: quiet, empty, faintly wrong, like a place you should not be in. Detailed, not horrible to look at. Eldritch and strange, never gory: no blood, no flesh wounds, no
   realistic teeth. Think wrong geometry, too many eyes, things that should not bend, bubbling,
   unfolding, blooming.
 - Colour carries identity. One or two palette colours per horror plus bone, ink and amber for
   details. Emissive amber sparingly; it blooms.
-- Movement with weight and follow-through. Ease out, overshoot, settle. Something should happen in
-  the first half second.
+- Movement: slow, deliberate, wrong. Robin, 2026-12-04: *"more liminal, less cartoonish movements,
+  more sort of slow, deliberate, jarring, liminal, uneasy."* No bounce, no springy overshoot
+  (`outBack`, `outElastic`), no flailing or wobbling for its own sake. Instead:
+  - long, even, patient motion that takes its time (things extend the way a hand reaches in the
+    dark), with stillness as a tool: hold a pose for a beat, then move;
+  - unease from wrongness, not speed: a joint that turns the wrong way, a part that moves when the
+    rest is still, something that is already looking at you, symmetry that breaks;
+  - jarring through the rhythm, sparingly: a long stillness broken by one sudden small reposition (a
+    stepped cut of a few frames, a head that is suddenly at a new angle), then slow again. One or
+    two such moments per horror, not a jitter;
+  - something should still begin in the first half second, but it can be small: an eye opening, a
+    first finger on the sill.
+  - The settle into the static form is the same: a slow withdrawal, not a snap back.
 
 ## Budget
 
