@@ -123,10 +123,10 @@ function updateTorch(dt) {
       THREE.MathUtils.clamp(torchHit.x, -BOX_W / 2 - TORCH.margin, BOX_W / 2 + TORCH.margin),
       THREE.MathUtils.clamp(torchHit.y, -BOX_H / 2 - TORCH.margin, BOX_H / 2 + TORCH.margin), TORCH.out);
   }
-  torchAt.lerp(torchGoal, 1 - Math.exp(-dt * 7));
+  torchAt.lerp(torchGoal, 1 - Math.exp(-dt * 35));
   torch.position.copy(torchAt);
   torch.target.position.set(torchAt.x, torchAt.y, 0);
-  torchK += (torchWant - torchK) * (1 - Math.exp(-dt * 3));
+  torchK += (torchWant - torchK) * (1 - Math.exp(-dt * 10));
   torch.intensity = TORCH.power * torchK;
   // the shadow map is redrawn when the lamp has moved, and a few times a second for what moves
   // under it (doors, horrors); never while it is dark
@@ -188,7 +188,11 @@ function pick(ev) {
 }
 // Touch: dragging turns the box and it eases back when let go; a tap opens a door, a drag does not.
 let downAt = null;
-canvas.addEventListener('pointerdown', (ev) => { downAt = [ev.clientX, ev.clientY]; });
+canvas.addEventListener('pointerdown', (ev) => {
+  downAt = [ev.clientX, ev.clientY];
+  // a mouse opens on the press, not the release, so the door answers at once
+  if (ev.pointerType === 'mouse' && ev.button === 0) { const day = pick(ev) ?? director.gaze(ray.ray); if (day) tryOpen(day); }
+});
 addEventListener('pointerup', (ev) => { if (ev.pointerType !== 'mouse') target.set(0, 0); });
 addEventListener('pointermove', (ev) => {
   target.set((ev.clientX / innerWidth) * 2 - 1, -(ev.clientY / innerHeight) * 2 + 1);
@@ -202,6 +206,7 @@ addEventListener('pointermove', (ev) => {
 });
 canvas.addEventListener('pointerleave', () => { mouseOver = false; });
 canvas.addEventListener('click', (ev) => {
+  if (ev.pointerType === 'mouse') return; // handled on pointerdown
   if (downAt && Math.hypot(ev.clientX - downAt[0], ev.clientY - downAt[1]) > 12) return;
   // an open door's horror sits in front of its folded boards, so find it by the opening as well
   const day = pick(ev) ?? director.gaze(ray.ray);
@@ -250,9 +255,9 @@ renderer.setAnimationLoop((ms) => {
   const dt = Math.min(0.05, clock.getDelta());
   const t = clock.getElapsed();
 
-  // Heavy, not springy: two slow first-order lags in series start gently and never overshoot.
-  lagP.lerp(target, 1 - Math.exp(-dt * 1.4));
-  smoothP.lerp(lagP, 1 - Math.exp(-dt * 1.4));
+  // Two first-order lags in series: no overshoot, but quick (Robin, 2026-12-04: "feels laggy"; was 1.4/s each).
+  lagP.lerp(target, 1 - Math.exp(-dt * 7));
+  smoothP.lerp(lagP, 1 - Math.exp(-dt * 7));
   // Drift so slow and small it is hard to be sure it is happening.
   const drift = still ? 0 : 1;
   holder.position.y = Math.sin(t * 0.11) * 0.05 * drift;
@@ -273,7 +278,7 @@ renderer.setAnimationLoop((ms) => {
   else lamp.intensity = 0;
 
   // The camera leans in towards an opening door: it starts in the door's held beat, before the
-  // swing, comes in slowly and evenly over 3 s, holds while the horror performs and for a beat
+  // swing, comes in evenly over 1.6 s, holds while the horror performs and for a beat
   // after, then withdraws more slowly still.
   let a = null;
   for (const r of director.state()) if (!r.frozen && r.phase !== 'closed' && r.t >= -1.5 && r.t < 1e3 && (!a || r.t < a.t)) a = r;
@@ -285,14 +290,14 @@ renderer.setAnimationLoop((ms) => {
   }
   if (!live && lean.day && lean.out === null) { lean.out = t; lean.from = focusK; }
   if (lean.day) {
-    if (lean.out === null) focusK = lean.from + (1 - lean.from) * smoother((t - lean.at) / 3);
+    if (lean.out === null) focusK = lean.from + (1 - lean.from) * smoother((t - lean.at) / 1.6);
     else {
-      focusK = lean.from * (1 - smoother((t - lean.out - 0.7) / 3.4));
-      if (focusK === 0 && t - lean.out > 4.1) lean.day = 0;
+      focusK = lean.from * (1 - smoother((t - lean.out - 0.4) / 2.4));
+      if (focusK === 0 && t - lean.out > 2.8) lean.day = 0;
     }
     doors.get(lean.day || a?.day || 1).anchor.getWorldPosition(focusTarget);
   }
-  focus.lerp(focusTarget, 1 - Math.exp(-dt * 1.5));
+  focus.lerp(focusTarget, 1 - Math.exp(-dt * 4));
   camera.position.copy(CAM_HOME).lerp(focus.clone().setZ(focus.z + CAM_HOME.z * 0.62), focusK * 0.28);
   lookAt.copy(LOOK_HOME).lerp(focus, focusK * 0.35);
   camera.lookAt(lookAt);

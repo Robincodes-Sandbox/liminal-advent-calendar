@@ -5,25 +5,27 @@
 import { Vector3, Matrix4, Ray, Box3 } from 'three/webgpu';
 import { makeKit, ease, smooth, clamp01 } from '../horrors/kit.js';
 
-/** The door's fold (0..1) at time t: the boards give a crack, hold as if something is deciding, then
- * fold slowly inward, slowing hard as they stack against the side. No bounce, nothing comes outward. */
+/** The door's fold (0..1) at time t: the boards jolt a crack on the press, hold a beat as if something
+ * is deciding, then fold inward, slowing hard as they stack against the side. No bounce, nothing comes
+ * outward. (Robin, 2026-12-04: "need a lot more immediate feedback": the give lands within 0.1 s.) */
+const GIVE = 0.07, HOLD = 0.3;
 function swing(t) {
-  const give = 0.05 * smooth(0, 0.35, t);
-  const k = clamp01((t - 0.75) / (DOOR_TIME - 0.75));
+  const give = GIVE * smooth(0, 0.1, t);
+  const k = clamp01((t - HOLD) / (DOOR_TIME - HOLD));
   const open = ease.inOutCubic(k);
-  return give + (1 - 0.05) * open;
+  return give + (1 - GIVE) * open;
 }
 
-const DOOR_TIME = 2.8;            // seconds for the swing: a give, a held beat, a slow heavy swing
-const REPLAY_LEAD = 0.6;          // seconds the lamp warms on the opening pose before a replay moves
-const HORROR_DELAY = 1.9;         // seconds into the fold before the horror starts (kit.keepOut follows the boards)
+const DOOR_TIME = 2.0;            // seconds for the swing: a give, a held beat, a heavy swing
+const REPLAY_LEAD = 0.15;         // seconds the lamp warms on the opening pose before a replay moves
+const HORROR_DELAY = 1.25;        // seconds into the fold before the horror starts (kit.keepOut follows the boards)
 export const SETTLE_TIME = 1.6;   // seconds from present to static
 const STORE = 'liminal-advent:opened';
 // Lamp levels inside an open door: bright while its horror performs, dim once it is static.
 export const LAMP_ACTIVE = 1, LAMP_OLD = 0.2;
 // Waking a static horror under the pointer (Robin, 2026-12-04: "when hovering over an inactive entity it
 // should come to life slightly"): seconds to wake and to fall back asleep, and how much colour returns.
-export const WAKE_IN = 0.8, WAKE_OUT = 1.2, WAKE_COLOUR = 0.25;
+export const WAKE_IN = 0.35, WAKE_OUT = 1.2, WAKE_COLOUR = 0.25;
 const FALLBACK_TILT = 0.06;       // radians a horror without a look() leans towards the pointer
 
 const placeholder = {
@@ -227,15 +229,15 @@ export function makeDirector({ doors, onEvent = () => {}, compile = null }) {
         r.doorT = Math.min(DOOR_TIME, r.doorT + dt);
         r.door = swing(r.doorT);
       }
-      r.hover += ((r.hoverTarget || 0) - r.hover) * Math.min(1, dt * 10);
+      r.hover += ((r.hoverTarget || 0) - r.hover) * Math.min(1, dt * 25);
       r.rattle = Math.max(0, r.rattle - dt * 1.6);
       // hover parts the boards a crack; a locked door's boards knock against their catch
       const shake = r.rattle > 0 ? Math.abs(Math.sin(r.rattle * 60)) * 0.03 * r.rattle : 0;
-      const ajar = r.phase === 'closed' ? r.hover * 0.045 : 0;
+      const ajar = r.phase === 'closed' ? r.hover * 0.06 : 0;
       setDoor(r, d, Math.min(1, r.door + ajar + shake));
       // the lamp inside: up with the fold, held while the horror is live, down to a glow once static
-      const lampTo = r.phase === 'closed' ? 0 : r.frozen ? LAMP_OLD : LAMP_ACTIVE * smooth(0.6, DOOR_TIME, r.doorT);
-      r.lamp += (lampTo - r.lamp) * Math.min(1, dt * (r.frozen ? 0.8 : 3));
+      const lampTo = r.phase === 'closed' ? 0 : r.frozen ? LAMP_OLD : LAMP_ACTIVE * smooth(0, 0.5, r.doorT);
+      r.lamp += (lampTo - r.lamp) * Math.min(1, dt * (r.frozen ? 0.8 : 10));
       d.lamp.value = r.lamp;
 
       if (r.horror && r.frozen && (r.wakeTarget > 0 || r.wakeK > 0)) wakeStep(r, dt);
