@@ -183,6 +183,7 @@ export default {
         stemPts[3].set(bud.x * 0.6, bud.y - 0.03, bud.z - 0.14);
         stemPts[4].copy(bud).z += 0.02;
         for (const p of stemPts) kit.keepOut(p, 0.06, staticPose ? 0 : 0.5 * live);
+        if (!staticPose && kit.interior) for (const p of stemPts) kit.interior.touch(p, 0.5 * live, 0.06);
         stem.setPoints(stemPts);
 
         // Petals peel back part-way on held frames, then each snaps open on its own beat, then do not move.
@@ -234,6 +235,8 @@ export default {
           const R = i === 0 ? lerp(k.R * 0.8, k.R, live) : k.R * M.steps((ct - k.delay + 0.2) / 0.6, 3) * live;
           k.pos.copy(fr.p).addScaledVector(fr.t, R * 0.82);
           kit.keepOut(k.pos, R * 1.12, staticPose ? 0 : 0.6 * live);
+          // feeling about the room it knocks what it passes (kit.interior): the chair rocks, the picture swings
+          if (!staticPose && kit.interior) kit.interior.touch(k.pos, 0.6 * live, R);
           let open = i === 0 ? lerp(0.42, 0.62, live) : 0.62, roll = 0.62 * tilt;
           g.copy(camLocal).sub(k.pos).normalize();
           // the bud's eye turns on to the viewer in one cut; a few dart about until the tilt locks them on

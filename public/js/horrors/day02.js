@@ -281,6 +281,8 @@ export default {
             bodyPos[i].z += 0.03 * woke.wake * near;
           }
           push(bodyPos[i], bodyR[i]);
+          // shouldering past the room's props (kit.interior): jars rattle as it wells up beside them
+          if (!staticPose && kit.interior) kit.interior.touch(bodyPos[i], 0.6 * live, bodyR[i]);
         }
         // pressing on the boards: the further a body ball's skin reaches into them, the harder (they
         // give; the field is cut flat against them, so the mass shows the contact too)

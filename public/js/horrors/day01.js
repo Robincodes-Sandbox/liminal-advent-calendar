@@ -157,6 +157,8 @@ export default {
       }
       // never through the walls, the face or the door
       for (let k = 1; k < POINTS; k++) kit.keepOut(arm.pts[k], arm.radius(k / (POINTS - 1)) + 0.01);
+      // dragged through the room's standing water or past its props, they answer (kit.interior)
+      if (live > 0 && kit.interior) for (let k = 2; k < POINTS; k += 2) kit.interior.touch(arm.pts[k], 0.6 * live);
       // lying on the boards it presses on them, a brush as it drags, a shove at the jo-ha-kyu; they give
       if (hug > 0.05 && live > 0 && kit.fold) {
         let best = -1, bz = 1e9;
