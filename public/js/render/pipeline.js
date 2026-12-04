@@ -5,7 +5,7 @@
 import * as THREE from 'three/webgpu';
 import {
   pass, mrt, output, diffuseColor, normalView, packNormalToRGB, unpackRGBToNormal, velocity, sample, vec4, vec3, add, uniform, mix, float,
-  Fn, max, min, select, exp, smoothstep, perspectiveDepthToViewZ, getViewPosition, uv, normalize, length,
+  Fn, max, min, select, exp, smoothstep, perspectiveDepthToViewZ, getViewPosition, uv, normalize, length, dot,
 } from 'three/tsl';
 import { ssgi } from 'three/addons/tsl/display/SSGINode.js';
 import { traa } from 'three/addons/tsl/display/TRAANode.js';
@@ -13,7 +13,7 @@ import { bloom } from 'three/addons/tsl/display/BloomNode.js';
 import { denoise } from 'three/addons/tsl/display/DenoiseNode.js';
 import { makeShafts } from './shafts.js';
 import { calDist } from '../world/atmosphere.js';
-import { beamAir } from '../world/lighthouse.js';
+import { beamAir, SEA_Y } from '../world/lighthouse.js';
 
 export const TIERS = {
   high: { slices: 3, steps: 12, pixelRatio: 1.5, bloom: true, shaftSteps: 20 },
@@ -31,6 +31,17 @@ const shoulder = Fn(([c]) => {
   const g = float(1).sub(float(1).div(peak.sub(newPeak).mul(0.15).add(1)));
   const squeezed = mix(c.mul(newPeak.div(peak)), vec3(newPeak), g);
   return select(peak.lessThan(start), c, squeezed);
+});
+
+/* Grade: bruised purple in the shadows, a sickly green-yellow in the highlights, mids left alone so
+ * the door colours hold. Weighted by luminance in linear light, after the shoulder. */
+const grade = Fn(([c, k]) => {
+  const l = dot(c, vec3(0.2126, 0.7152, 0.0722));
+  const sh = float(1).sub(smoothstep(0.0, 0.06, l)).mul(k);
+  const hi = smoothstep(0.3, 0.9, l).mul(k);
+  const bruise = mix(vec3(1), vec3(1.07, 0.93, 1.12), sh);
+  const sick = mix(vec3(1), vec3(1.0, 1.04, 0.88), hi);
+  return c.mul(bruise).mul(sick);
 });
 
 export function makePipeline(renderer, scene, camera, tierName = 'high') {
@@ -107,15 +118,19 @@ export function makePipeline(renderer, scene, camera, tierName = 'high') {
       const o = camWorld.mul(vec4(0, 0, 0, 1)).xyz;
       const wp = camWorld.mul(vec4(vp, 1)).xyz;
       const ray = wp.sub(o);
-      const tMax = select(d.greaterThanEqual(0.99999), float(5000), length(ray));
-      return beamAir(o, normalize(ray), tMax);
+      // the sea writes no depth, so where the depth says sky the ray may still end on the water
+      const v = normalize(ray);
+      const toSea = select(v.y.lessThan(-1e-4), float(SEA_Y).sub(o.y).div(min(v.y, -1e-4)), float(5000));
+      const tMax = select(d.greaterThanEqual(0.99999), min(toSea, 5000), length(ray));
+      return beamAir(o, v, tMax);
     })();
     beamAmount = uniform(0.022);
     composed = vec4(composed.rgb.add(vec3(0.92, 0.89, 0.66).mul(beam.mul(beamAmount))), composed.a);
   }
 
   const exposure = uniform(1);
-  const mapped = vec4(shoulder(composed.rgb.mul(exposure)), 1);
+  const gradeAmount = uniform(off.has('grade') ? 0 : 1);
+  const mapped = vec4(grade(shoulder(composed.rgb.mul(exposure)), gradeAmount), 1);
 
   // TRAA resolves in display space, where its variance clip sees what the eye sees.
   const aa = traa(mapped, depthTex, velocityTex, camera);
@@ -139,7 +154,7 @@ export function makePipeline(renderer, scene, camera, tierName = 'high') {
   setTier(tierName);
 
   return {
-    pipeline, gi, giAmount, aoAmount, bloomAmount, exposure, shafts, shaftAmount, beamAmount,
+    pipeline, scenePass, gi, giAmount, aoAmount, bloomAmount, exposure, gradeAmount, shafts, shaftAmount, beamAmount,
     get tier() { return tier; },
     setTier,
     render() { shafts?.tick(); pipeline.render(); },
