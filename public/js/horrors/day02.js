@@ -1,22 +1,20 @@
-/* Day 2: the bubbling mass. A dark green mass heaves up in the wide door, rolls over the sill and
- * oozes down the front of the calendar in slow drips, bubbling all the while: blisters swell on
- * its skin and pop in little rings and droplets, and a few amber eyes surface, blink and sink.
- * The mass is one metaball surface (marching cubes over a compact-kernel field), so blobs merge,
- * neck and pull apart the way a thick liquid does. It slurps back over the sill as it settles.
- * Static form: a low lumpy puddle on the cavity floor with a few frozen bubbles. */
+/* Day 2: the bubbling mass. A dark green mass wells up from the back of the wide door, fills the
+ * opening and comes over the sill in slow, even drips down the front of the calendar. Swellings
+ * rise under its skin and subside. Small amber eyes open in it one by one, too many of them, every
+ * one fixed on the viewer, and none of them blinks; the last opens on the middle drip just after it
+ * drops a hand's width in one cut. Patient and hungry. The mass is one metaball surface (marching
+ * cubes over a compact-kernel field). As it settles it draws back over the sill and sinks.
+ * Static form: a low lumpy puddle on the cavity floor, one eye still open in it. */
 import { MarchingCubes } from 'three/addons/objects/MarchingCubes.js';
-import { color, mix, vec3, luminance, smoothstep, positionLocal, mx_noise_float, float } from 'three/tsl';
+import { color, mix, vec3, luminance, smoothstep, positionLocal, mx_noise_float } from 'three/tsl';
 
 const RES = 46;            // marching cubes resolution across the field cube
 const S = 1.42;            // half-size of the field cube, horror units
 const ISO = 0.3;           // surface level of the kernel field
 const KR = 1.74;           // influence radius over surface radius for one ball at ISO
-const DRIPS = 5, TRAIL = 3;
-const BUB = 8;             // metaball bubbles that rise and pop
-const SHELL = 6;           // glossy blisters that swell and pop
-const SPLASH = BUB + SHELL;
-const DROPS = 4;           // droplets per pop
-const EYES = 3;
+const DRIPS = 5, TRAIL = 6;
+const BUB = 5;             // swellings that rise under the skin and subside
+const EYES = 9;
 
 export default {
   name: 'The bubbling mass',
@@ -32,16 +30,13 @@ export default {
     // Colour: a dark green mass, mottled in the shader, with lighter green blisters.
     const dark = kit.blend(PALETTE.ink, PALETTE.greenDark, 0.42);
     const mid = kit.blend(PALETTE.ink, PALETTE.green, 0.72);
-    const massMat = kit.mat(dark, { rough: 0.38 });
+    const massMat = kit.mat(dark, { rough: 0.7 });
     {
-      const n = mx_noise_float(positionLocal.mul(3.4).add(vec3(0, kit.uniforms.time.mul(-0.22), 0))).mul(0.5).add(0.5);
-      const n2 = mx_noise_float(positionLocal.mul(11.0)).mul(0.5).add(0.5);
-      const c = mix(color(dark), color(mid), smoothstep(0.5, 0.78, n).mul(0.85)).mul(float(0.92).add(n2.mul(0.16)));
+      const n = mx_noise_float(positionLocal.mul(2.6).add(vec3(0, kit.uniforms.time.mul(-0.06), 0))).mul(0.5).add(0.5);
+      const c = mix(color(dark), color(mid), smoothstep(0.55, 0.62, n).mul(0.55));
       const l = luminance(c);
       massMat.colorNode = mix(c, vec3(l.mul(0.42).add(0.36), l.mul(0.42).add(0.37), l.mul(0.42).add(0.39)), kit.uniforms.grey);
     }
-    const blisterMat = kit.mat(kit.tint(PALETTE.green, 0.12), { rough: 0.22 });
-    const splashMat = kit.mat(kit.tint(PALETTE.green, 0.2), { rough: 0.3, transient: true });
 
     // The mass: marching cubes with its ball routine replaced by a compact polynomial kernel and a
     // mask that keeps the surface out of the panel and, when static, inside the cavity.
@@ -55,7 +50,7 @@ export default {
     const maskLive = new Uint8Array(mc.size3), maskStatic = new Uint8Array(mc.size3);
     for (let k = 0; k < size; k++) for (let j = 0; j < size; j++) for (let i = 0; i < size; i++) {
       const x = C.x + toW(i), y = C.y + toW(j), z = C.z + toW(k), q = k * size2 + j * size + i;
-      const inHole = Math.abs(x) < hw - 0.005 && Math.abs(y) < hh - 0.005 && z > back + 0.01;
+      const inHole = Math.abs(x) < hw - 0.012 && Math.abs(y) < hh - 0.008 && z > back + 0.01;
       maskLive[q] = (z >= 0 || inHole) && y > -1.42 ? 1 : 0;
       maskStatic[q] = Math.abs(x) < hw - 0.05 && y > -hh - 0.04 && y < hh - 0.05 && z > back + 0.04 && z < -0.1 ? 1 : 0;
     }
@@ -114,6 +109,7 @@ export default {
       return out.copy(p).addScaledVector(dir, lo);
     }
 
+    const KV = new THREE.Vector3();
     function polygonize(staticPose) {
       field.fill(0); ncache.fill(0);
       for (let b = 0; b < nb; b++) splat(balls[b * 4], balls[b * 4 + 1], balls[b * 4 + 2], balls[b * 4 + 3]);
@@ -129,8 +125,11 @@ export default {
           x = Math.max(-hw + 0.04, Math.min(hw - 0.04, x));
           y = Math.max(-hh + 0.006, Math.min(hh - 0.04, y));
           z = Math.max(back + 0.03, Math.min(-0.08, z));
-        } else if (z < 0 && (Math.abs(x) > hw || Math.abs(y) > hh)) z = 0.002;
-        else if (z < 0) { y = Math.max(-hh + 0.004, y); z = Math.max(back + 0.004, z); }
+        } else if (z < 0) {
+          // on the front face it rests on the face; inside it stays off the walls
+          if ((Math.abs(x) > hw - 0.012 || Math.abs(y) > hh - 0.012) && z > -0.06) z = 0.006;
+        }
+        if (!staticPose) { kit.keepOut(KV.set(x, y, z), 0.01); x = KV.x; y = KV.y; z = KV.z; }
         pa[o] = (x - C.x) / S; pa[o + 1] = (y - C.y) / S; pa[o + 2] = (z - C.z) / S;
       }
       const pos = mc.geometry.attributes.position, nor = mc.geometry.attributes.normal;
@@ -168,40 +167,38 @@ export default {
       stat: new THREE.Vector3(x * 0.85, -hh - 0.02, r.range(-0.75, -0.35)),
     }));
 
-    // ---- Bubbles: metaball bubbles and glossy blisters, both on a cycle, each pop throwing a ring.
+    // ---- Bubbles: metaball swellings that rise under the skin and subside again, slowly.
     const hash = (a, b) => { const s = Math.sin(a * 127.1 + b * 311.7) * 43758.5453; return s - Math.floor(s); };
-    const bub = Array.from({ length: BUB }, (_, i) => ({ P: r.range(0.85, 1.35), ph: r.range(0, 1), Rm: r.range(0.08, 0.13), on: 0.25 + i * 0.07 }));
-    const shell = Array.from({ length: SHELL }, (_, i) => ({ P: r.range(1.0, 1.5), ph: r.range(0, 1), Rm: r.range(0.06, 0.1), on: 0.45 + i * 0.1 }));
-    // frozen blisters on the puddle (indices into body)
-    const frozen = [[1, 0.075], [6, 0.06], [2, 0.05], [4, 0.068]];
+    const bub = Array.from({ length: BUB }, (_, i) => ({ P: r.range(2.2, 3.0), ph: r.range(0, 1), Rm: r.range(0.08, 0.12), on: 0.6 + i * 0.3 }));
 
-    const blister = kit.instanced(new THREE.SphereGeometry(1, 24, 16), blisterMat, SHELL);
-    const ring = kit.instanced(new THREE.TorusGeometry(1, 0.16, 8, 28), splashMat, SPLASH);
-    const drop = kit.instanced(new THREE.SphereGeometry(1, 10, 8), splashMat, SPLASH * DROPS);
-    root.add(blister, ring, drop);
-    const splash = Array.from({ length: SPLASH }, () => ({ at: -9, p: new THREE.Vector3(), n: new THREE.Vector3(0, 1, 0), size: 0.1, cyc: -1 }));
-
-    // ---- Eyes: bone sclera, glowing amber iris, ink slit, lids in the mass's own colour.
-    const ER = 0.075;
-    const sclera = kit.instanced(new THREE.SphereGeometry(ER, 28, 20), kit.mat(PALETTE.bone, { rough: 0.32 }), EYES);
-    const iris = kit.instanced(new THREE.SphereGeometry(ER * 0.56, 24, 12), kit.mat(PALETTE.amber, { rough: 0.4, emissive: 0.85 }), EYES);
-    const pupil = kit.instanced(new THREE.SphereGeometry(1, 16, 10), kit.mat(PALETTE.ink, { rough: 0.25 }), EYES);
-    const lidMat = kit.mat(kit.blend(dark, PALETTE.green, 0.15), { rough: 0.45, side: 'double' });
-    const lids = kit.instanced(new THREE.SphereGeometry(ER * 1.1, 24, 8, 0, Math.PI * 2, 0, Math.PI / 2), lidMat, EYES * 2);
-    root.add(sclera, iris, pupil, lids);
+    // ---- Eyes: too many, small, flat amber with an ink slit, set in a rim of the mass's own skin.
+    // They open where they surface and stay fixed on the viewer. None of them blink.
+    const ER = 0.054;
+    const irisMat = kit.mat(PALETTE.amber, { rough: 0.6, emissive: 0.35 });
+    const iris = kit.instanced(new THREE.SphereGeometry(1, 24, 14), irisMat, EYES);
+    const slit = kit.instanced(new THREE.SphereGeometry(1, 16, 10), kit.mat(PALETTE.ink, { rough: 0.6 }), EYES);
+    const rim = kit.instanced(new THREE.TorusGeometry(1, 0.26, 10, 32), kit.mat(kit.blend(dark, PALETTE.green, 0.2), { rough: 0.7 }), EYES);
+    for (const m of [iris, slit, rim]) { m.frustumCulled = false; root.add(m); }
+    // where each surfaces: a body ball and a direction out of it, or a drip (d) it rides down
     const eyes = [
-      { b: 0, dir: new THREE.Vector3(0.25, 0.35, 1).normalize(), open: 0.9, close: 4.3 },
-      { b: 1, dir: new THREE.Vector3(-0.5, 0.5, 0.8).normalize(), open: 1.5, close: 4.1 },
-      { b: 6, dir: new THREE.Vector3(0.3, 0.7, 0.6).normalize(), open: 2.1, close: 4.5 },
-    ].map((e) => ({ ...e, seed: r.range(0, 50) }));
+      { b: 0, dir: [0.05, 0.6, 0.8], open: 0.25 }, { b: 2, dir: [0.1, 0.4, 0.9], open: 1.0 },
+      { b: 1, dir: [-0.3, 0.45, 0.85], open: 1.35 }, { b: 6, dir: [0.2, 0.8, 0.5], open: 1.7 },
+      { b: 5, dir: [-0.25, 0.8, 0.5], open: 1.85 }, { b: 3, dir: [-0.5, 0.3, 0.8], open: 2.2 },
+      { b: 4, dir: [0.55, 0.3, 0.8], open: 2.35 }, { b: 10, dir: [0, 0.2, 1], open: 2.0 },
+      { d: 2, dir: [0, 0, 1], open: 3.15 },
+    ].map((e) => ({ ...e, dir: new THREE.Vector3(...e.dir).normalize() }));
 
     // scratch
     const P = new THREE.Vector3(), Q = new THREE.Vector3(), D = new THREE.Vector3(), N = new THREE.Vector3();
-    const X = new THREE.Vector3(), Y = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0), ZZ = new THREE.Vector3(0, 0, 1);
-    const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), q2 = new THREE.Quaternion(), sc = new THREE.Vector3();
-    const basis = new THREE.Matrix4(), e1 = new THREE.Euler();
+    const X = new THREE.Vector3(), Y = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0);
+    const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), sc = new THREE.Vector3();
+    const basis = new THREE.Matrix4();
     const bodyPos = body.map(() => new THREE.Vector3()), bodyR = new Float32Array(body.length);
+    const dripLead = drips.map(() => new THREE.Vector3()), dripR = new Float32Array(DRIPS);
     const ZERO = new THREE.Matrix4().makeScale(0, 0, 0);
+    const STARE = new THREE.Vector3(0.1, 0.35, 1).normalize();
+    const camWorld = new THREE.Vector3(0, 0.4, 8), camLocal = new THREE.Vector3();
+    iris.onBeforeRender = (renderer, scene, camera) => { if (camera.isPerspectiveCamera) camera.getWorldPosition(camWorld); };
 
     const faceQuat = (dir, out) => {   // a frame whose z looks along dir, y as near world up as it can
       X.crossVectors(UP, dir); if (X.lengthSq() < 1e-6) X.set(1, 0, 0); X.normalize();
@@ -209,10 +206,9 @@ export default {
       basis.makeBasis(X, Y, dir);
       return out.setFromRotationMatrix(basis);
     };
-    const dirFor = (seed, c, out) => {  // an outward direction, biased to the viewer and up
-      const a = hash(seed, c) * Math.PI * 2, h = hash(c, seed + 3);
-      return out.set(Math.cos(a) * 0.8, 0.35 + h * 0.6, 0.5 + Math.sin(a) * 0.35).normalize();
-    };
+    const slow = (a, b, t) => { const x = clamp01((t - a) / (b - a)); return x * x * (3 - 2 * x); };
+    // a cut: the value moves from 0 to 1 in three held steps over a few frames
+    const cut = (at, t) => Math.min(1, Math.floor(clamp01((t - at) / 0.1) * 3 + 1e-6) / 3);
 
     return {
       root,
@@ -222,158 +218,87 @@ export default {
         const staticPose = s.settle >= 1;
         mask = staticPose ? maskStatic : maskLive;
         nb = 0;
+        camLocal.copy(camWorld); root.worldToLocal(camLocal);
 
-        // heave: a slow ominous breath through the whole mass, strongest once it is out
-        const out = ease.outBack(clamp01(t / 0.75), 1.3);
-        const heave = Math.sin(t * 5.4) * 0.5 + 0.5;
-        const surge = smooth(0.2, 1.1, t) * (1 - smooth(3.4, 4.8, t) * 0.4);
+        // it wells up from the back of the cavity, slowly, and breathes once it is out
+        const breath = Math.sin(t * 1.35) * 0.5 + 0.5;
+        const surge = slow(0.8, 2.4, t) * (1 - slow(3.6, 4.8, t) * 0.35);
 
-        // body
         for (let i = 0; i < body.length; i++) {
-          const b = body[i], g = ease.outBack(clamp01((t - b.delay) / 0.6), 1.25);
-          P.set(b.live.x * lerp(0.35, 1, g), lerp(-0.42, b.live.y, g), lerp(-0.95, b.live.z, g));
-          P.z += surge * (b.lip ? 0.05 : 0.16 * (1 - Math.abs(b.live.x) * 0.6)) + heave * 0.035 * g;
-          P.x += noise1(t * 1.3 + b.seed, 1) * 0.035 * g;
-          P.y += noise1(t * 1.1 + b.seed, 2) * 0.03 * g + (b.lip ? 0 : heave * 0.02);
-          let R = b.R * lerp(0.25, 1, clamp01(g)) * (1 + 0.07 * noise1(t * 2.2 + b.seed, 3) + 0.05 * heave);
+          const b = body[i], g = slow(b.delay * 2.2, b.delay * 2.2 + 1.5, t);
+          P.set(b.live.x * lerp(0.4, 1, g), lerp(-0.42, b.live.y, g), lerp(-0.98, b.live.z, g));
+          P.z += surge * (b.lip ? 0.04 : 0.13 * (1 - Math.abs(b.live.x) * 0.6)) + breath * 0.02 * g;
+          P.y += b.lip ? 0 : breath * 0.015 * g;
+          let R = b.R * lerp(0.3, 1, g) * (1 + 0.03 * breath * g);
           if (s.phase === 'static') R = b.R;
           bodyPos[i].copy(P).lerp(b.stat, k);
           bodyR[i] = lerp(R, b.Rs, k);
           push(bodyPos[i], bodyR[i]);
         }
 
-        // drips
-        const slurp = 1 - smooth(0, 0.55, k), sink = smooth(0.45, 1, k);
-        for (const d of drips) {
-          const u = clamp01((t - d.t0) / d.T);
-          const prog = (1 - Math.pow(1 - u, 2.4)) * smooth(0, 0.12, t - d.t0);
-          const lead = (0.06 + inLen * 0.9 * smooth(0, 0.35, t - d.t0 + 0.25) + (arcLen + d.D) * prog) * slurp;
-          const wob = noise1(t * 3 + d.seed, 4) * 0.012;
-          const Rl = (d.R + 0.03 * prog + wob) * smooth(-0.3, 0.1, t - d.t0 + 0.3);
-          const x = d.x + d.sway * prog;
-          pathAt(x, lead, P);
+        // drips: even and slow over the sill and down the front. The middle one holds, then drops
+        // a hand's width in one cut, then carries on.
+        const slurp = 1 - slow(0, 0.6, k), sink = slow(0.45, 1, k);
+        for (let di = 0; di < DRIPS; di++) {
+          const d = drips[di];
+          let prog = slow(d.t0, d.t0 + d.T, t);
+          if (di === 2) prog = 0.5 * slow(d.t0, 2.8, t) + 0.25 * cut(3.1, t) + 0.25 * slow(3.25, 4.8, t);
+          const lead = (0.06 + inLen * 0.9 * slow(d.t0 - 0.6, d.t0 + 0.3, t) + (arcLen + d.D) * prog) * slurp;
+          const Rl = (d.R + 0.025 * prog) * slow(d.t0 - 0.9, d.t0, t);
+          pathAt(d.x, lead, P);
           Q.copy(P).lerp(d.stat, sink);
-          push(Q, lerp(Rl, 0.1, k));
+          dripLead[di].copy(Q); dripR[di] = lerp(Rl, 0.1, k);
+          push(Q, dripR[di]);
           // the trail necks as it stretches
           const stretch = clamp01((lead - inLen) / 0.9);
           for (let j = 1; j <= TRAIL; j++) {
-            const sj = Math.max(0, lead - j * lerp(0.09, 0.2, stretch));
-            pathAt(lerp(d.x, x, 1 - j / (TRAIL + 1)), sj, P);
+            const sj = Math.max(0, lead - j * lerp(0.07, 0.12, stretch));
+            pathAt(d.x, sj, P);
             Q.copy(P).lerp(d.stat, sink);
-            const Rj = lerp(d.R * 0.85, lerp(0.075, 0.05, j / TRAIL), stretch) * smooth(-0.3, 0.1, t - d.t0 + 0.3);
+            const Rj = lerp(d.R * 0.85, lerp(0.088, 0.07, j / TRAIL), stretch) * slow(d.t0 - 0.9, d.t0, t);
             push(Q, Rj * live);
           }
         }
         nSolid = nb;
 
-        // metaball bubbles rising through the skin and popping
+        // swellings under the skin: rise, hold, subside
         for (let i = 0; i < BUB; i++) {
           const b = bub[i], tt = t - b.on;
           if (tt < 0 || live <= 0) continue;
           const c = Math.floor(tt / b.P + b.ph), f = tt / b.P + b.ph - c;
           const bi = Math.floor(hash(i, c) * 8);
-          dirFor(i + 11, c, D);
+          const a = hash(i + 11, c) * Math.PI * 2;
+          D.set(Math.cos(a) * 0.7, 0.45 + hash(c, i) * 0.4, 0.6).normalize();
           surface(bodyPos[bi], D, Q);
-          const grow = smooth(0, 0.78, f), pop = 1 - smooth(0.78, 0.9, f);
-          P.copy(Q).addScaledVector(D, lerp(-0.08, 0.02, grow));
-          push(P, b.Rm * grow * pop * live);
-          const sp = splash[i];
-          if (f > 0.84 && sp.cyc !== c) { sp.cyc = c; sp.at = t; sp.p.copy(Q).addScaledVector(D, 0.03); sp.n.copy(D); sp.size = b.Rm * 1.1; }
+          const sw = slow(0, 0.45, f) * (1 - slow(0.6, 1, f));
+          P.copy(Q).addScaledVector(D, lerp(-0.1, 0.0, sw));
+          push(P, b.Rm * sw * live);
         }
 
         polygonize(staticPose);
 
-        // glossy blisters: swell, pop; when static, a few sit frozen on the puddle
-        for (let i = 0; i < SHELL; i++) {
-          const b = shell[i], tt = t - b.on;
-          let sz = 0;
-          if (tt >= 0 && live > 0) {
-            const c = Math.floor(tt / b.P + b.ph), f = tt / b.P + b.ph - c;
-            const bi = Math.floor(hash(i + 40, c) * 8);
-            dirFor(i + 70, c, D);
-            surface(bodyPos[bi], D, Q);
-            sz = b.Rm * ease.outBack(clamp01(f / 0.8), 1.6) * (f < 0.86 ? 1 : 0);
-            P.copy(Q).addScaledVector(D, -sz * 0.35);
-            const sp = splash[BUB + i];
-            if (f >= 0.86 && sp.cyc !== c) { sp.cyc = c; sp.at = t; sp.p.copy(Q); sp.n.copy(D); sp.size = b.Rm; }
-          }
-          if (i < frozen.length) {
-            const [bi, fs] = frozen[i], bs = body[bi];
-            Q.set(bs.stat.x, bs.stat.y + bs.Rs * 0.98, bs.stat.z);
-            if (sz === 0) P.copy(Q);
-            P.lerp(Q, k); sz = lerp(sz, fs, k);
-          } else sz *= live;
-          if (sz < 1e-4) { blister.setMatrixAt(i, ZERO); continue; }
-          m4.compose(P, q.identity(), sc.set(sz, sz * 0.92, sz));
-          blister.setMatrixAt(i, m4);
+        // eyes: surface, open as a slit, then stay on the viewer
+        // the first eye never closes: it stays open in the puddle, grey, still looking out
+        for (let i = 0; i < EYES; i++) {
+          const e = eyes[i], keep = i === 0;
+          const up = keep ? lerp(slow(e.open - 0.3, e.open + 0.4, t), 1, k) : slow(e.open - 0.3, e.open + 0.4, t) * (1 - slow(0, 0.35, k));
+          if (up < 0.01) { iris.setMatrixAt(i, ZERO); slit.setMatrixAt(i, ZERO); rim.setMatrixAt(i, ZERO); continue; }
+          if (e.d !== undefined) { D.copy(e.dir); Q.copy(dripLead[e.d]).addScaledVector(D, dripR[e.d] * 0.92); }
+          else { D.copy(e.dir); surface(bodyPos[e.b], D, Q); }
+          // look at the viewer, but never back into its own body
+          N.copy(camLocal).sub(Q).normalize();
+          const fd = N.dot(D); if (fd < 0.35) N.addScaledVector(D, 0.35 - fd).normalize();
+          if (keep) N.lerp(STARE, k).normalize();
+          faceQuat(N, q);
+          P.copy(Q).addScaledVector(D, lerp(-ER * 1.6, -ER * 0.35, up) + (keep ? k * ER * 0.25 : 0));
+          const lid = keep ? lerp(clamp01((t - e.open) / 0.6), 0.7, k) : clamp01((t - e.open) / 0.6) * (1 - slow(0, 0.3, k));
+          const es = keep ? lerp(1, 1.35, k) : 1;
+          m4.compose(P, q, sc.set(ER * es, ER * es * lerp(0.08, 0.92, lid * lid * (3 - 2 * lid)), ER * 0.42)); iris.setMatrixAt(i, m4);
+          P.addScaledVector(N, ER * 0.3); m4.compose(P, q, sc.set(ER * es * 0.16, ER * es * 0.7 * lid, ER * es * 0.2)); slit.setMatrixAt(i, m4);
+          P.addScaledVector(N, -ER * 0.3);
+          m4.compose(P, q, sc.set(ER * es * 1.12, ER * es * 1.12, ER * es * 0.9)); rim.setMatrixAt(i, m4);
         }
-        blister.instanceMatrix.needsUpdate = true;
-
-        // splash rings and droplets, from the last pop in each slot
-        const showSplash = s.settle < 1;
-        ring.visible = drop.visible = showSplash;
-        if (showSplash) {
-          for (let i = 0; i < SPLASH; i++) {
-            const sp = splash[i], a = t - sp.at;
-            if (a < 0 || a > 0.42) {
-              ring.setMatrixAt(i, ZERO);
-              for (let j = 0; j < DROPS; j++) drop.setMatrixAt(i * DROPS + j, ZERO);
-              continue;
-            }
-            const f = a / 0.42, rr = sp.size * (0.5 + 1.6 * ease.outCubic(f));
-            q.setFromUnitVectors(ZZ, sp.n);
-            m4.compose(sp.p, q, sc.set(rr, rr, rr * (1 - f) * 1.2 + 0.05));
-            ring.setMatrixAt(i, m4);
-            faceQuat(sp.n, q2);
-            for (let j = 0; j < DROPS; j++) {
-              const ang = (j / DROPS) * Math.PI * 2 + i, sp2 = 0.5 + hash(i, j) * 0.5;
-              X.set(Math.cos(ang) * 0.35 * sp2, Math.sin(ang) * 0.35 * sp2, 0.9).applyQuaternion(q2);
-              P.copy(sp.p).addScaledVector(X, a * 1.1 * sp2);
-              P.y -= 2.4 * a * a;
-              const ds = sp.size * 0.22 * (1 - f * 0.7);
-              m4.compose(P, q.identity(), sc.setScalar(ds));
-              drop.setMatrixAt(i * DROPS + j, m4);
-            }
-          }
-          ring.instanceMatrix.needsUpdate = true; drop.instanceMatrix.needsUpdate = true;
-        }
-
-        // eyes surface, look about, blink, and sink back before the mass draws in
-        const eyesOn = live > 0.001;
-        sclera.visible = iris.visible = pupil.visible = lids.visible = eyesOn;
-        if (eyesOn) for (let i = 0; i < EYES; i++) {
-          const e = eyes[i];
-          const up = smooth(e.open - 0.35, e.open + 0.2, t) * (1 - smooth(e.close, e.close + 0.35, t)) * live;
-          if (up < 0.01) {
-            sclera.setMatrixAt(i, ZERO); iris.setMatrixAt(i, ZERO); pupil.setMatrixAt(i, ZERO);
-            lids.setMatrixAt(i * 2, ZERO); lids.setMatrixAt(i * 2 + 1, ZERO);
-            continue;
-          }
-          surface(bodyPos[e.b], e.dir, Q);
-          P.copy(Q).addScaledVector(e.dir, lerp(-ER * 1.4, -ER * 0.3, up));
-          faceQuat(e.dir, q);
-          // gaze darts
-          const dart = Math.floor(t * 1.8 + e.seed);
-          e1.set(Math.sin(dart * 12.99) * 0.35, Math.sin(dart * 78.23) * 0.45, 0);
-          q2.setFromEuler(e1);
-          const sz = 0.6 + 0.4 * up;
-          m4.compose(P, q, sc.setScalar(sz)); sclera.setMatrixAt(i, m4);
-          const look = q2.premultiply(q);
-          D.set(0, 0, ER * 0.62 * sz).applyQuaternion(look);
-          m4.compose(N.copy(P).add(D), look, sc.set(sz, sz, sz * 0.45)); iris.setMatrixAt(i, m4);
-          D.set(0, 0, ER * 0.85 * sz).applyQuaternion(look);
-          m4.compose(N.copy(P).add(D), look, sc.set(0.012 * sz, 0.042 * sz, 0.012 * sz)); pupil.setMatrixAt(i, m4);
-          const blink = Math.abs(Math.sin(t * 1.3 + e.seed)) > 0.96 ? 1 : 0;
-          const open = clamp01(up * 1.3) * (1 - blink * 0.95);
-          for (let l = 0; l < 2; l++) {
-            e1.set(l === 0 ? -open * 0.95 - 0.12 : Math.PI + open * 0.75 + 0.12, 0, 0);
-            q2.setFromEuler(e1).premultiply(q);
-            m4.compose(P, q2, sc.setScalar(sz));
-            lids.setMatrixAt(i * 2 + l, m4);
-          }
-        }
-        sclera.instanceMatrix.needsUpdate = iris.instanceMatrix.needsUpdate = true;
-        pupil.instanceMatrix.needsUpdate = lids.instanceMatrix.needsUpdate = true;
+        iris.instanceMatrix.needsUpdate = slit.instanceMatrix.needsUpdate = rim.instanceMatrix.needsUpdate = true;
       },
     };
   },
