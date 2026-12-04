@@ -9,6 +9,7 @@ import { DOORS, BOX_W, BOX_H } from './calendar/layout.js';
 import { makeAdapter } from './render/adapt.js';
 import { makePipeline } from './render/pipeline.js';
 import { buildVoid } from './world/void.js';
+import { LAMP, facingAt } from './world/lighthouse.js';
 import { updateAtmosphere } from './world/atmosphere.js';
 import { PALETTE, tint } from './horrors/kit.js';
 
@@ -29,18 +30,19 @@ renderer.shadowMap.type = THREE.PCFShadowMap;
 await renderer.init();
 
 const scene = new THREE.Scene();
-const camera = new THREE.PerspectiveCamera(26, innerWidth / innerHeight, 0.5, 400);
-// A little above the calendar, looking slightly down, so the floor far below shows its shadow.
-const CAM_HOME = new THREE.Vector3(0, 2.6, 26);
-const LOOK_HOME = new THREE.Vector3(0, -0.35, 0);
+const camera = new THREE.PerspectiveCamera(26, innerWidth / innerHeight, 0.5, 3200);
+// Nearly level with the calendar, so the horizon runs behind it a little above the middle and the
+// sea shows below it; far enough out for the sea to reach the horizon.
+const CAM_HOME = new THREE.Vector3(0, 1.0, 26);
+const LOOK_HOME = new THREE.Vector3(0, -0.1, 0);
 camera.position.copy(CAM_HOME);
 
-// Light: a key from the top left as in the diagrams, a sky and ground fill, and a faint warm rim.
-// Near-white on purpose: a warm key and a brown ground fill greyed the blue and purple doors.
-// Balanced so a door face square to the key reads at its palette hex (tools/palette.mjs).
-const hemi = new THREE.HemisphereLight('#FFFFFF', '#9E9C98', 1.45);
+// Light: a weak moon from the top left as the key, a cold dim fill from the cloud and a darker one
+// off the sea, and the lighthouse behind to the right, which brightens the box's edge each time a
+// beam comes round. Kept close to neutral: a strongly tinted key greys the blue and purple doors.
+const hemi = new THREE.HemisphereLight('#C9D3E0', '#3A3446', 0.95);
 scene.add(hemi);
-const key = new THREE.DirectionalLight('#FFFDF9', 3.35);
+const key = new THREE.DirectionalLight('#E6ECF2', 2.9);
 key.position.set(-7, 9, 11);
 key.castShadow = true;
 key.shadow.mapSize.set(2048, 2048);
@@ -50,8 +52,8 @@ key.shadow.radius = 4;
 // tight round the calendar and its horrors: the floor's shadow is computed, not read from here
 Object.assign(key.shadow.camera, { left: -6.5, right: 6.5, top: 5.5, bottom: -5.5, near: 6, far: 28 });
 scene.add(key, key.target);
-const rim = new THREE.DirectionalLight('#F2C79A', 0.6);
-rim.position.set(8, -3, -6);
+const rim = new THREE.DirectionalLight('#EDE3A6', 0.1);
+rim.position.copy(LAMP).normalize().multiplyScalar(20);
 scene.add(rim);
 
 // One real lamp, inside whichever door is performing: hidden behind the top lip of its opening,
@@ -218,6 +220,7 @@ renderer.setAnimationLoop((ms) => {
 
   updateAtmosphere(key, calendar, t, camera);
   world.update(t, camera);
+  rim.intensity = 0.1 + 1.6 * facingAt(camera.position);
   pipe.render();
 
   frames.push(dt);

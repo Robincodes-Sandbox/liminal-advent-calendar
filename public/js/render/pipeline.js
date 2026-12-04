@@ -5,7 +5,7 @@
 import * as THREE from 'three/webgpu';
 import {
   pass, mrt, output, diffuseColor, normalView, packNormalToRGB, unpackRGBToNormal, velocity, sample, vec4, vec3, add, uniform, mix, float,
-  Fn, max, select, exp, smoothstep, perspectiveDepthToViewZ,
+  Fn, max, min, select, exp, smoothstep, perspectiveDepthToViewZ, getViewPosition, uv, normalize, length,
 } from 'three/tsl';
 import { ssgi } from 'three/addons/tsl/display/SSGINode.js';
 import { traa } from 'three/addons/tsl/display/TRAANode.js';
@@ -13,6 +13,7 @@ import { bloom } from 'three/addons/tsl/display/BloomNode.js';
 import { denoise } from 'three/addons/tsl/display/DenoiseNode.js';
 import { makeShafts } from './shafts.js';
 import { calDist } from '../world/atmosphere.js';
+import { beamAir } from '../world/lighthouse.js';
 
 export const TIERS = {
   high: { slices: 3, steps: 12, pixelRatio: 1.5, bloom: true, shaftSteps: 20 },
@@ -77,10 +78,13 @@ export function makePipeline(renderer, scene, camera, tierName = 'high') {
   const surf = add(colourTex.rgb.mul(ao), bounce);
 
   // The haze behind the calendar: dimmed by its optical depth, lit where the shafts cross it.
-  const shafts = off.has('shafts') ? null : makeShafts(depthTex, camera);
+  // The window shafts belong to the old room; ?on=shafts brings them back for comparison.
+  const on = new Set((params.get('on') || '').split(','));
+  const shafts = on.has('shafts') ? makeShafts(depthTex, camera) : null;
   const air = shafts ? shafts.tex : vec4(0);
   const shaftAmount = uniform(1);
   const SHAFT_COL = vec3(1.0, 0.975, 0.93);
+  let beamAmount = null;
   const lit = shafts ? vec4(
     surf.mul(exp(air.g.mul(-0.012).mul(shaftAmount))).add(SHAFT_COL.mul(air.r.mul(0.03).mul(shaftAmount))),
     colourTex.a,
@@ -91,7 +95,24 @@ export function makePipeline(renderer, scene, camera, tierName = 'high') {
   const bloomIn = vec4(surf.mul(float(1).sub(smoothstep(calDist.add(5), calDist.add(7), viewZ))), 1);
   const glow = off.has('bloom') ? null : bloom(bloomIn, 0.3, 0.4, 1.2);
   const bloomAmount = uniform(1);
-  const composed = glow ? lit.add(glow.mul(bloomAmount)) : lit;
+  let composed = glow ? lit.add(glow.mul(bloomAmount)) : lit;
+
+  // The lighthouse beams as lit air, in closed form from the view ray and the depth (lighthouse.js).
+  if (!off.has('beam')) {
+    const projInv = uniform(camera.projectionMatrixInverse);
+    const camWorld = uniform(camera.matrixWorld);
+    const beam = Fn(() => {
+      const d = depthTex.r;
+      const vp = getViewPosition(uv(), d, projInv);
+      const o = camWorld.mul(vec4(0, 0, 0, 1)).xyz;
+      const wp = camWorld.mul(vec4(vp, 1)).xyz;
+      const ray = wp.sub(o);
+      const tMax = select(d.greaterThanEqual(0.99999), float(5000), length(ray));
+      return beamAir(o, normalize(ray), tMax);
+    })();
+    beamAmount = uniform(0.022);
+    composed = vec4(composed.rgb.add(vec3(0.92, 0.89, 0.66).mul(beam.mul(beamAmount))), composed.a);
+  }
 
   const exposure = uniform(1);
   const mapped = vec4(shoulder(composed.rgb.mul(exposure)), 1);
@@ -118,7 +139,7 @@ export function makePipeline(renderer, scene, camera, tierName = 'high') {
   setTier(tierName);
 
   return {
-    pipeline, gi, giAmount, aoAmount, bloomAmount, exposure, shafts, shaftAmount,
+    pipeline, gi, giAmount, aoAmount, bloomAmount, exposure, shafts, shaftAmount, beamAmount,
     get tier() { return tier; },
     setTier,
     render() { shafts?.tick(); pipeline.render(); },
