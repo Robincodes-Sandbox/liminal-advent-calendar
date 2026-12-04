@@ -1,8 +1,11 @@
-/* Day 2: the bubbling mass. A dark green mass wells up from the back of the wide door, fills the
- * opening and comes over the sill in slow, even drips down the front of the calendar. Swellings
- * rise under its skin and subside. Small amber eyes open in it one by one, too many of them, every
- * one fixed on the viewer, and none of them blinks; the last opens on the middle drip just after it
- * drops a hand's width in one cut. Patient and hungry. The mass is one metaball surface (marching
+/* Day 2: the bubbling mass. A dark green mass wells up from the back of the wide door in stages, on
+ * held frames: it rises, stops dead, and is suddenly further on. It gathers, then surges at the opening
+ * in one jo-ha-kyu and stops without slowing, shouldering the folded door, which gives. Drips creep over
+ * the sill at a dead even speed, each one catching on the edge for a beat before it slips over. Swellings
+ * draw up under its skin, hold, and drop away in two frames, each on its own rhythm. Small amber eyes
+ * cut open in it one by one, too many of them, every one fixed on the viewer, and none of them blinks;
+ * the last opens on the middle drip just after it drops a hand's width in one cut. Patient and hungry.
+ * Motion: docs/MOTION.md. The mass is one metaball surface (marching
  * cubes over a compact-kernel field). As it settles it draws back over the sill and sinks.
  * Static form: a low lumpy puddle on the cavity floor, one eye still open in it.
  * Woken by the pointer: the open eye turns to it and widens, the puddle swells a little on that
@@ -23,7 +26,9 @@ export default {
   presentFor: 4.8,
 
   build(kit) {
-    const { THREE, PALETTE, ease, smooth, clamp01, lerp, cavity, noise1 } = kit;
+    const { THREE, PALETTE, ease, smooth, clamp01, lerp, cavity, noise1, motion: M } = kit;
+    // the mass's own clock: welling, dead still, then 0.4 s further on in three frames; and again
+    const bodyTime = M.freeze([[1.05, 0.45, 0.4], [2.05, 0.35, 0.3]]);
     const r = kit.rng(202);
     const root = new THREE.Group();
     const hw = cavity.w / 2, hh = cavity.h / 2, back = -cavity.d;
@@ -170,6 +175,7 @@ export default {
       Rs: i < 8 ? r.range(0.17, 0.23) : r.range(0.12, 0.16),
       delay: i < 8 ? i * 0.035 : 0.32 + (i - 8) * 0.06,
       seed: r.range(0, 100), lip: i >= 8,
+      held: i % 3 === 1,          // a third of it on stop-motion time, 10 frames a second
     }));
 
     // ---- Drips: each a lead blob and a short trail, running over the sill and down the front.
@@ -228,8 +234,6 @@ export default {
       return out.setFromRotationMatrix(basis);
     };
     const slow = (a, b, t) => { const x = clamp01((t - a) / (b - a)); return x * x * (3 - 2 * x); };
-    // a cut: the value moves from 0 to 1 in three held steps over a few frames
-    const cut = (at, t) => Math.min(1, Math.floor(clamp01((t - at) / 0.1) * 3 + 1e-6) / 3);
 
     // Waking (look): set while the static form is re-posed with the pointer's pull added.
     let woke = null;
@@ -238,25 +242,33 @@ export default {
     const yawOf = (v) => Math.atan2(v.x, v.z), pitchOf = (v) => Math.asin(Math.max(-1, Math.min(1, v.y)));
     const fromAngles = (yaw, pitch, out) => out.set(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch));
 
+    let probe = {};
+    root.userData.probe = () => probe;
     return {
       root,
       update(s) {
-        const k = ease.inOutCubic(s.settle), live = 1 - k;
+        // the settle: an even withdrawal on held frames, ending exactly on the static form
+        const k = M.steps(s.settle, 16), live = 1 - k;
         const t = s.phase === 'static' ? 0 : s.t;
         const staticPose = s.settle >= 1;
         mask = staticPose ? maskStatic : maskLive;
         nb = 0;
         camLocal.copy(camWorld); root.worldToLocal(camLocal);
 
-        // it wells up from the back of the cavity, slowly, and breathes once it is out
-        const breath = Math.sin(t * 1.35) * 0.5 + 0.5;
-        const surge = slow(0.8, 2.4, t) * (1 - slow(3.6, 4.8, t) * 0.35);
+        // it wells up from the back of the cavity at an even speed, on a clock that stops and jumps;
+        // it gathers, then surges at the opening (jo-ha-kyu) and stops dead; it breathes unevenly
+        const bt = bodyTime(t);
+        const surge = M.ease.jhk((t - 0.6) / 2.1) * (1 - 0.35 * M.ease.creep((t - 3.6) / 1.2));
 
         for (let i = 0; i < body.length; i++) {
-          const b = body[i], g = slow(b.delay * 2.2, b.delay * 2.2 + 1.5, t);
+          const b = body[i], bti = b.held ? M.frames(bt, 10) : bt;
+          const g = M.ease.creep((bti - b.delay * 2.2) / 1.5);
+          const breath = M.breath(t, b.seed, 2.4);
           P.set(b.live.x * lerp(0.4, 1, g), lerp(-0.42, b.live.y, g), lerp(-0.98, b.live.z, g));
           P.z += surge * (b.lip ? 0.04 : 0.13 * (1 - Math.abs(b.live.x) * 0.6)) + breath * 0.02 * g;
           P.y += b.lip ? 0 : breath * 0.015 * g;
+          // the side by the hinge shoulders into the folded boards as it surges
+          if (b.live.x < -0.6) P.x -= 0.07 * surge;
           let R = b.R * lerp(0.3, 1, g) * (1 + 0.03 * breath * g);
           if (s.phase === 'static') R = b.R;
           bodyPos[i].copy(P).lerp(b.stat, k);
@@ -270,15 +282,31 @@ export default {
           }
           push(bodyPos[i], bodyR[i]);
         }
+        // pressing on the boards: the further a body ball's skin reaches into them, the harder (they
+        // give; the field is cut flat against them, so the mass shows the contact too)
+        if (!staticPose && !woke && kit.fold && kit.fold.x1 > kit.fold.x0) {
+          const f = kit.fold;
+          let best = 0, who = 0;
+          for (let i = 0; i < body.length; i++) {
+            const c = bodyPos[i], cx = Math.max(f.x0, Math.min(f.x1, c.x)), cz = Math.max(f.z0, Math.min(f.z1, c.z));
+            const into = bodyR[i] - Math.hypot(c.x - cx, c.z - cz);
+            if (into > 0 && into / bodyR[i] > best) { best = into / bodyR[i]; who = i; D.set(cx, c.y, cz); }
+          }
+          // a shove on the surge, then a lean that swells and slackens with that swelling's breath
+          if (best > 0) kit.touch(D, Math.min(1, best * (0.15 + 0.75 * surge) * (0.7 + 0.3 * M.breath(t, body[who].seed, 2.4))) * live);
+        }
 
         // drips: even and slow over the sill and down the front. The middle one holds, then drops
         // a hand's width in one cut, then carries on.
         const slurp = 1 - slow(0, 0.6, k), sink = slow(0.45, 1, k);
         for (let di = 0; di < DRIPS; di++) {
           const d = drips[di];
-          let prog = slow(d.t0, d.t0 + d.T, t);
-          if (di === 2) prog = 0.5 * slow(d.t0, 2.8, t) + 0.25 * cut(3.1, t) + 0.25 * slow(3.25, 4.8, t);
-          const lead = (0.06 + inLen * 0.9 * slow(d.t0 - 0.6, d.t0 + 0.3, t) + (arcLen + d.D) * prog) * slurp;
+          // even, dead speed; the middle one on held frames, holding, then dropping in one cut
+          let prog = M.ease.creep((t - d.t0) / d.T);
+          if (di === 2) prog = 0.5 * M.ease.creep((M.frames(t, 8) - d.t0) / (2.8 - d.t0)) + 0.25 * M.snap(t, 3.1, 0.1) + 0.25 * M.ease.creep((M.frames(t, 8) - 3.25) / 1.55);
+          // it catches on the edge of the sill for a beat, then slips over in a snap
+          const free = inLen * 0.9 * M.ease.creep((t - d.t0 + 0.6) / 0.9) + (arcLen + d.D) * prog;
+          const lead = (0.06 + M.caught(free, inLen + 0.01, 0.07 + 0.03 * (di % 2))) * slurp;
           const Rl = (d.R + 0.025 * prog) * slow(d.t0 - 0.9, d.t0, t);
           pathAt(d.x, lead, P);
           Q.copy(P).lerp(d.stat, sink);
@@ -305,7 +333,8 @@ export default {
           const a = hash(i + 11, c) * Math.PI * 2;
           D.set(Math.cos(a) * 0.7, 0.45 + hash(c, i) * 0.4, 0.6).normalize();
           surface(bodyPos[bi], D, Q);
-          const sw = slow(0, 0.45, f) * (1 - slow(0.6, 1, f));
+          // draws up evenly, holds, drops away in two frames, holds empty
+          const sw = f < 0.4 ? f / 0.4 : f < 0.62 ? 1 : 1 - M.steps((f - 0.62) / 0.05, 2);
           P.copy(Q).addScaledVector(D, lerp(-0.1, 0.0, sw));
           push(P, b.Rm * sw * live);
         }
@@ -316,7 +345,8 @@ export default {
         // the first eye never closes: it stays open in the puddle, grey, still looking out
         for (let i = 0; i < EYES; i++) {
           const e = eyes[i], keep = i === 0, second = woke && i === 1;
-          let up = keep ? lerp(slow(e.open - 0.3, e.open + 0.4, t), 1, k) : slow(e.open - 0.3, e.open + 0.4, t) * (1 - slow(0, 0.35, k));
+          const rise = M.ease.creep((t - e.open + 0.3) / 0.7);
+          let up = keep ? lerp(rise, 1, k) : rise * (1 - M.steps(k / 0.35, 4));
           if (second) up = 0.85 * smooth(0.45, 1, woke.wake);
           if (up < 0.01) { iris.setMatrixAt(i, ZERO); slit.setMatrixAt(i, ZERO); rim.setMatrixAt(i, ZERO); continue; }
           if (e.d !== undefined) { D.copy(e.dir); Q.copy(dripLead[e.d]).addScaledVector(D, dripR[e.d] * 0.92); }
@@ -328,7 +358,9 @@ export default {
           if (woke && (keep || second)) fromAngles(yawOf(STARE) + woke.yaw, pitchOf(STARE) + woke.pitch, N);
           faceQuat(N, q);
           P.copy(Q).addScaledVector(D, lerp(-ER * 1.6, -ER * 0.35, up) + (keep ? k * ER * 0.25 : 0));
-          let lid = keep ? lerp(clamp01((t - e.open) / 0.6), 0.7, k) : clamp01((t - e.open) / 0.6) * (1 - slow(0, 0.3, k));
+          // a lid cuts open to a slit, holds, then opens the rest in held steps
+          const opened = 0.35 * M.snap(t, e.open, 0.06, 2) + 0.65 * M.ease.step6((t - e.open - 0.3) / 0.5);
+          let lid = keep ? lerp(opened, 0.7, k) : opened * (1 - M.steps(k / 0.3, 4));
           let es = keep ? lerp(1, 1.35, k) : 1;
           if (woke && keep) { lid += 0.22 * woke.wake; es *= 1 + 0.04 * woke.wake; }
           if (second) { lid = 0.3 * smooth(0.6, 1, woke.wake); es = 1.1; }
@@ -341,6 +373,8 @@ export default {
           m4.compose(P, q, sc.set(ER * es * 1.12, ER * es * 1.12, ER * es * 0.9)); rim.setMatrixAt(i, m4);
         }
         iris.instanceMatrix.needsUpdate = slit.instanceMatrix.needsUpdate = rim.instanceMatrix.needsUpdate = true;
+        if (!woke) probe = { bt, surge, g0: M.ease.creep(((body[1].held ? M.frames(bt, 10) : bt) - body[1].delay * 2.2) / 1.5),
+          b3x: bodyPos[3].x, b0z: bodyPos[0].z, drip0: dripLead[0].y, drip0z: dripLead[0].z, drip2: dripLead[2].y, k };
       },
 
       // The static form re-posed every frame with the pointer's pull added, so it ends exactly there.
