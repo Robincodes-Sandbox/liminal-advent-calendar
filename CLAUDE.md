@@ -23,3 +23,7 @@ A floating advent calendar in a liminal void. Twenty-four doors, an eldritch thi
   `getGINode()`. Treating the node as `vec4(gi, ao)` doubled every colour (2026-12-04).
 - `directionToColor`/`colorToDirection` are now `packNormalToRGB`/`unpackRGBToNormal`, and
   WebGPURenderer has no PCFSoftShadowMap (falls back to PCF).
+- Robin, 2026-12-04, direction: weathering and sea-wear stay in the solarise.dev diagram language
+  (*"still a sense that everything belongs to my site styling"*); nothing swings outward, so doors
+  are boards folding inward (`calendar/folding.js`); a bright lamp inside the active door, a dimmer
+  glow in older open ones. Days 1 to 3 go to him for sign-off before the other days carry on.
