@@ -165,7 +165,8 @@ export default {
     ].map(([x, y, z, R], i) => ({
       live: new THREE.Vector3(x, y, z), R,
       // the puddle: spread over the back half of the floor, centres on the floor so only a dome shows
-      stat: new THREE.Vector3(lerp(-0.78, 0.78, ((i * 5) % 13) / 12) + r.range(-0.05, 0.05), -hh - 0.02 + (i < 8 ? r.range(0.0, 0.07) : 0), r.range(-1.0, -0.4)),
+      // (balls 0 and 1 trade places, so the eye that stays open sits in the middle, clear of the folded door)
+      stat: new THREE.Vector3(lerp(-0.78, 0.78, ((i < 2 ? 1 - i : i) * 5 % 13) / 12) + r.range(-0.05, 0.05), -hh - 0.02 + (i < 8 ? r.range(0.0, 0.07) : 0), r.range(-1.0, -0.4)),
       Rs: i < 8 ? r.range(0.17, 0.23) : r.range(0.12, 0.16),
       delay: i < 8 ? i * 0.035 : 0.32 + (i - 8) * 0.06,
       seed: r.range(0, 100), lip: i >= 8,
