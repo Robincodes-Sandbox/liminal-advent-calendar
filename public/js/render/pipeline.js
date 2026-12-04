@@ -10,6 +10,7 @@ import {
 import { ssgi } from 'three/addons/tsl/display/SSGINode.js';
 import { traa } from 'three/addons/tsl/display/TRAANode.js';
 import { bloom } from 'three/addons/tsl/display/BloomNode.js';
+import { denoise } from 'three/addons/tsl/display/DenoiseNode.js';
 import { makeShafts } from './shafts.js';
 
 export const TIERS = {
@@ -45,6 +46,10 @@ export function makePipeline(renderer, scene, camera, tierName = 'high') {
   scenePass.getTexture('diffuseColor').type = THREE.UnsignedByteType;
   scenePass.getTexture('normal').type = THREE.UnsignedByteType;
 
+  // ?off=shafts,bloom,denoise switches a stage off, for measuring what it costs
+  const params = new URLSearchParams(location.search);
+  const off = new Set((params.get('off') || '').split(','));
+
   const sceneNormal = sample((uv) => unpackRGBToNormal(normalTex.sample(uv)));
   const gi = ssgi(colourTex, depthTex, sceneNormal, camera);
   gi.radius.value = 6;
@@ -55,7 +60,11 @@ export function makePipeline(renderer, scene, camera, tierName = 'high') {
 
   // the node itself samples to the AO texture; the bounce light is a separate texture
   const aoTex = gi.getAONode();
-  const giTex = gi.getGINode();
+  // TRAA alone left a fine grain on cavity walls lit only by bounce; a depth- and normal-aware
+  // Poisson denoise on the GI texture clears it before the composite.
+  const giDenoise = off.has('denoise') ? null : denoise(gi.getGINode(), depthTex, sceneNormal, camera);
+  if (giDenoise) { giDenoise.radius.value = 6; giDenoise.lumaPhi.value = 8; }
+  const giTex = giDenoise || gi.getGINode();
   const giAmount = uniform(1);
   const aoAmount = uniform(1);
   // GI and AO fade out with distance: on the far floor and columns they only add noise at the
@@ -65,10 +74,6 @@ export function makePipeline(renderer, scene, camera, tierName = 'high') {
   const ao = mix(float(1), aoTex.r, aoAmount.mul(near));
   const bounce = diffuseTex.rgb.mul(giTex.rgb).mul(giAmount.mul(near));
   const surf = add(colourTex.rgb.mul(ao), bounce);
-
-  // ?off=shafts,bloom switches a stage off, for measuring what it costs
-  const params = new URLSearchParams(location.search);
-  const off = new Set((params.get('off') || '').split(','));
 
   // The haze behind the calendar: dimmed by its optical depth, lit where the shafts cross it.
   const shafts = off.has('shafts') ? null : makeShafts(depthTex, camera);

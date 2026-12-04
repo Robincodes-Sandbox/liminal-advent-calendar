@@ -5,7 +5,7 @@ import * as THREE from 'three/webgpu';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { color, uv, fract, length, smoothstep, mix, vec3, float } from 'three/tsl';
 import { DOORS, BOX_W, BOX_H, DEPTH, PANEL, holeOf } from './layout.js';
-import { PALETTE, shade, tint } from '../horrors/kit.js';
+import { PALETTE, shade } from '../horrors/kit.js';
 
 const BEVEL = 0.035;
 const CLEAR = 0.012;          // gap between a door and its hole
@@ -36,6 +36,13 @@ function roundedRect(path, x, y, w, h, r) {
 }
 
 /** A matte material with an optional dot print, as the diagrams print their faces. */
+/** Mix toward white in sRGB, as a printer would: kit's tint() mixes in linear light and greys. */
+function pale(hex, k) {
+  const c = new THREE.Color(hex), o = {};
+  c.getRGB(o, THREE.SRGBColorSpace);
+  return '#' + new THREE.Color().setRGB(o.r + (1 - o.r) * k, o.g + (1 - o.g) * k, o.b + (1 - o.b) * k, THREE.SRGBColorSpace).getHexString();
+}
+
 function matte(hex, { rough = 0.9, dots = 0, side } = {}) {
   const m = new THREE.MeshStandardNodeMaterial({ roughness: rough, metalness: 0 });
   if (dots) {
@@ -134,7 +141,7 @@ export function buildBox() {
     const face = new THREE.Mesh(new THREE.PlaneGeometry(o.w - 0.03, o.h - 0.03), faceMat);
     face.position.set(o.w / 2, 0, DOOR_T / 2 + 0.0015);
     face.receiveShadow = true;
-    const inside = new THREE.Mesh(new THREE.PlaneGeometry(o.w - 0.05, o.h - 0.05), matte(tint(hex, 0.55), { dots: 9 }));
+    const inside = new THREE.Mesh(new THREE.PlaneGeometry(o.w - 0.05, o.h - 0.05), matte(pale(hex, 0.45), { dots: 9 }) /* the colour it bounces into the cavity */);
     inside.position.set(o.w / 2, 0, -DOOR_T / 2 - 0.0015);
     inside.rotation.y = Math.PI;
     inside.receiveShadow = true;
