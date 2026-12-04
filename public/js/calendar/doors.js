@@ -15,6 +15,7 @@ function swing(t) {
 }
 
 const DOOR_TIME = 2.8;            // seconds for the swing: a give, a held beat, a slow heavy swing
+const REPLAY_LEAD = 0.6;          // seconds the lamp warms on the opening pose before a replay moves
 const HORROR_DELAY = 1.9;         // seconds into the fold before the horror starts (kit.keepOut follows the boards)
 export const SETTLE_TIME = 1.6;   // seconds from present to static
 const STORE = 'liminal-advent:opened';
@@ -202,6 +203,19 @@ export function makeDirector({ doors, onEvent = () => {}, compile = null }) {
     }
   }
 
+  /** Play an open door's horror again from the start (Robin, 2026-12-04: "clicking on any one should replay it").
+   *  The lamp comes back up over a short beat on the opening pose, then the whole performance and settle run again. */
+  function replay(day) {
+    const r = live.get(day);
+    if (!r || !r.horror || !r.frozen) return false;
+    r.wakeK = r.wake = r.wakeTarget = r.wakeT = 0;
+    r.horror.root.position.set(0, 0, 0); r.horror.root.rotation.set(0, 0, 0);
+    r.errored = r.lookErrored = false;
+    r.frozen = false; r.phase = 'opening'; r.t = -REPLAY_LEAD;
+    onEvent({ type: 'open', day, name: r.module.name, replay: true });
+    return true;
+  }
+
   function rattle(day) { runtimeFor(day).rattle = 1; }
   function hover(day) { for (const r of live.values()) r.hoverTarget = r.day === day ? 1 : 0; if (day) runtimeFor(day).hoverTarget = 1; }
 
@@ -252,5 +266,5 @@ export function makeDirector({ doors, onEvent = () => {}, compile = null }) {
   /** The brightest lamp, for the one real light; it fades to nothing as that door's lamp drops to the old glow. */
   function litDay() { let best = null; for (const r of live.values()) if (r.lamp > LAMP_OLD + 0.005 && (!best || r.lamp > best.lamp)) best = r; return best; }
 
-  return { open, rattle, hover, gaze, wakeAt, update, state, opened, isActive, activeDay, litDay, runtimeFor };
+  return { open, replay, rattle, hover, gaze, wakeAt, update, state, opened, isActive, activeDay, litDay, runtimeFor };
 }
