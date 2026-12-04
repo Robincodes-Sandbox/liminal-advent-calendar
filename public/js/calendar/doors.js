@@ -4,9 +4,18 @@
  * is handed. See docs/HORROR-CONTRACT.md. */
 import { makeKit, ease, smooth, clamp01 } from '../horrors/kit.js';
 
+/** The door's openness (0..1) at time t: it gives a crack, holds as if something is deciding, then
+ * swings slowly open, slowing hard as it reaches the stop. No bounce. */
+function swing(t) {
+  const give = 0.05 * smooth(0, 0.35, t);
+  const k = clamp01((t - 0.75) / (DOOR_TIME - 0.75));
+  const open = ease.inOutCubic(k);
+  return give + (1 - 0.05) * open;
+}
+
 export const OPEN_ANGLE = 1.95;   // radians a door swings out to
-const DOOR_TIME = 1.0;            // seconds for the swing
-const HORROR_DELAY = 0.22;        // seconds into the swing before the horror starts
+const DOOR_TIME = 2.8;            // seconds for the swing: a give, a held beat, a slow heavy swing
+const HORROR_DELAY = 1.9;         // seconds into the swing before the horror starts (the leaf is mostly clear)
 export const SETTLE_TIME = 1.6;   // seconds from present to static
 const STORE = 'liminal-advent:opened';
 
@@ -22,7 +31,7 @@ const placeholder = {
       root,
       update(s) {
         const k = 1 - s.settle;
-        m.position.z = -0.45 + 0.6 * ease.outBack(clamp01(s.t / 0.8)) * k;
+        m.position.z = -0.45 + 0.6 * ease.outCubic(clamp01(s.t / 1.6)) * k;
         m.rotation.set(s.t * 0.7 * k, s.t * 1.1 * k, 0);
         m.scale.setScalar(1 - 0.35 * s.settle);
       },
@@ -112,7 +121,7 @@ export function makeDirector({ doors, onEvent = () => {} }) {
       // door swing, hover lift and the locked rattle
       if (r.phase !== 'closed') {
         r.doorT = Math.min(DOOR_TIME, r.doorT + dt);
-        r.door = ease.outBack(r.doorT / DOOR_TIME, 1.1);
+        r.door = swing(r.doorT);
       }
       r.hover += ((r.hoverTarget || 0) - r.hover) * Math.min(1, dt * 10);
       r.rattle = Math.max(0, r.rattle - dt * 1.6);
