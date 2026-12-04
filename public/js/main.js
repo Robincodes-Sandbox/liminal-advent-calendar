@@ -226,6 +226,7 @@ renderer.setAnimationLoop((ms) => {
   pipe.render();
 
   frames.push(dt);
+  if (frames.length === 3) window.__loaded?.();
   if (frames.length > 600) frames.shift();
   adapt(ms);
 });
