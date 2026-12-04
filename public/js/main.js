@@ -10,6 +10,7 @@ import { makeAdapter } from './render/adapt.js';
 import { makePipeline } from './render/pipeline.js';
 import { buildVoid } from './world/void.js';
 import { LAMP, facingAt } from './world/lighthouse.js';
+import { buildEncrust } from './world/encrust.js';
 import { updateAtmosphere } from './world/atmosphere.js';
 import { PALETTE, tint } from './horrors/kit.js';
 
@@ -68,6 +69,7 @@ const holder = new THREE.Group();
 scene.add(holder);
 const { group: calendar, doors } = buildBox();
 holder.add(calendar);
+calendar.add(buildEncrust().group);
 calendar.add(lamp);
 
 const fit = () => {
