@@ -22,6 +22,9 @@ const lightV = uniform(new THREE.Vector3(0, 1, 0));
 const calInv = uniform(new THREE.Matrix4());                             // world to calendar space
 const toLightLocal = uniform(new THREE.Vector3(0, 0, 1));                // toLight in calendar space
 export const airTime = uniform(0);
+// Distance from the camera to the calendar. Fog, haze and the GI fade are measured from it, so a
+// portrait phone, which stands the camera much further back, sees the same depth of clear air.
+export const calDist = uniform(26);
 
 const half = vec3(HALF.x, HALF.y, HALF.z);
 
@@ -74,7 +77,7 @@ export const shaftMask = Fn(([pw]) => {
 
 /** Per frame: follow the key light and the calendar. */
 const _m = new THREE.Matrix4(), _v = new THREE.Vector3();
-export function updateAtmosphere(key, calendar, t) {
+export function updateAtmosphere(key, calendar, t, camera) {
   toLight.value.copy(key.position).sub(key.target.position).normalize();
   const L = toLight.value;
   // The windows make sheets of light that contain the light direction and the view axis, so a
@@ -88,5 +91,7 @@ export function updateAtmosphere(key, calendar, t) {
   // keep every component away from zero for the slab test's division
   for (const k of ['x', 'y', 'z']) if (Math.abs(toLightLocal.value[k]) < 1e-4) toLightLocal.value[k] = 1e-4;
   airTime.value = t;
+  calendar.getWorldPosition(_v);
+  calDist.value = camera.position.distanceTo(_v);
 }
 

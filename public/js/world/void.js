@@ -9,7 +9,7 @@ import {
   cameraPosition, positionWorldDirection, length, exp, fwidth, clamp, fog,
 } from 'three/tsl';
 import { PALETTE, tint, shade, rng } from '../horrors/kit.js';
-import { softShadow, shaftMask, airShadow, toLight, FLOOR_Y } from './atmosphere.js';
+import { softShadow, shaftMask, airShadow, toLight, FLOOR_Y, calDist } from './atmosphere.js';
 
 /** The sky, by view direction: brightest in a band of haze at the horizon, a little deeper
  * overhead, the faintest glow towards the top left where the light comes from. */
@@ -32,7 +32,7 @@ export function buildVoid(scene) {
   const viewDir = normalize(positionWorld.sub(cameraPosition));
   const dist = length(positionWorld.sub(cameraPosition));
   const low = smoothstep(-3, FLOOR_Y, positionWorld.y);
-  const fogK = float(1).sub(exp(max(dist.sub(30), 0).mul(float(0.02).mul(low.mul(0.7).add(1))).negate()));
+  const fogK = float(1).sub(exp(max(dist.sub(calDist.add(4)), 0).mul(float(0.02).mul(low.mul(0.7).add(1))).negate()));
   scene.fogNode = fog(sky(viewDir), fogK);
 
   const group = new THREE.Group();

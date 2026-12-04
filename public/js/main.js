@@ -1,6 +1,7 @@
 /* Boot: renderer, camera, lights, the void, the calendar, input and the frame loop.
  * URL switches: ?all opens every door regardless of date, ?reset forgets opened doors,
- * ?day=N opens door N on load, ?tier=high|medium|low fixes the quality tier, ?still pauses drift. */
+ * ?day=N opens door N on load, ?tier=high|medium|low fixes the quality tier (otherwise it follows
+ * the frame time), ?still pauses drift, ?webgl forces the WebGL 2 backend. */
 import * as THREE from 'three/webgpu';
 import { buildBox } from './calendar/box.js';
 import { makeDirector, loadOpened } from './calendar/doors.js';
@@ -19,7 +20,7 @@ const counter = document.querySelector('#count');
 
 await document.fonts.load('600 100px "Inter Tight"').catch(() => {});
 
-const renderer = new THREE.WebGPURenderer({ canvas, antialias: false });
+const renderer = new THREE.WebGPURenderer({ canvas, antialias: false, forceWebGL: params.has('webgl') });
 renderer.setSize(innerWidth, innerHeight);
 renderer.toneMapping = THREE.NoToneMapping; // the pipeline applies its own curve
 renderer.shadowMap.enabled = true;
@@ -89,7 +90,8 @@ for (const day of loadOpened()) await director.open(day, { instant: true });
 updateCount();
 
 const tierParam = params.get('tier');
-const pipe = makePipeline(renderer, scene, camera, tierParam || 'high');
+const coarse = matchMedia('(pointer: coarse)').matches;
+const pipe = makePipeline(renderer, scene, camera, tierParam || (coarse ? 'medium' : 'high'));
 
 // Pointer: turn the box, hover and click doors.
 const pointer = new THREE.Vector2(), target = new THREE.Vector2(), smoothP = new THREE.Vector2();
@@ -103,8 +105,13 @@ function pick(ev) {
   const hit = ray.intersectObjects(pickables, false)[0];
   return hit ? hit.object.userData.day : null;
 }
+// Touch: dragging turns the box and it eases back when let go; a tap opens a door, a drag does not.
+let downAt = null;
+canvas.addEventListener('pointerdown', (ev) => { downAt = [ev.clientX, ev.clientY]; });
+addEventListener('pointerup', (ev) => { if (ev.pointerType !== 'mouse') target.set(0, 0); });
 addEventListener('pointermove', (ev) => {
   target.set((ev.clientX / innerWidth) * 2 - 1, -(ev.clientY / innerHeight) * 2 + 1);
+  if (ev.pointerType !== 'mouse') return;
   const day = pick(ev);
   const r = day && director.runtimeFor(day);
   hoverDay = r && r.phase === 'closed' ? day : null;
@@ -112,6 +119,7 @@ addEventListener('pointermove', (ev) => {
   canvas.style.cursor = hoverDay ? 'pointer' : 'default';
 });
 canvas.addEventListener('click', (ev) => {
+  if (downAt && Math.hypot(ev.clientX - downAt[0], ev.clientY - downAt[1]) > 12) return;
   const day = pick(ev);
   if (day) tryOpen(day);
 });
@@ -178,12 +186,13 @@ renderer.setAnimationLoop((ms) => {
   lookAt.copy(LOOK_HOME).lerp(focus, focusK * 0.35);
   camera.lookAt(lookAt);
 
-  updateAtmosphere(key, calendar, t);
+  updateAtmosphere(key, calendar, t, camera);
   world.update(t, camera);
   pipe.render();
 
   frames.push(dt);
   if (frames.length > 600) frames.shift();
+  adapt(ms);
 });
 
 function stats(series) {
@@ -192,11 +201,48 @@ function stats(series) {
   return { n: s.length, p50: q(0.5), p95: q(0.95), max: q(1) };
 }
 
+// Quality follows the frame time unless ?tier fixes it. Every two seconds the 95th percentile of
+// that window's frame intervals is checked against the display's own refresh interval. Well over
+// it steps a tier down; at refresh for ten seconds steps one up, but a tier that was dropped from
+// waits twice as long each time before it is tried again, so it settles instead of flapping.
+const ORDER = ['low', 'medium', 'high'];
+const tierLog = [];
+const adapt = (() => {
+  let win = [], last = 0, good = 0, holdUntil = 0, backoff = 15000, refresh = 1000 / 60, prev = 0;
+  return (now) => {
+    const dt = prev ? now - prev : 0;
+    prev = now;
+    if (tierParam || !dt || dt > 250 || now < 3000) return; // a hidden tab or a stall is no measure
+    win.push(dt);
+    if (now - last < 2000) return;
+    last = now;
+    const s = win.sort((a, b) => a - b);
+    win = [];
+    if (s.length < 20) return;
+    refresh = Math.min(refresh, s[Math.floor(s.length * 0.1)]);
+    const p95 = s[Math.floor(0.95 * (s.length - 1))];
+    const i = ORDER.indexOf(pipe.tier);
+    if (p95 > Math.max(refresh * 1.6, 22) && i > 0) {
+      pipe.setTier(ORDER[i - 1]);
+      tierLog.push({ at: Math.round(now), to: pipe.tier, p95: +p95.toFixed(1) });
+      good = 0; holdUntil = now + backoff; backoff *= 2;
+    } else if (p95 < refresh * 1.25) {
+      good += 2;
+      if (good >= 10 && i < ORDER.length - 1 && now > holdUntil) {
+        pipe.setTier(ORDER[i + 1]);
+        tierLog.push({ at: Math.round(now), to: pipe.tier, p95: +p95.toFixed(1) });
+        good = 0;
+      }
+    } else good = 0;
+  };
+})();
+
 // The debug API: open doors, read state, read frame times.
 window.__advent = {
   open: (day) => director.open(day),
   state: () => director.state(),
   tier: (n) => (n ? pipe.setTier(n) : pipe.tier),
+  tierLog: () => tierLog,
   frames: () => stats(frames),
   backend: () => (renderer.backend.isWebGPUBackend ? 'webgpu' : 'webgl2'),
   pipe, scene, camera, doors, director, lights: { key, hemi, rim }, camHome: CAM_HOME, lookHome: LOOK_HOME,

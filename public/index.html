@@ -20,6 +20,12 @@
   #doors:focus-within button { position:static; width:auto; height:auto; clip-path:none; }
   #doors button:focus-visible { outline:3px solid #C4513A; outline-offset:2px; }
   .sr { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap; }
+  .coarse { display:none; }
+  @media (pointer:coarse) { .coarse { display:inline; } .fine { display:none; } }
+  @media (max-width:560px) {
+    header { left:18px; top:16px; } h1 { font-size:17px; } header p { font-size:13px; }
+    #count { left:18px; bottom:16px; font-size:13px; }
+  }
   #nogpu { display:none; position:fixed; inset:0; place-items:center; text-align:center; padding:40px; }
   body:not(.ready) #nogpu.show { display:grid; }
 </style>
@@ -36,7 +42,7 @@
 <canvas id="scene" aria-label="An advent calendar floating in an empty room. Use the door buttons to open a door."></canvas>
 <header>
   <h1>Liminal advent calendar</h1>
-  <p>Click a door. Days after today stay shut.</p>
+  <p><span class="fine">Click</span><span class="coarse">Tap</span> a door. Days after today stay shut.</p>
 </header>
 <p id="count" aria-hidden="true"></p>
 <nav id="doors" aria-label="Doors"></nav>

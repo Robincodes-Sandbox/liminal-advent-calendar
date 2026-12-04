@@ -12,11 +12,12 @@ import { traa } from 'three/addons/tsl/display/TRAANode.js';
 import { bloom } from 'three/addons/tsl/display/BloomNode.js';
 import { denoise } from 'three/addons/tsl/display/DenoiseNode.js';
 import { makeShafts } from './shafts.js';
+import { calDist } from '../world/atmosphere.js';
 
 export const TIERS = {
-  high: { slices: 3, steps: 12, pixelRatio: 1.5, bloom: true },
-  medium: { slices: 2, steps: 8, pixelRatio: 1.25, bloom: true },
-  low: { slices: 1, steps: 8, pixelRatio: 1, bloom: false },
+  high: { slices: 3, steps: 12, pixelRatio: 1.5, bloom: true, shaftSteps: 20 },
+  medium: { slices: 2, steps: 8, pixelRatio: 1.25, bloom: true, shaftSteps: 14 },
+  low: { slices: 1, steps: 8, pixelRatio: 1, bloom: false, shaftSteps: 9 },
 };
 
 /* Tone curve: linear up to 0.8, then the Khronos PBR Neutral shoulder. Neutral's toe (it subtracts
@@ -67,10 +68,10 @@ export function makePipeline(renderer, scene, camera, tierName = 'high') {
   const giTex = giDenoise || gi.getGINode();
   const giAmount = uniform(1);
   const aoAmount = uniform(1);
-  // GI and AO fade out with distance: on the far floor and columns they only add noise at the
+  // GI and AO fade out behind the calendar: on the far floor and columns they only add noise at the
   // point where everything should be dissolving into the haze.
   const viewZ = perspectiveDepthToViewZ(depthTex.r, uniform(camera.near), uniform(camera.far)).negate();
-  const near = float(1).sub(smoothstep(30, 45, viewZ));
+  const near = float(1).sub(smoothstep(calDist.add(4), calDist.add(19), viewZ));
   const ao = mix(float(1), aoTex.r, aoAmount.mul(near));
   const bounce = diffuseTex.rgb.mul(giTex.rgb).mul(giAmount.mul(near));
   const surf = add(colourTex.rgb.mul(ao), bounce);
@@ -85,7 +86,10 @@ export function makePipeline(renderer, scene, camera, tierName = 'high') {
     colourTex.a,
   ) : vec4(surf, colourTex.a);
 
-  const glow = off.has('bloom') ? null : bloom(lit, 0.3, 0.4, 1.0);
+  // Bloom takes only what is near the calendar: the pale sky and the lit haze sit close to 1 and
+  // their glow spread over the doors, lifting every colour off its hex.
+  const bloomIn = vec4(surf.mul(float(1).sub(smoothstep(calDist.add(5), calDist.add(7), viewZ))), 1);
+  const glow = off.has('bloom') ? null : bloom(bloomIn, 0.3, 0.4, 1.2);
   const bloomAmount = uniform(1);
   const composed = glow ? lit.add(glow.mul(bloomAmount)) : lit;
 
@@ -108,6 +112,7 @@ export function makePipeline(renderer, scene, camera, tierName = 'high') {
     gi.sliceCount.value = t.slices;
     gi.stepCount.value = t.steps;
     bloomAmount.value = t.bloom ? 1 : 0;
+    if (shafts) shafts.stepCount.value = t.shaftSteps;
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, t.pixelRatio));
   }
   setTier(tierName);

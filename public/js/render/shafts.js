@@ -8,9 +8,10 @@ import {
   Fn, uniform, uv, vec2, vec4, float, getViewPosition, interleavedGradientNoise, screenCoordinate, normalize, length,
   min, max, smoothstep, exp, Loop, rtt, If,
 } from 'three/tsl';
-import { shaftMask, airShadow, FLOOR_Y } from '../world/atmosphere.js';
+import { shaftMask, airShadow, FLOOR_Y, calDist } from '../world/atmosphere.js';
 
-export function makeShafts(depthTex, camera, { steps = 20, near = 21, far = 150 } = {}) {
+export function makeShafts(depthTex, camera, { steps = 20 } = {}) {
+  const near = calDist.add(2), far = calDist.add(130);
   const projInv = uniform(camera.projectionMatrixInverse);
   const camWorld = uniform(camera.matrixWorld);
   const frame = uniform(0);
@@ -31,10 +32,10 @@ export function makeShafts(depthTex, camera, { steps = 20, near = 21, far = 150 
       const dt = dist.sub(near).div(n);
       const j = interleavedGradientNoise(screenCoordinate.xy.add(vec2(frame.mul(5.588), frame.mul(3.27))));
       Loop(stepCount, ({ i }) => {
-        const t = float(near).add(float(i).add(j).mul(dt));
+        const t = near.add(float(i).add(j).mul(dt));
         const p = ro.add(rd.mul(t));
         // denser low down and further back, nothing in front of the calendar
-        const rho = smoothstep(near, near + 9, t).mul(exp(max(p.y.sub(FLOOR_Y), 0).mul(-0.075)));
+        const rho = smoothstep(near, near.add(9), t).mul(exp(max(p.y.sub(FLOOR_Y), 0).mul(-0.075)));
         scatter.addAssign(rho.mul(shaftMask(p)).mul(airShadow(p)).mul(dt));
         tau.addAssign(rho.mul(dt));
       });
