@@ -105,6 +105,7 @@ automatically.
 
 - The solarise.dev diagram look in proper 3D: flat palette colours, matte, lit from the top left,
   faint prints on big faces. Curves are allowed here (the diagrams are blocky; this is not).
+- Clean, not horrific, still unnerving (Robin, 2026-12-04: *"styling should be clean, not horrific looking but still unnerving to look at"*): crisp forms, smooth surfaces, few well-chosen parts, flat colour, nothing slimy, ragged or gory. The unease comes from the idea and the motion, not from texture.
 - Liminal: quiet, empty, faintly wrong, like a place you should not be in. Detailed, not horrible to look at. Eldritch and strange, never gory: no blood, no flesh wounds, no
   realistic teeth. Think wrong geometry, too many eyes, things that should not bend, bubbling,
   unfolding, blooming.
