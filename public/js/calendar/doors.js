@@ -2,7 +2,8 @@
  * greyed static form, then static and frozen. The director owns the timeline and drives each
  * horror's kit uniforms; the horror module only builds geometry and poses it from the state it
  * is handed. See docs/HORROR-CONTRACT.md. */
-import { makeKit, ease, smooth, clamp01 } from '../horrors/kit.js';
+import { makeKit, ease, smooth, clamp01, OPEN_ANGLE } from '../horrors/kit.js';
+export { OPEN_ANGLE };
 
 /** The door's openness (0..1) at time t: it gives a crack, holds as if something is deciding, then
  * swings slowly open, slowing hard as it reaches the stop. No bounce. */
@@ -13,7 +14,6 @@ function swing(t) {
   return give + (1 - 0.05) * open;
 }
 
-export const OPEN_ANGLE = 1.95;   // radians a door swings out to
 const DOOR_TIME = 2.8;            // seconds for the swing: a give, a held beat, a slow heavy swing
 const HORROR_DELAY = 1.9;         // seconds into the swing before the horror starts (the leaf is mostly clear)
 export const SETTLE_TIME = 1.6;   // seconds from present to static

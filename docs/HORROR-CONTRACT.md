@@ -92,6 +92,10 @@ automatically.
 - `kit.tube(material, {segments, radial, radius(u)})`: a bending tube. Call
   `tube.setPoints(vec3[])` each frame with a few control points; `tube.frameAt(u)` gives the point,
   tangent, normal, binormal and radius there, to hang suckers, spines or eyes on.
+- `kit.keepOut(v, r)`: moves point `v` (radius `r`) off every solid surface: the cavity walls and back,
+  the front face outside the opening, and the open door leaf. Run it on every tube control point and
+  every part centre you pose; it is the no-clipping rule in one call. Your own parts colliding with
+  each other are still yours to prevent.
 - `kit.rng(seed)` (seeded: `()`, `.range(a, b)`, `.pick(arr)`, `.sign()`), `kit.noise1(x, seed)`,
   `kit.ease` (inOutCubic, outCubic, inCubic, outBack, outElastic, outQuint), `kit.smooth`,
   `kit.lerp`, `kit.clamp01`.

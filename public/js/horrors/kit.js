@@ -76,6 +76,10 @@ function printMask(kind, scale) {
  * @param {number} o.day       the door's day, 1 to 24
  * @param {{w:number,h:number,d:number}} o.cavity  the cavity in horror units (see the contract)
  */
+/** How far an open door swings (radians) and how thick it is, in horror units of a 1 x 1 door. */
+export const OPEN_ANGLE = 1.95;
+const DOOR_T = 0.1;
+
 export function makeKit({ day, cavity }) {
   const u = {
     grey: uniform(0),      // 0 alive, 1 greyed static form; the lifecycle drives it
@@ -206,6 +210,37 @@ export function makeKit({ day, cavity }) {
     return m;
   }
 
+
+  /* Keep a point (a tube control point, a part's centre) of radius r off every solid surface: the
+   * cavity walls and back, the calendar's front face outside the opening, and the open door leaf
+   * (hinged on the left edge, swung out to OPEN_ANGLE). Moves v in place and returns it. Call it
+   * on every point you pose while the horror can reach those surfaces. */
+  const LEAF = { x: Math.cos(OPEN_ANGLE), z: Math.sin(OPEN_ANGLE) };   // along the open leaf
+  const LEAF_N = { x: LEAF.z, z: -LEAF.x };                           // its normal, towards the opening
+  function keepOut(v, r = 0) {
+    const w2 = cavity.w / 2, h2 = cavity.h / 2;
+    const fx = Math.max(0, w2 - r), fy = Math.max(0, h2 - r);
+    const inFoot = Math.abs(v.x) <= fx && Math.abs(v.y) <= fy;
+    if (v.z < 0) {
+      // behind the face: only the cavity is open
+      v.x = Math.max(-fx, Math.min(fx, v.x));
+      v.y = Math.max(-fy, Math.min(fy, v.y));
+      v.z = Math.max(v.z, -cavity.d + r);
+    } else if (v.z < r && !inFoot) {
+      v.z = r;                                    // rest on the front face, never sink into it
+    }
+    // the door leaf, a slab of thickness DOOR_T standing out from the hinge at x = -w/2
+    const hx = v.x + w2, along = (hx * LEAF.x + v.z * LEAF.z) / cavity.w;
+    if (Math.abs(v.y) <= h2 + r && along > -r / cavity.w && along < 1 + r / cavity.w) {
+      const d = hx * LEAF_N.x + v.z * LEAF_N.z, clear = r + DOOR_T / 2;
+      if (Math.abs(d) < clear) {
+        const push = (d >= 0 ? clear : -clear) - d;
+        v.x += LEAF_N.x * push; v.z += LEAF_N.z * push;
+      }
+    }
+    return v;
+  }
+
   function dispose(root) {
     root.traverse((o) => { if (o.geometry) o.geometry.dispose(); });
     for (const m of materials) m.dispose();
@@ -213,6 +248,6 @@ export function makeKit({ day, cavity }) {
 
   return {
     THREE, PALETTE, tint, shade, blend, ease, smooth, clamp01, lerp, rng, noise1,
-    day, cavity, uniforms: u, mat, mesh, instanced, tube, dispose,
+    day, cavity, uniforms: u, mat, mesh, instanced, tube, keepOut, dispose,
   };
 }
