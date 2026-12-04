@@ -10,6 +10,14 @@ import { DOORS, BOX_W, BOX_H, DEPTH, PANEL, holeOf } from './layout.js';
 import { PALETTE } from '../horrors/kit.js';
 import { buildFoldingDoor, BOARD_T, boardCount } from './folding.js';
 
+// The door numerals: IM Fell English SC, whose old-style figures sit unevenly on the line. The
+// canvas draws them once at build time, so the face must be loaded first or it falls back silently.
+const NUMERAL_FONT = 'IM Fell English SC';
+try {
+  const face = new FontFace(NUMERAL_FONT, 'url(fonts/im-fell-english-sc.woff2)', { weight: '400' });
+  document.fonts.add(await face.load());
+} catch (e) { console.warn('numeral font', e); }
+
 const BEVEL = 0.035;
 const CLEAR = 0.012;          // gap between a door and its hole
 const PANEL_BACK = -(PANEL + 2 * BEVEL);
@@ -56,7 +64,7 @@ function numberTexture(day, w, h, hex) {
   const dark = 1.05 / (L + 0.05) > (L + 0.05) / 0.0617;
   const s = Math.min(c.width, c.height);
   g.fillStyle = '#fff';
-  g.font = `600 ${Math.round(s * (day > 9 ? 0.4 : 0.46))}px "Inter Tight", sans-serif`;
+  g.font = `400 ${Math.round(s * (day > 9 ? 0.5 : 0.58))}px "${NUMERAL_FONT}", serif`;
   g.textAlign = 'center'; g.textBaseline = 'middle';
   g.fillText(String(day), c.width / 2, c.height / 2 + s * 0.03);
   const t = new THREE.CanvasTexture(c);
