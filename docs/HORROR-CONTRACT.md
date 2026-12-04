@@ -114,6 +114,29 @@ lifecycle calls `update` with the static state once more, so the form is exactly
 - `kit.keepOut` still applies to everything you move.
 - Without `look`, the whole root leans a few degrees towards the pointer about its own centre.
 
+## Touching the door
+
+Robin, 2026-12-04: *"should look very much like they're making contact with things, even the door, eg.
+brushing past the door should concertina it inwards a bit more etc, springing back a little as it eases"*.
+
+`kit.touch(p, pressure)` (also handed as `s.touch` in `update` and `look`) tells the director that a part
+is pressing on the door's boards this frame:
+
+- `p` is the point of contact in horror units (a Vector3 or any `{x, y, z}`), usually a part's centre
+  after `kit.keepOut` has pushed it off the boards, or the point on the boards nearest it.
+- `pressure` runs 0 to 1. 1 is a firm shove: the boards within about 0.4 units of `p` fold in up to
+  0.12 rad further (closer boards more) and the whole stack gives about 0.05 deeper into the cavity.
+  0.2 to 0.4 is a brush.
+- Call it on every frame the contact lasts; touches in one frame add up, capped at 1. When the calls
+  stop the boards spring back with one small overshoot and settle in about 0.6 s. The spring lives in
+  the director, so `update` stays a function of its state.
+- The boards move on the next frame and `kit.fold` follows them, so `kit.keepOut` stays right.
+- Never touch in the static call (`settle === 1`): the static form is what a reload shows, boards at rest.
+- Typical use: after `kit.keepOut(v, r)`, if `v` moved and the part was heading into the boards, touch at
+  `v` with a pressure from how far it was moved or how fast it was going.
+
+The pointer does the same, gently, when it is dragged across an open door's folded boards.
+
 ## The kit
 
 `build(kit)` gets a kit for its door. Everything it makes through the kit is greyed and dissolved
