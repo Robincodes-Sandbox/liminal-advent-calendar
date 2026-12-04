@@ -21,7 +21,7 @@ function makeStrands(kit, material, count, rings, radial) {
   for (let s = 0; s < count; s++) for (let i = 0; i < rings; i++) for (let j = 0; j < cols; j++) {
     const v = s * per + i * cols + j;
     uvs[v * 2] = i / (rings - 1); uvs[v * 2 + 1] = j / radial;
-    if (i < rings - 1 && j < radial) { const b = v + cols; index[ii++] = v; index[ii++] = b; index[ii++] = v + 1; index[ii++] = b; index[ii++] = b + 1; index[ii++] = v + 1; }
+    if (i < rings - 1 && j < radial) { const b = v + cols; index[ii++] = v; index[ii++] = v + 1; index[ii++] = b; index[ii++] = b; index[ii++] = v + 1; index[ii++] = b + 1; }
   }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.BufferAttribute(pos, 3).setUsage(THREE.DynamicDrawUsage));
