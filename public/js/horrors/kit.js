@@ -6,6 +6,10 @@ import {
   uniform, color, vec3, mix, float, luminance, smoothstep, positionLocal, mx_noise_float, uv, fract, step,
   max, length,
 } from 'three/tsl';
+import * as motion from './motion.js';
+
+/* The house motion language (docs/MOTION.md): every horror and the doors move with it. */
+export { motion };
 
 /* The solarise.dev diagram palette (sol-sep-26/lib/diagrams/theme.mjs), plus purple from sol.css. */
 export const PALETTE = {
@@ -76,8 +80,10 @@ function printMask(kind, scale) {
  * @param {number} o.day       the door's day, 1 to 24
  * @param {{w:number,h:number,d:number}} o.cavity  the cavity in horror units (see the contract)
  * @param {{x0:number,x1:number,z0:number,z1:number}} [o.fold]  the door's boards, live (doors.js)
+ * @param {(p:{x:number,y:number,z:number}, pressure:number) => void} [o.touch]  the director's handler for
+ *        a horror pressing on the boards (docs/HORROR-CONTRACT.md, "Touching the door")
  */
-export function makeKit({ day, cavity, fold = null }) {
+export function makeKit({ day, cavity, fold = null, touch = null }) {
   const u = {
     grey: uniform(0),      // 0 alive, 1 greyed static form; the lifecycle drives it
     dissolve: uniform(0),  // 0 to 1: transient parts are eaten away; the lifecycle drives it
@@ -215,8 +221,9 @@ export function makeKit({ day, cavity, fold = null }) {
    * corners are kept at a rounded distance r, so a tube whose control points all pass through here
    * bends round the lip and the stack instead of cutting the corner. Moves v in place and returns it.
    * Call it on every point you pose while the horror can reach those surfaces. */
-  function keepOut(v, r = 0) {
+  function keepOut(v, r = 0, press = 0) {
     const w2 = cavity.w / 2, h2 = cavity.h / 2;
+    let pushed = 0;
     for (let pass = 0; pass < 2; pass++) {
       if (v.z < 0) {
         // behind the face: only the cavity is open
@@ -241,15 +248,17 @@ export function makeKit({ day, cavity, fold = null }) {
       if (fold && Math.abs(v.y) <= h2 + r) {
         const cx = Math.max(fold.x0, Math.min(fold.x1, v.x)), cz = Math.max(fold.z0, Math.min(fold.z1, v.z));
         const dx = v.x - cx, dz = v.z - cz, dd = Math.hypot(dx, dz);
-        if (dd >= 1e-6 && dd < r) { v.x = cx + (dx / dd) * r; v.z = cz + (dz / dd) * r; }
+        if (dd >= 1e-6 && dd < r) { pushed = Math.max(pushed, r - dd); v.x = cx + (dx / dd) * r; v.z = cz + (dz / dd) * r; }
         else if (dd < 1e-6) {
           const right = fold.x1 + r - v.x, deeper = v.z - (fold.z0 - r), front = fold.z1 + r - v.z;
-          if (right <= deeper && right <= front) v.x = fold.x1 + r;
-          else if (deeper <= front && fold.z0 - r > -cavity.d + r) v.z = fold.z0 - r;
-          else v.z = fold.z1 + r;
+          if (right <= deeper && right <= front) { pushed = Math.max(pushed, right); v.x = fold.x1 + r; }
+          else if (deeper <= front && fold.z0 - r > -cavity.d + r) { pushed = Math.max(pushed, deeper); v.z = fold.z0 - r; }
+          else { pushed = Math.max(pushed, front); v.z = fold.z1 + r; }
         }
       }
     }
+    // pressing on the boards: they give (kit.touch), harder the further the part was pushed back
+    if (press > 0 && pushed > 0) kitApi.touch(v, Math.min(1, press * (0.35 + pushed / Math.max(0.01, r))));
     return v;
   }
 
@@ -286,8 +295,14 @@ export function makeKit({ day, cavity, fold = null }) {
     for (const m of materials) m.dispose();
   }
 
-  return {
-    THREE, PALETTE, tint, shade, blend, ease, smooth, clamp01, lerp, rng, noise1,
+  /* A part pressing on the door's boards this frame (docs/HORROR-CONTRACT.md, "Touching the door"). The
+   * director supplies the handler; until it does, or for a door without boards, it does nothing. Call it as
+   * kit.touch(...) at the time, not destructured at build, so a handler set later is used. */
+  const kitApi = {
+    THREE, PALETTE, tint, shade, blend, ease, smooth, clamp01, lerp, rng, noise1, motion,
     day, cavity, fold, uniforms: u, mat, mesh, instanced, tube, keepOut, follow, dispose,
+    touch: (p, pressure) => { if (kitApi.onTouch && pressure > 0) kitApi.onTouch(p, Math.min(1, pressure)); },
+    onTouch: touch,
   };
+  return kitApi;
 }

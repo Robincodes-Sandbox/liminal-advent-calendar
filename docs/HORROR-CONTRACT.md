@@ -114,6 +114,26 @@ lifecycle calls `update` with the static state once more, so the form is exactly
 - `kit.keepOut` still applies to everything you move.
 - Without `look`, the whole root leans a few degrees towards the pointer about its own centre.
 
+## Motion
+
+Every horror moves in the house language: `docs/MOTION.md` has the research, the rules and the
+vocabulary; `kit.motion` is the code (`public/js/horrors/motion.js`, pure functions of time and a seed).
+In short:
+
+- Hold more than you move. Most parts are dead still or creeping at an even speed; a move is an event.
+- No ease on both ends of a move: start at speed or stop dead (`ease.strike`, `ease.lunge`, `snap`,
+  `ease.creep`). One part per creature may move naturally (`ease.smooth`), as the contrast.
+- No anticipation, no overshoot, no moving hold on the creature.
+- Parts keep different time: at least two clocks per creature (smooth `s.t`, `frames(t, 8 to 12)`, a
+  `freeze` clock), seeded per part so no two limbs yank or breathe together.
+- Limbs lead from the tip (`lead`) or are yanked from outside (`yank`); eyes jump and fixate (`glance`).
+- One jo-ha-kyū move per performance (`ease.jhk`): it gathers slowly and ends at once.
+- Make contact: a part that reaches a wall, the lip, the lamp or the boards catches there (`caught`),
+  then slips on; on the boards it touches them (next section) and the door gives.
+- The settle is a withdrawal on `creep` or `steps`, ending exactly on the static form.
+
+Build tracks and clocks once in `build` (`motion.track`, `motion.freeze`) and read them in `update`.
+
 ## Touching the door
 
 Robin, 2026-12-04: *"should look very much like they're making contact with things, even the door, eg.
@@ -133,7 +153,15 @@ is pressing on the door's boards this frame:
 - The boards move on the next frame and `kit.fold` follows them, so `kit.keepOut` stays right.
 - Never touch in the static call (`settle === 1`): the static form is what a reload shows, boards at rest.
 - Typical use: after `kit.keepOut(v, r)`, if `v` moved and the part was heading into the boards, touch at
-  `v` with a pressure from how far it was moved or how fast it was going.
+  `v` with a pressure from how far it was moved or how fast it was going. `kit.keepOut(v, r, press)`
+  does this itself: when `press > 0` and the boards pushed `v` back, it calls `kit.touch(v, pressure)`
+  with `pressure = press * (0.35 + pushed / r)`, capped at 1. Pass `press` only in the performance and
+  the wake, never in the static call.
+- On the horror's side the contact shows too: the part catches (`kit.motion.caught`), holds against the
+  boards for a beat while it presses, then slips on. The creature does not spring; the door does.
+- The director's side: `makeKit({ ..., touch })` takes the handler, or the director sets
+  `kit.onTouch = (p, pressure) => ...` after `build`. `kit.touch` calls whichever is set (nothing until
+  then), so horrors can call it before the boards answer. `s.touch` is the same function.
 
 The pointer does the same, gently, when it is dragged across an open door's folded boards.
 
@@ -153,7 +181,7 @@ automatically.
 - `kit.tube(material, {segments, radial, radius(u)})`: a bending tube. Call
   `tube.setPoints(vec3[])` each frame with a few control points; `tube.frameAt(u)` gives the point,
   tangent, normal, binormal and radius there, to hang suckers, spines or eyes on.
-- `kit.keepOut(v, r)`: moves point `v` (radius `r`) off every solid surface: the cavity walls and back,
+- `kit.keepOut(v, r, press = 0)`: moves point `v` (radius `r`) off every solid surface: the cavity walls and back,
   the front face outside the opening, the lip of the opening and the folded door boards where they
   are that frame, keeping a rounded distance `r` round their edges. Run it on every tube control point
   and every part centre you pose, instanced ones included (eyes, suckers), with the part's real
@@ -161,6 +189,8 @@ automatically.
   other field surface also needs its field kept clear (day02 empties the cells round `kit.fold`, the
   boards' box in horror units). Your own parts colliding with
   each other are still yours to prevent.
+- `kit.motion`: the motion vocabulary (see Motion, and `docs/MOTION.md`).
+- `kit.touch(p, pressure)`: a part pressing on the door's boards this frame (see Touching the door).
 - `kit.rng(seed)` (seeded: `()`, `.range(a, b)`, `.pick(arr)`, `.sign()`), `kit.noise1(x, seed)`,
   `kit.ease` (inOutCubic, outCubic, inCubic, outBack, outElastic, outQuint), `kit.smooth`,
   `kit.lerp`, `kit.clamp01`.
@@ -189,9 +219,11 @@ automatically.
     dark), with stillness as a tool: hold a pose for a beat, then move;
   - unease from wrongness, not speed: a joint that turns the wrong way, a part that moves when the
     rest is still, something that is already looking at you, symmetry that breaks;
-  - jarring through the rhythm, sparingly: a long stillness broken by one sudden small reposition (a
-    stepped cut of a few frames, a head that is suddenly at a new angle), then slow again. One or
-    two such moments per horror, not a jitter;
+  - jarring through the rhythm: long stillness broken by sudden, wrong moves with no wind-up and a
+    dead stop, parts on different clocks, limbs that are pulled rather than lifted. Robin, 2026-12-04:
+    *"a lot more sharper movements, jarring easing - though standardised so everything feels
+    similarly themed"*. The Motion section and `docs/MOTION.md` set the language; sparse and seeded,
+    never a jitter;
   - something should still begin in the first half second, but it can be small: an eye opening, a
     first finger on the sill.
   - The settle into the static form is the same: a slow withdrawal, not a snap back.
