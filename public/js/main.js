@@ -9,6 +9,7 @@ import { DOORS, BOX_W, BOX_H } from './calendar/layout.js';
 import { makeAdapter } from './render/adapt.js';
 import { makePipeline } from './render/pipeline.js';
 import { buildVoid } from './world/void.js';
+import { buildElders } from './world/elders.js';
 import { LAMP, facingAt } from './world/lighthouse.js';
 import { buildEncrust } from './world/encrust.js';
 import { updateAtmosphere } from './world/atmosphere.js';
@@ -65,6 +66,8 @@ const lamp = new THREE.PointLight('#F3DC92', 0, 3.2, 1.6);
 lamp.castShadow = false;
 
 const world = buildVoid(scene);
+const elders = buildElders();
+scene.add(elders.group);
 
 // The calendar floats in a holder group: the holder drifts, the calendar turns to the pointer.
 const holder = new THREE.Group();
@@ -88,13 +91,11 @@ const allowed = (day) => allowAll || day <= today.getDate();
 
 const director = makeDirector({
   doors,
-  // Compile a horror against the scene pass's own target and MRT, so the pipelines match the real draw.
-  compile(obj) {
+  // Off by default: compiling against the scene pass made invalid pipelines (colour target without output). ?precompile to experiment.
+  compile: !params.has('precompile') ? null : async (obj) => {
     const sp = pipe.scenePass, prevT = renderer.getRenderTarget(), prevM = renderer.getMRT();
     renderer.setRenderTarget(sp.renderTarget); renderer.setMRT(sp.getMRT());
-    let job;
-    try { job = renderer.compileAsync(obj, camera, scene); } finally { renderer.setRenderTarget(prevT); renderer.setMRT(prevM); }
-    return job;
+    try { await renderer.compileAsync(obj, camera, scene); } finally { renderer.setRenderTarget(prevT); renderer.setMRT(prevM); }
   },
   onEvent(e) {
     if (e.type === 'open') live.textContent = `Day ${e.day}: ${e.name}.`;
@@ -237,6 +238,7 @@ renderer.setAnimationLoop((ms) => {
 
   updateAtmosphere(key, calendar, t, camera);
   world.update(t, camera);
+  elders.update(t, dt, pipe.tier);
   rim.intensity = 0.1 + 1.6 * facingAt(camera.position);
   pipe.render();
 
