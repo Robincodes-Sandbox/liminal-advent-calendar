@@ -116,7 +116,7 @@ const pipe = makePipeline(renderer, scene, camera, tierParam || (coarse ? 'mediu
 const pointer = new THREE.Vector2(), target = new THREE.Vector2(), smoothP = new THREE.Vector2(), lagP = new THREE.Vector2();
 const ray = new THREE.Raycaster();
 const pickables = [...doors.values()].flatMap((d) => d.pickables);
-let hoverDay = null;
+let hoverDay = null, mouseOver = false;
 
 function pick(ev) {
   pointer.set((ev.clientX / innerWidth) * 2 - 1, -(ev.clientY / innerHeight) * 2 + 1);
@@ -131,12 +131,14 @@ addEventListener('pointerup', (ev) => { if (ev.pointerType !== 'mouse') target.s
 addEventListener('pointermove', (ev) => {
   target.set((ev.clientX / innerWidth) * 2 - 1, -(ev.clientY / innerHeight) * 2 + 1);
   if (ev.pointerType !== 'mouse') return;
+  mouseOver = true;
   const day = pick(ev);
   const r = day && director.runtimeFor(day);
   hoverDay = r && r.phase === 'closed' ? day : null;
   director.hover(hoverDay);
   canvas.style.cursor = hoverDay ? 'pointer' : 'default';
 });
+canvas.addEventListener('pointerleave', () => { mouseOver = false; });
 canvas.addEventListener('click', (ev) => {
   if (downAt && Math.hypot(ev.clientX - downAt[0], ev.clientY - downAt[1]) > 12) return;
   const day = pick(ev);
@@ -198,6 +200,8 @@ renderer.setAnimationLoop((ms) => {
   // The key light leans against the pointer a little, so light sweeps across the faces.
   key.position.set(-7 - smoothP.x * 3, 9 + smoothP.y * 2, 11);
 
+  // an open door's static horror under the pointer wakes a little and looks at it (doors.js gaze)
+  if (mouseOver) { ray.setFromCamera(pointer, camera); director.gaze(ray.ray); } else director.gaze(null);
   director.update(dt);
   const lit = director.litDay();
   if (lit) { lamp.position.copy(doors.get(lit.day).lampAt); lamp.intensity = 7 * Math.max(0, (lit.lamp - LAMP_OLD) / (1 - LAMP_OLD)) * doors.get(lit.day).scale; }

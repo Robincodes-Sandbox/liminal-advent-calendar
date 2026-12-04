@@ -2,6 +2,7 @@
  * greyed static form, then static and frozen. The director owns the timeline and drives each
  * horror's kit uniforms; the horror module only builds geometry and poses it from the state it
  * is handed. See docs/HORROR-CONTRACT.md. */
+import { Vector3, Matrix4, Ray, Box3 } from 'three/webgpu';
 import { makeKit, ease, smooth, clamp01 } from '../horrors/kit.js';
 
 /** The door's fold (0..1) at time t: the boards give a crack, hold as if something is deciding, then
@@ -19,6 +20,10 @@ export const SETTLE_TIME = 1.6;   // seconds from present to static
 const STORE = 'liminal-advent:opened';
 // Lamp levels inside an open door: bright while its horror performs, dim once it is static.
 export const LAMP_ACTIVE = 1, LAMP_OLD = 0.2;
+// Waking a static horror under the pointer (Robin, 2026-12-04: "when hovering over an inactive entity it
+// should come to life slightly"): seconds to wake and to fall back asleep, and how much colour returns.
+export const WAKE_IN = 0.8, WAKE_OUT = 1.2, WAKE_COLOUR = 0.25;
+const FALLBACK_TILT = 0.06;       // radians a horror without a look() leans towards the pointer
 
 const placeholder = {
   name: 'Something not yet arrived',
@@ -64,7 +69,8 @@ export function makeDirector({ doors, onEvent = () => {}, compile = null }) {
     let r = live.get(day);
     if (!r) {
       r = { day, phase: 'closed', door: 0, doorT: 0, t: 0, hover: 0, rattle: 0, horror: null, module: null, frozen: false,
-        lamp: 0, foldBox: { x0: 0, x1: 0, z0: 0, z1: 0 } };
+        lamp: 0, foldBox: { x0: 0, x1: 0, z0: 0, z1: 0 },
+        wake: 0, wakeK: 0, wakeTarget: 0, wakeT: 0, pointer: new Vector3(), aim: new Vector3(), pivot: null };
       live.set(day, r);
     }
     return r;
@@ -125,6 +131,76 @@ export function makeDirector({ doors, onEvent = () => {}, compile = null }) {
     r.foldBox.z0 = f.z + b.z0 * u; r.foldBox.z1 = f.z + b.z1 * u;
   }
 
+  /* ---- Waking: the pointer over an open door brings its static horror partly back. ---- */
+  const toLocal = new Matrix4(), localRay = new Ray(), hit = new Vector3(), box = new Box3(), qa = new Vector3();
+
+  /** Point a static horror's attention at p (horror units, local to its door), or let it sleep (p null). */
+  function wakeAt(day, p) {
+    const r = live.get(day);
+    if (!r || !r.horror) return;
+    r.wakeTarget = p && r.frozen ? 1 : 0;
+    if (p) r.pointer.copy(p);
+  }
+
+  /** The pointer's ray in world space (or null): wakes whichever open door it falls in, sleeps the rest. */
+  function gaze(ray) {
+    let found = null;
+    for (const r of live.values()) {
+      if (!r.horror || !r.frozen) { r.wakeTarget = 0; continue; }
+      const d = doors.get(r.day);
+      if (ray && !found) {
+        toLocal.copy(d.anchor.matrixWorld).invert();
+        localRay.copy(ray).applyMatrix4(toLocal);
+        const dz = localRay.direction.z;
+        if (dz < -1e-6) {
+          hit.copy(localRay.origin).addScaledVector(localRay.direction, -localRay.origin.z / dz);
+          const c = r.kit.cavity;
+          if (Math.abs(hit.x) < c.w / 2 && Math.abs(hit.y) < c.h / 2) { found = r; wakeAt(r.day, hit); continue; }
+        }
+      }
+      r.wakeTarget = 0;
+    }
+    return found ? found.day : null;
+  }
+
+  /** Without a look(), the whole horror leans a few degrees towards the pointer, about its own middle. */
+  function fallbackLook(r, s) {
+    const root = r.horror.root;
+    if (!r.pivot) {
+      root.updateMatrixWorld(true);
+      box.setFromObject(root);
+      r.pivot = box.isEmpty() ? new Vector3(0, 0, -0.5) : box.getCenter(new Vector3());
+      root.parent.worldToLocal(r.pivot);
+    }
+    qa.copy(s.pointer).sub(r.pivot);
+    const yaw = Math.max(-1, Math.min(1, Math.atan2(qa.x, Math.max(0.2, qa.z)))) * FALLBACK_TILT;
+    const pitch = Math.max(-1, Math.min(1, Math.atan2(qa.y, Math.max(0.2, qa.z)))) * FALLBACK_TILT;
+    r.aim.x += (yaw - r.aim.x) * Math.min(1, s.dt * 1.5);
+    r.aim.y += (pitch - r.aim.y) * Math.min(1, s.dt * 1.5);
+    root.rotation.set(-r.aim.y * s.wake, r.aim.x * s.wake, 0);
+    root.position.copy(r.pivot).sub(qa.copy(r.pivot).applyEuler(root.rotation));
+  }
+
+  function wakeStep(r, dt) {
+    const was = r.wakeK;
+    r.wakeK = clamp01(r.wakeK + (r.wakeTarget > 0 ? dt / WAKE_IN : -dt / WAKE_OUT));
+    r.wake = ease.inOutCubic(r.wakeK);
+    if (r.wakeK > 0) {
+      if (was === 0) { r.wakeT = 0; r.aim.set(0, 0, 0); }
+      r.wakeT += dt;
+      r.kit.uniforms.grey.value = 1 - WAKE_COLOUR * r.wake;
+      const s = { wake: r.wake, pointer: r.pointer, dt, t: r.wakeT, cavity: r.kit.cavity, presentFor: r.presentFor };
+      try { if (r.horror.look) r.horror.look(s); else fallbackLook(r, s); } catch (e) {
+        if (!r.lookErrored) { console.error(`day ${r.day} look:`, e); r.lookErrored = true; }
+      }
+    } else {
+      // asleep again: exactly the static form a reload shows
+      r.wakeT = 0;
+      r.horror.root.position.set(0, 0, 0); r.horror.root.rotation.set(0, 0, 0);
+      pose(r, 'static', r.presentFor + SETTLE_TIME, 0);
+    }
+  }
+
   function rattle(day) { runtimeFor(day).rattle = 1; }
   function hover(day) { for (const r of live.values()) r.hoverTarget = r.day === day ? 1 : 0; if (day) runtimeFor(day).hoverTarget = 1; }
 
@@ -147,6 +223,7 @@ export function makeDirector({ doors, onEvent = () => {}, compile = null }) {
       r.lamp += (lampTo - r.lamp) * Math.min(1, dt * (r.frozen ? 0.8 : 3));
       d.lamp.value = r.lamp;
 
+      if (r.horror && r.frozen && (r.wakeTarget > 0 || r.wakeK > 0)) wakeStep(r, dt);
       if (!r.horror || r.frozen) continue;
       r.t += dt;
       if (r.t < 0) { pose(r, 'present', 0, 0); continue; }
@@ -163,16 +240,16 @@ export function makeDirector({ doors, onEvent = () => {}, compile = null }) {
   function state() {
     return [...live.values()].map((r) => ({
       day: r.day, phase: r.phase, t: +r.t.toFixed(3), door: +r.door.toFixed(3), lamp: +r.lamp.toFixed(3),
-      name: r.module?.name || null, frozen: r.frozen,
+      name: r.module?.name || null, frozen: r.frozen, wake: +r.wake.toFixed(3),
       grey: r.kit ? +r.kit.uniforms.grey.value.toFixed(3) : 0,
     }));
   }
 
-  function isActive() { for (const r of live.values()) if ((r.horror && !r.frozen) || r.rattle > 0 || Math.abs((r.hoverTarget || 0) - r.hover) > 0.001 || (r.phase !== 'closed' && r.doorT < DOOR_TIME)) return true; return false; }
+  function isActive() { for (const r of live.values()) if ((r.horror && !r.frozen) || r.wakeK > 0 || r.wakeTarget > 0 || r.rattle > 0 || Math.abs((r.hoverTarget || 0) - r.hover) > 0.001 || (r.phase !== 'closed' && r.doorT < DOOR_TIME)) return true; return false; }
   function activeDay() { let best = null; for (const r of live.values()) if (r.horror && !r.frozen && r.t >= 0 && (!best || r.t < best.t)) best = r; return best; }
 
   /** The brightest lamp, for the one real light; it fades to nothing as that door's lamp drops to the old glow. */
   function litDay() { let best = null; for (const r of live.values()) if (r.lamp > LAMP_OLD + 0.005 && (!best || r.lamp > best.lamp)) best = r; return best; }
 
-  return { open, rattle, hover, update, state, opened, isActive, activeDay, litDay, runtimeFor };
+  return { open, rattle, hover, gaze, wakeAt, update, state, opened, isActive, activeDay, litDay, runtimeFor };
 }
