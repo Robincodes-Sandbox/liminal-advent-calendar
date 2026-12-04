@@ -44,3 +44,11 @@ A floating advent calendar in a liminal void. Twenty-four doors, an eldritch thi
   `window.__lighthouse.at(s)` holds the turn at s seconds (0, 9, 18... a beam at the viewer, glare peak;
   4.5 between sweeps), `.at(null)` lets it run. Transparent world layers (fog banks, figures) use renderOrder
   12 so they draw after the elders' far cylinder (11) and the depthless sea and cloud (10) (2026-12-04).
+- Robin's direction, 2026-12-04, in order:
+  - Pointer light, scene light down 40%, self-shadowed relief, chthonic font (IM Fell English), hover wakes an open horror.
+  - Lighthouse beam every 9 s, turbulent fog, dreadful water, shuffling figures, elder gods behind the clouds.
+  - "sky should be much darker, lightning should be vaster, more volumetric, clearly light up massive forms in the distance, slow moving, ominous"; "a lot more contrast ... even use hdr if available".
+  - Water: "much darker in contrasty, real depth to it ... starts off somewhat emerald/purple/liminescent".
+  - "clicking on any one should replay it" (an open door replays its horror).
+  - Input must feel immediate: "fps is good but e.g. mouse light trails cursor by .5s ... clicking on doors feels slow". Doors answer on the press; a unique, punchy click event per door hides the load.
+  - Motion: "a lot more sharper movements, jarring easing - though standardised so everything feels similarly themed ... genuinely unsettling ... not cliched". Keep 1-3's look; only the movement changes. Horrors visibly make contact, "brushing past the door should concertina it inwards a bit more ... springing back a little". docs/MOTION.md holds the researched vocabulary.
