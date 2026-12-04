@@ -36,3 +36,11 @@ A floating advent calendar in a liminal void. Twenty-four doors, an eldritch thi
   and lonely"), with a tentacle under it that unrolls with real progress: `window.__progress(f)` from
   main.js, `__loaded` takes it to 100%. `tools/loader.py` only builds the still SVG shown without WebGL2;
   edit the script and rerun it, never that SVG. `?loader` holds the screen up for checking.
+- Never toggle `visible` or `castShadow` on a light per frame in three.js 0.187: the light set is part of
+  every material's cache key, so each toggle recompiles every lit pipeline (a hitch per beam pass). Keep the
+  lighthouse's `beamLight` in the scene, set `intensity` 0 when it is round the back, and stop its shadow
+  pass with `shadow.autoUpdate = false` (2026-12-04).
+- The lighthouse beam and glare are in the world shaders, not the bloom: bloom is masked past the calendar.
+  `window.__lighthouse.at(s)` holds the turn at s seconds (0, 9, 18... a beam at the viewer, glare peak;
+  4.5 between sweeps), `.at(null)` lets it run. Transparent world layers (fog banks, figures) use renderOrder
+  12 so they draw after the elders' far cylinder (11) and the depthless sea and cloud (10) (2026-12-04).

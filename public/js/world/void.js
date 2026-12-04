@@ -1,27 +1,46 @@
-/* The world behind the calendar: a night sea under a low cloud ceiling, and far out to the right an
- * old lighthouse on a rocky island. The calendar is drawn in the flat diagram style; this is not.
- * Everything out here is continuous tone, faded and distant, so the calendar reads as the one
- * illustrated thing hanging in a real, cold place.
+/* The world behind the calendar: a night sea under a low cloud ceiling, rolling fog, and far out
+ * to the right an old lighthouse on a broken rocky island. The calendar is drawn in the flat
+ * diagram style; this is not. Everything out here is continuous tone, faded and distant, so the
+ * calendar reads as the one illustrated thing hanging in a real, cold place.
  *
- * The sea is a slow Gerstner swell with a finer chop near the camera. Its colour is a dark body
- * under a Fresnel reflection of the sky above it, so the lamp's halo lies on the water as a broken
- * path. A heavier haze than the rest of the scene eats the far water into the horizon. The cloud
- * ceiling is soft noise, lit from below where a beam runs along it.
+ * The sea is a long, slow, heavy swell, near black in the troughs, the sky caught mainly on the
+ * crests, with wind streaks and now and then a whitecap far off. Where a beam passes over it the
+ * water is lit in a moving swathe that glints on the chop. A heavier haze than the air eats the
+ * far water into the horizon. The cloud ceiling is soft noise, lit from below where a beam runs
+ * along it.
  *
- * The lighthouse is a heavy stone tower, streaked and stained, with a dark lantern room and a
- * keeper's cottage at its foot, on a crag of black rock with surf breaking round it. It keeps its
- * own lighter haze so it stays a presence rather than vanishing, about half lost.
+ * Fog: five banks of drifting 3D noise on depthless planes at different distances, speeds and
+ * heights, thick at the water and thinning upward in slow tongues. The one just in front of the
+ * island thickens and thins over a couple of minutes, so the lighthouse is swallowed and comes
+ * back. The beams light the fog they pass through, and the glare lights the banks round the lamp.
  *
- * Draws: sea, cloud, rock, stone (tower, dome and cottage merged), lantern. */
+ * The island is stepped, ledged black rock with stacks and skerries round it, wet and dark at the
+ * waterline with surf breaking pale round every rock, and a ruined landing stair down to the sea.
+ * The tower leans a little; its courses are crumbling, stones missing, rust and salt run down from
+ * the gallery and the slit windows, and the base is dark with weather. The gallery is heavy and
+ * corbelled, its railing broken. The keeper's cottage has lost half its roof. The lantern still
+ * works: dim, sickly, uneven, one pane dark.
+ *
+ * Shapes stand on the island: a few tall dark figures, blurred and low in contrast, each shuffling
+ * a step now and then and otherwise standing still, sometimes for a long time. One of them moves
+ * while the beam is round the back, so it is not where it was on the last sweep.
+ *
+ * Draws: sea, cloud, rock, stone (tower, dome, cottage, stair merged), iron, lantern, five fog
+ * banks, five figures. Everything out here except the rock and stone is depthless, so SSGI never
+ * traces it. */
 import * as THREE from 'three/webgpu';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import {
-  color, mix, smoothstep, float, vec2, vec3, positionWorld, positionLocal, abs, max, Fn, normalize, cameraPosition,
-  positionWorldDirection, length, exp, fog, varying, sin, cos, dot, mx_noise_float, reflect, pow, atan, fract,
-  normalWorld, attribute,
+  color, mix, smoothstep, float, vec2, vec3, positionWorld, positionLocal, abs, max, min, Fn, normalize, cameraPosition,
+  positionWorldDirection, length, exp, fog, varying, sin, cos, dot, mx_noise_float, reflect, pow, atan, fract, floor,
+  normalWorld, attribute, uv,
 } from 'three/tsl';
 import { calDist } from './atmosphere.js';
-import { SEA_Y, CLOUD_Y, LAMP, ISLAND, lampU, lampTime, lampHalo, beamOnCloud, facing, updateLighthouse } from './lighthouse.js';
+import { eldersGlow, eldersAz } from './elders.js';
+import {
+  SEA_Y, CLOUD_Y, ISLAND, LEAN, place, lampU, lampTime, glareU, islandYaw, islandHaze, lampHalo, beamOnCloud, beamLit,
+  facing, facingAt, updateLighthouse,
+} from './lighthouse.js';
 
 // the sky: a faint sickly afterglow along the horizon under a bruised, closed ceiling
 const SEA_HAZE = color('#1C2124');
@@ -35,23 +54,36 @@ const sky = Fn(([d]) => {
   let c = mix(GLOW, SKY_MID, smoothstep(0.0, 0.05, e));
   c = mix(c, SKY_TOP, smoothstep(0.03, 0.25, e));
   c = mix(c, SEA_HAZE, smoothstep(0.0, -0.03, e));
+  // the glare lifts the whole haze for a moment, most along the horizon; the elders' light, far
+  // off in the storm, lifts the horizon band a little
+  const band = exp(abs(e).mul(-14));
+  c = c.add(LAMP_COL.mul(glareU.mul(band.mul(0.045).add(0.01))));
+  // the elders' pulses, far off in the storm, light the horizon toward them; carried by sky() into
+  // the haze, the fog banks and the sea's reflection
+  const da = atan(d.x, d.z.negate()).sub(eldersAz);
+  const toward = exp(atan(sin(da), cos(da)).div(0.55).pow2().negate()).mul(0.8).add(0.2);
+  c = c.add(eldersGlow.mul(exp(abs(e).mul(-10)).mul(toward).mul(0.09)));
   return c.add(LAMP_COL.mul(lampHalo(cameraPosition, d)).mul(0.6));
 });
 
 /** Haze factor from the calendar on back, the same for everything out there. */
-const hazeK = (dist, rate = 0.0032) => float(1).sub(exp(max(dist.sub(calDist.add(6)), 0).mul(-rate)));
+const hazeK = (dist, rate = 0.0032) => {
+  const r = typeof rate === 'number' ? float(rate) : rate;
+  return float(1).sub(exp(max(dist.sub(calDist.add(6)), 0).mul(r).negate()));
+};
 const hazed = (col, rate) => {
   const d = length(positionWorld.sub(cameraPosition));
   return mix(col, sky(normalize(positionWorld.sub(cameraPosition))), hazeK(d, rate));
 };
+const hash = (a, b) => fract(sin(a.mul(12.9898).add(b.mul(78.233))).mul(43758.5453));
 
-// Gerstner swell: long, heavy, slow; short waves fade out with distance before they can shimmer
+// Gerstner swell: long, heavy, slow; the shorter waves fade out with distance before they shimmer
 const WAVES = [
-  { l: 42, a: 0.85, ang: 1.75, ph: 0.0 },
-  { l: 27, a: 0.55, ang: 2.25, ph: 1.3 },
-  { l: 17, a: 0.34, ang: 1.25, ph: 2.1 },
-  { l: 10.5, a: 0.2, ang: 2.6, ph: 4.0 },
-  { l: 6.4, a: 0.11, ang: 1.95, ph: 5.2 },
+  { l: 96, a: 1.2, ang: 1.8, ph: 0.0 },
+  { l: 61, a: 0.75, ang: 2.2, ph: 1.3 },
+  { l: 37, a: 0.42, ang: 1.35, ph: 2.1 },
+  { l: 21, a: 0.2, ang: 2.55, ph: 4.0 },
+  { l: 11, a: 0.09, ang: 1.95, ph: 5.2 },
 ];
 
 /** The sea grid, built round the camera: rows spaced so each spans about the same angle, wider
@@ -87,11 +119,14 @@ function rng(seed) {
   return () => { s = (s + 0x6D2B79F5) >>> 0; let t = s; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 }
 
-/** A crag: an icosphere pushed out and in by a few seeded lumps, faceted, its top cut flat. */
-function crag(r, { sx, sy, sz, top = Infinity, lumps = 9, detail = 2 }) {
+/** A crag: an icosphere pushed out and in by a few seeded lumps, faceted, its top cut flat. With
+ * step, the height is quantised into ledges with steep risers between, each ledge pulled in or out
+ * a little, so the rock reads as layered and broken. */
+function crag(r, { sx, sy, sz, top = Infinity, lumps = 9, detail = 2, step = 0 }) {
   const g = new THREE.IcosahedronGeometry(1, detail);
   const dirs = Array.from({ length: lumps }, () => new THREE.Vector3(r() * 2 - 1, r() * 1.4 - 0.4, r() * 2 - 1).normalize());
   const amps = dirs.map(() => (r() - 0.35) * 0.75);
+  const seed = r() * 100;
   const p = g.attributes.position, v = new THREE.Vector3();
   for (let i = 0; i < p.count; i++) {
     v.fromBufferAttribute(p, i);
@@ -99,7 +134,16 @@ function crag(r, { sx, sy, sz, top = Infinity, lumps = 9, detail = 2 }) {
     dirs.forEach((d, j) => { k += amps[j] * Math.max(0, v.dot(d)) ** 3; });
     k += Math.sin(v.x * 7.1 + v.z * 3.3) * 0.04 + Math.sin(v.y * 9.7 - v.x * 4.1) * 0.035 + Math.sin(v.x * 17.3 - v.z * 11.9 + v.y * 5.1) * 0.025;
     v.multiplyScalar(k);
-    p.setXYZ(i, v.x * sx, Math.min(v.y * sy, top), v.z * sz);
+    let x = v.x * sx, y = Math.min(v.y * sy, top), z = v.z * sz;
+    if (step) {
+      const q = (y + 40) / step, id = Math.floor(q), f = q - id;
+      const rise = Math.min(1, Math.max(0, (f - 0.62) / 0.38));
+      y = (id + rise * rise * (3 - 2 * rise)) * step - 40;
+      const h = Math.abs(Math.sin(id * 12.9898 + seed) * 43758.5453) % 1;
+      const pull = 0.93 + h * 0.12;
+      x *= pull; z *= pull;
+    }
+    p.setXYZ(i, x, y, z);
   }
   const flat = g.index ? g.toNonIndexed() : g;
   flat.deleteAttribute('uv');
@@ -110,12 +154,44 @@ function crag(r, { sx, sy, sz, top = Infinity, lumps = 9, detail = 2 }) {
 /** A per-vertex tint (rgb, and w = 1 for iron rather than stone), so merged parts keep their own colour. */
 function tinted(g, hex, iron = 0) {
   if (g.index) g = g.toNonIndexed();
-  g.deleteAttribute('uv');
+  if (g.attributes.uv) g.deleteAttribute('uv');
   const c = new THREE.Color(hex), n = g.attributes.position.count;
   const a = new Float32Array(n * 4);
   for (let i = 0; i < n; i++) { a[i * 4] = c.r; a[i * 4 + 1] = c.g; a[i * 4 + 2] = c.b; a[i * 4 + 3] = iron; }
   g.setAttribute('tint', new THREE.BufferAttribute(a, 4));
   return g;
+}
+
+/** One bank of rolling fog on a depthless plane facing the camera. */
+function fogBank({ height, speed, dens, feat, seed, swallow = 0 }) {
+  const m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, fog: false });
+  const p = positionWorld;
+  const t = lampTime;
+  const h = p.y.sub(SEA_Y);
+  const f = 1 / feat;
+  const q = vec3(p.x.sub(t.mul(speed)).mul(f), h.mul(f * 1.8), t.mul(0.03).add(seed));
+  const n = mx_noise_float(q).add(mx_noise_float(q.mul(2.3).add(vec3(t.mul(0.05), 0, 3.1))).mul(0.5));
+  // the top of the bank rises and falls along it in slow tongues
+  const tongue = mx_noise_float(vec3(p.x.sub(t.mul(speed * 0.6)).mul(f * 0.3), seed + 5, t.mul(0.015)));
+  const top = float(height).mul(tongue.mul(0.6).add(0.75));
+  const prof = smoothstep(top, top.mul(0.1), h).mul(smoothstep(-0.6, 1.6, h));
+  let k = smoothstep(-0.3, 0.6, n.add(prof.mul(0.9)).sub(0.4)).mul(prof).mul(dens);
+  if (swallow) {
+    // over a couple of minutes the bank thickens until the island is gone, then thins again
+    const thick = mx_noise_float(vec3(t.mul(0.016), seed, 1.7)).mul(0.5).add(0.5);
+    k = k.mul(mix(float(0.3), float(1 + swallow), smoothstep(0.3, 0.7, thick)));
+  }
+  const wd = p.sub(cameraPosition), dist = length(wd), v = wd.div(dist);
+  let col = sky(v).mul(1.1).add(color('#08090A'));
+  // lit where a beam passes through it, and round the lamp at the glare
+  col = col.add(LAMP_COL.mul(beamLit(p).mul(0.14)));
+  const toL = normalize(lampU.sub(cameraPosition));
+  const ang = float(1).sub(dot(v, toL)).mul(2).max(0).sqrt();
+  col = col.add(LAMP_COL.mul(glareU.mul(exp(ang.mul(-10)).mul(0.25).add(0.012))));
+  col = col.add(eldersGlow.mul(0.06));
+  m.colorNode = col;
+  m.opacityNode = k.min(0.88);
+  return m;
 }
 
 export function buildVoid(scene) {
@@ -130,42 +206,55 @@ export function buildVoid(scene) {
   group.name = 'void';
   const time = lampTime;
   const moon = normalize(vec3(-0.45, 0.55, 0.7));   // the diffuse light through the cloud, from the left
-  const islandXZ = vec2(ISLAND.x, ISLAND.z);
+  // the island turns to face the camera: world xz relative to the island, into island space
+  const cy = cos(islandYaw), sy = sin(islandYaw);
+  const toIsland = (w) => { const rel = w.sub(lampU.xz); return vec2(rel.x.mul(cy).sub(rel.y.mul(sy)), rel.x.mul(sy).add(rel.y.mul(cy))); };
 
-  // ---- the island: one main crag and a few outcrops, their footprints known to the sea for surf ----
+  const islandG = new THREE.Group();
+  islandG.name = 'islandG';
+  group.add(islandG);
+
+  // ---- the island: a stepped main crag, outcrops, stacks and skerries; footprints known to the sea for surf ----
   const r = rng(1931);
   const rocks = [
-    { x: 2, z: 0, sx: 25, sy: 15, sz: 19, top: 10, lumps: 11, y: -9 },
-    { x: -23, z: -7, sx: 12, sy: 20, sz: 11, lumps: 9, y: -9 },
-    { x: 24, z: -6, sx: 13, sy: 14, sz: 11, lumps: 9, y: -9.5 },
-    { x: 37, z: 3, sx: 7, sy: 10, sz: 6, lumps: 6, y: -9.5 },
+    { x: 2, z: 0, sx: 25, sy: 15, sz: 19, top: 10, lumps: 11, y: -9, detail: 3, step: 2.6 },
+    { x: -23, z: -7, sx: 12, sy: 20, sz: 11, lumps: 9, y: -9, detail: 3, step: 3.1 },
+    { x: 24, z: -6, sx: 13, sy: 14, sz: 11, lumps: 9, y: -9.5, detail: 3, step: 2.4 },
+    { x: 37, z: 3, sx: 7, sy: 10, sz: 6, lumps: 6, y: -9.5, step: 2.2 },
     { x: -36, z: 9, sx: 5, sy: 7, sz: 5, lumps: 5, y: -10 },
-    { x: 10, z: 19, sx: 8, sy: 5, sz: 6, lumps: 6, y: -10.5 },
-    { x: 48, z: 9, sx: 3.5, sy: 11, sz: 3.5, lumps: 4, y: -10 },
+    { x: 10, z: 19, sx: 8, sy: 5, sz: 6, lumps: 6, y: -10.5, step: 1.6 },
+    // stacks
+    { x: 44, z: 10, sx: 3.2, sy: 12, sz: 3.2, lumps: 4, y: -10, step: 2.8 },
+    { x: -41, z: 17, sx: 2.6, sy: 9, sz: 2.8, lumps: 4, y: -10, step: 2.5 },
+    // skerries, barely out of the water
+    { x: -16, z: 25, sx: 5.5, sy: 2.4, sz: 3.5, lumps: 4, y: -9.8 },
+    { x: 27, z: 21, sx: 4.5, sy: 2, sz: 3, lumps: 4, y: -9.6 },
+    { x: -38, z: -2, sx: 4, sy: 1.8, sz: 3, lumps: 3, y: -9.5 },
+    { x: 40, z: 22, sx: 3, sy: 1.5, sz: 2.4, lumps: 3, y: -9.4 },
   ];
   const rockGeo = mergeGeometries(rocks.map((k) => crag(r, k).translate(k.x, k.y, k.z)));
   const rockMat = new THREE.MeshBasicNodeMaterial({ fog: false });
   {
     const n = normalWorld;
-    const lightK = max(dot(n, moon), 0).mul(0.6).add(n.y.max(0).mul(0.25)).add(0.12);
+    const lightK = max(dot(n, moon), 0).mul(0.6).add(n.y.max(0).mul(0.3)).add(0.12);
     const h = positionWorld.y.sub(SEA_Y);
-    const grain = mx_noise_float(positionWorld.mul(0.35)).mul(0.5).add(0.5);
-    let rc = mix(color('#26262A'), color('#3A3936'), grain.mul(0.6).add(n.y.max(0).mul(0.4)));
+    const grain = mx_noise_float(positionLocal.mul(0.35)).mul(0.5).add(0.5);
+    let rc = mix(color('#24252A'), color('#3B3A37'), grain.mul(0.55).add(n.y.max(0).mul(0.45)));
     // wet and weed-dark low down, a pale salt line above the wash
-    rc = mix(color('#161A18'), rc, smoothstep(1.2, 4.5, h));
-    rc = mix(rc, color('#55574F'), smoothstep(4.5, 5.2, h).mul(float(1).sub(smoothstep(5.2, 6.4, h))).mul(0.35));
+    rc = mix(color('#0E1211'), rc, smoothstep(1.0, 4.8, h));
+    rc = mix(rc, color('#57594F'), smoothstep(4.8, 5.4, h).mul(float(1).sub(smoothstep(5.4, 6.6, h))).mul(0.35));
     // the swell breaking on the rock: white water thrown up the low faces in slow surges
-    const rel = positionWorld.xz.sub(vec2(ISLAND.x, ISLAND.z));
-    const surge = sin(time.mul(0.9).add(atan(rel.y, rel.x).mul(5)).add(length(rel).mul(0.12))).mul(0.5).add(0.5);
-    const spray = mx_noise_float(vec3(positionWorld.mul(vec3(0.25, 0.6, 0.25)).add(vec3(0, time.mul(0.4), 0)))).mul(0.5).add(0.5);
+    const rel = positionLocal.xz;
+    const surge = sin(time.mul(0.6).add(atan(rel.y, rel.x).mul(5)).add(length(rel).mul(0.12))).mul(0.5).add(0.5);
+    const spray = mx_noise_float(vec3(positionLocal.mul(vec3(0.25, 0.6, 0.25)).add(vec3(0, time.mul(0.4), 0)))).mul(0.5).add(0.5);
     const reach = surge.mul(surge).mul(3.5).add(0.6);
     const wash = float(1).sub(smoothstep(reach.mul(0.4), reach, h)).mul(smoothstep(0.3, 0.75, spray)).mul(max(n.y, 0.25));
-    rockMat.colorNode = hazed(mix(rc.mul(lightK), color('#9A9F98'), wash.mul(0.8)), 0.0014);
+    const lit = LAMP_COL.mul(beamLit(positionWorld).mul(0.05));
+    rockMat.colorNode = hazed(mix(rc.mul(lightK), color('#9A9F98'), wash.mul(0.8)).add(lit), islandHaze.mul(1.08));
   }
   const rockMesh = new THREE.Mesh(rockGeo, rockMat);
-  rockMesh.position.copy(ISLAND);
   rockMesh.name = 'island';
-  group.add(rockMesh);
+  islandG.add(rockMesh);
 
   // ---- the sea ----
   const seaMat = new THREE.MeshBasicNodeMaterial({ fog: false });
@@ -174,8 +263,8 @@ export function buildVoid(scene) {
   let dx = float(0), dz = float(0), dy = float(0), nx = float(0), nz = float(0), ny = float(0);
   for (const w of WAVES) {
     const k = (2 * Math.PI) / w.l;
-    const om = Math.sqrt(9.8 * k) * 0.55;
-    const q = 0.55 / (k * w.a * WAVES.length);
+    const om = Math.sqrt(9.8 * k) * 0.42;
+    const q = 0.5 / (k * w.a * WAVES.length);
     const D = [Math.cos(w.ang), Math.sin(w.ang)];
     const fade = float(1).sub(smoothstep(w.l * 5, w.l * 14, camD));
     const f = xz.x.mul(D[0] * k).add(xz.y.mul(D[1] * k)).sub(time.mul(om)).add(w.ph);
@@ -195,46 +284,65 @@ export function buildVoid(scene) {
   const wd = positionWorld.sub(cameraPosition);
   const wdist = length(wd);
   const v = wd.div(wdist);
-  // chop: short waves on the swell, as a tilt from crossed sines, fading before it can shimmer
   // chop: short waves on the swell as an irregular tilt from drifting noise (two lookups, one per
   // axis), plus a little crossed sine; regular sines alone read as zebra stripes at a grazing angle
   const chopP = positionWorld.xz;
-  const chopK = float(1).sub(smoothstep(30, 140, wdist)).mul(0.2).add(0.04);
-  const tx = mx_noise_float(vec3(chopP.mul(vec2(0.35, 0.6)), time.mul(0.18)));
-  const tz = mx_noise_float(vec3(chopP.mul(vec2(0.6, 0.35)).add(17.3), time.mul(0.15)));
-  const tw = sin(chopP.x.mul(1.7).sub(chopP.y.mul(2.9)).add(time.mul(0.7))).mul(0.25);
+  const chopK = float(1).sub(smoothstep(30, 140, wdist)).mul(0.17).add(0.035);
+  const tx = mx_noise_float(vec3(chopP.mul(vec2(0.3, 0.5)), time.mul(0.12)));
+  const tz = mx_noise_float(vec3(chopP.mul(vec2(0.5, 0.3)).add(17.3), time.mul(0.1)));
+  const tw = sin(chopP.x.mul(1.4).sub(chopP.y.mul(2.4)).add(time.mul(0.5))).mul(0.22);
   const n = normalize(vN.add(vec3(tx.add(tw), 0, tz.sub(tw)).mul(chopK)));
 
-  // a dark body, a little lifted where a facet faces the light through the cloud
-  const body = mix(color('#0B0F12'), color('#18221F'), max(dot(n, moon), 0).pow(2));
-  // Fresnel reflection of the sky; the lamp's halo in it is the light's broken path on the water
+  // the body: near black in the troughs, a faint deep green-black through the crests
+  const crest = smoothstep(-0.9, 1.3, vH);
+  const facingUp = max(dot(n, v.negate()), 0);
+  let body = mix(color('#030507'), color('#111819'), crest).mul(max(dot(n, moon), 0).mul(0.6).add(0.55));
+  body = body.add(color('#0A1C1B').mul(crest.mul(crest).mul(facingUp).mul(0.55)));
+  // Fresnel reflection of the sky, held mostly to the crests; the lamp's halo in it is the light's
+  // broken path on the water
   const rd = reflect(v, n);
   const rdUp = normalize(vec3(rd.x, rd.y.max(0.002), rd.z));
-  const fres = float(1).sub(max(dot(n, v.negate()), 0)).pow(5).mul(0.7).add(0.03);
+  const fres = float(1).sub(facingUp).pow(5).mul(0.7).add(0.03).mul(crest.mul(0.75).add(0.25));
   let sea = mix(body, sky(rdUp), fres);
-  // the beam's glare on the water as it comes round: a sharper glint toward the lamp
+  // wind streaks: long faint lines of sheen down the wind, mid distance
+  const W = [Math.cos(1.9), Math.sin(1.9)];
+  const along = chopP.x.mul(W[0]).add(chopP.y.mul(W[1])), across = chopP.y.mul(W[0]).sub(chopP.x.mul(W[1]));
+  const sN = mx_noise_float(vec3(along.mul(0.008), across.mul(0.2), time.mul(0.015)));
+  const streak = smoothstep(0.3, 0.7, sN).mul(smoothstep(25, 90, wdist)).mul(float(1).sub(smoothstep(350, 900, wdist)));
+  sea = sea.add(color('#1C2422').mul(streak.mul(0.4)));
+  // the beam: a moving lit swathe on the water under it, glinting on the chop
   const toLamp = normalize(lampU.sub(positionWorld));
-  const glint = pow(max(dot(rd, toLamp), 0), 900).mul(facing(cameraPosition).mul(1.6).add(0.25));
+  const gl = max(dot(rd, toLamp), 0);
+  const swathe = beamOnCloud(positionWorld);
+  sea = sea.add(LAMP_COL.mul(swathe.mul(float(0.035).add(pow(gl, 14).mul(0.45)))));
+  const glint = pow(gl, 900).mul(facing(cameraPosition).mul(1.6).add(0.25).add(glareU.mul(3)));
   sea = sea.add(LAMP_COL.mul(glint.mul(0.5)));
-  // foam where the swell peaks, near only, soft and torn
+  // white water: near, on the swell's peaks; far off, a cap now and then that breaks and goes
   const near = float(1).sub(smoothstep(50, 200, wdist));
-  const brk = mx_noise_float(vec3(positionWorld.xz.mul(vec2(0.3, 0.55)), time.mul(0.05)));
-  const cap = smoothstep(1.05, 1.6, vH.add(brk.mul(0.4)));
-  sea = mix(sea, color('#4A5048'), cap.mul(near).mul(0.5));
+  const brk = mx_noise_float(vec3(positionWorld.xz.mul(vec2(0.25, 0.45)), time.mul(0.04)));
+  const cap = smoothstep(1.5, 2.1, vH.add(brk.mul(0.5)));
+  sea = mix(sea, color('#4A5048'), cap.mul(near).mul(0.45));
+  const wc = mx_noise_float(vec3(chopP.mul(vec2(0.05, 0.11)), time.mul(0.2)));
+  const farBand = smoothstep(110, 240, wdist).mul(float(1).sub(smoothstep(700, 1500, wdist)));
+  sea = mix(sea, color('#6C726C'), smoothstep(0.6, 0.74, wc.add(vH.mul(0.12))).mul(farBand).mul(0.5));
   // heavier haze on the water than in the air, so the far sea goes into the horizon
   const seaHazed = mix(sea, sky(v), hazeK(wdist, 0.0052));
-  // surf round the island, kept clearer than the water by the island's own haze
-  const rel = positionWorld.xz.sub(islandXZ);
-  let surfK = float(0);
+  // surf round the island, in island space, kept clearer than the water by the island's own haze:
+  // a pale line breaking where each rock meets the water, and white water thrown out round it
+  const rel = toIsland(positionWorld.xz);
+  let surfK = float(0), line = float(0);
   for (const k of rocks) {
-    const e = length(rel.sub(vec2(k.x, k.z)).div(vec2(k.sx * 1.08, k.sz * 1.08)));
+    const e = length(rel.sub(vec2(k.x, k.z)).div(vec2(k.sx * 1.04, k.sz * 1.04)));
     surfK = max(surfK, float(1).sub(smoothstep(0.82, 1.45, e)));
+    const de = e.sub(0.97).div(0.09);
+    line = max(line, exp(de.mul(de).negate()));
   }
   const ang = atan(rel.y, rel.x);
-  const surge = sin(time.mul(0.9).add(ang.mul(5)).add(length(rel).mul(0.12))).mul(0.5).add(0.5);
-  const torn = mx_noise_float(vec3(rel.mul(0.12), time.mul(0.15))).mul(0.5).add(0.5);
-  const surf = smoothstep(0.35, 0.8, surfK.mul(surge.mul(0.5).add(0.6)).mul(torn.mul(0.7).add(0.5)));
-  const surfCol = mix(color('#8C918A'), sky(v), hazeK(wdist, 0.0021));
+  const surge = sin(time.mul(0.6).add(ang.mul(5)).add(length(rel).mul(0.12))).mul(0.5).add(0.5);
+  const torn = mx_noise_float(vec3(rel.mul(0.12), time.mul(0.12))).mul(0.5).add(0.5);
+  const surf = smoothstep(0.35, 0.8, surfK.mul(surge.mul(0.5).add(0.6)).mul(torn.mul(0.7).add(0.5)))
+    .max(line.mul(smoothstep(0.35, 0.6, torn)).mul(0.9));
+  const surfCol = mix(color('#8E938C'), sky(v), hazeK(wdist, islandHaze.mul(1.15)));
   seaMat.colorNode = mix(seaHazed, surfCol, surf.mul(0.75));
   const seaMesh = new THREE.Mesh(seaGeometry(), seaMat);
   seaMesh.position.y = SEA_Y;
@@ -255,8 +363,10 @@ export function buildVoid(scene) {
   // the beam running along the underside, and the lamp's glow where it lights the cloud base
   const lit = beamOnCloud(positionWorld);
   cloud = cloud.add(color('#4E4C3C').mul(lit.mul(cn.mul(0.3).add(0.85))));
-  const ld = length(positionWorld.xz.sub(vec2(LAMP.x, LAMP.z)));
-  cloud = cloud.add(color('#6E6A50').mul(exp(ld.mul(-0.025)).mul(0.6).add(exp(ld.mul(-0.006)).mul(0.12))).mul(facing(cameraPosition).mul(0.6).add(0.4)));
+  const ld = length(positionWorld.xz.sub(lampU.xz));
+  cloud = cloud.add(color('#6E6A50').mul(exp(ld.mul(-0.025)).mul(0.6).add(exp(ld.mul(-0.006)).mul(0.12)))
+    .mul(facing(cameraPosition).mul(0.6).add(0.4).add(glareU.mul(1.2))));
+  cloud = cloud.add(eldersGlow.mul(0.04));
   cloudMat.colorNode = cloud;
   const cloudMesh = new THREE.Mesh(new THREE.PlaneGeometry(6000, 6000, 1, 1), cloudMat);
   cloudMesh.rotation.x = Math.PI / 2;
@@ -269,76 +379,273 @@ export function buildVoid(scene) {
 
   // ---- the lighthouse: stone tower, corbelled gallery, lantern, dome; a cottage at its foot ----
   const lh = new THREE.Group();
-  lh.position.copy(ISLAND);
+  lh.rotation.z = LEAN;
   const GALLERY = 44.2, LANT0 = 46, LANT1 = 51.5;
-  const prof = [
-    [10.6, -3], [10.6, 1.4], [9.6, 2.2], [8.8, 8], [7.2, 40], [7.5, 41], [8.2, 42.2], [9.0, 43.2], [9.0, GALLERY], [5.4, GALLERY],
-    [5.4, LANT0],
-  ].map(([rr, y]) => new THREE.Vector2(rr, y));
-  const towerGeo = tinted(new THREE.LatheGeometry(prof, 32), '#3F3C36');
+  const prof = [[10.6, -3], [10.6, 1.4], [9.6, 2.2], [8.8, 8]];
+  for (let y = 10; y <= 38; y += 2) prof.push([8.8 - ((y - 8) / 32) * 1.6, y]);
+  prof.push([7.2, 39.6], [7.7, 40.5], [8.5, 41.5], [9.4, 42.4], [10.2, 43.2], [10.2, GALLERY], [5.4, GALLERY], [5.4, LANT0]);
+  const lathe = new THREE.LatheGeometry(prof.map(([rr, y]) => new THREE.Vector2(rr, y)), 44);
+  {
+    // chipped: stone gone from the face here and there, more under the gallery's lip
+    const p = lathe.attributes.position;
+    for (let i = 0; i < p.count; i++) {
+      const x = p.getX(i), y = p.getY(i), z = p.getZ(i), rr = Math.hypot(x, z);
+      if (y < 3 || y > GALLERY - 0.01 || rr < 6) continue;
+      const a = Math.atan2(z, x);
+      const chip = Math.max(0, Math.sin(a * 5.3 + y * 0.37) * Math.sin(y * 1.7 - a * 3.1) - 0.45) * (y > 40 ? 1.6 : 1);
+      const k = 1 - chip * 0.1;
+      p.setXYZ(i, x * k, y, z * k);
+    }
+    lathe.computeVertexNormals();
+  }
+  const towerGeo = tinted(lathe, '#3F3C36');
+  // heavy corbels under the gallery, a few fallen
+  const corbels = [];
+  for (let i = 0; i < 22; i++) {
+    if (i === 6 || i === 15) continue;
+    const a = (i / 22) * Math.PI * 2;
+    corbels.push(new THREE.BoxGeometry(1.6, 2.4, 1.0).translate(8.2, 41.6, 0).rotateY(-a));
+  }
+  const corbelGeo = tinted(mergeGeometries(corbels.map((g) => g.toNonIndexed())), '#3A3732');
   const domeProf = [[5.0, LANT1], [5.0, LANT1 + 0.5], [4.2, LANT1 + 2.3], [2.6, LANT1 + 4], [0.9, LANT1 + 5.2], [0.5, LANT1 + 6.6], [0, LANT1 + 6.8]]
     .map(([rr, y]) => new THREE.Vector2(rr, y));
   const domeGeo = tinted(new THREE.LatheGeometry(domeProf, 20), '#1E1E1F', 1);
-  // the keeper's cottage, low, on the rock to the right of the tower, and a wall along the edge
+  // the gallery railing: posts with gaps, one bent out; the rails broken into arcs
+  const iron = [];
+  for (let i = 0; i < 30; i++) {
+    if ([3, 4, 11, 17, 18, 19, 25].includes(i)) continue;
+    const a = (i / 30) * Math.PI * 2;
+    const post = new THREE.BoxGeometry(0.32, 2.6, 0.32).translate(0, 1.3, 0);
+    if (i === 10) post.rotateZ(-0.45);
+    if (i === 23) post.rotateX(0.3);
+    iron.push(post.translate(9.8, GALLERY, 0).rotateY(-a));
+  }
+  for (const [a0, a1, y] of [[0.2, 2.75, 2.5], [3.5, 5.6, 2.5], [0.2, 1.4, 1.3], [2.2, 4.9, 1.3]]) {
+    iron.push(new THREE.TorusGeometry(9.8, 0.16, 3, 36, a1 - a0).rotateX(Math.PI / 2).rotateY(-a0).translate(0, GALLERY + y, 0));
+  }
+  const ironGeo = tinted(mergeGeometries(iron.map((g) => (g.index ? g.toNonIndexed() : g)).map((g) => { if (g.attributes.uv) g.deleteAttribute('uv'); return g; })), '#1E1D1D', 1);
+
+  // the keeper's cottage, low, on the rock to the right of the tower, half its roof gone to the
+  // rafters, and a wall along the edge
   const house = tinted(new THREE.BoxGeometry(11, 6, 7).translate(16, 1.2, 3), '#3B3832');
-  const roof = tinted(new THREE.CylinderGeometry(4.6, 4.6, 11.6, 3, 1).rotateZ(Math.PI / 2).scale(1, 0.62, 1).translate(16, 5.6, 3), '#1D1E20', 1);
+  const slope = (x0, x1) => [1, -1].map((sgn) => new THREE.BoxGeometry(x1 - x0, 0.35, 5.2).rotateX(sgn * 0.687).translate((x0 + x1) / 2, 5.9, 3 + sgn * 1.95));
+  const roof = tinted(mergeGeometries([...slope(10.2, 16.4)].map((g) => g.toNonIndexed())), '#1D1E20', 1);
+  const rafters = [];
+  for (const x of [17.3, 18.7, 21.0]) for (const sgn of [1, -1]) {
+    rafters.push(new THREE.BoxGeometry(0.3, 0.3, 5.1).rotateX(sgn * 0.687).translate(x, 5.9, 3 + sgn * 1.95));
+  }
+  rafters.push(new THREE.BoxGeometry(0.3, 0.3, 5.1).rotateX(0.2).rotateZ(0.5).translate(19.8, 4.9, 4.2));   // one fallen
+  rafters.push(new THREE.BoxGeometry(5.4, 0.3, 0.3).translate(18.6, 7.4, 3));                               // the ridge beam, short
+  const rafterGeo = tinted(mergeGeometries(rafters.map((g) => g.toNonIndexed())), '#24221F', 1);
+  const gable = tinted(new THREE.BoxGeometry(0.7, 2.4, 4.2).translate(21.2, 5.2, 2.6), '#3B3832');
   const chim = tinted(new THREE.BoxGeometry(1.4, 3.6, 1.4).translate(20, 7.2, 3), '#33312C');
   const wall = tinted(new THREE.BoxGeometry(20, 2.2, 0.8).translate(8, -0.3, 11.5), '#3E3C36');
+  // the landing stair, down the front of the rock to the water, two steps gone and one slumped
+  const stair = [];
+  for (let i = 0; i < 10; i++) {
+    if (i === 5 || i === 6) continue;
+    const top = 0.6 - i * 1.02 - (i === 7 ? 0.5 : 0), z = 12.5 + i * 1.6;
+    const s = new THREE.BoxGeometry(3.6, top + 10, 1.7).translate(-10, (top - 10) / 2, z);
+    if (i === 7) s.rotateZ(0.04);
+    stair.push(s);
+  }
+  stair.push(new THREE.BoxGeometry(6.5, 1.2, 4).translate(-10, -8.9, 29));
+  const stairGeo = tinted(mergeGeometries(stair.map((g) => g.toNonIndexed())), '#4A4740');
+
   const stoneMat = new THREE.MeshBasicNodeMaterial({ fog: false });
   {
     const tint = attribute('tint', 'vec4');
     const nW = normalWorld;
     const lightK = max(dot(nW, moon), 0).mul(0.75).add(nW.y.max(0).mul(0.15)).add(0.14);
     const lp = positionLocal;
-    const around = atan(lp.z, lp.x).mul(7);
-    // courses of stone, faint; streaks running down from the gallery; a dark stain low down
-    const course = smoothstep(0.08, 0.0, abs(fract(lp.y.div(1.6)).sub(0.5)).sub(0.42)).mul(0.1);
-    const streakN = mx_noise_float(vec3(around.mul(1.5), lp.y.mul(0.045), 2.0)).mul(0.5).add(0.5);
-    const streak = smoothstep(0.55, 0.85, streakN).mul(smoothstep(GALLERY + 1, 18, lp.y)).mul(0.45);
-    const blot = mx_noise_float(vec3(around.mul(0.6), lp.y.mul(0.12), 5.0)).mul(0.5).add(0.5);
-    const low = smoothstep(9, 0, lp.y).mul(0.55);
-    const isStone = float(1).sub(tint.w);
-    const dirt = streak.add(low).add(blot.mul(0.3)).add(course).mul(isStone).min(0.85);
-    // slit windows on a slow spiral up the tower, and the door at its foot; one window faintly lit
     const ang = atan(lp.z, lp.x);
-    let slit = float(0), lit = float(0);
-    for (const [y0, a0, on] of [[3.2, 2.1, 0], [13, 1.7, 0], [22, 2.15, 1], [31, 1.6, 0], [38, 1.95, 0]]) {
+    const R = length(lp.xz);
+    const isStone = float(1).sub(tint.w);
+    // courses of dressed stone, staggered, each block a little different; some gone, more low down
+    // and under the gallery
+    const row = lp.y.div(1.3);
+    const rowId = floor(row);
+    const per = ang.mul(R).div(2.2).add(rowId.mul(0.5));
+    const colId = floor(per);
+    const cell = hash(rowId, colId);
+    const fy = fract(row), fx = fract(per);
+    const joint = max(smoothstep(0.14, 0.0, min(fy, float(1).sub(fy))), smoothstep(0.08, 0.0, min(fx, float(1).sub(fx))));
+    const gapK = smoothstep(14, 2, lp.y).add(smoothstep(34, 42, lp.y)).mul(0.04).add(0.035);
+    const gone = smoothstep(float(1).sub(gapK), float(1).sub(gapK).add(0.004), hash(colId.add(3.1), rowId.add(7.7)));
+    // rust from the gallery's iron and salt from the lantern, running down the tower in streaks
+    const sN = mx_noise_float(vec3(ang.mul(9), lp.y.mul(0.04), 2.0)).mul(0.5).add(0.5);
+    const rust = smoothstep(0.58, 0.82, sN).mul(smoothstep(GALLERY - 24, GALLERY - 1, lp.y));
+    const saltN = mx_noise_float(vec3(ang.mul(14), lp.y.mul(0.03), 9.0)).mul(0.5).add(0.5);
+    const salt = smoothstep(0.66, 0.85, saltN).mul(smoothstep(GALLERY - 16, GALLERY - 2, lp.y));
+    const blot = mx_noise_float(vec3(ang.mul(4), lp.y.mul(0.12), 5.0)).mul(0.5).add(0.5);
+    // the base, dark with weather and weed
+    const baseBand = smoothstep(7, 1.5, lp.y);
+    // slit windows on a slow spiral up the tower, and the door at its foot; one window faintly
+    // lit; rust run down from each sill
+    let slit = float(0), litW = float(0), sill = float(0);
+    for (const [y0, a0, on] of [[3.2, 1.8, 0], [13, 1.4, 0], [22, 1.85, 1], [31, 1.3, 0], [38, 1.65, 0]]) {
       const hgt = y0 < 5 ? 4.2 : 2.6, wid = y0 < 5 ? 0.13 : 0.06;
-      const m = smoothstep(wid, wid * 0.6, abs(ang.sub(a0))).mul(smoothstep(0, 0.2, lp.y.sub(y0))).mul(smoothstep(0, 0.2, float(y0 + hgt).sub(lp.y)));
+      const da = abs(ang.sub(a0));
+      const m = smoothstep(wid, wid * 0.6, da).mul(smoothstep(0, 0.2, lp.y.sub(y0))).mul(smoothstep(0, 0.2, float(y0 + hgt).sub(lp.y)));
       slit = max(slit, m);
-      if (on) lit = max(lit, m);
+      if (on) litW = max(litW, m);
+      if (y0 > 5) sill = max(sill, smoothstep(wid * 2.4, wid * 0.7, da).mul(smoothstep(y0 - 9, y0 - 0.2, lp.y)).mul(smoothstep(y0 + 0.1, y0 - 0.3, lp.y)));
     }
-    const isTower = smoothstep(10.4, 10.0, length(lp.xz)).mul(isStone);
-    slit = slit.mul(isTower); lit = lit.mul(isTower);
-    const base = tint.xyz.mul(float(1).sub(dirt)).mul(mix(vec3(1), vec3(0.88, 0.96, 0.86), low.mul(isStone)));
+    const isTower = smoothstep(10.9, 10.4, R).mul(isStone).mul(smoothstep(GALLERY + 0.5, GALLERY - 0.5, lp.y).max(0.0));
+    slit = slit.mul(isTower); litW = litW.mul(isTower);
+    const t = isTower;
+    let base = tint.xyz.mul(cell.mul(0.18).add(0.91).mul(t).add(float(1).sub(t)));
+    base = base.mul(float(1).sub(joint.mul(0.22).mul(t)));
+    base = base.mul(float(1).sub(blot.mul(0.25).mul(isStone)));
+    base = mix(base, color('#4B3020'), rust.max(sill).mul(0.55).mul(t));
+    base = mix(base, color('#6A6B63'), salt.mul(0.35).mul(t));
+    base = mix(base, color('#151815'), baseBand.mul(0.72).mul(isStone));
+    base = mix(base, color('#0B0C0D'), gone.mul(t));
     // the gallery and dome catch a little of the lamp
     const lampSpill = smoothstep(GALLERY - 3, GALLERY + 1, lp.y).mul(float(1).sub(smoothstep(LANT1 + 2, LANT1 + 7, lp.y)))
-      .mul(facing(cameraPosition).mul(0.5).add(0.12));
-    const shade = mix(base.mul(lightK), color('#08090A'), slit).add(color('#7A6A3A').mul(lit.mul(0.35)));
-    stoneMat.colorNode = hazed(shade.add(LAMP_COL.mul(lampSpill.mul(0.12))), 0.0013);
+      .mul(facing(cameraPosition).mul(0.5).add(0.12).add(glareU));
+    const beam = LAMP_COL.mul(beamLit(positionWorld).mul(0.05));
+    const shade = mix(base.mul(lightK), color('#08090A'), slit).add(color('#7A6A3A').mul(litW.mul(0.3))).add(beam);
+    stoneMat.colorNode = hazed(shade.add(LAMP_COL.mul(lampSpill.mul(0.12))), islandHaze);
   }
-  const stone = new THREE.Mesh(mergeGeometries([towerGeo, domeGeo, house, roof, chim, wall]), stoneMat);
+  const stone = new THREE.Mesh(mergeGeometries([towerGeo, corbelGeo, domeGeo, ironGeo]), stoneMat);
   stone.name = 'tower';
   lh.add(stone);
-  // the lantern room: dark glass between iron astragals, a band of light across it from the lamp
-  // inside, brightest as a beam swings toward the viewer
+  const outbuild = new THREE.Mesh(mergeGeometries([house, roof, rafterGeo, gable, chim, wall, stairGeo]), stoneMat);
+  outbuild.name = 'cottage';
+  islandG.add(outbuild);
+
+  // the lantern room: dark glass between iron astragals, the lamp behind it showing pane by pane,
+  // dim and uneven and sickly, one pane dark; brightest as a beam swings toward the viewer
   const glassMat = new THREE.MeshBasicNodeMaterial({ fog: false });
   {
-    const a = atan(positionLocal.z, positionLocal.x).mul(12 / (2 * Math.PI));
+    const a = atan(positionLocal.z, positionLocal.x).mul(12 / (2 * Math.PI)).add(6);
+    const pane = floor(a);
     const bar = smoothstep(0.1, 0.04, abs(fract(a).sub(0.5)).sub(0.4).abs());
-    const yy = positionLocal.y.div(1.5);
+    const ph = hash(pane, float(4.2));
+    const yy = positionLocal.y.add(ph.sub(0.5).mul(0.9)).div(1.5);
     const core = exp(yy.mul(yy).negate());
-    const glow = facing(cameraPosition).mul(1.8).add(0.35);
-    const glass = color('#121417').add(LAMP_COL.mul(core.mul(glow).mul(0.7)));
-    glassMat.colorNode = hazed(mix(glass, color('#0C0C0D'), bar), 0.0012);
+    const dark = abs(pane.sub(8)).lessThan(0.5).select(0.04, 1);     // the pane just right of the viewer's line
+    const level = ph.mul(0.6).add(0.4).mul(dark);
+    const sick = mix(LAMP_COL, color('#BFCB86'), hash(pane, float(9.1)).mul(0.7));
+    const glow = facing(cameraPosition).mul(1.8).add(0.35).add(glareU.mul(4));
+    const glass = color('#111315').add(sick.mul(core.mul(glow).mul(level).mul(0.7)));
+    glassMat.colorNode = hazed(mix(glass, color('#0C0C0D'), bar), islandHaze.mul(0.9));
   }
   const glassMesh = new THREE.Mesh(new THREE.CylinderGeometry(4.6, 4.6, LANT1 - LANT0, 24, 1, true), glassMat);
   glassMesh.position.y = (LANT0 + LANT1) / 2;
   lh.add(glassMesh);
   lh.name = 'lighthouse';
-  group.add(lh);
+  islandG.add(lh);
 
-  function update(t) { updateLighthouse(t); }
+  // ---- fog ----
+  const FOGS = [
+    { name: 'fog-near', d: () => 150, height: 15, speed: 1.6, dens: 0.45, feat: 16, seed: 1.3 },
+    { name: 'fog-mid', d: () => 320, height: 24, speed: 1.2, dens: 0.55, feat: 30, seed: 2.7 },
+    { name: 'fog-island', d: () => place.dist - 46, height: 64, speed: 0.9, dens: 0.75, feat: 20, seed: 3.9, swallow: 0.5 },
+    { name: 'fog-behind', d: () => place.dist + 70, height: 55, speed: 0.7, dens: 0.8, feat: 36, seed: 5.1 },
+    { name: 'fog-far', d: () => place.dist + 420, height: 90, speed: 0.5, dens: 0.55, feat: 75, seed: 6.6 },
+  ];
+  const fogGeo = new THREE.PlaneGeometry(2, 1, 1, 1).translate(0, 0.5, 0);
+  const fogs = FOGS.map((f) => {
+    const m = new THREE.Mesh(fogGeo, fogBank(f));
+    m.name = f.name;
+    m.renderOrder = 12;          // over the elders' far sky, sorted with the figures by distance
+    m.frustumCulled = false;
+    group.add(m);
+    return { mesh: m, f };
+  });
+
+  // ---- the figures ----
+  const figMat = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, fog: false });
+  {
+    const u = uv();
+    const x = u.x.sub(0.5).mul(2).abs(), y = u.y;
+    const wob = mx_noise_float(vec3(positionWorld.x.mul(0.5), y.mul(4), time.mul(0.3))).mul(0.14);
+    // tall, narrowing to the shoulders, a small head, the feet lost in the rock
+    const body = mix(float(0.62), float(0.38), y).mul(smoothstep(0.87, 0.8, y));
+    const head = float(0.24).mul(smoothstep(0.99, 0.92, y)).mul(smoothstep(0.8, 0.87, y));
+    const w = max(body, head);
+    const a = smoothstep(w.add(0.2), w.sub(0.25), x.add(wob)).mul(smoothstep(0.0, 0.2, y));
+    const p = positionWorld, fd = length(p.sub(cameraPosition));
+    const col = color('#0A0B0D').add(LAMP_COL.mul(beamLit(p).mul(0.05)));
+    figMat.colorNode = mix(col, sky(normalize(p.sub(cameraPosition))), hazeK(fd, islandHaze).mul(0.6));
+    figMat.opacityNode = a.mul(0.85);
+  }
+  const figGeo = new THREE.PlaneGeometry(2.6, 8.4).translate(0, 3.9, 0);
+  // where they stand, found by dropping a ray onto the rock
+  const probe = new THREE.Mesh(rockGeo, new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }));
+  probe.updateMatrixWorld();
+  const ray = new THREE.Raycaster();
+  const down = new THREE.Vector3(0, -1, 0), from = new THREE.Vector3();
+  const ground = (x, z) => {
+    ray.set(from.set(x, 60, z), down);
+    const hit = ray.intersectObject(probe, false)[0];
+    return hit && hit.point.y > -8.5 ? hit.point.y : null;
+  };
+  const fr = rng(77);
+  const SPOTS = [
+    [[-4, 13], [9, 12.5], [-16, 9], [3, 16]],   // the one that moves between sweeps
+    [[14, 8.6]],                                   // by the cottage
+    [[-21, 2]],
+    [[27, 5]],
+    [[-8, 14.5]],                                  // at the head of the stair
+  ];
+  const figs = SPOTS.map((spots, i) => {
+    const m = new THREE.Mesh(figGeo, figMat);
+    m.name = `figure-${i}`;
+    m.renderOrder = 12;
+    m.frustumCulled = false;
+    const [x, z] = spots[0];
+    const y = ground(x, z) ?? 0;
+    m.position.set(x, y, z);
+    m.scale.setScalar(0.9 + fr() * 0.35);
+    islandG.add(m);
+    return { m, spots, spot: 0, x, z, y, fx: x, fz: z, fy: y, t0: 0, moving: false, next: 2 + fr() * 12 };
+  });
+  const pause = () => (fr() < 0.3 ? 18 + fr() * 30 : 2.5 + fr() * 9);
+  let lastHop = 0, wasAway = true;
+
+  function updateFigures(t, camera) {
+    for (const f of figs) {
+      if (f.moving) {
+        const k = Math.min(1, (t - f.t0) / 1.6), e = k * k * (3 - 2 * k);
+        f.m.position.set(f.fx + (f.x - f.fx) * e, f.fy + (f.y - f.fy) * e + Math.sin(k * Math.PI * 2) * 0.08, f.fz + (f.z - f.fz) * e);
+        if (k >= 1) { f.moving = false; f.next = t + pause(); }
+      } else if (t >= f.next) {
+        const [hx, hz] = f.spots[f.spot];
+        const a = fr() * Math.PI * 2, d = 0.5 + fr() * 0.5;
+        const nx = THREE.MathUtils.clamp(f.x + Math.cos(a) * d, hx - 1.8, hx + 1.8);
+        const nz = THREE.MathUtils.clamp(f.z + Math.sin(a) * d, hz - 1.8, hz + 1.8);
+        const ny = ground(nx, nz);
+        if (ny === null) { f.next = t + 1; continue; }
+        f.fx = f.x; f.fy = f.y; f.fz = f.z; f.x = nx; f.y = ny; f.z = nz; f.t0 = t; f.moving = true;
+      }
+    }
+    // the mover: once the beam has gone round the back, it is somewhere else
+    const away = facingAt(camera ? camera.position : new THREE.Vector3(0, 1, place.camZ)) === 0 && glareU.value < 0.01;
+    if (away && !wasAway && t - lastHop > 14 && fr() < 0.6) {
+      const f = figs[0];
+      f.spot = (f.spot + 1 + Math.floor(fr() * (f.spots.length - 1))) % f.spots.length;
+      const [x, z] = f.spots[f.spot];
+      const y = ground(x, z);
+      if (y !== null) { f.moving = false; f.x = x; f.y = y; f.z = z; f.m.position.set(x, y, z); f.next = t + pause(); lastHop = t; }
+    }
+    wasAway = away;
+  }
+
+  function update(t, camera) {
+    updateLighthouse(t, camera);
+    islandG.position.copy(ISLAND);
+    islandG.rotation.y = place.yaw;
+    for (const { mesh, f } of fogs) {
+      const d = f.d();
+      mesh.position.set(0, SEA_Y - 1.5, place.camZ - d);
+      mesh.scale.set(d * 0.8, f.height * 1.9 + 4, 1);
+    }
+    updateFigures(t, camera);
+  }
+  update(0);
 
   scene.add(group);
   return { group, update };

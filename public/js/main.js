@@ -10,7 +10,7 @@ import { makeAdapter } from './render/adapt.js';
 import { makePipeline } from './render/pipeline.js';
 import { buildVoid } from './world/void.js';
 import { buildElders } from './world/elders.js';
-import { LAMP, facingAt } from './world/lighthouse.js';
+import { beamLight } from './world/lighthouse.js';
 import { buildEncrust } from './world/encrust.js';
 import { updateAtmosphere } from './world/atmosphere.js';
 import { PALETTE, tint } from './horrors/kit.js';
@@ -56,9 +56,8 @@ key.shadow.radius = 4;
 // tight round the calendar and its horrors: the floor's shadow is computed, not read from here
 Object.assign(key.shadow.camera, { left: -6.5, right: 6.5, top: 5.5, bottom: -5.5, near: 6, far: 28 });
 scene.add(key, key.target);
-const rim = new THREE.DirectionalLight('#EDE3A6', 0.1);
-rim.position.copy(LAMP).normalize().multiplyScalar(20);
-scene.add(rim);
+// the lighthouse beam's wash across the box as it passes, with shadows (lighthouse.js drives it)
+scene.add(beamLight, beamLight.target);
 
 // One real lamp, inside whichever door is performing: hidden behind the top lip of its opening,
 // warm, no shadow. The other open doors glow from their tray material alone (box.js).
@@ -239,7 +238,6 @@ renderer.setAnimationLoop((ms) => {
   updateAtmosphere(key, calendar, t, camera);
   world.update(t, camera);
   elders.update(t, dt, pipe.tier);
-  rim.intensity = 0.1 + 1.6 * facingAt(camera.position);
   pipe.render();
 
   frames.push(dt);
@@ -266,7 +264,7 @@ window.__advent = {
   tierLog: () => adapt.probe?.() ?? null,
   frames: () => stats(frames),
   backend: () => (renderer.backend.isWebGPUBackend ? 'webgpu' : 'webgl2'),
-  pipe, scene, camera, doors, director, lights: { key, hemi, rim, lamp }, camHome: CAM_HOME, lookHome: LOOK_HOME,
+  pipe, scene, camera, doors, director, lights: { key, hemi, beam: beamLight, lamp }, camHome: CAM_HOME, lookHome: LOOK_HOME,
 };
 
 if (params.has('day')) {
