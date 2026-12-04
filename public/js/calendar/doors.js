@@ -1,24 +1,32 @@
-/* The life of a door: closed, opening, the horror present for 3 to 5 seconds, settling into its
- * greyed static form, then static and frozen. The director owns the timeline and drives each
+/* The life of a door: closed, pressed, opening, the horror present for 3 to 5 seconds, settling into
+ * its greyed static form, then static and frozen. The director owns the timeline and drives each
  * horror's kit uniforms; the horror module only builds geometry and poses it from the state it
  * is handed. See docs/HORROR-CONTRACT.md. */
-import { Vector3, Matrix4, Ray, Box3 } from 'three/webgpu';
+import { Vector3, Matrix4, Ray, Box3, Color } from 'three/webgpu';
 import { makeKit, ease, smooth, clamp01 } from '../horrors/kit.js';
+import { ease as motion } from '../horrors/motion.js';
+import { BEAT, SIGNATURES, LOCKED, makeFx, clearFx, play, emits, lengthOf, makeDust } from './knocks.js';
+import { LAMP_HEX } from './box.js';
 
-/** The door's fold (0..1) at time t: the boards jolt a crack on the press, hold a beat as if something
- * is deciding, then fold inward, slowing hard as they stack against the side. No bounce, nothing comes
- * outward. (Robin, 2026-12-04: "need a lot more immediate feedback": the give lands within 0.1 s.) */
-const GIVE = 0.07, HOLD = 0.3;
-function swing(t) {
-  const give = GIVE * smooth(0, 0.1, t);
-  const k = clamp01((t - HOLD) / (DOOR_TIME - HOLD));
-  const open = ease.inOutCubic(k);
-  return give + (1 - GIVE) * open;
+/* The swing. A press starts the door's own click at once (knocks.js), which holds the boards shut and
+ * worked on from inside while the horror loads. The fold starts once the horror is ready and the click
+ * has had MIN_HOLD, or at MAX_HOLD whatever the load is doing. The fold itself: a jolt to a third,
+ * caught there, then the rest accelerating into a dead stop against the side. Nothing eases out,
+ * nothing bounces (Robin, 2026-12-04: "sharper movements, jarring easing - though standardised"). */
+const MIN_HOLD = 0.4;             // seconds of click before the fold may start
+const MAX_HOLD = 2.4;             // seconds after which the door folds even if the horror is still loading
+const FOLD_TIME = 1.2;            // seconds from the fold starting to the boards stacked
+const FOLD_LEAD = 0.85;           // seconds into the fold before the horror starts (kit.keepOut follows the boards)
+const JOLT = 0.36, JOLT_T = 0.14, CATCH_T = 0.3;
+function foldCurve(s) {
+  if (s <= 0) return 0;
+  if (s < JOLT_T) return JOLT * motion.lunge(s / JOLT_T);
+  if (s < CATCH_T) return JOLT;
+  return JOLT + (1 - JOLT) * motion.strike((s - CATCH_T) / (FOLD_TIME - CATCH_T));
 }
 
-const DOOR_TIME = 2.0;            // seconds for the swing: a give, a held beat, a heavy swing
-const REPLAY_LEAD = 0.15;         // seconds the lamp warms on the opening pose before a replay moves
-const HORROR_DELAY = 1.25;        // seconds into the fold before the horror starts (kit.keepOut follows the boards)
+const REPLAY_LEAD = BEAT;         // seconds the click plays on the folded stack before a replay starts
+const REPLAY_K = 0.6;             // a replay's click is this much of the first one
 export const SETTLE_TIME = 1.6;   // seconds from present to static
 const STORE = 'liminal-advent:opened';
 // Lamp levels inside an open door: bright while its horror performs, dim once it is static.
@@ -27,6 +35,21 @@ export const LAMP_ACTIVE = 1, LAMP_OLD = 0.2;
 // should come to life slightly"): seconds to wake and to fall back asleep, and how much colour returns.
 export const WAKE_IN = 0.35, WAKE_OUT = 1.2, WAKE_COLOUR = 0.25;
 const FALLBACK_TILT = 0.06;       // radians a horror without a look() leans towards the pointer
+// Prefetch: the module is fetched as soon as the pointer is over an openable door; after this long on
+// the same door, with no other horror performing, it is built and its pipelines compiled too.
+const DWELL = 0.3;
+
+/* Contact (docs/HORROR-CONTRACT.md, "Touching the door"): a horror or the pointer pressing on the boards.
+ * Pressure 1 folds the boards nearest the point up to TOUCH_FOLD further and sinks them up to TOUCH_SINK
+ * (horror units) into the cavity, and pushes the whole stack TOUCH_DEPTH deeper. A folded stack has almost
+ * no fold left to give, so there the sinking is what shows. When the pressure stops a damped spring brings
+ * them back: one small overshoot, settled in about 0.6 s. Nothing leans towards the side wall: the stack
+ * is hinged against it and would pass into it. */
+const TOUCH_FOLD = 0.12, TOUCH_SINK = 0.06, TOUCH_DEPTH = 0.05, TOUCH_REACH = 0.4;
+const SPRING_W = 14, SPRING_Z = 0.5;
+// A part brushing the top lip, within LIP_REACH of it, dips the lamp by up to LAMP_DIP on the same spring.
+const LIP_REACH = 0.15, LAMP_DIP = 0.45;
+const BRUSH_MAX = 0.35;           // the pointer is never more than a brush
 
 const placeholder = {
   name: 'Something not yet arrived',
@@ -64,31 +87,109 @@ export function loadOpened() {
 }
 function saveOpened(set) { try { localStorage.setItem(STORE, JSON.stringify([...set])); } catch {} }
 
-export function makeDirector({ doors, onEvent = () => {}, compile = null }) {
+/** A damped spring towards target, stepped in pieces short enough to stay stable on a slow frame. */
+function spring(x, v, target, dt) {
+  const n = Math.max(1, Math.ceil(dt / 0.012)), h = dt / n;
+  for (let i = 0; i < n; i++) {
+    v += (-SPRING_W * SPRING_W * (x - target) - 2 * SPRING_Z * SPRING_W * v) * h;
+    x += v * h;
+  }
+  return [x, v];
+}
+
+export function makeDirector({ doors, onEvent = () => {}, compile = null, allowed = () => true }) {
   const opened = loadOpened();
   const live = new Map(); // day -> runtime
+  const first = doors.values().next().value;
+  const calendar = first.pivot.parent;
+  const calendarRest = { x: calendar.position.x, y: calendar.position.y, z: calendar.position.z, rz: calendar.rotation.z };
+  const dust = makeDust(calendar, doors);
+  const lampRest = new Color(LAMP_HEX), lampTint = new Color();
 
   function runtimeFor(day) {
     let r = live.get(day);
     if (!r) {
-      r = { day, phase: 'closed', door: 0, doorT: 0, t: 0, hover: 0, rattle: 0, horror: null, module: null, frozen: false,
-        lamp: 0, foldBox: { x0: 0, x1: 0, z0: 0, z1: 0 },
-        wake: 0, wakeK: 0, wakeTarget: 0, wakeT: 0, pointer: new Vector3(), aim: new Vector3(), pivot: null };
+      const n = doors.get(day).door.n;
+      r = { day, phase: 'closed', door: 0, doorT: 0, t: 0, hover: 0, horror: null, module: null, frozen: false,
+        lamp: 0, lampOut: 0, foldBox: { x0: 0, x1: 0, z0: 0, z1: 0 }, foldAt: null, click: null, fx: makeFx(n),
+        wake: 0, wakeK: 0, wakeTarget: 0, wakeT: 0, pointer: new Vector3(), aim: new Vector3(), pivot: null,
+        // contact: this frame's pressure per board, and the springs it drives
+        press: new Float32Array(n), pressMax: 0, ca: new Float32Array(n), cv: new Float32Array(n),
+        depth: 0, depthV: 0, dip: 0, dipV: 0, lip: 0, touched: 0,
+        brush: null, brushPrev: null, modP: null, prepP: null, hoverFor: 0, pressAt: 0, readyMs: null };
       live.set(day, r);
     }
     return r;
   }
 
+  /* ---- Contact ---- */
+  /** A part of r's horror (or the pointer) presses on the boards at p (horror units) this frame. */
+  function touch(r, p, pressure) {
+    if (!(pressure > 0) || r.phase === 'closed') return;
+    // p is read here and never kept: horrors pass scratch vectors
+    const d = doors.get(r.day), f = d.doorFrame, u = f.unit, half = d.door.p / 2;
+    const below = d.cavity.h / 2 - (p.y ?? -Infinity);
+    if (below < LIP_REACH) r.lip = Math.min(1, r.lip + pressure * (1 - Math.max(0, below) / LIP_REACH));
+    let any = 0;
+    for (let i = 0; i < r.press.length; i++) {
+      const b = d.door.boards[i], a = b.rotation.y;
+      const cx = f.x + (b.position.x + Math.cos(a) * half) * u, cz = f.z + (b.position.z - Math.sin(a) * half) * u;
+      const dist = Math.hypot(cx - p.x, cz - p.z);
+      if (dist >= TOUCH_REACH) continue;
+      const w = (1 - dist / TOUCH_REACH) ** 2;
+      r.press[i] = Math.min(1, r.press[i] + pressure * w);
+      any = Math.max(any, r.press[i]);
+    }
+    r.pressMax = Math.max(r.pressMax, any);
+  }
+
+  function stepContact(r, dt) {
+    if (r.pressMax === 0 && r.lip === 0 && r.touched === 0) return;
+    let moving = 0;
+    for (let i = 0; i < r.ca.length; i++) {
+      [r.ca[i], r.cv[i]] = spring(r.ca[i], r.cv[i], TOUCH_FOLD * r.press[i], dt);
+      moving += Math.abs(r.ca[i]) + Math.abs(r.cv[i]) * 0.1;
+    }
+    [r.depth, r.depthV] = spring(r.depth, r.depthV, TOUCH_DEPTH * r.pressMax, dt);
+    moving += Math.abs(r.depth) + Math.abs(r.depthV) * 0.1;
+    [r.dip, r.dipV] = spring(r.dip, r.dipV, LAMP_DIP * r.lip, dt);
+    moving += Math.abs(r.dip) + Math.abs(r.dipV) * 0.1;
+    r.lip = 0;
+    r.press.fill(0); r.pressMax = 0;
+    r.touched = moving > 1e-4 ? 1 : 0;
+    if (!r.touched) { r.ca.fill(0); r.cv.fill(0); r.depth = r.depthV = r.dip = r.dipV = 0; }
+  }
+
+  /* ---- Loading: shared by prefetch and open, so a hovered door's work is never done twice. ---- */
+  function prepare(r, full) {
+    if (!r.modP) r.modP = loadHorror(r.day);
+    if (!full) return r.modP;
+    if (!r.prepP) {
+      r.prepP = r.modP.then(async (mod) => {
+        const d = doors.get(r.day);
+        const kit = makeKit({ day: r.day, cavity: d.cavity, fold: r.foldBox, touch: (p, pressure) => touch(r, p, pressure) });
+        let h;
+        try { h = mod.build(kit); } catch (e) { console.error(`day ${r.day} build:`, e); h = placeholder.build(kit); mod = placeholder; }
+        // Build its GPU pipelines before it is drawn: compiled on first draw they stalled the page 300-900 ms.
+        // The director only sees the horror once they are ready (render/precompile.js).
+        if (compile) { try { await compile(h.root, d.anchor); } catch (e) { console.warn(`day ${r.day} precompile:`, e); } }
+        return { mod, kit, h };
+      });
+    }
+    return r.prepP;
+  }
+
+  /** Start loading a door's horror before it is pressed: the pointer is on it, or a finger is down on it. */
+  function prefetch(day, full = false) {
+    if (!day || !allowed(day)) return;
+    const r = runtimeFor(day);
+    if (r.phase === 'closed') prepare(r, full);
+  }
+
   async function mount(r) {
     const d = doors.get(r.day);
-    const mod = await loadHorror(r.day);
-    const kit = makeKit({ day: r.day, cavity: d.cavity, fold: r.foldBox });
-    let h;
-    try { h = mod.build(kit); } catch (e) { console.error(`day ${r.day} build:`, e); h = placeholder.build(kit); r.module = placeholder; }
-    r.module = r.module || mod;
-    // Build its GPU pipelines before it is drawn: compiled on first draw they stalled the page 300-900 ms.
-    // The director only sees the horror once they are ready (render/precompile.js).
-    if (compile) { try { await compile(h.root, d.anchor); } catch (e) { console.warn(`day ${r.day} precompile:`, e); } }
+    const { mod, kit, h } = await prepare(r, true);
+    r.module = mod;
     r.kit = kit;
     r.horror = h;
     r.presentFor = Math.min(5, Math.max(3, mod.presentFor || 4));
@@ -100,10 +201,15 @@ export function makeDirector({ doors, onEvent = () => {}, compile = null }) {
     r.kit.uniforms.time.value = t;
     r.kit.uniforms.grey.value = smooth(0.12, 1, settle);
     r.kit.uniforms.dissolve.value = smooth(0, 0.85, settle);
-    const s = { t, dt, phase, settle, presentFor: r.presentFor, cavity: r.kit.cavity };
+    const s = { t, dt, phase, settle, presentFor: r.presentFor, cavity: r.kit.cavity, touch: r.kit.touch };
     try { r.horror.update(s); } catch (e) {
       if (!r.errored) { console.error(`day ${r.day} update:`, e); r.errored = true; }
     }
+  }
+
+  /** Start a door's click: its signature (or the locked knock) from this frame. */
+  function click(r, events, k = 1) {
+    r.click = { events, k, t: 0, prev: -1e-6, len: lengthOf(events) };
   }
 
   /** Open a door. `instant` puts it straight into its static form (a reload). */
@@ -111,26 +217,34 @@ export function makeDirector({ doors, onEvent = () => {}, compile = null }) {
     const r = runtimeFor(day);
     if (r.phase !== 'closed') return false;
     r.phase = 'opening';
-    r.doorT = instant ? DOOR_TIME : 0;
+    if (instant) { r.foldAt = 0; r.doorT = FOLD_TIME; }
+    else {
+      r.doorT = 0; r.foldAt = null; r.t = -(MIN_HOLD + FOLD_LEAD);
+      r.pressAt = performance.now();
+      click(r, SIGNATURES[day] || SIGNATURES[1]);
+    }
     await mount(r);
     if (instant) {
       r.door = 1;
-      r.lamp = LAMP_OLD;
-      setDoor(r, doors.get(day), 1);
+      r.lamp = r.lampOut = LAMP_OLD;
+      setDoor(r, doors.get(day), 1, null);
       r.phase = 'static';
       pose(r, 'static', r.presentFor + SETTLE_TIME, 0);
       r.frozen = true;
     } else {
-      r.t = Math.min(0, r.doorT - HORROR_DELAY); // the swing ran on while it compiled
+      r.readyMs = performance.now() - r.pressAt;
+      // the fold waits out the click's opening beats; if the load ran past MAX_HOLD it has already begun
+      if (r.foldAt === null) r.foldAt = Math.max(r.doorT, MIN_HOLD);
+      r.t = Math.min(0, r.doorT - r.foldAt - FOLD_LEAD);
       onEvent({ type: 'open', day, name: r.module.name });
     }
     opened.add(day); saveOpened(opened);
     return true;
   }
 
-  /** Fold a door to k and record where its boards are, in horror units, for kit.keepOut. */
-  function setDoor(r, d, k) {
-    const b = d.door.setFold(k), f = d.doorFrame, u = f.unit;
+  /** Fold a door to k with this frame's effects and record where its boards are, in horror units, for kit.keepOut. */
+  function setDoor(r, d, k, fx) {
+    const b = d.door.setFold(k, fx), f = d.doorFrame, u = f.unit;
     r.foldBox.x0 = f.x + b.x0 * u; r.foldBox.x1 = f.x + b.x1 * u;
     r.foldBox.z0 = f.z + b.z0 * u; r.foldBox.z1 = f.z + b.z1 * u;
   }
@@ -146,24 +260,37 @@ export function makeDirector({ doors, onEvent = () => {}, compile = null }) {
     if (p) r.pointer.copy(p);
   }
 
-  /** The pointer's ray in world space (or null): wakes whichever open door it falls in, sleeps the rest. */
+  /** The pointer's ray in world space (or null): wakes whichever open door it falls in, sleeps the rest,
+   *  and notes where it crosses a folded stack so dragging across the boards brushes them. */
   function gaze(ray) {
     let found = null;
     for (const r of live.values()) {
-      if (!r.horror || !r.frozen) { r.wakeTarget = 0; continue; }
+      if (r.brush) { r.brushPrev = r.brushPrev || new Vector3(); r.brushPrev.copy(r.brush); r.brushHad = true; } else r.brushHad = false;
+      r.brushOn = false;
+      if (!r.horror || r.phase === 'closed') { r.wakeTarget = 0; continue; }
       const d = doors.get(r.day);
-      if (ray && !found) {
+      let inside = false;
+      if (ray) {
         toLocal.copy(d.anchor.matrixWorld).invert();
         localRay.copy(ray).applyMatrix4(toLocal);
         const dz = localRay.direction.z;
         if (dz < -1e-6) {
           hit.copy(localRay.origin).addScaledVector(localRay.direction, -localRay.origin.z / dz);
           const c = r.kit.cavity;
-          if (Math.abs(hit.x) < c.w / 2 && Math.abs(hit.y) < c.h / 2) { found = r; wakeAt(r.day, hit); continue; }
+          inside = Math.abs(hit.y) < c.h / 2 && Math.abs(hit.x) < c.w / 2 + 0.1;
+          const fb = r.foldBox;
+          if (inside && hit.x > fb.x0 - 0.08 && hit.x < fb.x1 + 0.08) {
+            r.brush = r.brush || new Vector3();
+            r.brush.set(hit.x, hit.y, (fb.z0 + fb.z1) / 2);
+            r.brushOn = true;
+          }
+          inside = inside && Math.abs(hit.x) < c.w / 2;
         }
       }
+      if (inside && r.frozen && !found) { found = r; wakeAt(r.day, hit); continue; }
       r.wakeTarget = 0;
     }
+    for (const r of live.values()) if (!r.brushOn) r.brush = null;
     return found ? found.day : null;
   }
 
@@ -193,7 +320,7 @@ export function makeDirector({ doors, onEvent = () => {}, compile = null }) {
       if (was === 0) { r.wakeT = 0; r.aim.set(0, 0, 0); }
       r.wakeT += dt;
       r.kit.uniforms.grey.value = 1 - WAKE_COLOUR * r.wake;
-      const s = { wake: r.wake, pointer: r.pointer, dt, t: r.wakeT, cavity: r.kit.cavity, presentFor: r.presentFor };
+      const s = { wake: r.wake, pointer: r.pointer, dt, t: r.wakeT, cavity: r.kit.cavity, presentFor: r.presentFor, touch: r.kit.touch };
       try { if (r.horror.look) r.horror.look(s); else fallbackLook(r, s); } catch (e) {
         if (!r.lookErrored) { console.error(`day ${r.day} look:`, e); r.lookErrored = true; }
       }
@@ -206,7 +333,7 @@ export function makeDirector({ doors, onEvent = () => {}, compile = null }) {
   }
 
   /** Play an open door's horror again from the start (Robin, 2026-12-04: "clicking on any one should replay it").
-   *  The lamp comes back up over a short beat on the opening pose, then the whole performance and settle run again. */
+   *  Its click plays again on the folded stack, shorter and lighter, then the whole performance and settle run again. */
   function replay(day) {
     const r = live.get(day);
     if (!r || !r.horror || !r.frozen) return false;
@@ -214,31 +341,78 @@ export function makeDirector({ doors, onEvent = () => {}, compile = null }) {
     r.horror.root.position.set(0, 0, 0); r.horror.root.rotation.set(0, 0, 0);
     r.errored = r.lookErrored = false;
     r.frozen = false; r.phase = 'opening'; r.t = -REPLAY_LEAD;
+    click(r, SIGNATURES[day] || SIGNATURES[1], REPLAY_K);
     onEvent({ type: 'open', day, name: r.module.name, replay: true });
     return true;
   }
 
-  function rattle(day) { runtimeFor(day).rattle = 1; }
-  function hover(day) { for (const r of live.values()) r.hoverTarget = r.day === day ? 1 : 0; if (day) runtimeFor(day).hoverTarget = 1; }
+  /** A door not yet allowed: it knocks against its catch. */
+  function rattle(day) { const r = runtimeFor(day); if (r.phase === 'closed') click(r, LOCKED); }
 
+  let hoverDay = null, hoverFor = 0;
+  function hover(day) {
+    for (const r of live.values()) r.hoverTarget = r.day === day ? 1 : 0;
+    if (day) runtimeFor(day).hoverTarget = 1;
+    if (day !== hoverDay) { hoverDay = day; hoverFor = 0; prefetch(day); }
+  }
+
+  const lurch = { x: 0, y: 0, z: 0, rz: 0 };
   function update(dt) {
+    // a door the pointer has rested on is built ahead of the press, unless a horror is performing
+    if (hoverDay) {
+      hoverFor += dt;
+      if (hoverFor >= DWELL && !busy()) prefetch(hoverDay, true);
+    }
+    lurch.x = lurch.y = lurch.z = lurch.rz = 0;
     for (const r of live.values()) {
-      const d = doors.get(r.day);
-      // door swing, hover lift and the locked rattle
+      const d = doors.get(r.day), fx = r.fx;
+      clearFx(fx);
       if (r.phase !== 'closed') {
-        r.doorT = Math.min(DOOR_TIME, r.doorT + dt);
-        r.door = swing(r.doorT);
+        r.doorT += dt;
+        // the cap: a load still running at MAX_HOLD no longer holds the door
+        if (r.foldAt === null && r.doorT >= MAX_HOLD) r.foldAt = MAX_HOLD;
+        r.door = r.foldAt === null ? 0 : foldCurve(r.doorT - r.foldAt);
+        if (!r.horror) r.t = -Math.max(0, (r.foldAt ?? Math.max(MIN_HOLD, r.doorT)) - r.doorT) - FOLD_LEAD;
+      }
+      // the click: this door's signature, echoing while it waits for its horror
+      if (r.click) {
+        const c = r.click;
+        c.t += dt;
+        const waiting = r.phase === 'opening' && !r.frozen && r.foldAt === null;
+        const waitUntil = waiting ? Infinity : r.phase === 'opening' && r.doorT > 0 && r.foldAt !== null && c.k === 1 ? r.foldAt : 0;
+        play(c.events, c.t, fx, { k: c.k, waitUntil });
+        emits(c.events, c.prev, c.t, (kind, seam, count, colour) => dust.emit(r.day, kind, seam, count, colour), { k: c.k, waitUntil });
+        c.prev = c.t;
+        if (!waiting && c.t > c.len + (waitUntil > 0 ? waitUntil : 0)) r.click = null;
+      }
+      // on a folded stack the boards cannot fold much further: the click sinks them into the cavity instead
+      if (r.door > 0.6) {
+        const k = clamp01((r.door - 0.6) / 0.4) * 0.35;
+        for (let i = 0; i < fx.n; i++) fx.bz[i] -= fx.a[i] * k;
+      }
+      // contact: the pointer dragged across the stack brushes it, then every press this frame is sprung
+      if (r.brush && r.brushHad && dt > 0) {
+        const speed = r.brush.distanceTo(r.brushPrev) / dt;
+        if (speed > 0.05) touch(r, r.brush, Math.min(BRUSH_MAX, speed * 0.12));
+      }
+      stepContact(r, dt);
+      if (r.touched) {
+        const u = d.doorFrame.unit;
+        for (let i = 0; i < fx.n; i++) { fx.a[i] += r.ca[i]; fx.bz[i] -= (r.ca[i] / TOUCH_FOLD) * TOUCH_SINK / u; }
+        fx.z -= r.depth / u;
       }
       r.hover += ((r.hoverTarget || 0) - r.hover) * Math.min(1, dt * 25);
-      r.rattle = Math.max(0, r.rattle - dt * 1.6);
-      // hover parts the boards a crack; a locked door's boards knock against their catch
-      const shake = r.rattle > 0 ? Math.abs(Math.sin(r.rattle * 60)) * 0.03 * r.rattle : 0;
-      const ajar = r.phase === 'closed' ? r.hover * 0.06 : 0;
-      setDoor(r, d, Math.min(1, r.door + ajar + shake));
-      // the lamp inside: up with the fold, held while the horror is live, down to a glow once static
+      // hover parts the boards a crack
+      const ajar = r.foldAt === null ? r.hover * 0.06 : 0;
+      setDoor(r, d, Math.min(1, r.door + ajar), fx);
+      lurch.x += fx.lurch.x; lurch.y += fx.lurch.y; lurch.z += fx.lurch.z; lurch.rz += fx.lurch.rz;
+      // the lamp inside: up from the press, held while the horror is live, down to a glow once static
       const lampTo = r.phase === 'closed' ? 0 : r.frozen ? LAMP_OLD : LAMP_ACTIVE * smooth(0, 0.5, r.doorT);
       r.lamp += (lampTo - r.lamp) * Math.min(1, dt * (r.frozen ? 0.8 : 10));
-      d.lamp.value = r.lamp;
+      r.lampOut = Math.max(0, r.lamp + fx.lamp - (r.touched ? r.dip * r.lamp : 0));
+      d.lamp.value = r.lampOut;
+      if (fx.tintK > 0) d.lampColour.value.copy(lampRest).lerp(lampTint.set(fx.tint), fx.tintK);
+      else d.lampColour.value.copy(lampRest);
 
       if (r.horror && r.frozen && (r.wakeTarget > 0 || r.wakeK > 0)) wakeStep(r, dt);
       if (!r.horror || r.frozen) continue;
@@ -251,22 +425,58 @@ export function makeDirector({ doors, onEvent = () => {}, compile = null }) {
       pose(r, phase, r.t, dt);
       if (phase === 'static') r.frozen = true;
     }
+    // the whole box lurches with whatever moved inside it
+    calendar.position.set(calendarRest.x + lurch.x, calendarRest.y + lurch.y, calendarRest.z + lurch.z);
+    calendar.rotation.z = calendarRest.rz + lurch.rz;
+    dust.update(dt);
   }
 
   /** What is going on, for the debug API and recorded verification. */
   function state() {
-    return [...live.values()].map((r) => ({
-      day: r.day, phase: r.phase, t: +r.t.toFixed(3), door: +r.door.toFixed(3), lamp: +r.lamp.toFixed(3),
-      name: r.module?.name || null, frozen: r.frozen, wake: +r.wake.toFixed(3),
-      grey: r.kit ? +r.kit.uniforms.grey.value.toFixed(3) : 0,
-    }));
+    return [...live.values()].map((r) => {
+      const f = r.fx, L = f.lurch;
+      let a = 0, m = f.lamp + 10 * (Math.abs(f.z) + Math.abs(L.x) + Math.abs(L.y) + Math.abs(L.z)) + Math.abs(L.rz) * 5;
+      for (let i = 0; i < f.n; i++) {
+        a = Math.max(a, Math.abs(f.a[i]));
+        m += Math.abs(f.a[i]) + 10 * (Math.abs(f.bz[i]) + Math.abs(f.y[i]) + Math.abs(f.sx[i]) + Math.abs(f.sy[i]));
+      }
+      return {
+        day: r.day, phase: r.phase, t: +r.t.toFixed(3), door: +r.door.toFixed(3), lamp: +r.lampOut.toFixed(3),
+        name: r.module?.name || null, frozen: r.frozen, wake: +r.wake.toFixed(3),
+        grey: r.kit ? +r.kit.uniforms.grey.value.toFixed(3) : 0,
+        ready: !!r.horror, foldAt: r.foldAt, readyMs: r.readyMs === null ? null : Math.round(r.readyMs),
+        click: r.click ? +r.click.t.toFixed(3) : null,
+        fx: { m: +m.toFixed(4), a: +a.toFixed(4), z: +r.fx.z.toFixed(4), lamp: +r.fx.lamp.toFixed(3) },
+        contact: r.touched ? +r.depth.toFixed(4) : 0,
+      };
+    });
   }
 
-  function isActive() { for (const r of live.values()) if ((r.horror && !r.frozen) || r.wakeK > 0 || r.wakeTarget > 0 || r.rattle > 0 || Math.abs((r.hoverTarget || 0) - r.hover) > 0.001 || (r.phase !== 'closed' && r.doorT < DOOR_TIME)) return true; return false; }
+  /** A horror is performing or a door is mid-swing: no prefetch builds then. */
+  function busy() {
+    for (const r of live.values()) if ((r.horror && !r.frozen) || (r.phase === 'opening' && !r.horror)) return true;
+    return false;
+  }
+  function isActive() {
+    if (dust.live()) return true;
+    for (const r of live.values()) {
+      if (busy() || r.click || r.touched || r.wakeK > 0 || r.wakeTarget > 0 || Math.abs((r.hoverTarget || 0) - r.hover) > 0.001) return true;
+      if (r.phase !== 'closed' && (r.foldAt === null || r.doorT < r.foldAt + FOLD_TIME)) return true;
+    }
+    return false;
+  }
   function activeDay() { let best = null; for (const r of live.values()) if (r.horror && !r.frozen && r.t >= 0 && (!best || r.t < best.t)) best = r; return best; }
 
-  /** The brightest lamp, for the one real light; it fades to nothing as that door's lamp drops to the old glow. */
-  function litDay() { let best = null; for (const r of live.values()) if (r.lamp > LAMP_OLD + 0.005 && (!best || r.lamp > best.lamp)) best = r; return best; }
+  /** The brightest lamp, for the one real light; it fades to nothing as that door's lamp drops to the old glow.
+   *  A click's flare lifts it too. */
+  function litDay() {
+    let best = null;
+    for (const r of live.values()) if (r.lampOut > LAMP_OLD + 0.005 && (!best || r.lampOut > best.lampOut)) best = r;
+    return best ? { day: best.day, lamp: best.lampOut } : null;
+  }
 
-  return { open, replay, rattle, hover, gaze, wakeAt, update, state, opened, isActive, activeDay, litDay, runtimeFor };
+  /** For checks and tools: press on day's boards at p (horror units) this frame, as a horror would. */
+  function touchDay(day, p, pressure) { const r = live.get(day); if (r) touch(r, p, pressure); }
+
+  return { open, replay, rattle, hover, prefetch, gaze, wakeAt, update, state, opened, isActive, activeDay, litDay, runtimeFor, touch: touchDay, dust };
 }

@@ -22,6 +22,7 @@ const BEVEL = 0.035;
 const CLEAR = 0.012;          // gap between a door and its hole
 const PANEL_BACK = -(PANEL + 2 * BEVEL);
 const CAVITY = 1.15;          // tray depth behind the panel
+export const LAMP_HEX = '#EFD98E'; // the tray lamp's own colour
 
 /* Door colours, assigned by hand-checked search so that no two doors touching along an edge or at
  * a corner share a colour. Bone is not used: bone doors on the bone panel read as empty holes.
@@ -127,13 +128,13 @@ export function buildBox() {
   // Inside each tray: the same iron, darker and less streaked, so a horror stands clear of it. Each
   // tray has its own lamp level: a light hidden behind the top lip, bright while its horror is
   // performing and for the newest open door, dim in the older ones (the director sets `lamp`).
-  const LAMP = color('#EFD98E');
-  const trayMatFor = (lamp, hh) => {
+  // each tray's lamp colour is its own uniform, so a click can flare it another colour (knocks.js)
+  const trayMatFor = (lamp, lampColour, hh) => {
     const m = rustIron({ st: planarST(), seed: 4, streak: 0.4, darken: 0.1, depth: 0.018 });
     m.side = THREE.BackSide;
     const toLamp = positionLocal.sub(vec3(0, hh / 2, CAVITY / 2 - 0.18));
     const fall = float(1).div(float(1).add(length(toLamp).div(0.42).pow(2)));
-    m.emissiveNode = LAMP.mul(lamp).mul(fall.mul(0.85).add(0.1));
+    m.emissiveNode = lampColour.mul(lamp).mul(fall.mul(0.85).add(0.1));
     return m;
   };
   const doors = new Map();
@@ -142,8 +143,8 @@ export function buildBox() {
     const o = holeOf(d), hw = o.w + 2 * CLEAR, hh = o.h + 2 * CLEAR;
 
     // Tray: a box seen from inside, so its front face culls away and leaves the opening.
-    const lamp = uniform(0);
-    const tray = new THREE.Mesh(new THREE.BoxGeometry(hw, hh, CAVITY, 1, 1, 1), trayMatFor(lamp, hh));
+    const lamp = uniform(0), lampColour = uniform(new THREE.Color(LAMP_HEX));
+    const tray = new THREE.Mesh(new THREE.BoxGeometry(hw, hh, CAVITY, 1, 1, 1), trayMatFor(lamp, lampColour, hh));
     tray.position.set(o.x, o.y, PANEL_BACK - CAVITY / 2 + 0.001);
     tray.receiveShadow = true;
     tray.castShadow = false;
@@ -171,7 +172,7 @@ export function buildBox() {
     group.add(anchor);
 
     doors.set(d.day, {
-      ...d, hole: o, pivot, door, hex, anchor, lamp, scale,
+      ...d, hole: o, pivot, door, hex, anchor, lamp, lampColour, scale,
       lampAt: new THREE.Vector3(o.x, o.y + o.h / 2 - 0.1, PANEL_BACK - 0.16),
       cavity: { w: o.w / scale, h: o.h / scale, d: (CAVITY - PANEL_BACK) / scale },
       // the door in horror units, for kit.keepOut: its frame origin is the hinge, at the door's mid thickness

@@ -153,6 +153,7 @@ const allowed = (day) => allowAll || day <= today.getDate();
 let precompile = null;
 const director = makeDirector({
   doors,
+  allowed, // only a door that can open is fetched ahead of its press
   // A horror's pipelines are built before its first draw (render/precompile.js); ?nocompile to compare.
   compile: params.has('nocompile') ? null : (root, anchor) => (precompile && frames.length ? precompile(root, anchor) : undefined),
   onEvent(e) {
@@ -193,6 +194,7 @@ canvas.addEventListener('pointerdown', (ev) => {
   downAt = [ev.clientX, ev.clientY];
   // a mouse opens on the press, not the release, so the door answers at once
   if (ev.pointerType === 'mouse' && ev.button === 0) { const day = pick(ev) ?? director.gaze(ray.ray); if (day) tryOpen(day); }
+  else if (ev.pointerType !== 'mouse') director.prefetch(pick(ev), true); // a finger down on a door: load it before the tap lands
 });
 addEventListener('pointerup', (ev) => { if (ev.pointerType !== 'mouse') target.set(0, 0); });
 addEventListener('pointermove', (ev) => {
