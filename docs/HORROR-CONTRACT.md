@@ -191,6 +191,7 @@ automatically.
   each other are still yours to prevent.
 - `kit.motion`: the motion vocabulary (see Motion, and `docs/MOTION.md`).
 - `kit.touch(p, pressure)`: a part pressing on the door's boards this frame (see Touching the door).
+- `kit.interior`: the door's interior and its props, null for a bare tray (see Interior).
 - `kit.rng(seed)` (seeded: `()`, `.range(a, b)`, `.pick(arr)`, `.sign()`), `kit.noise1(x, seed)`,
   `kit.ease` (inOutCubic, outCubic, inCubic, outBack, outElastic, outQuint), `kit.smooth`,
   `kit.lerp`, `kit.clamp01`.
@@ -199,6 +200,127 @@ automatically.
 - `kit.uniforms.time` is the horror's clock as a TSL uniform, for shader-side motion in custom
   nodes. If you write your own node material, build it from `kit.mat` and extend its nodes so the
   grey and dissolve still apply.
+
+## Interior
+
+Robin, 2026-12-04: *"the interior of each window should be different too, some can be normal "boxes" wth
+different textures, matierals, other objects alongside the creatures to give each a sense of being a scene
+etc - others can open into unimaginable spaces"*.
+
+Every door has an interior, defined in `public/js/calendar/interiors.js` (`INTERIORS`, one entry per day).
+It is built with the horror, in the director's `prepare` (on open or a hover prefetch), never at startup;
+its pipelines go through the same precompile as the horror, before the horror's (`render/precompile.js`),
+and it is added to the door's anchor in `mount`, just before the horror.
+
+### The two families
+
+- **Dressed**: the box is a small room. A liner just inside the tray takes one procedural surface on its
+  walls, floor and ceiling, and the tray's own iron is hidden. Surfaces (`SURFACES`, all shader-only, no
+  textures): `tiles` (cracked tiles with a tidemark above standing water), `plaster` (wet, blistered),
+  `wallpaper` (a faded print torn back to rust), `planks` (ship's boards), `paint` (two-tone with a
+  dado stripe). Props (`PROPS`): `pipe`, `bulb` on a cord, `water`, `jars` on a shelf, `chair`, `picture`.
+  Every prop is lit by the door's own lamp.
+- **Beyond**: the back of the box is gone and the opening looks into a space far larger than the box.
+  Built: `corridor` and `universe` (`BEYOND`).
+
+An entry is `{ kind: 'dressed', surface: [name, opts], props: [[name, opts], ...] }`,
+`{ kind: 'beyond', space: [name, opts] }`, or `{ kind: 'plain' }` (the bare tray, for a space specified
+below and not built yet).
+
+### How a beyond space is drawn
+
+One card, a plane just behind the tray, larger than the back opening. Its shader ray-traces the space from
+the camera through each fragment, so the space has true parallax and costs one draw call. No stencil (the
+scene pass's depth has none, and SSGI and TRAA read that pass):
+
+- `maskNode` keeps a fragment only where its ray from the camera passes through the door's front opening,
+  so a space never shows anywhere but its own door.
+- `depthNode` presses the whole space into a thin slice just behind the tray's back plane, so the tray
+  walls, the folded door and the horror always cover it.
+- The MRT normal faces the camera and `diffuseColor` is 0, so SSGI neither darkens nor bounces off it.
+- The tray drops its back face (`setDrawRange(0, 24)`); its walls stay.
+- The space is laid out round the line from the camera to the back of the box. The opening covers about
+  2.3 degrees of view from the camera's home, so whatever matters sits within a degree of that line. The
+  line follows the camera with a lag of about 6 s: a lean shows parallax, and the space slowly turns back
+  to face the viewer.
+
+Leak check (2026-12-04): with every card painted magenta and the camera at the front,
+right, left and high, no magenta pixel lands outside an opening or on its edge.
+
+### Touching the props
+
+`kit.interior` is the door's interior (null for a plain tray):
+
+- `kit.interior.kind`: `'dressed'` or `'beyond'`.
+- `kit.interior.props`: `{ name, p, r }` per prop, `p` its centre in horror units, `r` its reach.
+- `kit.interior.prop(name)`: one of those, or null.
+- `kit.interior.waterLevel`: the water's height (y, horror units), or null in a dry room.
+- `kit.interior.touch(p, pressure, r = 0)`: a part at `p` (horror units, radius `r`) presses on whatever
+  prop is within reach. Call it on every frame the contact lasts, like `kit.touch`; each prop answers at
+  most every 0.3 s, so held contact reads as knocks. The bulb and picture swing, the chair rocks, the
+  jars rattle, the water rings where a part crosses its surface. Pressure 0 to 1, as for `kit.touch`.
+- `kit.interior.hits`: how many touches each prop has answered, by name, for checks.
+- Every `kit.touch` (a part on the boards) is also passed to `kit.interior.touch`.
+
+Use it in the performance and the wake only, never in the static call. Typical use: after `kit.keepOut`
+on a part, `if (!staticPose && kit.interior) kit.interior.touch(v, 0.6 * live, radius)`. Days 1 to 3 do
+this: day 1's tentacles ring the water, day 2's mass rattles the jars, day 3's stem and eyes swing the
+picture and rock the chair. Props do not keep the horror out; place them beside its path, not in it.
+
+### Adding an interior
+
+- A dressed room: an entry with a surface and props. A new surface is a function in `SURFACES` returning
+  `{ col, rough, h }` nodes (colour, roughness, height for the bump) from the liner's position; a new prop
+  is a function in `PROPS` that builds its meshes into `ctx.w` (metres, the tray's frame) and returns
+  `addProp(ctx, name, object, centre, reach, spring)`, with `onTouch` and `step(dt)` if it needs more
+  than a swing.
+- A beyond space: a function in `BEYOND` that calls `portalCard(ctx, shade)`, where `shade({ C, D, R, F, C0 })`
+  gets the camera `C`, the ray direction `R`, the lagged line of sight `F` from the lagged camera `C0`, and
+  returns `{ col, far }` (colour, and 0 to 1 for how far away; it feeds the bloom mask).
+- TSL's `hash` takes the integer part of its seed, so a negative seed gives the same value everywhere. Use
+  `hash2` and `hash3` in `interiors.js`, which offset and chain it.
+
+### Budget and checks
+
+- Dressed: one liner plus one to four draw calls of props, instanced where repeated. Beyond: one card.
+  No textures, no files, no per-frame allocation.
+- Frame time, five doors open (days 1, 2, 3, 4, 17) at the high tier, 1512 x 945 at 2x, six interleaved
+  rounds against an empty interiors module: mean 15.7 ms before, 15.5 ms after; p95 17.7 and 17.6 ms.
+  No measurable cost; the page is vsync-bound there.
+- `scene.getObjectByName('interior-N').userData.interior` is the same object as `kit.interior`, for tests.
+
+### The twenty-four
+
+Sixteen dressed, eight beyond (two built, six specified).
+
+| Day | Horror | Interior | Why it suits |
+|---|---|---|---|
+| 1 | The knot | Dressed: cracked white tiles, standing water to a tidemark, an iron pipe, a bulb on a cord | A flooded washroom the eye has been waiting in; its tentacles trail rings across the water. |
+| 2 | The bubbling mass | Dressed: wet blistered plaster, a low shelf of specimen jars, a thin pipe | A cellar it has been fermenting in; it wells up beside the jars and they rattle. |
+| 3 | The bouquet | Dressed: faded wallpaper torn back to rust, a portrait gone dark, a doll's-house chair | A parlour where the bud is the only thing looking back; the portrait swings as it pulls away. |
+| 4 | The fold | Beyond, built: an iron corridor far longer than the calendar, lamps going out in a slow wave, two amber eyes at the far end | More inside than out; the box it comes from is the same. |
+| 5 | The maw-flower | Dressed: dark ship's planking | A bloom out of a ship's hold, where nothing should grow. |
+| 6 | Moths | Beyond, specified: sky below. The box opens downward onto a night sky seen from above, cloud lit from beneath, one lit window far down | The moths come up from a light that is under the world. |
+| 7 | The fingers | Dressed: two-tone institutional paint with a dado stripe | A waiting room; the fingers drum on its walls as if waiting too. |
+| 8 | The long one | Beyond, specified: cavern. Wet rock running back far past the box, pale pools, the eel's coils vanishing into it | The eel's tail never ends; the cavern is where the rest of it is. |
+| 9 | The bell | Dressed: dark ship's planking, wider boards | A jellyfish in a dry hold, the wrong place for it. |
+| 10 | The tide | Beyond, specified: open sea. The back opens onto the night sea at eye level, a low horizon, lightning far off | The water pouring out has to come from somewhere. |
+| 11 | The shell | Dressed: pale damp plaster | A bare specimen room for a specimen that has not finished growing. |
+| 12 | The bloom | Dressed: brown wallpaper, damp | Mushrooms grow in a damp papered room; this one has been shut a long time. |
+| 13 | The wheels | Dressed: blue-grey institutional paint | Clean, symmetrical and official; the rings of eyes are the only thing out of order. |
+| 14 | The neck | Beyond, specified: shaft. A square shaft rising far above the tall door, rungs, a small square of light at the top | The neck comes down from much higher than the box. |
+| 15 | The nest | Dressed: narrow attic boards | An attic corner, where things spin nests unseen. |
+| 16 | The coral | Dressed: pale green tiles, dry | An emptied swimming bath, with coral growing where the water was. |
+| 17 | The hole | Beyond, built: open space, a dense star field and a dust lane, a giant planet backlit to a thin crescent, a small moon | The hole pulls in light; behind it is the dark it came from. |
+| 18 | The antlers | Dressed: green wallpaper | A hunting lodge where the trophy grows its own eyes. |
+| 19 | The drip | Dressed: white tiles, a low tidemark | Tar dripping onto a tiled floor that has been mopped before. |
+| 20 | The egg | Dressed: warm pale plaster | A bare incubation room, kept for one egg. |
+| 21 | The choir | Beyond, specified: drowned cathedral. A flooded nave, arches going back under the water line, a rose window lit from far behind | The hoods rise as a rose window; the cathedral they sing in is drowned. |
+| 22 | The fold beast | Dressed: maroon and cream paint | An office, where paper is kept and something has unfolded out of it. |
+| 23 | The lure | Dressed: near-black planking | A lightless hold; the lure is the only light in it. |
+| 24 | The last door | Beyond, specified: the void and its eye. Black space, rings turning far off, the vast eye opening behind them | The last door opens onto the space the other twenty-three were small views of. |
+
+Days 5 to 24 have their surface and no props yet; a prop goes in when its horror is tuned to touch it.
 
 ## Style
 
