@@ -12,9 +12,9 @@
 import * as THREE from 'three/webgpu';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 
-export const BOARD_T = 0.05;      // board thickness
-export const FOLD_MAX = 1.5;      // radians each board turns at fully open
-const TARGET_W = 0.27;            // about how wide a board is
+export const BOARD_T = 0.032;     // board thickness
+export const FOLD_MAX = 1.54;     // radians each board turns at fully open
+const TARGET_W = 0.4;             // about how wide a board is
 
 /** An even number of boards, about TARGET_W wide each. */
 export function boardCount(w) {

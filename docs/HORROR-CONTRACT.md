@@ -53,8 +53,8 @@ on the front face of the calendar.
     then can lie on or slide over the front face, resting on it rather than sinking into it.
   - The door: nothing swings outward any more (Robin, 2026-12-04: *"nothing swings outwards"*). Each
     door is a row of upright boards that fold inward like a concertina and stack against the left side
-    of the opening, inside the cavity: fully open, the stack is about a quarter of a 1-wide door across
-    and about 0.3 deep, from x = -w/2. `kit.keepOut` knows where the boards are on every frame, so a
+    of the opening, inside the cavity: fully open, the stack is about 15% of the door's width across
+    and 0.3 to 0.5 deep, from x = -w/2. `kit.keepOut` knows where the boards are on every frame, so a
     horror that calls it never passes through them. Static forms should leave that strip clear.
   - Your own parts should not interpenetrate either (a tentacle through the eye, petals through each
     other). Clamp control points with the part's radius, not just its centre line.
