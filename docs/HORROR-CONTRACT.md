@@ -110,6 +110,7 @@ automatically.
 - The solarise.dev diagram look in proper 3D: flat palette colours, matte, lit from the top left,
   faint prints on big faces. Curves are allowed here (the diagrams are blocky; this is not).
 - Clean, not horrific, still unnerving (Robin, 2026-12-04: *"styling should be clean, not horrific looking but still unnerving to look at"*): crisp forms, smooth surfaces, few well-chosen parts, flat colour, nothing slimy, ragged or gory. The unease comes from the idea and the motion, not from texture.
+- How far to push it (Robin, 2026-12-04, after seeing the first days: *"these are all really good I just want to notch the liminal, unnerving dial up about 50%"*): keep what works in each creature and turn it, don't replace it. More stillness, more fixed attention, one more thing that is wrong.
 - Less friendly, plenty of character (Robin, 2026-12-04: *"make all the entities a bit less 'friendly', though still give each a lot of character"*): no cute proportions, no big round eyes with highlights, no smiles or waving. Something that watches without blinking, too many of a thing, a scale that is off, an attention that is fixed on the viewer. Each still has a personality: patient, curious, territorial, shy, hungry, indifferent.
 - Liminal: quiet, empty, faintly wrong, like a place you should not be in. Detailed, not horrible to look at. Eldritch and strange, never gory: no blood, no flesh wounds, no
   realistic teeth. Think wrong geometry, too many eyes, things that should not bend, bubbling,
