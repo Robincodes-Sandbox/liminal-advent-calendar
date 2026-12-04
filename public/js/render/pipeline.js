@@ -5,7 +5,7 @@
 import * as THREE from 'three/webgpu';
 import {
   pass, mrt, output, diffuseColor, normalView, packNormalToRGB, unpackRGBToNormal, velocity, sample, vec4, vec3, add, uniform, mix, float,
-  Fn, max, min, select, exp, smoothstep, perspectiveDepthToViewZ, getViewPosition, uv, normalize, length, dot,
+  Fn, max, min, select, exp, smoothstep, perspectiveDepthToViewZ, getViewPosition, uv, normalize, length, dot, rtt,
 } from 'three/tsl';
 import { ssgi } from 'three/addons/tsl/display/SSGINode.js';
 import { traa } from 'three/addons/tsl/display/TRAANode.js';
@@ -93,7 +93,10 @@ export function makePipeline(renderer, scene, camera, tierName = 'high') {
   // Poisson denoise on the GI texture clears it before the composite.
   const giDenoise = off.has('denoise') ? null : denoise(gi.getGINode(), depthTex, sceneNormal, camera);
   if (giDenoise) { giDenoise.radius.value = 6; giDenoise.lumaPhi.value = 8; }
-  const giTex = giDenoise || gi.getGINode();
+  // Denoised once into a texture at the GI's own resolution: inline, it ran at full resolution in
+  // the composite and again in bloom's bright pass, 48 fetches a pixel each time. ?dn=inline restores it.
+  const giTex = !giDenoise ? gi.getGINode() : params.get('dn') === 'inline' ? giDenoise
+    : rtt(giDenoise, null, null, { type: THREE.HalfFloatType, resolutionScale: giScale });
   const giAmount = uniform(1);
   const aoAmount = uniform(1);
   // GI and AO fade out behind the calendar: on the far floor and columns they only add noise at the
