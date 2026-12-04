@@ -1,9 +1,13 @@
 /* Day 3: the bouquet. A closed red bud sits at the back of the box with one eye already open at
- * its tip, watching. It comes forward slowly on its stem, the petals peel back, and eleven green
- * stalks reach out of its heart the way a hand reaches in the dark, each carrying an eye that is
- * already open and already on the viewer. Heavy lids, a flat goat's slit, no blinking. They hold
- * still; then every head tilts to the same wrong angle in one cut, and holds again. Curious, then
- * territorial. As it settles the stalks draw back, the petals close and the bud withdraws.
+ * its tip, watching. It crawls forward on its stem, then comes the rest of the way at once and stops
+ * dead (jo-ha-kyu). The petals peel back on held frames, part-way, and each one later snaps the rest
+ * of the way open on its own beat. Eleven green stalks reach out of its heart tip first, as if drawn
+ * out by the eye, each carrying an eye that is already open; the ones on the hinge side catch on the
+ * folded door and lean on it before slipping past. Stalks are jerked sideways at moments of their own.
+ * Heavy lids, a flat goat's slit, no blinking; most eyes are on the viewer, a few dart about. Then
+ * everything stops dead; every head tilts to the same wrong angle in one cut, every eye is on the
+ * viewer, and it holds. Curious, then territorial. As it settles, in held steps, the stalks draw
+ * back, the petals close and the bud withdraws. Motion: docs/MOTION.md.
  * Static form: a closed bud on a short stem with one half-lidded eye peering out of its tip.
  * Woken by the pointer: the bud leans after it and the outer petals part a crack; the eye holds its
  * stare, then in one cut turns to the pointer at the same wrong angle, lid a little wider. */
@@ -17,7 +21,9 @@ export default {
   presentFor: 4.4,
 
   build(kit) {
-    const { THREE, PALETTE, ease, smooth, clamp01, lerp, cavity } = kit;
+    const { THREE, PALETTE, ease, smooth, clamp01, lerp, cavity, motion: M } = kit;
+    // the whole bouquet stops dead just before the tilt
+    const TILT = 3.3, clock = M.freeze([[2.85, 0.45, 0]]);
     const r = kit.rng(303);
     const root = new THREE.Group();
     const back = -cavity.d;
@@ -80,7 +86,9 @@ export default {
       root.add(m);
       stalks.push({
         m, a, thick,
-        len: i === 0 ? 0.95 : r.range(0.8, 1.3),
+        len: i === 0 ? 0.95 : r.range(0.8, 1.3), seed: 31 + i * 7,
+        catches: i !== 0 && Math.cos(a) < -0.55,       // the hinge side meets the folded boards
+        darts: i % 4 === 2,                           // these eyes look about before the tilt
         spread: i === 0 ? 0.3 : r.range(0.55, 1.05),
         delay: i === 0 ? 1.5 : 1.7 + r.range(0, 0.6),
         phase: r.range(0, 6.28),
@@ -89,6 +97,10 @@ export default {
         pos: new THREE.Vector3(), dir: new THREE.Vector3(0, 0, 1),
       });
     }
+
+    // the hinge side reaches early, while the bud is still crawling, so it is inside the box when
+    // the bud lunges and drags across the folded boards
+    for (const k of stalks) if (k.catches) k.delay -= 0.95;
 
     // ---- Eyes, all instanced: sclera, iris cap, pupil cap, two lids each.
     const sclera = kit.instanced(new THREE.SphereGeometry(1, 28, 20), scleraMat, STALKS);
@@ -143,17 +155,19 @@ export default {
     const yawOf = (u) => Math.atan2(u.x, u.z), pitchOf = (u) => Math.asin(Math.max(-1, Math.min(1, u.y)));
     const fromAngles = (yaw, pitch, out) => out.set(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch));
 
+    let probe = {};
+    root.userData.probe = () => probe;
     return {
       root,
       update(s) {
-        const live = 1 - ease.inOutCubic(s.settle);
-        const t = s.phase === 'static' ? 0 : s.t;
-        const slow = (a, b, x) => { const u = clamp01((x - a) / (b - a)); return u * u * (3 - 2 * u); };
+        // the settle: an even withdrawal in held steps, ending exactly on the static form
+        const live = 1 - M.steps(s.settle, 14);
+        const t = s.phase === 'static' ? 0 : s.t, ct = clock(t), staticPose = s.phase === 'static';
         // every head tilts to the same wrong angle at once, in three held steps
-        const tilt = Math.min(1, Math.floor(clamp01((t - 3.3) / 0.1) * 3 + 1e-6) / 3) * live;
+        const tilt = M.snap(t, TILT, 0.1) * live;
 
-        // The bud comes forward from the back of the box, slowly, and goes back the same way.
-        const out = slow(0, 2.0, t);
+        // The bud crawls forward from the back of the box, then comes the rest at once and stops dead.
+        const out = M.ease.jhk(ct / 2.1);
         bud.set(0.05, -0.04, lerp(-0.82, 0.3, out));
         bud.lerp(STILL_BUD, 1 - live);
         if (woke) {
@@ -168,12 +182,13 @@ export default {
         stemPts[2].set(0.0, lerp(-0.1, -0.12, live), lerp(back + 0.32, -0.45, live * out));
         stemPts[3].set(bud.x * 0.6, bud.y - 0.03, bud.z - 0.14);
         stemPts[4].copy(bud).z += 0.02;
-        for (const p of stemPts) kit.keepOut(p, 0.06);
+        for (const p of stemPts) kit.keepOut(p, 0.06, staticPose ? 0 : 0.5 * live);
         stem.setPoints(stemPts);
 
-        // Petals peel back slowly from the outside in, then do not move.
+        // Petals peel back part-way on held frames, then each snaps open on its own beat, then do not move.
+        const pt = M.frames(ct, 8);
         for (const p of petals) {
-          const o = slow(p.delay, p.delay + 1.3, t);
+          const o = 0.45 * M.ease.creep((pt - p.delay) / 0.7) + 0.55 * M.snap(ct, p.delay + 0.95 + 0.5 * M.hash(p.k, p.wob), 0.08);
           placePetal(p, lerp(p.closed, p.open, o * live) + (woke && p.mesh === outer ? 0.2 * woke.wake : 0));
         }
         outer.instanceMatrix.needsUpdate = true; inner.instanceMatrix.needsUpdate = true;
@@ -182,36 +197,50 @@ export default {
 
         for (let i = 0; i < STALKS; i++) {
           const k = stalks[i];
-          const reach = slow(k.delay, k.delay + 1.6, t);
+          // even reach; the hinge side catches on the boards half-way, leans, then slips past
+          let reach = M.ease.creep((ct - k.delay) / (k.catches ? 1.1 : 1.6));
+          if (k.catches) reach = M.caught(reach, 0.42, 0.3);
+          const held = k.catches && reach === 0.42 && live > 0;
+          const yk = M.yank(ct, k.seed, { every: 1.2, chance: 0.6, hold: 0.3, back: 0.8, from: k.delay + 0.9 });
           // the static stalk: the first one a short stub to the bud tip, the rest folded inside
           const sLen = i === 0 ? 0.33 : 0.08;
-          const len = lerp(sLen, lerp(i === 0 ? 0.33 : 0.08, k.len, reach), live) * (woke && i === 0 ? 1 + 0.07 * woke.wake : 1);
-          const spread = lerp(i === 0 ? 0.0 : 0.2, lerp(0.2, k.spread, reach) + 0.1 * tilt, live);
           rad.set(Math.cos(k.a), Math.sin(k.a), 0);
           tang.set(-Math.sin(k.a), Math.cos(k.a), 0);
           k.pts[0].copy(bud).addScaledVector(rad, i === 0 ? 0 : 0.02);
-          const step = len / (CP - 1);
           for (let c = 1; c < CP; c++) {
             const f = c / (CP - 1);
+            // tip first: the outer segments are further on than the root, as if drawn out by the eye
+            // (the catching stalks keep one reach, so the catch holds the whole stalk)
+            const rc = i === 0 || k.catches ? reach : M.ease.creep((ct - k.delay + 0.35 - M.lead(f, 0.35, 'tip')) / 1.6);
+            // while the bud is still crawling, the hinge side feels sideways along the inside of the box
+            const feel = k.catches ? 1 - clamp01((out - 0.15) / 0.5) : 0;
+            const len = lerp(sLen, lerp(i === 0 ? 0.33 : 0.08, k.len * (1 + 0.25 * feel), rc), live) * (woke && i === 0 ? 1 + 0.07 * woke.wake : 1);
+            const spread = lerp(i === 0 ? 0.0 : 0.2, lerp(lerp(0.2, k.spread, rc), 1.2, feel * Math.min(1, rc * 4)) + 0.1 * tilt, live);
             const ang = spread * (0.35 + f * 0.9);
             d.copy(Z).multiplyScalar(Math.cos(ang)).addScaledVector(rad, Math.sin(ang));
-            d.addScaledVector(tang, Math.sin(t * 0.45 + k.phase) * 0.05 * f * live);
-            d.y -= 0.1 * f * f * live * reach;
+            d.addScaledVector(tang, yk * 0.12 * f * live);
+            d.y -= 0.1 * f * f * live * rc;
             d.normalize();
-            k.pts[c].copy(k.pts[c - 1]).addScaledVector(d, step);
-            kit.keepOut(k.pts[c], k.thick + (c === CP - 1 ? k.R : 0));
+            k.pts[c].copy(k.pts[c - 1]).addScaledVector(d, len / (CP - 1));
+            // leaning on the boards while it is caught; brushing them otherwise
+            kit.keepOut(k.pts[c], k.thick + 0.012 + (c === CP - 1 ? k.R * 1.12 : 0), staticPose ? 0 : (held ? 1 : 0.4) * live);
           }
           k.m.setPoints(k.pts);
           const fr = k.m.frameAt(1);
           k.dir.copy(fr.t);
 
           // eye: open from the start, half-lidded, on the viewer and never blinking
-          const R = i === 0 ? lerp(k.R * 0.8, k.R, live) : k.R * slow(k.delay - 0.2, k.delay + 0.6, t) * live;
+          // eyes swell into being in three held cuts
+          const R = i === 0 ? lerp(k.R * 0.8, k.R, live) : k.R * M.steps((ct - k.delay + 0.2) / 0.6, 3) * live;
           k.pos.copy(fr.p).addScaledVector(fr.t, R * 0.82);
-          kit.keepOut(k.pos, R);
+          kit.keepOut(k.pos, R * 1.12, staticPose ? 0 : 0.6 * live);
           let open = i === 0 ? lerp(0.42, 0.62, live) : 0.62, roll = 0.62 * tilt;
           g.copy(camLocal).sub(k.pos).normalize();
-          const look = (i === 0 ? slow(0, 0.4, t) : 1) * live;
+          // the bud's eye turns on to the viewer in one cut; a few dart about until the tilt locks them on
+          const look = (i === 0 ? M.snap(t, 0.3, 0.06, 2) : 1) * live;
+          if (k.darts && !woke && t > k.delay + 0.6 && t < TILT) {
+            g.addScaledVector(tang, 0.55 * M.glance(t, k.seed, { every: 0.8 })).addScaledVector(UP, 0.3 * M.glance(t, k.seed + 50, { every: 0.8 })).normalize();
+          }
           const cos = g.dot(k.dir);
           if (cos < -0.2) g.addScaledVector(k.dir, -0.2 - cos).normalize();
           g.lerp(k.dir, 1 - look).normalize();
@@ -224,6 +253,8 @@ export default {
           else eyeMatrices(i, k.pos, g, R, open, roll);
         }
         for (const x of [sclera, iris, pupil, lids]) x.instanceMatrix.needsUpdate = true;
+        if (!woke) probe = { ct, out, budZ: bud.z, tilt, live, catchTip: stalks.find((k) => k.catches).pts[CP - 1].x, petal0: lerp(petals[0].closed, petals[0].open, 0.45 * M.ease.creep((pt - petals[0].delay) / 0.7) + 0.55 * M.snap(ct, petals[0].delay + 0.95 + 0.5 * M.hash(petals[0].k, petals[0].wob), 0.08)),
+          tip1: stalks[1].pts[CP - 1].x, cat: stalks.filter((k) => k.catches).map((k) => k.pts.map((p) => [+p.x.toFixed(2), +p.y.toFixed(2), +p.z.toFixed(2)])), tip2y: stalks[2].pts[CP - 1].y, eye2: stalks[2].pos.x };
       },
 
       // The static form re-posed every frame with the pointer's pull added, so it ends exactly there.

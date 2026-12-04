@@ -189,3 +189,12 @@ All pure functions of time and a seed: no state, the same answer for the same `t
 ## Hand-over
 
 - 2026-12-04: `motion.js` first version and `kit.touch` (the horror side) committed. Days 1 to 3 next.
+- 2026-12-04: days 1, 2 and 3 reworked to this language; forms, materials and composition unchanged.
+  Each exposes `root.userData.probe()` for sampling. Board contact: day 1's hinge arm lies along the
+  board face and leans on it (manual `kit.touch`), day 2's mass shoulders into the boards on its surge
+  and leans with its breathing, day 3's hinge-side stalks feel sideways inside the box, catch on the
+  boards and are dragged across them when the bud lunges (`keepOut` with `press`). All three pass
+  `tools/clip.mjs N` and `--wake` with 0 hits and touch 0 times in the static form and while awake.
+- Open: contact with the lamp (a part passing the top lip dipping or swinging it) is not in the
+  contract; it would be a director-side reaction like the boards. The director should copy `p` in
+  its touch handler, since horrors pass scratch vectors.
