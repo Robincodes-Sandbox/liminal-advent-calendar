@@ -20,6 +20,7 @@ if (params.has('reset')) localStorage.removeItem('liminal-advent:opened');
 const canvas = document.querySelector('canvas#scene');
 const live = document.querySelector('#live');
 const counter = document.querySelector('#count');
+window.__progress?.(0.35); // the module graph has arrived
 
 await document.fonts.load('600 100px "Inter Tight"').catch(() => {});
 
@@ -29,6 +30,7 @@ renderer.toneMapping = THREE.NoToneMapping; // the pipeline applies its own curv
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFShadowMap;
 await renderer.init();
+window.__progress?.(0.5);
 
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(26, innerWidth / innerHeight, 0.5, 3200);
@@ -111,6 +113,7 @@ updateCount();
 const tierParam = params.get('tier');
 const coarse = matchMedia('(pointer: coarse)').matches;
 const pipe = makePipeline(renderer, scene, camera, tierParam || (coarse ? 'medium' : 'high'));
+window.__progress?.(0.8);
 
 // Pointer: turn the box, hover and click doors.
 const pointer = new THREE.Vector2(), target = new THREE.Vector2(), smoothP = new THREE.Vector2(), lagP = new THREE.Vector2();
@@ -238,6 +241,7 @@ renderer.setAnimationLoop((ms) => {
   pipe.render();
 
   frames.push(dt);
+  if (frames.length < 3) window.__progress?.(0.8 + 0.06 * frames.length);
   if (frames.length === 3) window.__loaded?.();
   if (frames.length > 600) frames.shift();
   adapt(ms);

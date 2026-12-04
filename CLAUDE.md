@@ -31,5 +31,8 @@ A floating advent calendar in a liminal void. Twenty-four doors, an eldritch thi
   colour" format - that can be more realistic, faded, distant. make the lighthouse really old looking,
   ominous, susbtantial, on a rocky issland"*. The calendar and horrors stay flat; the sea, sky and
   lighthouse go realistic and hazy.
-- The loading screen is inline SVG built by `tools/loader.py`; edit the script and rerun it, never the
-  SVG in index.html. `?loader` holds it on screen for checking.
+- The loading screen is a small WebGL2 shader in the inline script after `#loader` in index.html (Robin,
+  2026-12-04: a buoy with a rusted Christmas tree and weak bulbs, alone on a dreadful purple sea, "desolate
+  and lonely"), with a tentacle under it that unrolls with real progress: `window.__progress(f)` from
+  main.js, `__loaded` takes it to 100%. `tools/loader.py` only builds the still SVG shown without WebGL2;
+  edit the script and rerun it, never that SVG. `?loader` holds the screen up for checking.
