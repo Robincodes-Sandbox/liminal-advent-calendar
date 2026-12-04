@@ -7,6 +7,7 @@ import { makeDirector, loadOpened } from './calendar/doors.js';
 import { DOORS, BOX_W, BOX_H } from './calendar/layout.js';
 import { makePipeline } from './render/pipeline.js';
 import { buildVoid } from './world/void.js';
+import { updateAtmosphere } from './world/atmosphere.js';
 import { PALETTE, tint } from './horrors/kit.js';
 
 const params = new URLSearchParams(location.search);
@@ -26,8 +27,10 @@ renderer.shadowMap.type = THREE.PCFShadowMap;
 await renderer.init();
 
 const scene = new THREE.Scene();
-const camera = new THREE.PerspectiveCamera(26, innerWidth / innerHeight, 0.5, 120);
-const CAM_HOME = new THREE.Vector3(0, 0.4, 26);
+const camera = new THREE.PerspectiveCamera(26, innerWidth / innerHeight, 0.5, 400);
+// A little above the calendar, looking slightly down, so the floor far below shows its shadow.
+const CAM_HOME = new THREE.Vector3(0, 2.6, 26);
+const LOOK_HOME = new THREE.Vector3(0, -0.35, 0);
 camera.position.copy(CAM_HOME);
 
 // Light: a key from the top left as in the diagrams, a sky and ground fill, and a faint warm rim.
@@ -42,7 +45,8 @@ key.shadow.mapSize.set(2048, 2048);
 key.shadow.bias = -0.0004;
 key.shadow.normalBias = 0.02;
 key.shadow.radius = 4;
-Object.assign(key.shadow.camera, { left: -9, right: 9, top: 8, bottom: -8, near: 1, far: 40 });
+// tight round the calendar and its horrors: the floor's shadow is computed, not read from here
+Object.assign(key.shadow.camera, { left: -6.5, right: 6.5, top: 5.5, bottom: -5.5, near: 6, far: 28 });
 scene.add(key, key.target);
 const rim = new THREE.DirectionalLight('#F2C79A', 0.6);
 rim.position.set(8, -3, -6);
@@ -140,7 +144,7 @@ addEventListener('resize', () => {
 
 // Frame loop, with a frame-time series kept for verification.
 // At rest the box sits turned a little, so its side and top show.
-const REST_YAW = -0.3, REST_PITCH = 0.14;
+const REST_YAW = -0.3, REST_PITCH = 0.03;
 const clock = new THREE.Timer();
 const frames = [];
 const still = params.has('still');
@@ -171,9 +175,10 @@ renderer.setAnimationLoop((ms) => {
   if (a) doors.get(a.day).anchor.getWorldPosition(focusTarget);
   focus.lerp(focusTarget, 1 - Math.exp(-dt * 4));
   camera.position.copy(CAM_HOME).lerp(focus.clone().setZ(focus.z + CAM_HOME.z * 0.62), focusK * 0.28);
-  lookAt.set(0, 0, 0).lerp(focus, focusK * 0.35);
+  lookAt.copy(LOOK_HOME).lerp(focus, focusK * 0.35);
   camera.lookAt(lookAt);
 
+  updateAtmosphere(key, calendar, t);
   world.update(t, camera);
   pipe.render();
 
@@ -181,18 +186,20 @@ renderer.setAnimationLoop((ms) => {
   if (frames.length > 600) frames.shift();
 });
 
+function stats(series) {
+  const s = [...series].sort((a, b) => a - b);
+  const q = (p) => +(1000 * (s[Math.floor(p * (s.length - 1))] || 0)).toFixed(2);
+  return { n: s.length, p50: q(0.5), p95: q(0.95), max: q(1) };
+}
+
 // The debug API: open doors, read state, read frame times.
 window.__advent = {
   open: (day) => director.open(day),
   state: () => director.state(),
   tier: (n) => (n ? pipe.setTier(n) : pipe.tier),
-  frames: () => {
-    const s = [...frames].sort((a, b) => a - b);
-    const q = (p) => +(1000 * s[Math.floor(p * (s.length - 1))]).toFixed(2);
-    return { n: s.length, p50: q(0.5), p95: q(0.95), max: q(1) };
-  },
+  frames: () => stats(frames),
   backend: () => (renderer.backend.isWebGPUBackend ? 'webgpu' : 'webgl2'),
-  pipe, scene, camera, doors, director, lights: { key, hemi, rim },
+  pipe, scene, camera, doors, director, lights: { key, hemi, rim }, camHome: CAM_HOME, lookHome: LOOK_HOME,
 };
 
 if (params.has('day')) {

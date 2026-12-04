@@ -5,11 +5,12 @@
 import * as THREE from 'three/webgpu';
 import {
   pass, mrt, output, diffuseColor, normalView, packNormalToRGB, unpackRGBToNormal, velocity, sample, vec4, vec3, add, uniform, mix, float,
-  Fn, max, select,
+  Fn, max, select, exp, smoothstep, perspectiveDepthToViewZ,
 } from 'three/tsl';
 import { ssgi } from 'three/addons/tsl/display/SSGINode.js';
 import { traa } from 'three/addons/tsl/display/TRAANode.js';
 import { bloom } from 'three/addons/tsl/display/BloomNode.js';
+import { makeShafts } from './shafts.js';
 
 export const TIERS = {
   high: { slices: 3, steps: 12, pixelRatio: 1.5, bloom: true },
@@ -57,12 +58,31 @@ export function makePipeline(renderer, scene, camera, tierName = 'high') {
   const giTex = gi.getGINode();
   const giAmount = uniform(1);
   const aoAmount = uniform(1);
-  const ao = mix(float(1), aoTex.r, aoAmount);
-  const lit = vec4(add(colourTex.rgb.mul(ao), diffuseTex.rgb.mul(giTex.rgb).mul(giAmount)), colourTex.a);
+  // GI and AO fade out with distance: on the far floor and columns they only add noise at the
+  // point where everything should be dissolving into the haze.
+  const viewZ = perspectiveDepthToViewZ(depthTex.r, uniform(camera.near), uniform(camera.far)).negate();
+  const near = float(1).sub(smoothstep(30, 45, viewZ));
+  const ao = mix(float(1), aoTex.r, aoAmount.mul(near));
+  const bounce = diffuseTex.rgb.mul(giTex.rgb).mul(giAmount.mul(near));
+  const surf = add(colourTex.rgb.mul(ao), bounce);
 
-  const glow = bloom(lit, 0.3, 0.4, 1.0);
+  // ?off=shafts,bloom switches a stage off, for measuring what it costs
+  const params = new URLSearchParams(location.search);
+  const off = new Set((params.get('off') || '').split(','));
+
+  // The haze behind the calendar: dimmed by its optical depth, lit where the shafts cross it.
+  const shafts = off.has('shafts') ? null : makeShafts(depthTex, camera);
+  const air = shafts ? shafts.tex : vec4(0);
+  const shaftAmount = uniform(1);
+  const SHAFT_COL = vec3(1.0, 0.975, 0.93);
+  const lit = shafts ? vec4(
+    surf.mul(exp(air.g.mul(-0.012).mul(shaftAmount))).add(SHAFT_COL.mul(air.r.mul(0.03).mul(shaftAmount))),
+    colourTex.a,
+  ) : vec4(surf, colourTex.a);
+
+  const glow = off.has('bloom') ? null : bloom(lit, 0.3, 0.4, 1.0);
   const bloomAmount = uniform(1);
-  const composed = lit.add(glow.mul(bloomAmount));
+  const composed = glow ? lit.add(glow.mul(bloomAmount)) : lit;
 
   const exposure = uniform(1);
   const mapped = vec4(shoulder(composed.rgb.mul(exposure)), 1);
@@ -70,6 +90,11 @@ export function makePipeline(renderer, scene, camera, tierName = 'high') {
   // TRAA resolves in display space, where its variance clip sees what the eye sees.
   const aa = traa(mapped, depthTex, velocityTex, camera);
   pipeline.outputNode = aa;
+  // ?debug=shafts|gi|ao shows one buffer on its own
+  const dbg = params.get('debug');
+  if (dbg === 'shafts') pipeline.outputNode = vec4(air.r.mul(0.05), air.g.mul(0.01), 0, 1);
+  if (dbg === 'gi') pipeline.outputNode = vec4(giTex.rgb, 1);
+  if (dbg === 'ao') pipeline.outputNode = vec4(vec3(aoTex.r), 1);
 
   let tier = null;
   function setTier(name) {
@@ -83,9 +108,9 @@ export function makePipeline(renderer, scene, camera, tierName = 'high') {
   setTier(tierName);
 
   return {
-    pipeline, gi, giAmount, aoAmount, bloomAmount, exposure,
+    pipeline, gi, giAmount, aoAmount, bloomAmount, exposure, shafts, shaftAmount,
     get tier() { return tier; },
     setTier,
-    render() { pipeline.render(); },
+    render() { shafts?.tick(); pipeline.render(); },
   };
 }
