@@ -159,9 +159,108 @@ export function makePrecompiler(renderer, { scenePass, scene, camera }) {
     }
   }
 
-  return function compile(root, anchor) {
+  function compile(root, anchor) {
     const run = queue.then(() => start(root, anchor));
     queue = run.catch(() => {});
     return run;
+  }
+  compile.warm = (draw, onProgress) => {
+    const run = queue.then(() => warm(renderer, scene, draw, onProgress));
+    queue = run.catch(() => {});
+    return run;
   };
+  return compile;
+}
+
+// Gives the main thread back. The loader draws in its own worker, so slices can run to just under the
+// 50 ms that counts as a long task and continue in a new task straight away, rather than wait a frame.
+const SLICE = 40;
+const breathe = () => (globalThis.scheduler?.yield ? scheduler.yield() : new Promise((resolve) => setTimeout(resolve, 0)));
+
+/* Builds every pipeline the first frames draw before the frame loop starts. The first draw of the
+ * whole frame (scene pass with its MRT, shadow maps, every post-processing quad) built its node graphs
+ * and pipelines in line: 140 pipelines and 1.1 to 2 s of main thread in one task, the page frozen.
+ *
+ * draw() renders a frame the way the loop will. While it runs, any object whose nodes or pipeline
+ * aren't built yet is queued exactly as compileAsync queues it (with the render target, MRT, render
+ * context and shadow override of the pass it was met in) instead of being built and drawn. The queue
+ * is then built the way compileAsync builds its own: node graphs on the main thread in slices of up to
+ * 40 ms, pipelines with createRenderPipelineAsync. A pass whose quad wasn't built isn't
+ * rendered, so the passes it feeds are only met on the next draw; draw runs again until one queues
+ * nothing. Everything is drawn whatever its frustum, so turning the camera later doesn't stall. */
+async function warm(renderer, scene, draw, onProgress = () => {}) {
+  // WebGL stays with the build in line: its pipelines poll for the link once a frame, and r187 can
+  // release a program it is still polling, so the wait never ends. The loader keeps moving regardless.
+  if (REVISION !== '187' || !renderer.backend.isWebGPUBackend) return;
+  const direct = renderer._renderObjectDirect;
+  const nodes = renderer._nodes, pipelines = renderer._pipelines;
+  let items = [];
+  renderer._renderObjectDirect = function (object, material, scene, camera, lightsNode, group, clippingContext, passId) {
+    const ro = this._objects.get(object, material, scene, camera, lightsNode, this._currentRenderContext, clippingContext, passId);
+    const built = nodes.get(ro).nodeBuilderState !== undefined || nodes.nodeBuilderCache.has(nodes.getForRenderCacheKey(ro));
+    if (built && pipelines.get(ro).pipeline !== undefined) return direct.apply(this, arguments);
+    const queue = this._compilationPromises;
+    this._compilationPromises = items;
+    try { this._createObjectPipeline(object, material, scene, camera, lightsNode, group, clippingContext, passId); } finally { this._compilationPromises = queue; }
+    // the lights as this pass sees them: the lights node is shared by every render of the scene with
+    // this camera and keeps whichever lights the last one set, and its cache key goes into the object's
+    items[items.length - 1].lights = lightsNode.getLights().slice();
+  };
+  const culled = [];
+  scene.traverse((o) => { if (o.frustumCulled) { o.frustumCulled = false; culled.push(o); } });
+  const compiling = new Set();
+  let queued = 0, done = 0, last = performance.now();
+  const report = () => onProgress(queued ? done / queued : 0);
+  let lights = null;
+  const begin = (item) => {
+    renderer._beginPreCompile(item.precompilationState);
+    lights = item.lightsNode.getLights();
+    item.lightsNode.setLights(item.lights);
+  };
+  const finish = (item) => {
+    item.lightsNode.setLights(lights);
+    renderer._finishPreCompile();
+  };
+  let item = null;
+  const yieldNow = async () => {
+    if (performance.now() - last < SLICE) return;
+    finish(item);
+    await breathe(); last = performance.now();
+    begin(item);
+  };
+  try {
+    for (let pass = 0; pass < 12; pass++) {
+      items = [];
+      draw();
+      if (items.length === 0) break;
+      queued += items.length; report();
+      await breathe(); last = performance.now();
+      for (item of items) {
+        item.precompilationState.item = item;
+        begin(item);
+        const pending = [];
+        try {
+          const ro = renderer._objects.get(item.object, item.material, item.scene, item.camera, item.lightsNode, item.renderContext, item.clippingContext, item.passId);
+          ro.drawRange = item.object.geometry.drawRange;
+          ro.group = item.group;
+          await nodes.getForRenderAsync(ro, yieldNow);
+          renderer._geometries.updateForRender(ro);
+          nodes.updateForRender(ro);
+          renderer._bindings.updateForRender(ro);
+          pipelines.getForRender(ro, pending);
+        } finally {
+          finish(item);
+        }
+        const p = Promise.all(pending).catch(() => {}).then(() => { compiling.delete(p); done++; report(); });
+        compiling.add(p);
+        while (compiling.size >= 16) await Promise.race(compiling);
+        if (performance.now() - last >= SLICE) { await breathe(); last = performance.now(); }
+      }
+    }
+    // a pipeline that never settles holds nothing up: the frame loop skips what isn't ready
+    await Promise.race([Promise.all(compiling), new Promise((resolve) => setTimeout(resolve, 10000))]);
+  } finally {
+    renderer._renderObjectDirect = direct;
+    for (const o of culled) o.frustumCulled = true;
+  }
 }

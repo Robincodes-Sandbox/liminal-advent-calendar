@@ -71,15 +71,20 @@ scene.add(beamLight, beamLight.target);
 const lamp = new THREE.PointLight('#F3DC92', 0, 3.2, 1.6);
 lamp.castShadow = false;
 
+// Scene building hands the main thread back between its larger pieces; the loader draws in its own worker.
+const breathe = (f) => { window.__progress?.(f); return new Promise((resolve) => setTimeout(resolve, 0)); };
 const world = buildVoid(scene);
+await breathe(0.58);
 const elders = buildElders();
 scene.add(elders.group);
+await breathe(0.64);
 
 // The calendar floats in a holder group: the holder drifts, the calendar turns to the pointer.
 const holder = new THREE.Group();
 scene.add(holder);
 const { group: calendar, doors } = buildBox();
 holder.add(calendar);
+await breathe(0.72);
 calendar.add(buildEncrust().group);
 calendar.add(lamp);
 
@@ -253,6 +258,10 @@ let focusK = 0;
 const lean = { day: 0, at: 0, out: null, from: 0 };
 const smoother = (x) => { x = Math.min(1, Math.max(0, x)); return x * x * x * (x * (x * 6 - 15) + 10); };
 
+// The pipelines the first frames draw are built before the loop starts, in slices that leave the main
+// thread free in between (render/precompile.js); ?nocompile to compare.
+if (!params.has('nocompile')) await precompile.warm(() => pipe.render(), (f) => window.__progress?.(0.8 + 0.15 * f));
+
 renderer.setAnimationLoop((ms) => {
   clock.update(ms);
   const dt = Math.min(0.05, clock.getDelta());
@@ -311,7 +320,7 @@ renderer.setAnimationLoop((ms) => {
   pipe.render();
 
   frames.push(dt);
-  if (frames.length < 3) window.__progress?.(0.8 + 0.06 * frames.length);
+  if (frames.length < 3) window.__progress?.(0.95 + 0.02 * frames.length);
   if (frames.length === 3) window.__loaded?.();
   if (frames.length > 600) frames.shift();
   adapt(ms);
