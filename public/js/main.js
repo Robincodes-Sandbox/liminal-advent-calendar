@@ -6,6 +6,7 @@ import * as THREE from 'three/webgpu';
 import { buildBox } from './calendar/box.js';
 import { makeDirector, loadOpened } from './calendar/doors.js';
 import { DOORS, BOX_W, BOX_H } from './calendar/layout.js';
+import { makeAdapter } from './render/adapt.js';
 import { makePipeline } from './render/pipeline.js';
 import { buildVoid } from './world/void.js';
 import { updateAtmosphere } from './world/atmosphere.js';
@@ -201,48 +202,15 @@ function stats(series) {
   return { n: s.length, p50: q(0.5), p95: q(0.95), max: q(1) };
 }
 
-// Quality follows the frame time unless ?tier fixes it. Every two seconds the 95th percentile of
-// that window's frame intervals is checked against the display's own refresh interval. Well over
-// it steps a tier down; at refresh for ten seconds steps one up, but a tier that was dropped from
-// waits twice as long each time before it is tried again, so it settles instead of flapping.
-const ORDER = ['low', 'medium', 'high'];
-const tierLog = [];
-const adapt = (() => {
-  let win = [], last = 0, good = 0, holdUntil = 0, backoff = 15000, refresh = 1000 / 60, prev = 0;
-  return (now) => {
-    const dt = prev ? now - prev : 0;
-    prev = now;
-    if (tierParam || !dt || dt > 250 || now < 3000) return; // a hidden tab or a stall is no measure
-    win.push(dt);
-    if (now - last < 2000) return;
-    last = now;
-    const s = win.sort((a, b) => a - b);
-    win = [];
-    if (s.length < 20) return;
-    refresh = Math.min(refresh, s[Math.floor(s.length * 0.1)]);
-    const p95 = s[Math.floor(0.95 * (s.length - 1))];
-    const i = ORDER.indexOf(pipe.tier);
-    if (p95 > Math.max(refresh * 1.6, 22) && i > 0) {
-      pipe.setTier(ORDER[i - 1]);
-      tierLog.push({ at: Math.round(now), to: pipe.tier, p95: +p95.toFixed(1) });
-      good = 0; holdUntil = now + backoff; backoff *= 2;
-    } else if (p95 < refresh * 1.25) {
-      good += 2;
-      if (good >= 10 && i < ORDER.length - 1 && now > holdUntil) {
-        pipe.setTier(ORDER[i + 1]);
-        tierLog.push({ at: Math.round(now), to: pipe.tier, p95: +p95.toFixed(1) });
-        good = 0;
-      }
-    } else good = 0;
-  };
-})();
+// Quality follows the frame time unless ?tier fixes it (render/adapt.js).
+const adapt = tierParam ? () => {} : makeAdapter(() => pipe.tier, (t) => pipe.setTier(t));
 
 // The debug API: open doors, read state, read frame times.
 window.__advent = {
   open: (day) => director.open(day),
   state: () => director.state(),
   tier: (n) => (n ? pipe.setTier(n) : pipe.tier),
-  tierLog: () => tierLog,
+  tierLog: () => adapt.probe?.() ?? null,
   frames: () => stats(frames),
   backend: () => (renderer.backend.isWebGPUBackend ? 'webgpu' : 'webgl2'),
   pipe, scene, camera, doors, director, lights: { key, hemi, rim }, camHome: CAM_HOME, lookHome: LOOK_HOME,
