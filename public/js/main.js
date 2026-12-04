@@ -95,7 +95,7 @@ const coarse = matchMedia('(pointer: coarse)').matches;
 const pipe = makePipeline(renderer, scene, camera, tierParam || (coarse ? 'medium' : 'high'));
 
 // Pointer: turn the box, hover and click doors.
-const pointer = new THREE.Vector2(), target = new THREE.Vector2(), smoothP = new THREE.Vector2();
+const pointer = new THREE.Vector2(), target = new THREE.Vector2(), smoothP = new THREE.Vector2(), lagP = new THREE.Vector2();
 const ray = new THREE.Raycaster();
 const pickables = [...doors.values()].flatMap((d) => d.pickables);
 let hoverDay = null;
@@ -159,30 +159,50 @@ const frames = [];
 const still = params.has('still');
 const focus = new THREE.Vector3(), focusTarget = new THREE.Vector3(), lookAt = new THREE.Vector3();
 let focusK = 0;
+const lean = { day: 0, at: 0, out: null, from: 0 };
+const smoother = (x) => { x = Math.min(1, Math.max(0, x)); return x * x * x * (x * (x * 6 - 15) + 10); };
 
 renderer.setAnimationLoop((ms) => {
   clock.update(ms);
   const dt = Math.min(0.05, clock.getDelta());
   const t = clock.getElapsed();
 
-  smoothP.lerp(target, 1 - Math.exp(-dt * 2.2));
+  // Heavy, not springy: two slow first-order lags in series start gently and never overshoot.
+  lagP.lerp(target, 1 - Math.exp(-dt * 1.4));
+  smoothP.lerp(lagP, 1 - Math.exp(-dt * 1.4));
+  // Drift so slow and small it is hard to be sure it is happening.
   const drift = still ? 0 : 1;
-  holder.position.y = Math.sin(t * 0.45) * 0.12 * drift;
-  holder.rotation.z = Math.sin(t * 0.31) * 0.012 * drift;
-  calendar.rotation.y = REST_YAW + smoothP.x * 0.42 + Math.sin(t * 0.13) * 0.05 * drift;
-  calendar.rotation.x = REST_PITCH - smoothP.y * 0.2 + Math.sin(t * 0.17) * 0.02 * drift;
+  holder.position.y = Math.sin(t * 0.11) * 0.05 * drift;
+  holder.rotation.z = Math.sin(t * 0.07 + 1.3) * 0.005 * drift;
+  calendar.rotation.y = REST_YAW + smoothP.x * 0.3 + Math.sin(t * 0.05) * 0.025 * drift;
+  calendar.rotation.x = REST_PITCH - smoothP.y * 0.14 + Math.sin(t * 0.083 + 0.6) * 0.01 * drift;
 
   // The key light leans against the pointer a little, so light sweeps across the faces.
   key.position.set(-7 - smoothP.x * 3, 9 + smoothP.y * 2, 11);
 
   director.update(dt);
 
-  // While a horror is present the camera leans in towards its door, then eases home.
-  const a = director.activeDay();
-  const want = a && a.phase !== 'static' ? (a.phase === 'settle' ? 1 - (a.t - a.presentFor) / 1.6 : 1) : 0;
-  focusK += (Math.max(0, want) - focusK) * (1 - Math.exp(-dt * 2.5));
-  if (a) doors.get(a.day).anchor.getWorldPosition(focusTarget);
-  focus.lerp(focusTarget, 1 - Math.exp(-dt * 4));
+  // The camera leans in towards an opening door: it starts in the door's held beat, before the
+  // swing, comes in slowly and evenly over 3 s, holds while the horror performs and for a beat
+  // after, then withdraws more slowly still.
+  let a = null;
+  for (const r of director.state()) if (!r.frozen && r.phase !== 'closed' && r.t >= -1.5 && r.t < 1e3 && (!a || r.t < a.t)) a = r;
+  const live = a && (a.phase === 'opening' || a.phase === 'present');
+  if (live && a.day !== lean.day) {
+    lean.day = a.day; lean.from = focusK; lean.at = t; lean.out = null;
+    doors.get(a.day).anchor.getWorldPosition(focusTarget);
+    if (focusK < 0.02) focus.copy(focusTarget);
+  }
+  if (!live && lean.day && lean.out === null) { lean.out = t; lean.from = focusK; }
+  if (lean.day) {
+    if (lean.out === null) focusK = lean.from + (1 - lean.from) * smoother((t - lean.at) / 3);
+    else {
+      focusK = lean.from * (1 - smoother((t - lean.out - 0.7) / 3.4));
+      if (focusK === 0 && t - lean.out > 4.1) lean.day = 0;
+    }
+    doors.get(lean.day || a?.day || 1).anchor.getWorldPosition(focusTarget);
+  }
+  focus.lerp(focusTarget, 1 - Math.exp(-dt * 1.5));
   camera.position.copy(CAM_HOME).lerp(focus.clone().setZ(focus.z + CAM_HOME.z * 0.62), focusK * 0.28);
   lookAt.copy(LOOK_HOME).lerp(focus, focusK * 0.35);
   camera.lookAt(lookAt);
