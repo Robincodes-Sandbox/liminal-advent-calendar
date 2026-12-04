@@ -122,6 +122,8 @@ export function makePipeline(renderer, scene, camera, tierName = 'high') {
   const bloomIn = vec4(surf.mul(float(1).sub(smoothstep(calDist.add(5), calDist.add(7), viewZ))), 1);
   const glow = off.has('bloom') ? null : bloom(bloomIn, 0.3, 0.4, 1.2);
   const bloomAmount = uniform(1);
+  // the low tier sets bloomAmount to 0; skip its eleven passes then rather than draw and discard them
+  if (glow) { const draw = glow.updateBefore.bind(glow); glow.updateBefore = (frame) => { if (bloomAmount.value > 0) draw(frame); }; }
   let composed = glow ? lit.add(glow.mul(bloomAmount)) : lit;
 
   // The lighthouse beams as lit air, in closed form from the view ray and the depth (lighthouse.js).
