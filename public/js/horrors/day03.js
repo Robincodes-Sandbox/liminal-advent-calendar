@@ -4,7 +4,9 @@
  * already open and already on the viewer. Heavy lids, a flat goat's slit, no blinking. They hold
  * still; then every head tilts to the same wrong angle in one cut, and holds again. Curious, then
  * territorial. As it settles the stalks draw back, the petals close and the bud withdraws.
- * Static form: a closed bud on a short stem with one half-lidded eye peering out of its tip. */
+ * Static form: a closed bud on a short stem with one half-lidded eye peering out of its tip.
+ * Woken by the pointer: the bud leans after it and the outer petals part a crack; the eye holds its
+ * stare, then in one cut turns to the pointer at the same wrong angle, lid a little wider. */
 
 const STALKS = 11;
 const OUTER = 6, INNER = 5;
@@ -134,6 +136,13 @@ export default {
       m4.compose(pos, q2, sc); lids.setMatrixAt(i * 2 + 1, m4);
     }
 
+    // Waking (look): set while the static form is re-posed with the pointer's pull added.
+    let woke = null;
+    const eyeAim = kit.follow({ hold: 0.6, cut: 0.8, rate: 0.9 });
+    const lagged = new THREE.Vector3(), T = new THREE.Vector3();
+    const yawOf = (u) => Math.atan2(u.x, u.z), pitchOf = (u) => Math.asin(Math.max(-1, Math.min(1, u.y)));
+    const fromAngles = (yaw, pitch, out) => out.set(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch));
+
     return {
       root,
       update(s) {
@@ -147,6 +156,13 @@ export default {
         const out = slow(0, 2.0, t);
         bud.set(0.05, -0.04, lerp(-0.82, 0.3, out));
         bud.lerp(STILL_BUD, 1 - live);
+        if (woke) {
+          // the bud leans a little towards the pointer
+          T.set(woke.at.x - bud.x, woke.at.y - bud.y, 0);
+          const l = T.length();
+          if (l > 1e-4) bud.addScaledVector(T, (Math.min(l, 0.5) / l) * 0.06 * woke.lean);
+          bud.z += 0.025 * woke.wake;
+        }
         stemPts[0].set(0, -0.12, back + 0.03);
         stemPts[1].set(0.03, -0.14, lerp(back + 0.18, back + 0.3, live));
         stemPts[2].set(0.0, lerp(-0.1, -0.12, live), lerp(back + 0.32, -0.45, live * out));
@@ -158,7 +174,7 @@ export default {
         // Petals peel back slowly from the outside in, then do not move.
         for (const p of petals) {
           const o = slow(p.delay, p.delay + 1.3, t);
-          placePetal(p, lerp(p.closed, p.open, o * live));
+          placePetal(p, lerp(p.closed, p.open, o * live) + (woke && p.mesh === outer ? 0.2 * woke.wake : 0));
         }
         outer.instanceMatrix.needsUpdate = true; inner.instanceMatrix.needsUpdate = true;
 
@@ -169,7 +185,7 @@ export default {
           const reach = slow(k.delay, k.delay + 1.6, t);
           // the static stalk: the first one a short stub to the bud tip, the rest folded inside
           const sLen = i === 0 ? 0.33 : 0.08;
-          const len = lerp(sLen, lerp(i === 0 ? 0.33 : 0.08, k.len, reach), live);
+          const len = lerp(sLen, lerp(i === 0 ? 0.33 : 0.08, k.len, reach), live) * (woke && i === 0 ? 1 + 0.07 * woke.wake : 1);
           const spread = lerp(i === 0 ? 0.0 : 0.2, lerp(0.2, k.spread, reach) + 0.1 * tilt, live);
           rad.set(Math.cos(k.a), Math.sin(k.a), 0);
           tang.set(-Math.sin(k.a), Math.cos(k.a), 0);
@@ -193,16 +209,36 @@ export default {
           const R = i === 0 ? lerp(k.R * 0.8, k.R, live) : k.R * slow(k.delay - 0.2, k.delay + 0.6, t) * live;
           k.pos.copy(fr.p).addScaledVector(fr.t, R * 0.82);
           kit.keepOut(k.pos, R);
-          const open = i === 0 ? lerp(0.42, 0.62, live) : 0.62;
+          let open = i === 0 ? lerp(0.42, 0.62, live) : 0.62, roll = 0.62 * tilt;
           g.copy(camLocal).sub(k.pos).normalize();
           const look = (i === 0 ? slow(0, 0.4, t) : 1) * live;
           const cos = g.dot(k.dir);
           if (cos < -0.2) g.addScaledVector(k.dir, -0.2 - cos).normalize();
           g.lerp(k.dir, 1 - look).normalize();
+          if (woke && i === 0) {
+            fromAngles(yawOf(k.dir) + woke.yaw, pitchOf(k.dir) + woke.pitch, g);
+            open += 0.14 * woke.wake;
+            roll = woke.roll;
+          }
           if (R < 1e-4) { sclera.setMatrixAt(i, ZM); iris.setMatrixAt(i, ZM); pupil.setMatrixAt(i, ZM); lids.setMatrixAt(i * 2, ZM); lids.setMatrixAt(i * 2 + 1, ZM); }
-          else eyeMatrices(i, k.pos, g, R, open, 0.62 * tilt);
+          else eyeMatrices(i, k.pos, g, R, open, roll);
         }
         for (const x of [sclera, iris, pupil, lids]) x.instanceMatrix.needsUpdate = true;
+      },
+
+      // The static form re-posed every frame with the pointer's pull added, so it ends exactly there.
+      look(s) {
+        if (s.t <= s.dt + 1e-6) lagged.copy(s.pointer); else lagged.lerp(s.pointer, 1 - Math.exp(-s.dt * 0.6));
+        const k0 = stalks[0];
+        T.copy(s.pointer).sub(k0.pos).normalize();
+        const gy = Math.max(-0.7, Math.min(0.7, yawOf(T) - yawOf(k0.dir)));
+        const gp = Math.max(-0.5, Math.min(0.5, pitchOf(T) - pitchOf(k0.dir)));
+        const a = eyeAim.update(gy, gp, s);
+        // the head rolls to the performance's wrong angle in the same cut that re-aims it
+        const amp = clamp01(s.wake / 0.35);
+        const rolled = Math.min(1, Math.floor(clamp01((s.t - 0.6) / 0.1) * 3 + 1e-6) / 3);
+        woke = { wake: s.wake, lean: smooth(0.15, 1, s.wake), at: lagged, yaw: a.yaw, pitch: a.pitch, roll: 0.5 * rolled * amp };
+        try { this.update({ phase: 'static', settle: 1, t: 0, dt: s.dt }); } finally { woke = null; }
       },
     };
   },

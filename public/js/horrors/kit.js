@@ -209,30 +209,76 @@ export function makeKit({ day, cavity, fold = null }) {
 
 
   /* Keep a point (a tube control point, a part's centre) of radius r off every solid surface: the
-   * cavity walls and back, the calendar's front face outside the opening, and the door's boards
-   * where they are right now (they fold inward and stack against the left of the opening; `fold`
-   * is their bounding box in horror units, kept current by the director). Moves v in place and
-   * returns it. Call it on every point you pose while the horror can reach those surfaces. */
+   * cavity walls and back, the calendar's front face outside the opening, the lip of the opening, and
+   * the door's boards where they are right now (they fold inward and stack against the left of the
+   * opening; `fold` is their bounding box in horror units, kept current by the director). Edges and
+   * corners are kept at a rounded distance r, so a tube whose control points all pass through here
+   * bends round the lip and the stack instead of cutting the corner. Moves v in place and returns it.
+   * Call it on every point you pose while the horror can reach those surfaces. */
   function keepOut(v, r = 0) {
     const w2 = cavity.w / 2, h2 = cavity.h / 2;
-    const fx = Math.max(0, w2 - r), fy = Math.max(0, h2 - r);
-    const inFoot = Math.abs(v.x) <= fx && Math.abs(v.y) <= fy;
-    if (v.z < 0) {
-      // behind the face: only the cavity is open
-      v.x = Math.max(-fx, Math.min(fx, v.x));
-      v.y = Math.max(-fy, Math.min(fy, v.y));
-      v.z = Math.max(v.z, -cavity.d + r);
-    } else if (v.z < r && !inFoot) {
-      v.z = r;                                    // rest on the front face, never sink into it
-    }
-    // the folded boards: out of their box by the shortest way that is not into the left wall
-    if (fold && Math.abs(v.y) <= h2 + r && v.x < fold.x1 + r && v.z > fold.z0 - r && v.z < fold.z1 + r) {
-      const right = fold.x1 + r - v.x, deeper = v.z - (fold.z0 - r), front = fold.z1 + r - v.z;
-      if (right <= deeper && right <= front) v.x = fold.x1 + r;
-      else if (deeper <= front && fold.z0 - r > -cavity.d + r) v.z = fold.z0 - r;
-      else v.z = fold.z1 + r;
+    for (let pass = 0; pass < 2; pass++) {
+      if (v.z < 0) {
+        // behind the face: only the cavity is open
+        const fx = Math.max(0, w2 - r), fy = Math.max(0, h2 - r);
+        v.x = Math.max(-fx, Math.min(fx, v.x));
+        v.y = Math.max(-fy, Math.min(fy, v.y));
+        v.z = Math.max(v.z, -cavity.d + r);
+      } else if (v.z < r) {
+        const ex = Math.abs(v.x) - w2, ey = Math.abs(v.y) - h2;
+        if (ex >= 0 || ey >= 0) v.z = r;          // over the face: rest on it, never sink into it
+        else {
+          // just in front of the opening: keep r from the lip's edge, round it rather than through it
+          const e = Math.max(ex, ey), dist = Math.hypot(e, v.z);
+          if (dist < r) {
+            const k = dist > 1e-6 ? r / dist : 0, ne = dist > 1e-6 ? e * k : -r, nz = v.z * k;
+            if (ex >= ey) v.x = Math.sign(v.x || 1) * (w2 + ne); else v.y = Math.sign(v.y || 1) * (h2 + ne);
+            v.z = nz;
+          }
+        }
+      }
+      // the folded boards: out of their box, rounding its edges, never into the left wall
+      if (fold && Math.abs(v.y) <= h2 + r) {
+        const cx = Math.max(fold.x0, Math.min(fold.x1, v.x)), cz = Math.max(fold.z0, Math.min(fold.z1, v.z));
+        const dx = v.x - cx, dz = v.z - cz, dd = Math.hypot(dx, dz);
+        if (dd >= 1e-6 && dd < r) { v.x = cx + (dx / dd) * r; v.z = cz + (dz / dd) * r; }
+        else if (dd < 1e-6) {
+          const right = fold.x1 + r - v.x, deeper = v.z - (fold.z0 - r), front = fold.z1 + r - v.z;
+          if (right <= deeper && right <= front) v.x = fold.x1 + r;
+          else if (deeper <= front && fold.z0 - r > -cavity.d + r) v.z = fold.z0 - r;
+          else v.z = fold.z1 + r;
+        }
+      }
     }
     return v;
+  }
+
+  /**
+   * Attention that follows a target the way the contract asks: on waking it holds its stare for
+   * `hold` seconds, then re-aims most of the way in one stepped cut of a few frames, then follows
+   * slowly and evenly, never overshooting. `update(yaw, pitch, s)` takes the wanted angles and the
+   * look state ({wake, dt, t}); returns {yaw, pitch}, scaled to nothing as wake falls back to 0.
+   */
+  function follow({ hold = 0.45, cut = 0.7, rate = 1.1, steps = 3, stepTime = 0.1 } = {}) {
+    const st = { yaw: 0, pitch: 0, cutFrom: null, out: { yaw: 0, pitch: 0 } };
+    st.update = (yaw, pitch, s) => {
+      if (s.t <= s.dt + 1e-6 || s.t < hold) { st.yaw = 0; st.pitch = 0; st.cutFrom = null; }
+      if (s.t >= hold && st.cutFrom === null) st.cutFrom = { t: s.t, yaw: st.yaw, pitch: st.pitch };
+      if (st.cutFrom) {
+        const k = Math.min(1, Math.floor(clamp01((s.t - st.cutFrom.t) / stepTime) * steps + 1e-6) / steps);
+        if (k < 1) {
+          st.yaw = st.cutFrom.yaw + (yaw - st.cutFrom.yaw) * cut * k;
+          st.pitch = st.cutFrom.pitch + (pitch - st.cutFrom.pitch) * cut * k;
+        } else {
+          const a = 1 - Math.exp(-s.dt * rate);
+          st.yaw += (yaw - st.yaw) * a; st.pitch += (pitch - st.pitch) * a;
+        }
+      }
+      const amp = clamp01(s.wake / 0.35);
+      st.out.yaw = st.yaw * amp; st.out.pitch = st.pitch * amp;
+      return st.out;
+    };
+    return st;
   }
 
   function dispose(root) {
@@ -242,6 +288,6 @@ export function makeKit({ day, cavity, fold = null }) {
 
   return {
     THREE, PALETTE, tint, shade, blend, ease, smooth, clamp01, lerp, rng, noise1,
-    day, cavity, uniforms: u, mat, mesh, instanced, tube, keepOut, dispose,
+    day, cavity, fold, uniforms: u, mat, mesh, instanced, tube, keepOut, follow, dispose,
   };
 }

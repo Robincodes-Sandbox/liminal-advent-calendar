@@ -4,7 +4,9 @@
  * one fixed on the viewer, and none of them blinks; the last opens on the middle drip just after it
  * drops a hand's width in one cut. Patient and hungry. The mass is one metaball surface (marching
  * cubes over a compact-kernel field). As it settles it draws back over the sill and sinks.
- * Static form: a low lumpy puddle on the cavity floor, one eye still open in it. */
+ * Static form: a low lumpy puddle on the cavity floor, one eye still open in it.
+ * Woken by the pointer: the open eye turns to it and widens, the puddle swells a little on that
+ * side, and a second eye opens a crack beside the first. */
 import { MarchingCubes } from 'three/addons/objects/MarchingCubes.js';
 import { color, mix, vec3, luminance, smoothstep, positionLocal, mx_noise_float } from 'three/tsl';
 
@@ -55,6 +57,21 @@ export default {
       maskStatic[q] = Math.abs(x) < hw - 0.05 && y > -hh - 0.04 && y < hh - 0.05 && z > back + 0.04 && z < -0.1 ? 1 : 0;
     }
     let mask = maskLive;
+    // The folded door's boards, as a range of cells kept empty (a cell wider than the boards, so the
+    // surface, which can sit a cell into the empty region, still stays clear of them).
+    const FOLD_PAD = S / (size / 2) + 0.024;
+    const cellOf = (v, c) => (v - c) * ((size / 2) / S) + size / 2;
+    const foldCells = { x0: 1, x1: 0, z0: 1, z1: 0 };
+    function updateFoldCells() {
+      const f = kit.fold;
+      if (!f || f.x1 <= f.x0) { foldCells.x0 = 1; foldCells.x1 = 0; return; }
+      foldCells.x0 = Math.ceil(cellOf(f.x0 - FOLD_PAD, C.x)); foldCells.x1 = Math.floor(cellOf(f.x1 + FOLD_PAD, C.x));
+      foldCells.z0 = Math.ceil(cellOf(f.z0 - FOLD_PAD, C.z)); foldCells.z1 = Math.floor(cellOf(f.z1 + FOLD_PAD, C.z));
+    }
+    const inFold = (x, z) => {
+      const f = kit.fold;
+      return f && f.x1 > f.x0 && x > f.x0 - FOLD_PAD && x < f.x1 + FOLD_PAD && z > f.z0 - FOLD_PAD && z < f.z1 + FOLD_PAD;
+    };
 
     // Balls for this frame: x, y, z, surface radius. Body, lip and drips feed the surface queries;
     // bubble balls are added to the field only.
@@ -69,8 +86,9 @@ export default {
       const x0 = Math.max(1, Math.floor(cx - rc)), x1 = Math.min(size - 2, Math.ceil(cx + rc));
       const y0 = Math.max(1, Math.floor(cy - rc)), y1 = Math.min(size - 2, Math.ceil(cy + rc));
       const z0 = Math.max(1, Math.floor(cz - rc)), z1 = Math.min(size - 2, Math.ceil(cz + rc));
+      const fc = foldCells;
       for (let z = z0; z <= z1; z++) {
-        const dz = z - cz, dz2 = dz * dz;
+        const dz = z - cz, dz2 = dz * dz, zf = z >= fc.z0 && z <= fc.z1;
         for (let y = y0; y <= y1; y++) {
           const dy = y - cy, dyz = dz2 + dy * dy;
           if (dyz >= rc2) continue;
@@ -79,7 +97,7 @@ export default {
             const dx = x - cx, d2 = (dyz + dx * dx) / rc2;
             if (d2 >= 1) continue;
             const q = row + x;
-            if (!mask[q]) continue;
+            if (!mask[q] || (zf && x >= fc.x0 && x <= fc.x1)) continue;
             const f = 1 - d2;
             field[q] += f * f * f;
           }
@@ -89,6 +107,7 @@ export default {
 
     // The field at a point, from the solid balls only (for placing blisters and eyes on the skin).
     function fieldAt(x, y, z) {
+      if (inFold(x, z)) return 0;
       let v = 0;
       for (let b = 0; b < nSolid; b++) {
         const o = b * 4, Ri = balls[o + 3] * KR;
@@ -112,6 +131,7 @@ export default {
     const KV = new THREE.Vector3();
     function polygonize(staticPose) {
       field.fill(0); ncache.fill(0);
+      updateFoldCells();
       for (let b = 0; b < nb; b++) splat(balls[b * 4], balls[b * 4 + 1], balls[b * 4 + 2], balls[b * 4 + 3]);
       mc.update();
       // MarchingCubes keeps its vertex count in .count, which WebGPU reads as an instance count.
@@ -129,7 +149,7 @@ export default {
           // on the front face it rests on the face; inside it stays off the walls
           if ((Math.abs(x) > hw - 0.012 || Math.abs(y) > hh - 0.012) && z > -0.06) z = 0.006;
         }
-        if (!staticPose) { kit.keepOut(KV.set(x, y, z), 0.01); x = KV.x; y = KV.y; z = KV.z; }
+        kit.keepOut(KV.set(x, y, z), 0.01); x = KV.x; y = KV.y; z = KV.z;
         pa[o] = (x - C.x) / S; pa[o + 1] = (y - C.y) / S; pa[o + 2] = (z - C.z) / S;
       }
       const pos = mc.geometry.attributes.position, nor = mc.geometry.attributes.normal;
@@ -210,6 +230,13 @@ export default {
     // a cut: the value moves from 0 to 1 in three held steps over a few frames
     const cut = (at, t) => Math.min(1, Math.floor(clamp01((t - at) / 0.1) * 3 + 1e-6) / 3);
 
+    // Waking (look): set while the static form is re-posed with the pointer's pull added.
+    let woke = null;
+    const eyeAim = kit.follow({ hold: 0.55, cut: 0.7, rate: 0.9 });
+    const lagged = new THREE.Vector3(), keptAt = new THREE.Vector3(0, -0.3, -0.45);
+    const yawOf = (v) => Math.atan2(v.x, v.z), pitchOf = (v) => Math.asin(Math.max(-1, Math.min(1, v.y)));
+    const fromAngles = (yaw, pitch, out) => out.set(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch));
+
     return {
       root,
       update(s) {
@@ -233,6 +260,13 @@ export default {
           if (s.phase === 'static') R = b.R;
           bodyPos[i].copy(P).lerp(b.stat, k);
           bodyR[i] = lerp(R, b.Rs, k);
+          if (woke && i < 8) {
+            // the side of the puddle nearest the pointer swells a few percent and leans towards it
+            const near = Math.exp(-((b.stat.x - woke.at.x) ** 2) / 0.18);
+            bodyR[i] *= 1 + 0.06 * woke.wake * near;
+            bodyPos[i].y += 0.025 * woke.wake * near;
+            bodyPos[i].z += 0.03 * woke.wake * near;
+          }
           push(bodyPos[i], bodyR[i]);
         }
 
@@ -280,8 +314,9 @@ export default {
         // eyes: surface, open as a slit, then stay on the viewer
         // the first eye never closes: it stays open in the puddle, grey, still looking out
         for (let i = 0; i < EYES; i++) {
-          const e = eyes[i], keep = i === 0;
-          const up = keep ? lerp(slow(e.open - 0.3, e.open + 0.4, t), 1, k) : slow(e.open - 0.3, e.open + 0.4, t) * (1 - slow(0, 0.35, k));
+          const e = eyes[i], keep = i === 0, second = woke && i === 1;
+          let up = keep ? lerp(slow(e.open - 0.3, e.open + 0.4, t), 1, k) : slow(e.open - 0.3, e.open + 0.4, t) * (1 - slow(0, 0.35, k));
+          if (second) up = 0.85 * smooth(0.45, 1, woke.wake);
           if (up < 0.01) { iris.setMatrixAt(i, ZERO); slit.setMatrixAt(i, ZERO); rim.setMatrixAt(i, ZERO); continue; }
           if (e.d !== undefined) { D.copy(e.dir); Q.copy(dripLead[e.d]).addScaledVector(D, dripR[e.d] * 0.92); }
           else { D.copy(e.dir); surface(bodyPos[e.b], D, Q); }
@@ -289,16 +324,34 @@ export default {
           N.copy(camLocal).sub(Q).normalize();
           const fd = N.dot(D); if (fd < 0.35) N.addScaledVector(D, 0.35 - fd).normalize();
           if (keep) N.lerp(STARE, k).normalize();
+          if (woke && (keep || second)) fromAngles(yawOf(STARE) + woke.yaw, pitchOf(STARE) + woke.pitch, N);
           faceQuat(N, q);
           P.copy(Q).addScaledVector(D, lerp(-ER * 1.6, -ER * 0.35, up) + (keep ? k * ER * 0.25 : 0));
-          const lid = keep ? lerp(clamp01((t - e.open) / 0.6), 0.7, k) : clamp01((t - e.open) / 0.6) * (1 - slow(0, 0.3, k));
-          const es = keep ? lerp(1, 1.35, k) : 1;
+          let lid = keep ? lerp(clamp01((t - e.open) / 0.6), 0.7, k) : clamp01((t - e.open) / 0.6) * (1 - slow(0, 0.3, k));
+          let es = keep ? lerp(1, 1.35, k) : 1;
+          if (woke && keep) { lid += 0.22 * woke.wake; es *= 1 + 0.04 * woke.wake; }
+          if (second) { lid = 0.3 * smooth(0.6, 1, woke.wake); es = 1.1; }
+          // never into the folded door
+          kit.keepOut(Q.copy(P), ER * es * 1.42 + 0.006); P.copy(Q);
+          if (keep) keptAt.copy(P);
           m4.compose(P, q, sc.set(ER * es, ER * es * lerp(0.08, 0.92, lid * lid * (3 - 2 * lid)), ER * 0.42)); iris.setMatrixAt(i, m4);
           P.addScaledVector(N, ER * 0.3); m4.compose(P, q, sc.set(ER * es * 0.16, ER * es * 0.7 * lid, ER * es * 0.2)); slit.setMatrixAt(i, m4);
           P.addScaledVector(N, -ER * 0.3);
           m4.compose(P, q, sc.set(ER * es * 1.12, ER * es * 1.12, ER * es * 0.9)); rim.setMatrixAt(i, m4);
         }
         iris.instanceMatrix.needsUpdate = slit.instanceMatrix.needsUpdate = rim.instanceMatrix.needsUpdate = true;
+      },
+
+      // The static form re-posed every frame with the pointer's pull added, so it ends exactly there.
+      look(s) {
+        if (s.t <= s.dt + 1e-6) lagged.copy(s.pointer); else lagged.lerp(s.pointer, 1 - Math.exp(-s.dt * 0.7));
+        // the kept eye sits low on the puddle's front: aim from there
+        N.copy(s.pointer).sub(keptAt).normalize();
+        const dy = Math.max(-0.6, Math.min(0.6, yawOf(N) - yawOf(STARE)));
+        const dp = Math.max(-0.35, Math.min(0.45, pitchOf(N) - pitchOf(STARE)));
+        const g = eyeAim.update(dy, dp, s);
+        woke = { wake: s.wake, at: lagged, yaw: g.yaw, pitch: g.pitch };
+        try { this.update({ phase: 'static', settle: 1, t: 0, dt: s.dt }); } finally { woke = null; }
       },
     };
   },

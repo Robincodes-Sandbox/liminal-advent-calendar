@@ -1,8 +1,9 @@
 /* Day 1: a knot of tentacles round an eye. The eye opens first, already looking at you. Then the
  * tentacles feel their way out of the opening, slowly, and lay themselves over the front of the
  * calendar. Everything stops for a beat; then, in a few frames, every tentacle is somewhere else.
- * They carry on as if nothing happened, and draw back in.
- * Static form: seven short coiled stubs round an eye that stays half open. */
+ * They carry on as if nothing happened, and draw back in the way they came.
+ * Static form: seven short coiled stubs round an eye that stays half open.
+ * Woken by the pointer: the eye turns to it and opens a little further, and the stubs lean after it. */
 
 const COUNT = 7;
 const POINTS = 14;       // control points per tentacle
@@ -114,8 +115,10 @@ export default {
       return v.set(x, y, arm.thick + 0.012 + lift);
     }
 
-    function poseArm(arm, t, mt, live) {
-      const reach = ease.inOutCubic(clamp01((t - arm.delay) / 2.0));
+    // `back` draws the tentacle in along its own path (over the lip, then down its line to the root);
+    // only once it is all inside does it curl into its stub, `live` going from 1 to 0.
+    function poseArm(arm, t, mt, back, live) {
+      const reach = ease.inOutCubic(clamp01((t - arm.delay) / 2.0)) * (1 - back);
       const total = (inLen(arm) + arm.out) * lerp(0.08, 1, reach);
       for (let k = 0; k < POINTS; k++) {
         livePoint(arm, (k / (POINTS - 1)) * total, mt, at);
@@ -124,6 +127,9 @@ export default {
       // never through the walls, the face or the door
       for (let k = 1; k < POINTS; k++) kit.keepOut(arm.pts[k], arm.radius(k / (POINTS - 1)) + 0.01);
       arm.m.setPoints(arm.pts);
+      placeSuckers(arm);
+    }
+    function placeSuckers(arm) {
       // suckers along the underside
       for (let s = 0; s < SUCKERS; s++) {
         const u = 0.14 + (s / (SUCKERS - 1)) * 0.66;
@@ -138,13 +144,21 @@ export default {
     }
     for (const arm of arms) coilPose(arm);
 
+    // Woken: the eye's stare, then the stubs' slower lean after it.
+    const eyeAim = kit.follow({ hold: 0.5, cut: 0.75, rate: 1.0 });
+    const armAim = kit.follow({ hold: 0.9, cut: 0.5, rate: 0.7 });
+    const eyeAt = new THREE.Vector3(0, 0, backZ + 0.08), tip = new THREE.Vector3(), lagged = new THREE.Vector3();
+
     return {
       root,
       update(s) {
         const live = 1 - ease.inOutCubic(s.settle);
         const t = s.phase === 'static' ? 0 : s.t;
         const mt = motionTime(t);
-        for (const arm of arms) poseArm(arm, t, mt, live);
+        // draw back in over the first two thirds of the settle, curl up over the last third
+        const back = ease.inOutCubic(clamp01(s.settle / 0.62));
+        const uncurl = 1 - ease.inOutCubic(clamp01((s.settle - 0.6) / 0.4));
+        for (const arm of arms) poseArm(arm, t, mt, back, uncurl);
         // The eye opens slowly before anything else moves, and looks straight out. When the
         // tentacles jump it is suddenly looking past you, over your left shoulder, for a moment.
         const opened = smooth(0.0, 0.9, t);
@@ -155,6 +169,35 @@ export default {
         lidTop.rotation.x = -open * 0.75;
         lidBot.rotation.x = Math.PI + open * 0.75;
         eye.scale.setScalar(lerp(0.85, 1, live));
+      },
+
+      // Posed from the static form every frame, so it settles back to it exactly.
+      look(s) {
+        const p = s.pointer;
+        const yaw = Math.max(-0.55, Math.min(0.55, Math.atan2(p.x - eyeAt.x, p.z - eyeAt.z)));
+        const pitch = Math.max(-0.45, Math.min(0.45, Math.atan2(p.y - eyeAt.y, Math.hypot(p.x - eyeAt.x, p.z - eyeAt.z))));
+        const g = eyeAim.update(yaw, pitch, s);
+        look.rotation.set(-g.pitch, g.yaw, 0);
+        const open = 0.5 + 0.2 * s.wake;
+        lidTop.rotation.x = -open * 0.75;
+        lidBot.rotation.x = Math.PI + open * 0.75;
+        eye.scale.setScalar(0.85 * (1 + 0.03 * s.wake));
+        // the stubs lean their tips towards the pointer and reach a few percent further
+        const lean = armAim.update(1, 0, s).yaw;   // held, a step, then slowly all the way
+        if (s.t <= s.dt + 1e-6) lagged.copy(p); else lagged.lerp(p, 1 - Math.exp(-s.dt * 0.8));
+        for (const arm of arms) {
+          for (let k = 0; k < POINTS; k++) {
+            const f = Math.pow(k / (POINTS - 1), 1.5);
+            const c = arm.coil[k];
+            tip.set(lagged.x - c.x, lagged.y - c.y, 0);
+            const len = tip.length();
+            if (len > 1e-4) tip.multiplyScalar((Math.min(len, 0.07) / len) * lean);
+            arm.pts[k].copy(c).addScaledVector(tip, f).addScaledVector(at.subVectors(c, arm.base), 0.05 * s.wake);
+            if (k > 0) kit.keepOut(arm.pts[k], arm.radius(k / (POINTS - 1)) + 0.01);
+          }
+          arm.m.setPoints(arm.pts);
+          placeSuckers(arm);
+        }
       },
     };
   },
