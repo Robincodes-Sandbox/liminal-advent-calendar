@@ -1,11 +1,11 @@
 /* The calendar itself: a bevelled box with a front panel cut with 24 holes, a tray behind each
  * hole, and a hinged door in each. The box is old riveted iron, rusted through; the doors are
- * sea-blasted boards still carrying faded, flaking paint in the palette colours, numbers in Inter
- * Tight painted over them (materials in world/weathered.js). */
+ * sea-blasted boards still carrying faded, flaking paint in the palette colours, numbers in IM Fell
+ * English SC painted over them (materials in world/weathered.js, their relief in relief.js). */
 import * as THREE from 'three/webgpu';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { uv, smoothstep, vec2, vec3, float, positionLocal, normalLocal, abs, min, max, attribute, uniform, color, length } from 'three/tsl';
-import { seaWood, rustIron } from '../world/weathered.js';
+import { seaWood, rustIron, planarST } from '../world/weathered.js';
 import { DOORS, BOX_W, BOX_H, DEPTH, PANEL, holeOf } from './layout.js';
 import { PALETTE } from '../horrors/kit.js';
 import { buildFoldingDoor, BOARD_T, boardCount } from './folding.js';
@@ -94,7 +94,7 @@ export function buildBox() {
   });
   const inX = BOX_W / 2 - 0.24, inY = BOX_H / 2 - 0.24;
   const panelMat = rustIron({
-    st: positionLocal.xy, seed: 1, edge: frontEdge(),
+    st: planarST(), seed: 1, edge: frontEdge(), front: smoothstep(0.75, 0.95, abs(normalLocal.z)),
     rivetRows: [
       { y: inY, a0: -inX, a1: inX, step: (2 * inX) / 22 },
       { y: -inY, a0: -inX, a1: inX, step: (2 * inX) / 22 },
@@ -114,12 +114,12 @@ export function buildBox() {
   const wallDepth = DEPTH + PANEL_BACK - BEVEL * 2;
   const walls = new THREE.Mesh(
     new THREE.ExtrudeGeometry(wallShape, { depth: wallDepth, bevelEnabled: true, bevelThickness: BEVEL, bevelSize: BEVEL * 0.6, bevelSegments: 2, curveSegments: 6 }),
-    rustIron({ st: vec2(positionLocal.x.add(positionLocal.z), positionLocal.y), seed: 2, edge: frontEdge().mul(0.6), darken: 0.15 }),
+    rustIron({ st: planarST(), seed: 2, edge: frontEdge().mul(0.6), darken: 0.15 }),
   );
   walls.position.z = -DEPTH + BEVEL;
   walls.castShadow = walls.receiveShadow = true;
   group.add(walls);
-  const back = new THREE.Mesh(new RoundedBoxGeometry(BOX_W, BOX_H, 0.12, 3, 0.05), rustIron({ st: positionLocal.xy, seed: 3, darken: 0.3 }));
+  const back = new THREE.Mesh(new RoundedBoxGeometry(BOX_W, BOX_H, 0.12, 3, 0.05), rustIron({ st: planarST(), seed: 3, darken: 0.3 }));
   back.position.z = -DEPTH + 0.06;
   back.castShadow = back.receiveShadow = true;
   group.add(back);
@@ -129,7 +129,7 @@ export function buildBox() {
   // performing and for the newest open door, dim in the older ones (the director sets `lamp`).
   const LAMP = color('#EFD98E');
   const trayMatFor = (lamp, hh) => {
-    const m = rustIron({ st: vec2(positionLocal.x.add(positionLocal.z.mul(0.7)), positionLocal.y.add(positionLocal.z.mul(0.4))), seed: 4, streak: 0.4, darken: 0.1 });
+    const m = rustIron({ st: planarST(), seed: 4, streak: 0.4, darken: 0.1, depth: 0.018 });
     m.side = THREE.BackSide;
     const toLamp = positionLocal.sub(vec3(0, hh / 2, CAVITY / 2 - 0.18));
     const fall = float(1).div(float(1).add(length(toLamp).div(0.42).pow(2)));
