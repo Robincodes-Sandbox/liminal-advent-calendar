@@ -71,12 +71,16 @@ export function makePipeline(renderer, scene, camera, tierName = 'high') {
   scenePass.getTexture('diffuseColor').type = THREE.UnsignedByteType;
   scenePass.getTexture('normal').type = THREE.UnsignedByteType;
 
-  // ?off=shafts,bloom,denoise switches a stage off, for measuring what it costs
+  // ?off=shafts,bloom,denoise,beam,grade,traa switches a stage off, for measuring what it costs
   const params = new URLSearchParams(location.search);
   const off = new Set((params.get('off') || '').split(','));
 
   const sceneNormal = sample((uv) => unpackRGBToNormal(normalTex.sample(uv)));
   const gi = ssgi(colourTex, depthTex, sceneNormal, camera);
+  // SSGI at half resolution: at 1512x945 DSF 2, tier high, mean frame 34.9 ms to 20.8 ms, p95
+  // 52.7 to 36.3 (3 interleaved rounds), mean pixel difference 0.5/255. ?ssgi=1 restores full.
+  const giScale = params.has('ssgi') ? +params.get('ssgi') : 0.5;
+  gi.resolutionScale = giScale;
   gi.radius.value = 6;
   gi.giIntensity.value = 4;
   gi.aoIntensity.value = 1.1;
@@ -145,8 +149,8 @@ export function makePipeline(renderer, scene, camera, tierName = 'high') {
   const mapped = vec4(grade(shoulder(composed.rgb.mul(exposure), outputWhite), gradeAmount), 1);
 
   // TRAA resolves in display space, where its variance clip sees what the eye sees.
-  const aa = traa(mapped, depthTex, velocityTex, camera);
-  pipeline.outputNode = aa;
+  const aa = off.has('traa') ? null : traa(mapped, depthTex, velocityTex, camera);
+  pipeline.outputNode = aa || mapped;
   // ?debug=shafts|gi|ao shows one buffer on its own
   const dbg = params.get('debug');
   if (dbg === 'shafts') pipeline.outputNode = vec4(air.r.mul(0.05), air.g.mul(0.01), 0, 1);
