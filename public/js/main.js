@@ -8,6 +8,7 @@ import { makeDirector, loadOpened, LAMP_OLD } from './calendar/doors.js';
 import { DOORS, BOX_W, BOX_H } from './calendar/layout.js';
 import { makeAdapter } from './render/adapt.js';
 import { makePipeline } from './render/pipeline.js';
+import { makePrecompiler } from './render/precompile.js';
 import { buildVoid } from './world/void.js';
 import { buildElders } from './world/elders.js';
 import { beamLight } from './world/lighthouse.js';
@@ -88,14 +89,11 @@ const today = new Date();
 const allowAll = params.has('all') || today.getMonth() !== 11;
 const allowed = (day) => allowAll || day <= today.getDate();
 
+let precompile = null;
 const director = makeDirector({
   doors,
-  // Off by default: compiling against the scene pass made invalid pipelines (colour target without output). ?precompile to experiment.
-  compile: !params.has('precompile') ? null : async (obj) => {
-    const sp = pipe.scenePass, prevT = renderer.getRenderTarget(), prevM = renderer.getMRT();
-    renderer.setRenderTarget(sp.renderTarget); renderer.setMRT(sp.getMRT());
-    try { await renderer.compileAsync(obj, camera, scene); } finally { renderer.setRenderTarget(prevT); renderer.setMRT(prevM); }
-  },
+  // A horror's pipelines are built before its first draw (render/precompile.js); ?nocompile to compare.
+  compile: params.has('nocompile') ? null : (root, anchor) => (precompile && frames.length ? precompile(root, anchor) : undefined),
   onEvent(e) {
     if (e.type === 'open') live.textContent = `Day ${e.day}: ${e.name}.`;
     updateCount();
@@ -113,6 +111,7 @@ updateCount();
 const tierParam = params.get('tier');
 const coarse = matchMedia('(pointer: coarse)').matches;
 const pipe = makePipeline(renderer, scene, camera, tierParam || (coarse ? 'medium' : 'high'));
+precompile = makePrecompiler(renderer, { scenePass: pipe.scenePass, scene, camera });
 window.__progress?.(0.8);
 
 // Pointer: turn the box, hover and click doors.

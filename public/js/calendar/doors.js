@@ -83,11 +83,12 @@ export function makeDirector({ doors, onEvent = () => {}, compile = null }) {
     let h;
     try { h = mod.build(kit); } catch (e) { console.error(`day ${r.day} build:`, e); h = placeholder.build(kit); r.module = placeholder; }
     r.module = r.module || mod;
+    // Build its GPU pipelines before it is drawn: compiled on first draw they stalled the page 300-900 ms.
+    // The director only sees the horror once they are ready (render/precompile.js).
+    if (compile) { try { await compile(h.root, d.anchor); } catch (e) { console.warn(`day ${r.day} precompile:`, e); } }
     r.kit = kit;
     r.horror = h;
     r.presentFor = Math.min(5, Math.max(3, mod.presentFor || 4));
-    // Build its GPU pipelines before it is drawn: compiled on first draw they stalled the page 300-900 ms.
-    if (compile) { try { await compile(h.root); } catch (e) { console.warn(`day ${r.day} precompile:`, e); } }
     d.anchor.add(h.root);
   }
 
@@ -117,7 +118,7 @@ export function makeDirector({ doors, onEvent = () => {}, compile = null }) {
       pose(r, 'static', r.presentFor + SETTLE_TIME, 0);
       r.frozen = true;
     } else {
-      r.t = -HORROR_DELAY;
+      r.t = Math.min(0, r.doorT - HORROR_DELAY); // the swing ran on while it compiled
       onEvent({ type: 'open', day, name: r.module.name });
     }
     opened.add(day); saveOpened(opened);
