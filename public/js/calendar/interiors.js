@@ -1,0 +1,724 @@
+/* The inside of each door. Every tray gets an interior when its horror is built (on open, or on a
+ * hover prefetch), never at startup. Two families:
+ *
+ * Dressed: the box is a small room. Its walls, floor and ceiling take one procedural surface (tiles,
+ * wet plaster, wallpaper over rust, ship's planking, two-tone paint) and it holds a few simple props
+ * (a pipe, a bulb on a cord, a shelf of jars, a chair, a picture, standing water). The tray's own
+ * iron is hidden behind the liner.
+ *
+ * Beyond: the back of the box is gone and the opening looks into a space far larger than the box. The
+ * space is drawn on one card behind the tray, ray-traced in the card's shader from the camera through
+ * the opening, so it has true parallax and costs one draw call. Each fragment is kept only if its ray
+ * passes through the door's opening (maskNode), and its depth is pressed into the thin slice just
+ * behind the tray's back plane (depthNode), so the tray walls, the folded door and the horror all
+ * cover it, it never shows through anything else, and a neighbouring door's space cannot reach it.
+ * No stencil: the scene pass's depth texture has none, and SSGI and TRAA read that pass.
+ *
+ * Contact: kit.interior.props lists the props a horror can reach, in horror units, and
+ * kit.interior.touch(p, pressure) presses on whatever is near p (a bulb swings, jars rattle, water
+ * rings). The director also forwards every kit.touch here. docs/HORROR-CONTRACT.md, Interior. */
+import * as THREE from 'three/webgpu';
+import {
+  float, vec2, vec3, vec4, color, uniform, mix, smoothstep, clamp, abs, min, max, fract, floor, sin, cos,
+  length, normalize, dot, cross, exp, sign, atan, select, mx_noise_float, hash, time, fwidth,
+  positionLocal, normalLocal, positionWorld, positionView, cameraPosition, cameraNear, cameraFar,
+  viewZToPerspectiveDepth, normalViewGeometry, faceDirection, mrt, packNormalToRGB,
+} from 'three/tsl';
+import { planarST } from '../world/weathered.js';
+
+/* ---------------------------------------------------------------- shared nodes */
+
+/** A crisp step at edge, antialiased over about a pixel of x. */
+const crisp = (edge, x) => { const w = fwidth(x).mul(0.75).max(1e-5); return smoothstep(float(edge).sub(w), float(edge).add(w), x); };
+const noise = (p3) => mx_noise_float(p3);
+// TSL's hash takes the integer part of a non-negative seed, so cells are shifted positive and chained
+const hash2 = (c, salt = 0) => hash(hash(c.x.add(8192 + salt * 131)).mul(65536).add(c.y.add(8192)));
+const hash3 = (c, salt = 0) => hash(hash2(c, salt).mul(65536).add(c.z.add(8192)));
+
+/** A view-space normal bumped by the height field h (metres), from screen derivatives. */
+function bump(h, k = 1) {
+  const N = normalViewGeometry.mul(faceDirection).normalize();
+  const dpx = positionView.dFdx(), dpy = positionView.dFdy();
+  const hk = h.mul(k), hx = hk.dFdx(), hy = hk.dFdy();
+  const r1 = cross(dpy, N), r2 = cross(N, dpx);
+  const det = dot(dpx, r1);
+  return abs(det).mul(N).sub(sign(det).mul(r1.mul(hx).add(r2.mul(hy)))).normalize();
+}
+
+const IRON = color('#3B3633'), IRON_DARK = color('#25211F');
+const RUST_DEEP = color('#5C2E1E'), RUST = color('#86432A'), RUST_PALE = color('#B0703F');
+
+/** Rust in three tones, for wherever a surface has come away from the iron behind it. */
+const rustUnder = (st, seed) => {
+  const b = noise(vec3(st.mul(9), seed)).add(noise(vec3(st.mul(23), seed + 3)).mul(0.4));
+  return mix(mix(RUST_DEEP, RUST, crisp(0.0, b)), RUST_PALE, crisp(0.45, b).mul(0.7));
+};
+
+/* ---------------------------------------------------------------- surfaces
+ * Each takes { st: face coordinates in metres, P: box-local position in metres (centre origin),
+ * n: box-local normal, size: {w, h, d} in metres } and returns { col, rough, h, wet }. Faces: the
+ * floor is n.y < -0.5 (a BackSide box), the ceiling n.y > 0.5, the back n.z < -0.5. */
+
+const faces = (n) => ({
+  floor: n.y.lessThan(-0.5).select(1, 0), ceil: n.y.greaterThan(0.5).select(1, 0),
+  wall: abs(n.y).lessThan(0.5).select(1, 0),
+});
+
+const SURFACES = {
+  /** Glazed tiles gone yellow, grout black with damp, rust bleeding from the joints, a few tiles
+   * gone; a brown tidemark a hand above the standing water. opts: tile, waterY (metres above the
+   * floor), tileHex, groutHex. */
+  tiles({ st, P, n, size }, { tile = 0.085, waterY = 0.3, tileHex = '#C7C2AE', groutHex = '#34312B', seed = 1 } = {}) {
+    const F = faces(n);
+    const pitch = mix(float(tile), float(tile * 1.6), F.floor);
+    const g = st.div(pitch).add(vec2(0, F.floor.mul(0.5)));
+    const id = floor(g), f = fract(g);
+    const e = min(min(f.x, float(1).sub(f.x)), min(f.y, float(1).sub(f.y)));
+    const grout = float(1).sub(crisp(0.055, e));
+    const hv = hash2(id, seed);
+    const gone = hv.greaterThan(0.955).select(1, 0);
+    const y0 = P.y.add(size.h / 2);
+    let col = color(tileHex).mul(hv.mul(0.16).add(0.86));
+    // crazing and grime, heavier low down
+    const grime = noise(vec3(st.mul(3.2), seed + 2)).mul(0.5).add(0.5).mul(smoothstep(0.9, 0.0, y0.div(size.h)).mul(0.6).add(0.25));
+    col = mix(col, color('#6E6450'), grime.mul(0.55));
+    // rust running down from the joints
+    const run = noise(vec3(st.x.mul(38), st.y.mul(1.4), seed + 5)).mul(0.5).add(0.5);
+    const bleed = crisp(0.72, run).mul(F.wall);
+    col = mix(col, RUST, bleed.mul(0.45));
+    // the tidemark and the stain below it
+    const mark = smoothstep(waterY + 0.17, waterY + 0.12, y0).mul(smoothstep(waterY + 0.02, waterY + 0.08, y0));
+    col = mix(col, color('#4F3A26'), mark.mul(0.7).mul(F.wall));
+    col = mix(col, color('#2E2A22'), smoothstep(waterY + 0.1, waterY - 0.02, y0).mul(F.wall).mul(0.6));
+    col = mix(col, color(groutHex), grout);
+    col = mix(col, rustUnder(st, seed), gone);
+    col = mix(col, col.mul(0.55), F.floor.add(F.ceil.mul(0.4)));
+    const h = float(1).sub(grout).sub(gone).max(0).mul(0.004);
+    const rough = mix(mix(float(0.22), float(0.85), grout), float(0.9), gone);
+    return { col, rough, h };
+  },
+
+  /** Wet lime plaster in a cellar: rising damp in a darker tide with a salt bloom along its edge,
+   * hairline cracks, a patch fallen away to the iron. Flagstones underfoot. */
+  plaster({ st, P, n, size }, { baseHex = '#8A8170', dampHex = '#4F4A3F', seed = 2 } = {}) {
+    const F = faces(n);
+    const y0 = P.y.add(size.h / 2);
+    const nb = noise(vec3(st.mul(1.7), seed)).add(noise(vec3(st.mul(5.3), seed + 1)).mul(0.35));
+    let col = color(baseHex).mul(nb.mul(0.08).add(0.95));
+    const dampLine = float(size.h * 0.42).add(nb.mul(size.h * 0.18));
+    const damp = smoothstep(dampLine.add(0.03), dampLine.sub(0.05), y0).mul(F.wall);
+    col = mix(col, color(dampHex), damp.mul(0.85));
+    const bloom = crisp(0.0, y0.sub(dampLine).add(0.01)).mul(crisp(0.0, dampLine.add(0.045).sub(y0))).mul(F.wall);
+    col = mix(col, color('#D6D0BD'), bloom.mul(noise(vec3(st.mul(40), seed + 4)).mul(0.3).add(0.6)));
+    const cr = abs(noise(vec3(st.mul(2.4), seed + 7)));
+    const crack = float(1).sub(crisp(0.018, cr)).mul(crisp(0.15, noise(vec3(st.mul(0.9), seed + 9)).mul(0.5).add(0.5)));
+    col = mix(col, color('#2A2620'), crack.mul(0.8));
+    const fall = crisp(0.62, noise(vec3(st.mul(1.1), seed + 11)).mul(0.5).add(0.5)).mul(F.wall);
+    col = mix(col, rustUnder(st, seed), fall);
+    // flags on the floor, black seams
+    const fg = st.div(0.32), fid = floor(fg), ff = fract(fg);
+    const seam = float(1).sub(crisp(0.03, min(min(ff.x, float(1).sub(ff.x)), min(ff.y, float(1).sub(ff.y)))));
+    const flag = color('#4A463D').mul(hash2(fid, seed).mul(0.3).add(0.75));
+    col = mix(col, mix(flag, color('#1E1C18'), seam), F.floor);
+    col = mix(col, col.mul(0.6), F.ceil);
+    const h = float(0.003).mul(float(1).sub(fall)).sub(crack.mul(0.002)).sub(seam.mul(F.floor).mul(0.004));
+    const rough = mix(float(0.92), float(0.45), damp.add(F.floor.mul(0.5)).min(1));
+    return { col, rough, h };
+  },
+
+  /** Wallpaper over iron: a faded trellis with a small flower in each diamond, torn and curling,
+   * the rust showing where it has come away; a dark skirting; bare boards underfoot. */
+  wallpaper({ st, P, n, size }, { paperHex = '#77847F', motifHex = '#A3AB9E', seed = 3, pitch = 0.1 } = {}) {
+    const F = faces(n);
+    const y0 = P.y.add(size.h / 2);
+    const q = st.div(pitch);
+    const dA = abs(fract(q.x.add(q.y)).sub(0.5)), dB = abs(fract(q.x.sub(q.y)).sub(0.5));
+    const trellis = float(1).sub(crisp(0.035, min(dA, dB)));
+    const cell = fract(q.add(0.5)).sub(0.5);
+    const petal = crisp(0.0, float(0.15).sub(length(cell).add(cos(atan(cell.y, cell.x).mul(5)).mul(0.03))));
+    const motif = max(trellis.mul(0.7), petal);
+    let col = mix(color(paperHex), color(motifHex), motif);
+    // sun-fade and water rings
+    const blot = noise(vec3(st.mul(2.1), seed)).mul(0.5).add(0.5);
+    col = mix(col, color('#8E7F62'), smoothstep(0.55, 0.85, blot).mul(0.35));
+    // tears: more near the top and the corners
+    const tearField = noise(vec3(st.mul(2.6), seed + 3)).mul(0.5).add(0.5).add(y0.div(size.h).mul(0.22));
+    const torn = crisp(0.66, tearField).mul(F.wall);
+    const curl = crisp(0.6, tearField).mul(float(1).sub(torn)).mul(F.wall);
+    col = mix(col, color('#C2B79B'), curl);                       // the paper's pale back, curling
+    col = mix(col, rustUnder(st, seed), torn);
+    // skirting
+    const skirt = float(1).sub(crisp(0.075, y0)).mul(F.wall);
+    col = mix(col, color('#2B2420'), skirt);
+    // boards
+    const bw = st.y.div(0.09), bid = floor(bw);
+    const grain = noise(vec3(st.x.mul(1.2), bw.mul(6), seed + 6)).mul(0.5).add(0.5);
+    const board = color('#3C3026').mul(hash(bid.add(8192 + seed * 7)).mul(0.35).add(0.7)).mul(grain.mul(0.3).add(0.8));
+    const bseam = float(1).sub(crisp(0.05, abs(fract(bw).sub(0.5)).mul(-1).add(0.5)));
+    col = mix(col, mix(board, color('#141110'), bseam), F.floor);
+    col = mix(col, color('#5C5546'), F.ceil);
+    const h = curl.mul(0.006).add(skirt.mul(0.01)).sub(torn.mul(0.001)).sub(bseam.mul(F.floor).mul(0.003));
+    const rough = mix(float(0.8), float(0.9), torn);
+    return { col, rough, h };
+  },
+
+  /** Ship's planking, tarred seams, salt in the grain, round nail heads. */
+  planks({ st, P, n, size }, { woodHex = '#4D4237', seed = 4, board = 0.11 } = {}) {
+    const F = faces(n);
+    const bw = st.y.div(board), bid = floor(bw);
+    const grain = noise(vec3(st.x.mul(0.9), bw.mul(9), bid.add(seed))).mul(0.5).add(0.5);
+    let col = color(woodHex).mul(hash(bid.add(8192 + seed * 5)).mul(0.4).add(0.7)).mul(grain.mul(0.35).add(0.78));
+    const salt = crisp(0.55, noise(vec3(st.x.mul(14), st.y.mul(60), seed + 2)).mul(0.5).add(0.5));
+    col = mix(col, color('#B9B4A3'), salt.mul(0.25));
+    const sd = abs(fract(bw).sub(0.5)).mul(-1).add(0.5);
+    const seam = float(1).sub(crisp(0.04, sd));
+    col = mix(col, color('#0F0D0B'), seam);
+    const nails = fract(vec2(st.x.div(0.45).add(hash(bid.add(8192)).mul(0.3)), bw)).sub(vec2(0.5, 0.5));
+    const nail = float(1).sub(crisp(0.0, length(nails.mul(vec2(0.45 / board, 1))).sub(0.08)));
+    col = mix(col, RUST_DEEP, nail);
+    col = mix(col, col.mul(0.6), F.ceil);
+    const h = float(0.003).sub(seam.mul(0.003)).add(nail.mul(0.001));
+    return { col, rough: mix(float(0.86), float(0.6), nail), h };
+  },
+
+  /** Institutional two-tone paint, a dark stripe at the dado, chipped to rust, grime low down. */
+  paint({ st, P, n, size }, { lowHex = '#3D5A4F', highHex = '#ADA690', stripeHex = '#5E2620', dado = 0.45, seed = 5 } = {}) {
+    const F = faces(n);
+    const y0 = P.y.add(size.h / 2), d = float(size.h * dado);
+    let col = mix(color(lowHex), color(highHex), crisp(0.0, y0.sub(d)));
+    col = mix(col, color(stripeHex), crisp(0.0, y0.sub(d).add(0.012)).mul(crisp(0.0, d.add(0.012).sub(y0))));
+    const chip = crisp(0.7, noise(vec3(st.mul(6), seed)).mul(0.5).add(0.5).add(noise(vec3(st.mul(19), seed + 1)).mul(0.12)));
+    col = mix(col, color('#211E1A'), smoothstep(size.h * 0.5, 0.0, y0).mul(0.35).mul(F.wall));
+    col = mix(col, rustUnder(st, seed), chip);
+    col = mix(col, color('#2B2925'), F.floor);
+    col = mix(col, color('#6B675A'), F.ceil);
+    return { col, rough: mix(float(0.55), float(0.9), chip), h: float(0.002).mul(float(1).sub(chip)) };
+  },
+};
+
+/* ---------------------------------------------------------------- materials */
+
+/** The lamp's fall-off, as the tray has it: bright near the hidden lamp, a faint fill elsewhere. */
+function lampGlow(ctx, P) {
+  const fall = float(1).div(float(1).add(length(P.sub(ctx.lampWorld)).div(0.42).pow(2)));
+  return ctx.lampColour.mul(ctx.lamp).mul(fall.mul(0.85).add(0.1));
+}
+
+/** A lit material for the interior: colour, roughness and bump from a surface, glowing in the lamp. */
+function litMat(ctx, { col, rough, h = null, metal = 0, bumpK = 1, glow = 1.3, side = THREE.FrontSide }) {
+  const m = new THREE.MeshStandardNodeMaterial({ side });
+  m.colorNode = col;
+  m.roughnessNode = rough;
+  m.metalnessNode = float(metal);
+  if (h) m.normalNode = bump(h, bumpK);
+  m.emissiveNode = col.mul(lampGlow(ctx, positionWorld)).mul(glow);
+  return m;
+}
+
+/** Plain prop materials. */
+const ironMat = (ctx, seed = 1) => {
+  const st = planarST().mul(4);
+  const r = noise(vec3(st.mul(3), seed)).mul(0.5).add(0.5);
+  return litMat(ctx, { col: mix(IRON, RUST_DEEP, crisp(0.5, r)), rough: float(0.7), metal: 0.3 });
+};
+
+/* ---------------------------------------------------------------- props
+ * Built in metres in the interior's box frame (z = 0 at the panel front, the box from ctx.zf to
+ * ctx.zb), then listed for the horror in horror units. A prop that moves when touched has a spring
+ * with an axis; touch() adds to its speed. */
+
+function addProp(ctx, name, obj, at, reach, spring = null) {
+  ctx.w.add(obj);
+  const prop = { name, p: new THREE.Vector3().copy(at).multiplyScalar(ctx.u), r: reach * ctx.u, obj, spring };
+  ctx.props.push(prop);
+  return prop;
+}
+
+/** A swinging spring on an object's rotation: a = angle, v = speed. */
+const swing = (obj, axis, k = 9, damp = 1.2, gain = 1) => ({ obj, axis, k, damp, gain, a: 0, v: 0, base: obj.rotation[axis] });
+
+const PROPS = {
+  /** A run of iron pipe: along the back wall under the ceiling, an elbow, down a side wall. */
+  pipe(ctx, { side = 1, high = 0.12, r = 0.035, down = 0.7 } = {}) {
+    const { W, H, zb } = ctx;
+    const g = new THREE.Group();
+    const mat = ironMat(ctx, 3);
+    const run = new THREE.Mesh(new THREE.CylinderGeometry(r, r, W * 0.9, 12), mat);
+    run.rotation.z = Math.PI / 2;
+    run.position.set(0, H / 2 - high, zb + r + 0.02);
+    const drop = new THREE.Mesh(new THREE.CylinderGeometry(r, r, H * down, 12), mat);
+    drop.position.set(side * (W / 2 - r - 0.02), H / 2 - high - H * down / 2, zb + r + 0.02);
+    const elbow = new THREE.Mesh(new THREE.SphereGeometry(r * 1.25, 12, 8), mat);
+    elbow.position.set(side * (W / 2 - r - 0.02), H / 2 - high, zb + r + 0.02);
+    const flange = new THREE.Mesh(new THREE.CylinderGeometry(r * 1.5, r * 1.5, 0.02, 12), mat);
+    flange.rotation.z = Math.PI / 2;
+    flange.position.set(-side * W * 0.15, H / 2 - high, zb + r + 0.02);
+    for (const m of [run, drop, elbow, flange]) { m.castShadow = true; m.receiveShadow = true; g.add(m); }
+    return addProp(ctx, 'pipe', g, new THREE.Vector3(0, H / 2 - high, zb + r), W / 2);
+  },
+
+  /** A bare bulb on a cord from the ceiling, faintly lit; it swings when touched. */
+  bulb(ctx, { x = 0.3, z = 0.5, cord = 0.35 } = {}) {
+    const { H, zb, zf } = ctx;
+    const pivot = new THREE.Group();
+    const zz = zf + (zb - zf) * z;
+    pivot.position.set(x, H / 2, zz);
+    const cordM = new THREE.Mesh(new THREE.CylinderGeometry(0.004, 0.004, cord, 6), litMat(ctx, { col: color('#1A1816'), rough: float(0.6) }));
+    cordM.position.y = -cord / 2;
+    const bulbMat = new THREE.MeshStandardNodeMaterial({ roughness: 0.25 });
+    bulbMat.colorNode = color('#D9CBA0');
+    // a filament barely alive, flickering with the lamp
+    bulbMat.emissiveNode = color('#F1C77A').mul(ctx.lamp.mul(0.9).add(0.05)).mul(sin(time.mul(23)).mul(0.08).add(0.92));
+    const glass = new THREE.Mesh(new THREE.SphereGeometry(0.035, 16, 12), bulbMat);
+    glass.position.y = -cord - 0.03;
+    glass.scale.y = 1.25;
+    const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.02, 0.03, 10), ironMat(ctx, 5));
+    cap.position.y = -cord - 0.002;
+    pivot.add(cordM, cap, glass);
+    for (const m of [cordM, cap, glass]) m.castShadow = true;
+    return addProp(ctx, 'bulb', pivot, new THREE.Vector3(x, H / 2 - cord - 0.03, zz), 0.16, swing(pivot, 'z', 10, 0.6, 2.2));
+  },
+
+  /** Standing water: a black, still surface across the floor that rings where it is touched. */
+  water(ctx, { level = 0.3 } = {}) {
+    const { W, H, zb, zf } = ctx;
+    const D = zf - zb;
+    const rings = Array.from({ length: 4 }, () => uniform(new THREE.Vector4(0, 0, -100, 0)));
+    const P = positionLocal.xy; // plane local: x across, y = -z of the box
+    let h = noise(vec3(P.mul(6), time.mul(0.12))).mul(0.0006);
+    for (const u of rings) {
+      const age = time.sub(u.z), r = length(P.sub(u.xy));
+      const front = age.mul(0.42);
+      const live = smoothstep(front, front.sub(0.02), r).mul(exp(age.mul(-1.1))).mul(exp(r.mul(-4)));
+      h = h.add(sin(r.mul(90).sub(age.mul(38))).mul(live).mul(u.w).mul(0.0022));
+    }
+    const m = litMat(ctx, { col: color('#090B0B'), rough: float(0.06), h, bumpK: 1, glow: 0.6 });
+    const sheet = new THREE.Mesh(new THREE.PlaneGeometry(W, D), m);
+    sheet.rotation.x = -Math.PI / 2;
+    sheet.position.set(0, -H / 2 + level, (zb + zf) / 2);
+    sheet.receiveShadow = true;
+    let next = 0, last = -1;
+    const at = new THREE.Vector3();
+    const prop = addProp(ctx, 'water', sheet, new THREE.Vector3(0, -H / 2 + level, (zb + zf) / 2), Math.max(W, D) / 2);
+    prop.level = (-H / 2 + level) * ctx.u;
+    // touches within a few cm of the surface start a ring (at most one every 0.25 s)
+    prop.onTouch = (p, pressure, now, r = 0) => {
+      at.copy(p).multiplyScalar(1 / ctx.u);
+      if (Math.abs(at.y - (-H / 2 + level)) > 0.06 + r / ctx.u || now - last < 0.25) return false;
+      if (Math.abs(at.x) > W / 2 || at.z > zf || at.z < zb) return false;
+      last = now;
+      const u = rings[next++ % rings.length];
+      u.value.set(at.x, -(at.z - (zb + zf) / 2), now, Math.min(1, pressure));
+      return true;
+    };
+    return prop;
+  },
+
+  /** A wall shelf of specimen jars, dark glass with something pale in each; they rattle when touched. */
+  jars(ctx, { x = 0.6, y = 0.0, count = 5, width = 0.5 } = {}) {
+    const { zb } = ctx;
+    const g = new THREE.Group();
+    g.position.set(x, y, zb + 0.09);
+    const board = new THREE.Mesh(new THREE.BoxGeometry(width, 0.022, 0.16), litMat(ctx, { col: color('#3A2F25'), rough: float(0.85) }));
+    board.castShadow = board.receiveShadow = true;
+    g.add(board);
+    const glassMat = new THREE.MeshStandardNodeMaterial({ roughness: 0.15, metalness: 0 });
+    // dark green glass; a pale shape suspended in it
+    const pale = smoothstep(0.35, 0.0, length(positionLocal.mul(vec3(1, 0.55, 1)).sub(vec3(0, 0.1, 0))));
+    glassMat.colorNode = mix(color('#1C2A22'), color('#B9B49A'), pale.mul(0.7));
+    glassMat.emissiveNode = mix(color('#1C2A22'), color('#C9C3A2'), pale).mul(lampGlow(ctx, positionWorld)).mul(1.1);
+    const jar = new THREE.InstancedMesh(new THREE.CylinderGeometry(1, 1, 2, 14), glassMat, count);
+    jar.castShadow = true;
+    const r = (i) => 0.03 + 0.012 * Math.sin(i * 2.7 + 1);
+    const jarsAt = [];
+    const m4 = new THREE.Matrix4();
+    for (let i = 0; i < count; i++) {
+      const px = -width / 2 + width * (i + 0.5) / count, rad = r(i), hh = rad * (1.5 + 0.4 * Math.cos(i * 1.9));
+      jarsAt.push({ x: px, rad, hh, a: 0, v: 0 });
+      m4.makeScale(rad, hh, rad).setPosition(px, 0.011 + hh, 0);
+      jar.setMatrixAt(i, m4);
+    }
+    g.add(jar);
+    const prop = addProp(ctx, 'jars', g, new THREE.Vector3(x, y + 0.05, zb + 0.09), width / 2 + 0.12);
+    const q = new THREE.Quaternion(), s = new THREE.Vector3(), pos = new THREE.Vector3(), e = new THREE.Euler();
+    prop.step = (dt) => {
+      let moving = false;
+      for (let i = 0; i < count; i++) {
+        const j = jarsAt[i];
+        if (j.a === 0 && j.v === 0) continue;
+        j.v += (-60 * j.a - 4 * j.v) * dt; j.a += j.v * dt;
+        if (Math.abs(j.a) < 1e-4 && Math.abs(j.v) < 1e-3) { j.a = j.v = 0; }
+        q.setFromEuler(e.set(0, 0, j.a));
+        jar.setMatrixAt(i, m4.compose(pos.set(j.x - Math.sin(j.a) * j.hh, 0.011 + j.hh, 0), q, s.set(j.rad, j.hh, j.rad)));
+        moving = true;
+      }
+      if (moving) jar.instanceMatrix.needsUpdate = true;
+    };
+    prop.onTouch = (p, pressure) => {
+      for (let i = 0; i < count; i++) jarsAt[i].v += (i % 2 ? 1 : -1) * pressure * (1.2 + 0.4 * Math.sin(i * 5.1));
+    };
+    return prop;
+  },
+
+  /** A small upright chair, doll's-house size against the room, a little off square. It rocks. */
+  chair(ctx, { x = 0.3, z = 0.55, size = 0.36, turn = -0.5 } = {}) {
+    const { H, zb, zf } = ctx;
+    const pivot = new THREE.Group();
+    const zz = zf + (zb - zf) * z;
+    pivot.position.set(x, -H / 2, zz);
+    pivot.rotation.y = turn;
+    const mat = litMat(ctx, { col: color('#2E241D'), rough: float(0.7) });
+    const parts = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), mat, 8);
+    parts.castShadow = parts.receiveShadow = true;
+    const s = size, leg = 0.022 * s / 0.36 * 1.4, seatY = s * 0.5, m4 = new THREE.Matrix4();
+    const put = (i, px, py, pz, sx, sy, sz) => parts.setMatrixAt(i, m4.makeScale(sx, sy, sz).setPosition(px, py, pz));
+    const w = s * 0.46;
+    put(0, 0, seatY, 0, w, s * 0.05, w);
+    [[-1, -1], [1, -1], [-1, 1], [1, 1]].forEach(([a, b], i) => put(1 + i, a * (w / 2 - leg / 2), seatY / 2, b * (w / 2 - leg / 2), leg, seatY, leg));
+    put(5, -(w / 2 - leg / 2), seatY + s * 0.28, -(w / 2 - leg / 2), leg, s * 0.56, leg);
+    put(6, (w / 2 - leg / 2), seatY + s * 0.28, -(w / 2 - leg / 2), leg, s * 0.56, leg);
+    put(7, 0, seatY + s * 0.47, -(w / 2 - leg / 2), w, s * 0.12, leg * 0.8);
+    pivot.add(parts);
+    return addProp(ctx, 'chair', pivot, new THREE.Vector3(x, -H / 2 + seatY, zz), s * 0.9, swing(pivot, 'x', 30, 3, 0.6));
+  },
+
+  /** A small picture hung askew on the back wall, its glass gone dark. It swings on its nail. */
+  picture(ctx, { x = -0.2, y = 0.18, w = 0.22, h = 0.17, tilt = 0.12 } = {}) {
+    const { zb } = ctx;
+    const pivot = new THREE.Group();
+    pivot.position.set(x, y + h / 2 + 0.03, zb + 0.012);
+    pivot.rotation.z = tilt;
+    const frame = new THREE.Mesh(new THREE.BoxGeometry(w, h, 0.016), litMat(ctx, { col: color('#2C2219'), rough: float(0.6) }));
+    frame.position.y = -h / 2 - 0.03;
+    const pm = new THREE.MeshStandardNodeMaterial({ roughness: 0.12 });
+    // a portrait gone to a dark oval, a pale face-shape where the varnish has bloomed
+    const pu = positionLocal.xy.div(vec2(w * 0.8, h * 0.8));
+    const oval = smoothstep(0.42, 0.38, length(pu.mul(vec2(1.1, 0.85))));
+    const face = smoothstep(0.16, 0.1, length(pu.sub(vec2(0, 0.06)).mul(vec2(1.25, 0.95))));
+    pm.colorNode = mix(color('#14120F'), mix(color('#2B2A22'), color('#8F8873'), face), oval);
+    pm.emissiveNode = pm.colorNode.mul(lampGlow(ctx, positionWorld)).mul(1.2);
+    const pic = new THREE.Mesh(new THREE.PlaneGeometry(w * 0.8, h * 0.8), pm);
+    pic.position.set(0, -h / 2 - 0.03, 0.0085);
+    frame.castShadow = true;
+    pivot.add(frame, pic);
+    return addProp(ctx, 'picture', pivot, new THREE.Vector3(x, y, zb + 0.02), Math.max(w, h) * 1.3, swing(pivot, 'z', 14, 0.8, 1.6));
+  },
+};
+
+/* ---------------------------------------------------------------- beyond
+ * The card: a plane behind the tray, larger than the opening's view of it. Its shader works in the
+ * interior's metre frame: C the camera, Pp the fragment, both carried into that frame by one matrix. */
+
+const EPS = 1.2e-4; // the depth slice behind the tray back that the whole space is pressed into
+
+function portalCard(ctx, shade) {
+  const { W, H, zb, holeW, holeH } = ctx;
+  const toLocal = uniform(new THREE.Matrix4());
+  // F: the line of sight through the opening, following the eye slowly (about six seconds), so a
+  // quick lean shows parallax and the space then turns, unhurried, to face whoever is looking
+  const F = uniform(new THREE.Vector3(0, 0, -1)), C0 = uniform(new THREE.Vector3(0, 0, 26));
+  const cam = new THREE.Vector3(), aim = new THREE.Vector3();
+  let last = -1;
+  toLocal.onRenderUpdate(({ camera }) => {
+    toLocal.value.copy(ctx.w.matrixWorld).invert();
+    if (!camera) return;
+    cam.setFromMatrixPosition(camera.matrixWorld).applyMatrix4(toLocal.value);
+    aim.set(0, 0, zb).sub(cam).normalize();
+    const now = performance.now() / 1000, k = last < 0 ? 1 : 1 - Math.exp(-Math.min(0.1, now - last) / 6);
+    last = now;
+    F.value.lerp(aim, k).normalize();
+    C0.value.lerp(cam, k);
+  });
+  const C = toLocal.mul(vec4(cameraPosition, 1)).xyz;
+  const Pp = toLocal.mul(vec4(positionWorld, 1)).xyz;
+  const D = Pp.sub(C);
+  // where the ray crosses the panel's front face: inside the opening, or nothing
+  const t0 = C.z.div(C.z.sub(Pp.z));
+  const Q = C.add(D.mul(t0));
+  const m = new THREE.MeshBasicNodeMaterial();
+  m.fog = false;
+  m.maskNode = C.z.greaterThan(0).and(abs(Q.x).lessThan(holeW / 2)).and(abs(Q.y).lessThan(holeH / 2));
+  const { col, far } = shade({ C, D, R: D.normalize(), F, C0 });
+  m.colorNode = vec4(col, 1);
+  // pressed into the slice just behind the tray back: s is how far along the ray the back plane lies
+  const s = float(zb - 0.004).sub(C.z).div(Pp.z.sub(C.z));
+  m.depthNode = viewZToPerspectiveDepth(positionView.z.mul(s), cameraNear, cameraFar).add(far.clamp(0, 1).mul(EPS));
+  // a flat, camera-facing normal for SSGI and no colour to bounce: the space is not in the room
+  m.mrtNode = mrt({ normal: packNormalToRGB(vec3(0, 0, 1)), diffuseColor: vec4(0, 0, 0, 1) });
+  // just behind the tray's back and only a little larger: every ray that passes both the front
+  // opening and the open back lands on it, and with depth written per fragment nothing is culled early,
+  // so every pixel it covers runs the space
+  const card = new THREE.Mesh(new THREE.PlaneGeometry(W * 1.15 + 0.02, H * 1.15 + 0.02), m);
+  card.position.set(0, 0, zb - 0.05);
+  card.castShadow = card.receiveShadow = false;
+  card.frustumCulled = false;
+  ctx.w.add(card);
+  return card;
+}
+
+const BEYOND = {
+  /** The same box again behind its own back, and again, without end: the tray's walls run on, each
+   * box's rim a dark frame, each with its lamp at the top. The lamps go out one after another down
+   * the line and come back. A long way down, two small amber lights, sometimes. */
+  corridor(ctx, { eyesAt = 34, wide = 1.35, tall = 1.3 } = {}) {
+    const { W, H, zb, D: L0 } = ctx;
+    const hw = W / 2 * wide, hh = H / 2 * tall, L = L0 * 1.4, yb = hh * 0.78;
+    return portalCard(ctx, ({ C: Cw, D: Dw, F }) => {
+      // the run of boxes lies along F, the line of sight held from the first frame, so the eye looks
+      // straight down it; in this frame z still falls away from the back of the tray
+      const Rt = normalize(cross(F, vec3(0, 1, 0))), Up = cross(Rt, F), O = vec3(0, 0, zb);
+      const Co = Cw.sub(O);
+      const C = vec3(dot(Co, Rt), dot(Co, Up), float(zb).sub(dot(Co, F)));
+      const D = vec3(dot(Dw, Rt), dot(Dw, Up), dot(Dw, F).negate());
+      const dx = select(abs(D.x).lessThan(1e-5), float(1e-5), D.x), dy = select(abs(D.y).lessThan(1e-5), float(1e-5), D.y);
+      const tx = sign(dx).mul(hw).sub(C.x).div(dx), ty = sign(dy).mul(hh).sub(C.y).div(dy);
+      const t = min(tx, ty), Hp = C.add(D.mul(t));
+      const side = tx.lessThan(ty).select(1, 0);
+      const along = float(zb).sub(Hp.z).max(0);
+      const across = mix(Hp.x, Hp.y, side);
+      const k = along.div(L), seg = floor(k), f = fract(k);
+      // rust on iron, and at each join a raised rib whose front edge catches the light
+      const st = vec2(across, along);
+      const b = noise(vec3(st.mul(2.1), seg.mul(1.7))).add(noise(vec3(st.mul(6.5), seg)).mul(0.35));
+      let col = mix(mix(color('#5A514A'), RUST_DEEP, crisp(0.05, b)), RUST, crisp(0.5, b).mul(0.7));
+      col = mix(col, IRON_DARK, crisp(0.93, f));
+      col = mix(col, RUST_PALE, crisp(0.93, f).sub(crisp(0.955, f)).mul(0.7));
+      const wet = side.oneMinus().mul(Hp.y.lessThan(0).select(1, 0));
+      col = mix(col, col.mul(0.5), wet);
+      // each box has a bulb hanging near its ceiling; they go out in a slow wave down the line
+      const lampOf = (sg) => {
+        const wave = smoothstep(0.0, 0.1, fract(time.mul(0.031).sub(sg.mul(0.083))));
+        const dead = hash(sg.add(17)).greaterThan(0.8).select(0.04, 1);
+        const flick = sin(time.mul(hash(sg.add(3)).mul(30).add(9))).mul(0.07).add(0.93);
+        return wave.mul(dead).mul(flick);
+      };
+      const bulbAt = (sg) => vec3(0, yb, float(zb).sub(sg.add(0.5).mul(L)));
+      const fallTo = (p) => float(1).div(float(1).add(length(Hp.sub(p)).div(0.7).pow(2)));
+      const light = fallTo(bulbAt(seg)).mul(lampOf(seg)).add(fallTo(bulbAt(seg.add(1))).mul(lampOf(seg.add(1))))
+        .add(fallTo(bulbAt(seg.sub(1))).mul(lampOf(seg.sub(1))).mul(seg.greaterThan(0).select(1, 0))).mul(3.2).add(0.04);
+      const base = ctx.lamp.mul(0.35).add(0.65);
+      const Rn = D.normalize();
+      const dist = t.mul(length(D));
+      const fogAt = (z) => exp(float(zb).sub(z).max(0).mul(-0.04));
+      let lit = col.mul(ctx.lampColour.mul(base).mul(light)).mul(fogAt(Hp.z));
+      // the bulbs themselves: the one nearest where the ray passes their line, and its neighbours
+      const tl = C.x.mul(Rn.x).add(C.y.sub(yb).mul(Rn.y)).negate().div(Rn.x.mul(Rn.x).add(Rn.y.mul(Rn.y)).max(1e-8));
+      const zl = C.z.add(Rn.z.mul(tl));
+      const i0 = floor(float(zb).sub(zl).div(L));
+      const glowOf = (sg) => {
+        const p = bulbAt(sg), v = p.sub(C), tp = dot(v, Rn);
+        const r = length(v.sub(Rn.mul(tp)));
+        const g = smoothstep(0.035, 0.012, r).mul(3).add(exp(r.div(0.09).pow(2).negate()).mul(0.4));
+        return g.mul(lampOf(sg)).mul(tp.lessThan(dist).select(1, 0)).mul(sg.greaterThanEqual(0).select(1, 0)).mul(fogAt(p.z));
+      };
+      const glow = glowOf(i0).add(glowOf(i0.sub(1))).add(glowOf(i0.add(1)));
+      lit = lit.add(color('#F1C77A').mul(glow).mul(base));
+      // at the end of the light, two small points, a hand apart: something down there looking back
+      const E = vec3(0, hh * -0.25, float(zb).sub(eyesAt * L));
+      const eye = (o) => { const v = E.add(vec3(o, 0, 0)).sub(C); const te = dot(v, Rn); return smoothstep(0.035, 0.015, length(v.sub(Rn.mul(te)))).mul(te.lessThan(dist).select(1, 0)); };
+      const open = smoothstep(0.0, 0.03, fract(time.div(29)).sub(0.5)).mul(smoothstep(0.0, 0.03, float(0.82).sub(fract(time.div(29)))));
+      lit = lit.add(color('#E0A040').mul(eye(-0.09).add(eye(0.09)).mul(open).mul(1.6)));
+      return { col: lit, far: along.div(60 * L) };
+    });
+  },
+
+  /** A whole other sky inside the box: dense far stars, a dust lane across it, and a planet so
+   * large that only its lit edge shows, low in the opening; a small dark moon in front. All of it
+   * ray-traced, so it shifts as the calendar leans. */
+  universe(ctx) {
+    return portalCard(ctx, ({ C, R, F, C0 }) => {
+      // seen from across the room the opening is about two degrees wide, so everything here is laid
+      // out in fractions of a degree around F, the line of sight through it
+      const Rt = normalize(cross(F, vec3(0, 1, 0))), Up = cross(Rt, F);
+      // stars: one per cell of a fine grid in direction space, most cells empty
+      const star = (K, keep, seed) => {
+        const g = R.mul(K), cell = floor(g), fr = fract(g).sub(0.5);
+        const hv = hash3(cell, seed);
+        const jit = vec3(hash3(cell, seed + 1), hash3(cell, seed + 2), hash3(cell, seed + 3)).sub(0.5).mul(0.5);
+        const d = length(fr.sub(jit));
+        const px = fwidth(g.x).add(fwidth(g.y)).mul(0.7).max(0.03);
+        const on = smoothstep(px.add(0.05), float(0), d).mul(hv.greaterThan(1 - keep).select(1, 0));
+        const tw = sin(time.mul(hash3(cell, seed + 4).mul(2).add(0.4)).add(hv.mul(40))).mul(0.3).add(0.7);
+        const tone = mix(color('#AFC3D9'), color('#E8C79A'), hash3(cell, seed + 5));
+        return tone.mul(on).mul(tw).mul(hv.sub(1 - keep).div(keep).mul(1.6).add(0.3));
+      };
+      let col = star(1400, 0.05, 1).add(star(520, 0.04, 11).mul(1.6));
+      // the dust lane, a band crossing the opening on a slant, dark along its middle and faintly lit
+      const axis = normalize(Up.mul(0.8).add(Rt.mul(0.6)));
+      const lat = dot(R, axis).sub(0.004);
+      const dn = noise(R.mul(260)).mul(0.5).add(noise(R.mul(800)).mul(0.25));
+      const band = exp(lat.add(dn.mul(0.004)).div(0.006).pow(2).negate());
+      col = col.mul(float(1).sub(band.mul(0.9)));
+      col = col.add(mix(color('#202B3A'), color('#4A2C22'), noise(R.mul(90)).mul(0.5).add(0.5)).mul(exp(lat.div(0.016).pow(2).negate())).mul(dn.mul(0.6).add(0.5)).mul(0.5));
+      // spheres, placed by direction and distance from where the eye first stood
+      const at = (down, right, dist) => C0.add(F.mul(Math.cos(Math.hypot(down, right))).sub(Up.mul(Math.sin(down))).add(Rt.mul(Math.sin(right))).normalize().mul(dist));
+      const sphere = (c, r) => {
+        const oc = C.sub(c), b = dot(oc, R), h = b.mul(b).sub(dot(oc, oc).sub(r * r));
+        const tHit = b.negate().sub(h.max(0).sqrt());
+        return { hit: h.greaterThan(0).and(tHit.greaterThan(0)), n: C.add(R.mul(tHit)).sub(c).normalize(), h, q: C.add(R.mul(b.negate())).sub(c).normalize() };
+      };
+      // the giant: a little wider than the opening, low and to the left, lit from behind and to the
+      // right so that only a crescent and its air show
+      const sun = normalize(F.mul(0.62).add(Up.mul(0.55)).add(Rt.mul(0.56)));
+      const aG = 0.034, distG = 900;
+      const G = sphere(at(0.026, -0.004, distG), distG * Math.sin(aG));
+      const lit = dot(G.n, sun);
+      const bands = sin(dot(G.n, Up).mul(13).add(noise(G.n.mul(5)).mul(1.6))).mul(0.5).add(0.5);
+      const surf = mix(color('#3A3027'), color('#A8987C'), bands.mul(0.6)).mul(smoothstep(-0.03, 0.35, lit)).mul(0.75);
+      const rimG = float(1).sub(abs(dot(G.n, R))).pow(4).mul(smoothstep(-0.25, 0.25, lit));
+      const gcol = surf.add(color('#8FA7C4').mul(rimG).mul(0.9)).add(color('#07080A'));
+      // the planet's air, a thin glow beyond the lit edge
+      const halo = exp(G.h.negate().max(0).sqrt().div(distG * aG * 0.12).negate()).mul(smoothstep(-0.1, 0.5, dot(G.q, sun)));
+      col = select(G.hit, gcol, col.add(color('#6E88AA').mul(halo).mul(0.6)));
+      // a small dark moon, high and to the right, with a hair of light along one side
+      const M = sphere(at(-0.008, 0.005, 300), 300 * 0.0024);
+      const mcol = color('#0E0D0C').add(color('#C9BEA6').mul(smoothstep(0.55, 0.9, dot(M.n, sun))).mul(1.1));
+      col = select(M.hit, mcol, col);
+      return { col, far: select(M.hit, float(0.4), float(1)) };
+    });
+  },
+};
+
+const pow09 = (seg) => float(0.9).pow(seg);
+
+/* ---------------------------------------------------------------- the 24 doors
+ * kind 'dressed': surface + options, props in order. kind 'beyond': the space. kind 'plain': the
+ * tray as it is, for a space specified in docs/HORROR-CONTRACT.md but not built yet. */
+
+export const INTERIORS = {
+  1: { kind: 'dressed', surface: ['tiles', { waterY: 0.36 }], props: [['water', { level: 0.36 }], ['pipe', { side: 1, high: 0.16, r: 0.045, down: 0.75 }], ['bulb', { x: 0.62, z: 0.55, cord: 0.55 }]] },
+  2: { kind: 'dressed', surface: ['plaster', {}], props: [['jars', { x: 0.5, y: -0.24, count: 6, width: 0.62 }], ['pipe', { side: -1, high: 0.08, r: 0.028, down: 0.6 }]] },
+  3: { kind: 'dressed', surface: ['wallpaper', {}], props: [['picture', { x: -0.12, y: 0.06 }], ['chair', { x: 0.21, z: 0.42, size: 0.34, turn: -0.6 }]] },
+  4: { kind: 'beyond', space: ['corridor', {}] },
+  5: { kind: 'dressed', surface: ['planks', { woodHex: '#4A3F33', seed: 5 }], props: [] },
+  6: { kind: 'plain', spec: 'sky below' },
+  7: { kind: 'dressed', surface: ['paint', { lowHex: '#5A4A3C', highHex: '#B2AA93', seed: 7 }], props: [] },
+  8: { kind: 'plain', spec: 'cavern' },
+  9: { kind: 'dressed', surface: ['planks', { woodHex: '#3F3830', seed: 9, board: 0.14 }], props: [] },
+  10: { kind: 'plain', spec: 'open sea' },
+  11: { kind: 'dressed', surface: ['plaster', { baseHex: '#8F8A7A', dampHex: '#4C5048', seed: 11 }], props: [] },
+  12: { kind: 'dressed', surface: ['wallpaper', { paperHex: '#6E5F58', motifHex: '#94857A', seed: 12, pitch: 0.08 }], props: [] },
+  13: { kind: 'dressed', surface: ['paint', { lowHex: '#33474F', highHex: '#A9A48F', seed: 13 }], props: [] },
+  14: { kind: 'plain', spec: 'shaft' },
+  15: { kind: 'dressed', surface: ['planks', { woodHex: '#54483A', seed: 15, board: 0.09 }], props: [] },
+  16: { kind: 'dressed', surface: ['tiles', { waterY: 10, tileHex: '#9FB0A8', seed: 16 }], props: [] },
+  17: { kind: 'beyond', space: ['universe', {}] },
+  18: { kind: 'dressed', surface: ['wallpaper', { paperHex: '#5D6650', motifHex: '#7F8770', seed: 18 }], props: [] },
+  19: { kind: 'dressed', surface: ['tiles', { waterY: 0.12, seed: 19 }], props: [] },
+  20: { kind: 'dressed', surface: ['plaster', { baseHex: '#9A9080', seed: 20 }], props: [] },
+  21: { kind: 'plain', spec: 'drowned cathedral' },
+  22: { kind: 'dressed', surface: ['paint', { lowHex: '#4B3B36', highHex: '#A39C88', seed: 22 }], props: [] },
+  23: { kind: 'dressed', surface: ['planks', { woodHex: '#2F2A25', seed: 23 }], props: [] },
+  24: { kind: 'plain', spec: 'the void and its eye' },
+};
+
+/* ---------------------------------------------------------------- building */
+
+/**
+ * Build door d's interior. Returns { root, api, mount } or null for a plain tray. root goes under
+ * the door's anchor (horror units); mount() adds it and hides or opens the tray. Nothing is drawn
+ * until mount().
+ */
+export function buildInterior(day, d, spec = INTERIORS[day]) {
+  if (!spec || spec.kind === 'plain' || !d.tray) return null;
+  const tray = d.tray, prm = tray.geometry.parameters;
+  const u = 1 / d.scale;
+  const root = new THREE.Group();
+  root.name = `interior-${day}`;
+  const w = new THREE.Group();          // metres, anchor-relative
+  w.scale.setScalar(u);
+  root.add(w);
+  const zc = tray.position.z;           // the tray's centre in the calendar frame; the anchor sits at z = 0
+  const lampWorld = uniform(new THREE.Vector3());
+  const ctx = {
+    day, w, u, W: prm.width, H: prm.height, D: prm.depth, zb: zc - prm.depth / 2, zf: zc + prm.depth / 2,
+    holeW: d.hole.w, holeH: d.hole.h, lamp: d.lamp, lampColour: d.lampColour, lampWorld, props: [],
+  };
+  lampWorld.onRenderUpdate(() => { lampWorld.value.copy(d.lampAt); if (tray.parent) tray.parent.localToWorld(lampWorld.value); });
+
+  if (spec.kind === 'dressed') {
+    const [name, opts] = spec.surface;
+    const box = new THREE.BoxGeometry(ctx.W - 0.004, ctx.H - 0.004, ctx.D, 1, 1, 1);
+    const P = positionLocal, n = normalLocal;
+    const s = SURFACES[name]({ st: planarST(P, n), P, n, size: { w: ctx.W, h: ctx.H, d: ctx.D } }, opts);
+    const liner = new THREE.Mesh(box, litMat(ctx, { col: s.col, rough: s.rough, h: s.h, side: THREE.BackSide }));
+    liner.position.z = zc - 0.002;
+    liner.receiveShadow = true;
+    w.add(liner);
+    for (const [p, o] of spec.props) PROPS[p](ctx, o);
+  } else {
+    const [name, opts] = spec.space;
+    BEYOND[name](ctx, opts);
+  }
+
+  // contact: springs and per-prop handlers, stepped once a frame from the first draw that sees them
+  let lastT = -1;
+  const t0 = performance.now();
+  const props = ctx.props;
+  const step = () => {
+    const now = (performance.now() - t0) / 1000;
+    if (lastT < 0) { lastT = now; return; }
+    const dt = Math.min(0.05, now - lastT);
+    if (dt < 0.004) return;
+    lastT = now;
+    for (const p of props) {
+      const s = p.spring;
+      if (s && (s.a !== 0 || s.v !== 0)) {
+        s.v += (-s.k * s.a - s.damp * s.v) * dt; s.a += s.v * dt;
+        if (Math.abs(s.a) < 1e-4 && Math.abs(s.v) < 1e-3) s.a = s.v = 0;
+        s.obj.rotation[s.axis] = s.base + s.a;
+      }
+      if (p.step) p.step(dt);
+    }
+  };
+  const meshes = [];
+  root.traverse((o) => { if (o.isMesh) meshes.push(o); });
+  if (meshes.length) meshes[0].onBeforeRender = step;
+
+  const tmp = new THREE.Vector3();
+  const hits = {};
+  const api = {
+    kind: spec.kind,
+    /** The props a horror can reach: { name, p (horror units, the prop's centre), r (reach) }. */
+    props: props.map(({ name, p, r }) => ({ name, p, r })),
+    /**
+     * Press on whatever is near p (horror units) this frame. pressure 0..1; r is the pressing part's
+     * radius, so a part's centre can be passed. Call it every frame the contact lasts: each prop answers
+     * at most every 0.3 s (water every 0.25 s), so held contact reads as knocks, not a buzz.
+     */
+    touch(p, pressure = 1, r = 0) {
+      if (!(pressure > 0)) return;
+      const now = time.value ?? performance.now() / 1000;
+      for (const pr of props) {
+        const dist = Math.max(0, tmp.copy(p).distanceTo(pr.p) - r);
+        if (pr.name === 'water') {
+          if (pr.onTouch(p, pressure, now, r) !== false) hits.water = (hits.water || 0) + 1;
+          continue;
+        }
+        const wall = performance.now() / 1000;
+        if (dist >= pr.r || wall - (pr.last ?? -1) < 0.3) continue;
+        pr.last = wall;
+        hits[pr.name] = (hits[pr.name] || 0) + 1;
+        const k = pressure * (1 - dist / pr.r);
+        if (pr.onTouch) pr.onTouch(p, k, now);
+        if (pr.spring) pr.spring.v += k * pr.spring.gain * (p.x < pr.p.x ? 1 : -1);
+      }
+    },
+    /** How many touches each prop has answered so far, by name (for checks). */
+    hits,
+    /** The prop called name, or null. */
+    prop(name) { return api.props.find((x) => x.name === name) || null; },
+    /** Water level in horror units (y), or null if the room is dry. */
+    waterLevel: props.find((x) => x.name === 'water')?.level ?? null,
+  };
+
+  root.userData.interior = api; // for checks: scene.getObjectByName('interior-N').userData.interior
+
+  function mount() {
+    if (root.parent !== d.anchor) d.anchor.add(root);
+    if (spec.kind === 'dressed') tray.visible = false;
+    // beyond: drop the tray's back face (BoxGeometry draws px, nx, py, ny, pz, nz, 6 indices each)
+    else tray.geometry.setDrawRange(0, 24);
+  }
+  return { root, api, mount };
+}

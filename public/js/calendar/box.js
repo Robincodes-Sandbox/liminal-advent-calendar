@@ -179,6 +179,7 @@ export function buildBox() {
       doorFrame: { x: -o.w / 2 / scale, z: (-BOARD_T / 2 - 0.012) / scale, unit: 1 / scale },
       pickables: door.pickables,
     });
+    doors.get(d.day).tray = tray; // interiors.js lines it or opens its back
   }
 
   return { group, doors };

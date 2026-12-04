@@ -4,6 +4,7 @@
  * is handed. See docs/HORROR-CONTRACT.md. */
 import { Vector3, Matrix4, Ray, Box3, Color } from 'three/webgpu';
 import { makeKit, ease, smooth, clamp01 } from '../horrors/kit.js';
+import { buildInterior } from './interiors.js';
 import { ease as motion } from '../horrors/motion.js';
 import { BEAT, SIGNATURES, LOCKED, makeFx, clearFx, play, emits, lengthOf, makeDust } from './knocks.js';
 import { LAMP_HEX } from './box.js';
@@ -167,13 +168,18 @@ export function makeDirector({ doors, onEvent = () => {}, compile = null, allowe
     if (!r.prepP) {
       r.prepP = r.modP.then(async (mod) => {
         const d = doors.get(r.day);
-        const kit = makeKit({ day: r.day, cavity: d.cavity, fold: r.foldBox, touch: (p, pressure) => touch(r, p, pressure) });
+        // every contact also reaches the interior's props (interiors.js)
+        const kit = makeKit({ day: r.day, cavity: d.cavity, fold: r.foldBox, touch: (p, pressure) => { touch(r, p, pressure); kit.interior?.touch(p, pressure); } });
+        let inter = null;
+        try { inter = buildInterior(r.day, d); } catch (e) { console.error(`day ${r.day} interior:`, e); }
+        kit.interior = inter ? inter.api : null;
         let h;
         try { h = mod.build(kit); } catch (e) { console.error(`day ${r.day} build:`, e); h = placeholder.build(kit); mod = placeholder; }
         // Build its GPU pipelines before it is drawn: compiled on first draw they stalled the page 300-900 ms.
         // The director only sees the horror once they are ready (render/precompile.js).
+        if (compile && inter) { try { await compile(inter.root, d.anchor); } catch (e) { console.warn(`day ${r.day} interior precompile:`, e); } }
         if (compile) { try { await compile(h.root, d.anchor); } catch (e) { console.warn(`day ${r.day} precompile:`, e); } }
-        return { mod, kit, h };
+        return { mod, kit, h, inter };
       });
     }
     return r.prepP;
@@ -188,11 +194,12 @@ export function makeDirector({ doors, onEvent = () => {}, compile = null, allowe
 
   async function mount(r) {
     const d = doors.get(r.day);
-    const { mod, kit, h } = await prepare(r, true);
+    const { mod, kit, h, inter } = await prepare(r, true);
     r.module = mod;
     r.kit = kit;
     r.horror = h;
     r.presentFor = Math.min(5, Math.max(3, mod.presentFor || 4));
+    if (inter) inter.mount();
     d.anchor.add(h.root);
   }
 
