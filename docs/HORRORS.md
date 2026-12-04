@@ -1,0 +1,33 @@
+# The twenty-four
+
+One line each: the creature, what it does while present, what it leaves behind. Door shapes come
+from `public/js/calendar/layout.js`: day 24 and day 1 are 2 by 2, days 2, 8 and 10 are wide (2 by 1),
+days 14 and 19 are tall (1 by 2), the rest are 1 by 1. A concept can change in the making; keep it
+distinct from the rest of this list and update the line here.
+
+| day | door | creature | present | static form |
+|---|---|---|---|---|
+| 1 | 2x2 | The knot: tentacles round an eye | shoot out, flail, slap the air | coiled stubs round a half-shut eye |
+| 2 | 2x1 | The bubbling mass | a dark mass swells out, oozes over the sill and bubbles down the front of the calendar | a low lumpy puddle with a few frozen bubbles |
+| 3 | 1x1 | The bouquet: eyes on stalks | stalks bloom open like a flower, every eye turns to the viewer, blinks out of step | a closed bud with one eye showing |
+| 4 | 1x1 | The fold: an impossible solid | unfolds face after face, more inside than out, refolds wrong | a small folded solid, one face ajar |
+| 5 | 1x1 | The maw-flower | petals peel back on rings of rounded bone ridges spiralling inwards, rotating | petals closed, a ring of ridges showing |
+| 6 | 1x1 | Moths | pale moths with eye-spot wings pour out and circle | one moth pinned to the back wall, wings open |
+| 7 | 1x1 | The fingers | long jointed fingers reach over the frame and drum on the neighbouring doors | fingers folded in on themselves like a dead spider |
+| 8 | 2x1 | The long one | a segmented eel slides out, loops in front of the box, and slides back | its tail end coiled in the tray |
+| 9 | 1x1 | The bell | a jellyfish bell rises, pulsing, trailing long tendrils | a deflated bell, tendrils pooled |
+| 10 | 2x1 | The tide | a dark surface with fins and backs breaking it, rolling out over the sill | a still dark pool, one fin |
+| 11 | 1x1 | The shell | a spiral horn grows out in a logarithmic spiral, ribs ticking out | a small calcified spiral |
+| 12 | 1x1 | The bloom | mushrooms erupt and puff clouds of spores | a cluster of short closed caps |
+| 13 | 1x1 | The wheels | interlocking rings of eyes turning on different axes | the rings locked flat, eyes shut |
+| 14 | 1x2 | The neck | a long neck rises out and up, a small head with too many eyes looks round | head bowed, neck folded |
+| 15 | 1x1 | The nest | threads weave themselves into a writhing nest | a tight ball of thread |
+| 16 | 1x1 | The coral | branching growth spreads out of the door, branch by branch | a stump of coral |
+| 17 | 1x1 | The hole | a black sphere pulls light and dust into an amber ring | a small dark marble |
+| 18 | 1x1 | The antlers | branching antlers grow and fork, an eye opening at each tip | short antler stubs, eyes closed |
+| 19 | 1x2 | The drip | long strands of tar drip down out of the door and stretch to the floor | a hanging stalactite and a drop |
+| 20 | 1x1 | The egg | an egg cracks, something unfolds membrane wings | the broken shell, a wing folded inside |
+| 21 | 1x1 | The choir | small hooded shapes open round mouths and sing in rings | the hoods closed, heads bowed |
+| 22 | 1x1 | The fold beast | a paper-folded creature unfolds crisp flat facets and stretches | a folded paper bundle |
+| 23 | 1x1 | The lure | a dark fish swims out under a glowing lure on a stalk | the lure stalk drooping, a faint ember |
+| 24 | 2x2 | The last door | a door inside the door opens onto another void, a vast eye wreathed in tentacles and rings | the inner door left ajar, the eye closed |
