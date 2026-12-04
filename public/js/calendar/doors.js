@@ -56,7 +56,7 @@ export function loadOpened() {
 }
 function saveOpened(set) { try { localStorage.setItem(STORE, JSON.stringify([...set])); } catch {} }
 
-export function makeDirector({ doors, onEvent = () => {} }) {
+export function makeDirector({ doors, onEvent = () => {}, compile = null }) {
   const opened = loadOpened();
   const live = new Map(); // day -> runtime
 
@@ -80,6 +80,8 @@ export function makeDirector({ doors, onEvent = () => {} }) {
     r.kit = kit;
     r.horror = h;
     r.presentFor = Math.min(5, Math.max(3, mod.presentFor || 4));
+    // Build its GPU pipelines before it is drawn: compiled on first draw they stalled the page 300-900 ms.
+    if (compile) { try { await compile(h.root); } catch (e) { console.warn(`day ${r.day} precompile:`, e); } }
     d.anchor.add(h.root);
   }
 

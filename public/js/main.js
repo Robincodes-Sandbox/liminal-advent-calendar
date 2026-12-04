@@ -86,6 +86,14 @@ const allowed = (day) => allowAll || day <= today.getDate();
 
 const director = makeDirector({
   doors,
+  // Compile a horror against the scene pass's own target and MRT, so the pipelines match the real draw.
+  compile(obj) {
+    const sp = pipe.scenePass, prevT = renderer.getRenderTarget(), prevM = renderer.getMRT();
+    renderer.setRenderTarget(sp.renderTarget); renderer.setMRT(sp.getMRT());
+    let job;
+    try { job = renderer.compileAsync(obj, camera, scene); } finally { renderer.setRenderTarget(prevT); renderer.setMRT(prevM); }
+    return job;
+  },
   onEvent(e) {
     if (e.type === 'open') live.textContent = `Day ${e.day}: ${e.name}.`;
     updateCount();
