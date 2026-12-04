@@ -14,6 +14,7 @@ import { denoise } from 'three/addons/tsl/display/DenoiseNode.js';
 import { makeShafts } from './shafts.js';
 import { calDist } from '../world/atmosphere.js';
 import { beamAir, SEA_Y } from '../world/lighthouse.js';
+import { applyHDR, outputWhite } from './hdr.js';
 
 export const TIERS = {
   high: { slices: 3, steps: 12, pixelRatio: 1.5, bloom: true, shaftSteps: 20 },
@@ -21,30 +22,41 @@ export const TIERS = {
   low: { slices: 1, steps: 8, pixelRatio: 1, bloom: false, shaftSteps: 9 },
 };
 
-/* Tone curve: linear up to 0.8, then the Khronos PBR Neutral shoulder. Neutral's toe (it subtracts
- * up to 0.04 from every channel) is left out: on flat palette colours it crushed slate to ink and
- * pushed purple and red darker and more saturated than their hex. */
-const shoulder = Fn(([c]) => {
-  const start = float(0.8), d = float(0.2);
-  const peak = max(c.r, max(c.g, c.b)).max(1e-5);
-  const newPeak = float(1).sub(d.mul(d).div(peak.add(d).sub(start)));
+/* Tone curve: a toe that takes the near blacks down, linear from there to 0.8, then the Khronos
+ * PBR Neutral shoulder rolling off to the white point W: 1 in SDR, the display's headroom in HDR
+ * (render/hdr.js), so lightning, the lantern's glare and the lamps go past paper white where the
+ * screen can show it and everything below 0.8 is the same either way. Neutral's own toe (it
+ * subtracts up to 0.04 from every channel) is left out: on flat palette colours it crushed slate to
+ * ink and pushed purple and red darker and more saturated than their hex. This toe is a ratio on
+ * luminance, l / (l + T), so it leaves hue alone: it halves 0.002, takes a third off 0.005 and a
+ * few percent off anything over 0.03. */
+const TOE = 0.0022;
+const shoulder = Fn(([c, W]) => {
+  const l = dot(c, vec3(0.2126, 0.7152, 0.0722));
+  const toed = c.mul(l.div(l.add(TOE)).mul(1 + TOE * 4).min(1));
+  const start = float(0.8), d = W.sub(start);
+  const peak = max(toed.r, max(toed.g, toed.b)).max(1e-5);
+  const newPeak = W.sub(d.mul(d).div(peak.add(d).sub(start)));
   const g = float(1).sub(float(1).div(peak.sub(newPeak).mul(0.15).add(1)));
-  const squeezed = mix(c.mul(newPeak.div(peak)), vec3(newPeak), g);
-  return select(peak.lessThan(start), c, squeezed);
+  const squeezed = mix(toed.mul(newPeak.div(peak)), vec3(newPeak), g);
+  return select(peak.lessThan(start), toed, squeezed);
 });
 
-/* Grade: bruised purple in the shadows, a sickly green-yellow in the highlights, mids left alone so
- * the door colours hold. Weighted by luminance in linear light, after the shoulder. */
+/* Grade: bruised purple in the shadows, a faint sickly green in the highlights, mids left alone so
+ * the door colours hold. Weighted by luminance in linear light, after the shoulder. The highlight
+ * tint was stronger and turned the lantern's glare in the fog khaki; light in fog should read as
+ * light, not as a colour. */
 const grade = Fn(([c, k]) => {
   const l = dot(c, vec3(0.2126, 0.7152, 0.0722));
   const sh = float(1).sub(smoothstep(0.0, 0.06, l)).mul(k);
   const hi = smoothstep(0.3, 0.9, l).mul(k);
   const bruise = mix(vec3(1), vec3(1.07, 0.93, 1.12), sh);
-  const sick = mix(vec3(1), vec3(1.0, 1.04, 0.88), hi);
+  const sick = mix(vec3(1), vec3(0.99, 1.02, 0.96), hi);
   return c.mul(bruise).mul(sick);
 });
 
 export function makePipeline(renderer, scene, camera, tierName = 'high') {
+  applyHDR(renderer);
   const pipeline = new THREE.RenderPipeline(renderer);
 
   const scenePass = pass(scene, camera);
@@ -130,7 +142,7 @@ export function makePipeline(renderer, scene, camera, tierName = 'high') {
 
   const exposure = uniform(1);
   const gradeAmount = uniform(off.has('grade') ? 0 : 1);
-  const mapped = vec4(grade(shoulder(composed.rgb.mul(exposure)), gradeAmount), 1);
+  const mapped = vec4(grade(shoulder(composed.rgb.mul(exposure), outputWhite), gradeAmount), 1);
 
   // TRAA resolves in display space, where its variance clip sees what the eye sees.
   const aa = traa(mapped, depthTex, velocityTex, camera);

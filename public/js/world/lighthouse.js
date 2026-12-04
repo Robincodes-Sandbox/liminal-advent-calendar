@@ -164,9 +164,11 @@ export const lampHalo = Fn(([o, v]) => {
   const to = normalize(lampU.sub(o));
   const a = float(1).sub(dot(v, to)).mul(2).max(0).sqrt();  // angle, radians
   const pulse = facing(o).mul(1.1).add(0.3);
-  const base = exp(a.mul(-260)).mul(0.6).add(exp(a.mul(-45)).mul(0.14)).add(exp(a.mul(-12)).mul(0.04)).mul(pulse);
+  const base = exp(a.mul(-260)).mul(0.9).add(exp(a.mul(-45)).mul(0.14)).add(exp(a.mul(-12)).mul(0.03)).mul(pulse);
   const dy = abs(v.y.sub(to.y));
-  const glare = exp(a.mul(-90)).mul(3.5).add(exp(a.mul(-14)).mul(0.22)).add(exp(a.mul(-3)).mul(0.025))
+  // the glare: a hot core (past white on an HDR screen), a tight bloom in the fog round it, a faint
+  // wide lift and a horizontal streak; the wide terms kept low so it reads as light, not as a wash
+  const glare = exp(a.mul(-90)).mul(4.5).add(exp(a.mul(-14)).mul(0.18)).add(exp(a.mul(-3)).mul(0.012))
     .add(exp(dy.mul(-500)).mul(exp(a.mul(-4))).mul(0.45));
   return base.add(glare.mul(glareU));
 });

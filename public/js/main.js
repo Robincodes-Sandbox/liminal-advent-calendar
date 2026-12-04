@@ -16,6 +16,7 @@ import { buildEncrust } from './world/encrust.js';
 import { updateAtmosphere } from './world/atmosphere.js';
 import { PALETTE, tint } from './horrors/kit.js';
 import { setReliefTier } from './calendar/relief.js';
+import { hdrRendererOptions } from './render/hdr.js';
 
 const params = new URLSearchParams(location.search);
 if (params.has('reset')) localStorage.removeItem('liminal-advent:opened');
@@ -27,7 +28,7 @@ window.__progress?.(0.35); // the module graph has arrived
 
 await document.fonts.load('600 100px "Inter Tight"').catch(() => {});
 
-const renderer = new THREE.WebGPURenderer({ canvas, antialias: false, forceWebGL: params.has('webgl') });
+const renderer = new THREE.WebGPURenderer({ canvas, antialias: false, forceWebGL: params.has('webgl'), ...hdrRendererOptions() });
 renderer.setSize(innerWidth, innerHeight);
 renderer.toneMapping = THREE.NoToneMapping; // the pipeline applies its own curve
 renderer.shadowMap.enabled = true;

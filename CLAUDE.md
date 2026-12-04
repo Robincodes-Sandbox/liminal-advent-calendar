@@ -44,6 +44,18 @@ A floating advent calendar in a liminal void. Twenty-four doors, an eldritch thi
   `window.__lighthouse.at(s)` holds the turn at s seconds (0, 9, 18... a beam at the viewer, glare peak;
   4.5 between sweeps), `.at(null)` lets it run. Transparent world layers (fog banks, figures) use renderOrder
   12 so they draw after the elders' far cylinder (11) and the depthless sea and cloud (10) (2026-12-04).
+- HDR (render/hdr.js): r187 WebGPU takes `outputType: HalfFloatType` at construction (an rgba16float
+  canvas with toneMapping mode 'extended'), then `ExtendedSRGBColorSpace` from addons/math/ColorSpaces.js
+  as the output colour space. On by default where `matchMedia('(dynamic-range: high)')` matches; `?hdr=on`
+  forces it, `?hdr=off` stops it; WebGL ignores outputType and stays SDR. The tone curve's white point is
+  `outputWhite` (1 SDR, 3 HDR), so only what is above 0.8 changes. Headless shows the path runs; whether a
+  screen shows the headroom has to be seen on an HDR display (2026-12-04).
+- The world is near black at rest; the beam, the glare and the elders' pulses are its light. Measure it
+  from frames, not by eye: mean sRGB per region (sky, horizon, fog, sea near and far, calendar)
+  at `__lighthouse.at(4.5)` rest, `at(0)` glare and `__elders.freeze(1)` pulse. At rest the sky sits near
+  10 and the sea under 8; the calendar must read the same in every frame. The elders' glow reaches the
+  world through `eG` in void.js, its peaks compressed, so the elders agent can raise their glow without
+  greying out the sea and fog (2026-12-04).
 - Robin's direction, 2026-12-04, in order:
   - Pointer light, scene light down 40%, self-shadowed relief, chthonic font (IM Fell English), hover wakes an open horror.
   - Lighthouse beam every 9 s, turbulent fog, dreadful water, shuffling figures, elder gods behind the clouds.

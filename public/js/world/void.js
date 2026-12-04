@@ -36,34 +36,49 @@ import {
   normalWorld, attribute, uv,
 } from 'three/tsl';
 import { calDist } from './atmosphere.js';
+import { BOX_W } from '../calendar/layout.js';
 import { eldersGlow, eldersAz } from './elders.js';
 import {
   SEA_Y, CLOUD_Y, ISLAND, LEAN, place, lampU, lampTime, glareU, islandYaw, islandHaze, lampHalo, beamOnCloud, beamLit,
   facing, facingAt, updateLighthouse,
 } from './lighthouse.js';
 
-// the sky: a faint sickly afterglow along the horizon under a bruised, closed ceiling
-const SEA_HAZE = color('#1C2124');
-const GLOW = color('#434A3E');
-const SKY_MID = color('#2A2832');
-const SKY_TOP = color('#1C1A22');
+// The sky: near black. A trace of sickly afterglow on the horizon under a closed ceiling, enough
+// to separate sea from air and no more; the light out here comes from the lantern, its beams and
+// the elders' pulses, and the sky is what they light.
+const SEA_HAZE = color('#0B0D0E');
+const GLOW = color('#131612');
+const SKY_MID = color('#0B0A0E');
+const SKY_TOP = color('#060508');
 const LAMP_COL = color('#E8E0A8');
+// the lamp's light once it is in the fog: the same lamp, most of its yellow scattered out
+const HALO_COL = color('#DCDAD0');
+
+/** How much of the elders' light reaches direction d: a wide lobe toward the strongest pulse,
+ * with a floor, so a pulse lights the whole sky a little and its own quarter a lot. */
+const eldersToward = (d) => {
+  const da = atan(d.x, d.z.negate()).sub(eldersAz);
+  return exp(atan(sin(da), cos(da)).div(0.8).pow2().negate()).mul(0.75).add(0.25);
+};
+/** The elders' light as it reaches the sea and the fog: their glow, its peaks compressed, so a
+ * stronger pulse still reads brighter without flattening everything out here into one grey. */
+const eG = eldersGlow.div(dot(eldersGlow, vec3(0.3, 0.5, 0.2)).mul(0.35).add(1));
+/** The direction the elders' light comes from: low on the horizon at their azimuth. */
+const eldersDir = normalize(vec3(sin(eldersAz), 0.08, cos(eldersAz).negate()));
 
 const sky = Fn(([d]) => {
   const e = d.y;
   let c = mix(GLOW, SKY_MID, smoothstep(0.0, 0.05, e));
   c = mix(c, SKY_TOP, smoothstep(0.03, 0.25, e));
   c = mix(c, SEA_HAZE, smoothstep(0.0, -0.03, e));
-  // the glare lifts the whole haze for a moment, most along the horizon; the elders' light, far
-  // off in the storm, lifts the horizon band a little
+  // the glare lifts the haze for a moment, most along the horizon: light in fog, near white
   const band = exp(abs(e).mul(-14));
-  c = c.add(LAMP_COL.mul(glareU.mul(band.mul(0.045).add(0.01))));
-  // the elders' pulses, far off in the storm, light the horizon toward them; carried by sky() into
-  // the haze, the fog banks and the sea's reflection
-  const da = atan(d.x, d.z.negate()).sub(eldersAz);
-  const toward = exp(atan(sin(da), cos(da)).div(0.55).pow2().negate()).mul(0.8).add(0.2);
-  c = c.add(eldersGlow.mul(exp(abs(e).mul(-10)).mul(toward).mul(0.09)));
-  return c.add(LAMP_COL.mul(lampHalo(cameraPosition, d)).mul(0.6));
+  c = c.add(HALO_COL.mul(glareU.mul(band.mul(0.03).add(0.004))));
+  // the elders' pulses, far off in the storm, light the low sky toward them and, faintly, all of
+  // it; carried by sky() into the haze, the fog banks and the sea's reflection
+  const toward = eldersToward(d);
+  c = c.add(eG.mul(exp(abs(e).mul(-6)).mul(0.022).add(exp(abs(e).mul(-1.5)).mul(0.0025)).mul(toward)));
+  return c.add(HALO_COL.mul(lampHalo(cameraPosition, d)).mul(0.6));
 });
 
 /** Haze factor from the calendar on back, the same for everything out there. */
@@ -182,13 +197,14 @@ function fogBank({ height, speed, dens, feat, seed, swallow = 0 }) {
     k = k.mul(mix(float(0.3), float(1 + swallow), smoothstep(0.3, 0.7, thick)));
   }
   const wd = p.sub(cameraPosition), dist = length(wd), v = wd.div(dist);
-  let col = sky(v).mul(1.1).add(color('#08090A'));
+  let col = sky(v).mul(1.1).add(color('#040506'));
   // lit where a beam passes through it, and round the lamp at the glare
-  col = col.add(LAMP_COL.mul(beamLit(p).mul(0.14)));
+  col = col.add(HALO_COL.mul(beamLit(p).mul(0.16)));
   const toL = normalize(lampU.sub(cameraPosition));
   const ang = float(1).sub(dot(v, toL)).mul(2).max(0).sqrt();
-  col = col.add(LAMP_COL.mul(glareU.mul(exp(ang.mul(-10)).mul(0.25).add(0.012))));
-  col = col.add(eldersGlow.mul(0.06));
+  col = col.add(HALO_COL.mul(glareU.mul(exp(ang.mul(-10)).mul(0.22).add(0.006))));
+  // a pulse lights the banks from behind, the thin tops most, the side toward it more
+  col = col.add(eG.mul(eldersToward(v).mul(0.022).add(0.003)).mul(float(1).sub(k.mul(0.5))));
   m.colorNode = col;
   m.opacityNode = k.min(0.88);
   return m;
@@ -249,8 +265,10 @@ export function buildVoid(scene) {
     const spray = mx_noise_float(vec3(positionLocal.mul(vec3(0.25, 0.6, 0.25)).add(vec3(0, time.mul(0.4), 0)))).mul(0.5).add(0.5);
     const reach = surge.mul(surge).mul(3.5).add(0.6);
     const wash = float(1).sub(smoothstep(reach.mul(0.4), reach, h)).mul(smoothstep(0.3, 0.75, spray)).mul(max(n.y, 0.25));
-    const lit = LAMP_COL.mul(beamLit(positionWorld).mul(0.05));
-    rockMat.colorNode = hazed(mix(rc.mul(lightK), color('#9A9F98'), wash.mul(0.8)).add(lit), islandHaze.mul(1.08));
+    const lit = HALO_COL.mul(beamLit(positionWorld).mul(0.06));
+    // an elder's pulse behind the island catches the tops and the edges turned toward it
+    const rim = eG.mul(max(dot(n, eldersDir), 0).pow(2).mul(0.05).add(n.y.max(0).mul(0.008)));
+    rockMat.colorNode = hazed(mix(rc.mul(lightK).mul(0.55), color('#6E726C'), wash.mul(0.8)).add(lit).add(rim), islandHaze.mul(1.08));
   }
   const rockMesh = new THREE.Mesh(rockGeo, rockMat);
   rockMesh.name = 'island';
@@ -293,56 +311,102 @@ export function buildVoid(scene) {
   const tw = sin(chopP.x.mul(1.4).sub(chopP.y.mul(2.4)).add(time.mul(0.5))).mul(0.22);
   const n = normalize(vN.add(vec3(tx.add(tw), 0, tz.sub(tw)).mul(chopK)));
 
-  // the body: near black in the troughs, a faint deep green-black through the crests
+  // ---- the water: deep, cold and near black. Light that gets in (a beam's swathe, the lantern
+  // round the island, an elder's pulse) scatters just under the surface, emerald where the water is
+  // clear and violet where it is churned, and dies within a metre or two; what comes back from
+  // below that is nothing. On top, a true Fresnel reflection of the dark sky and sharp glints. ----
   const crest = smoothstep(-0.9, 1.3, vH);
-  const facingUp = max(dot(n, v.negate()), 0);
-  let body = mix(color('#030507'), color('#111819'), crest).mul(max(dot(n, moon), 0).mul(0.6).add(0.55));
-  body = body.add(color('#0A1C1B').mul(crest.mul(crest).mul(facingUp).mul(0.55)));
-  // Fresnel reflection of the sky, held mostly to the crests; the lamp's halo in it is the light's
-  // broken path on the water
+  const cosV = max(dot(n, v.negate()), 0);
   const rd = reflect(v, n);
   const rdUp = normalize(vec3(rd.x, rd.y.max(0.002), rd.z));
-  const fres = float(1).sub(facingUp).pow(5).mul(0.7).add(0.03).mul(crest.mul(0.75).add(0.25));
-  let sea = mix(body, sky(rdUp), fres);
-  // wind streaks: long faint lines of sheen down the wind, mid distance
-  const W = [Math.cos(1.9), Math.sin(1.9)];
-  const along = chopP.x.mul(W[0]).add(chopP.y.mul(W[1])), across = chopP.y.mul(W[0]).sub(chopP.x.mul(W[1]));
-  const sN = mx_noise_float(vec3(along.mul(0.008), across.mul(0.2), time.mul(0.015)));
-  const streak = smoothstep(0.3, 0.7, sN).mul(smoothstep(25, 90, wdist)).mul(float(1).sub(smoothstep(350, 900, wdist)));
-  sea = sea.add(color('#1C2422').mul(streak.mul(0.4)));
-  // the beam: a moving lit swathe on the water under it, glinting on the chop
-  const toLamp = normalize(lampU.sub(positionWorld));
-  const gl = max(dot(rd, toLamp), 0);
-  const swathe = beamOnCloud(positionWorld);
-  sea = sea.add(LAMP_COL.mul(swathe.mul(float(0.035).add(pow(gl, 14).mul(0.45)))));
-  const glint = pow(gl, 900).mul(facing(cameraPosition).mul(1.6).add(0.25).add(glareU.mul(3)));
-  sea = sea.add(LAMP_COL.mul(glint.mul(0.5)));
-  // white water: near, on the swell's peaks; far off, a cap now and then that breaks and goes
-  const near = float(1).sub(smoothstep(50, 200, wdist));
-  const brk = mx_noise_float(vec3(positionWorld.xz.mul(vec2(0.25, 0.45)), time.mul(0.04)));
-  const cap = smoothstep(1.5, 2.1, vH.add(brk.mul(0.5)));
-  sea = mix(sea, color('#4A5048'), cap.mul(near).mul(0.45));
-  const wc = mx_noise_float(vec3(chopP.mul(vec2(0.05, 0.11)), time.mul(0.2)));
-  const farBand = smoothstep(110, 240, wdist).mul(float(1).sub(smoothstep(700, 1500, wdist)));
-  sea = mix(sea, color('#6C726C'), smoothstep(0.6, 0.74, wc.add(vH.mul(0.12))).mul(farBand).mul(0.5));
-  // heavier haze on the water than in the air, so the far sea goes into the horizon
-  const seaHazed = mix(sea, sky(v), hazeK(wdist, 0.0052));
-  // surf round the island, in island space, kept clearer than the water by the island's own haze:
-  // a pale line breaking where each rock meets the water, and white water thrown out round it
+  // Schlick with water's 2% at normal incidence: dark close to, a mirror toward the horizon
+  const fres = float(1).sub(cosV).pow(5).mul(0.98).add(0.02);
+  // where the water is held in shadow: under the calendar, and in the lee at the foot of every rock
   const rel = toIsland(positionWorld.xz);
-  let surfK = float(0), line = float(0);
+  let surfK = float(0), line = float(0), lee = float(0);
   for (const k of rocks) {
     const e = length(rel.sub(vec2(k.x, k.z)).div(vec2(k.sx * 1.04, k.sz * 1.04)));
     surfK = max(surfK, float(1).sub(smoothstep(0.82, 1.45, e)));
     const de = e.sub(0.97).div(0.09);
     line = max(line, exp(de.mul(de).negate()));
+    lee = max(lee, float(1).sub(smoothstep(0.9, 1.7, e)));
   }
+  const calFoot = length(positionWorld.xz.sub(vec2(0, 0.6)).div(vec2(BOX_W * 0.62, 3.2)));
+  const shade = float(1).sub(float(1).sub(smoothstep(0.35, 1.0, calFoot)).mul(0.85)).mul(float(1).sub(lee.mul(0.7)));
+
+  // the body: what deep water sends back is almost nothing; a little more through the crests
+  let body = mix(color('#010203'), color('#03070A'), crest).mul(max(dot(n, moon), 0).mul(0.5).add(0.5));
+  // light going into the water here
+  const swathe = beamOnCloud(positionWorld);
+  const lampD = length(positionWorld.xz.sub(lampU.xz));
+  const lampNear = exp(lampD.mul(-0.011)).mul(facing(cameraPosition).mul(0.7).add(0.2).add(glareU.mul(2.5)));
+  const eLum = dot(eG, vec3(0.3, 0.5, 0.2));
+  const inL = swathe.add(lampNear.mul(0.6)).add(eLum.mul(eldersToward(v)).mul(0.1)).mul(shade);
+  // scattered back from just under the surface: strongest in the thin water at a crest's top, more
+  // when seen through it at a slant; emerald through the thin crests, violet lower on the swell and
+  // where the water is churned
+  const hue = mx_noise_float(vec3(chopP.mul(vec2(0.05, 0.08)), time.mul(0.03))).mul(0.5).add(0.5);
+  const sssCol = mix(color('#12A57A'), color('#7038B8'), smoothstep(0.3, 0.75, hue.add(float(1).sub(crest).mul(0.35)).sub(0.12)));
+  const slant = float(1).sub(cosV);
+  const thin = crest.mul(crest).mul(slant.mul(slant).mul(1.6).add(0.05));
+  // a trace of it is always there close in, as if something in the water gave off a little light
+  // what gets in is compressed: the glare floods the surface but only so much reaches under it
+  const inW = inL.div(inL.add(1));
+  let lum = sssCol.mul(inW.add(float(1).sub(smoothstep(10, 70, wdist)).mul(0.05)).mul(thin.mul(0.9).add(0.008)));
+  // a little way down the same light, broken into slow patches; offset along the view ray so it sits
+  // under the surface rather than on it, and much fainter, then gone
+  const nearK = float(1).sub(smoothstep(30, 120, wdist));
+  const sink = v.xz.div(v.y.negate().max(0.12));
+  const deepP = positionWorld.xz.add(sink.mul(1.8));
+  const deepN = mx_noise_float(vec3(deepP.mul(0.22), time.mul(0.05))).mul(0.5).add(0.5);
+  lum = lum.add(sssCol.mul(inW.mul(smoothstep(0.45, 0.85, deepN)).mul(0.04).mul(nearK.mul(0.7).add(0.3))));
+  // motes: a few points of light hanging in the dark further down, near the calendar only
+  const moteP = positionWorld.xz.add(sink.mul(3.5)).mul(0.9);
+  const mCell = floor(moteP), mFr = fract(moteP).sub(0.5);
+  const mh = hash(mCell.x, mCell.y);
+  const mote = float(1).sub(smoothstep(0.0, 0.12, length(mFr.sub(vec2(hash(mCell.y, mCell.x), mh).sub(0.5).mul(0.6)))))
+    .mul(smoothstep(0.955, 0.985, mh)).mul(sin(time.mul(0.4).add(mh.mul(40))).mul(0.5).add(0.5));
+  lum = lum.add(sssCol.mul(mote.mul(float(1).sub(smoothstep(8, 40, wdist))).mul(inW.mul(0.5).add(0.02)).mul(0.25)));
+
+  // the reflection: the sky (near black, until the glare or a pulse lights it) by Fresnel
+  let sea = mix(body, sky(rdUp), fres.mul(shade.mul(0.6).add(0.4)));
+  // wind streaks: long faint lines of sheen down the wind, mid distance
+  const W = [Math.cos(1.9), Math.sin(1.9)];
+  const along = chopP.x.mul(W[0]).add(chopP.y.mul(W[1])), across = chopP.y.mul(W[0]).sub(chopP.x.mul(W[1]));
+  const sN = mx_noise_float(vec3(along.mul(0.008), across.mul(0.2), time.mul(0.015)));
+  const streak = smoothstep(0.3, 0.7, sN).mul(smoothstep(25, 90, wdist)).mul(float(1).sub(smoothstep(350, 900, wdist)));
+  sea = sea.add(color('#0A0E0E').mul(streak.mul(0.4)));
+  // the beam: a moving lit swathe on the water under it, and the lamp glinting sharp on the crests
+  const toLamp = normalize(lampU.sub(positionWorld));
+  const gl = max(dot(rd, toLamp), 0);
+  sea = sea.add(HALO_COL.mul(swathe.mul(pow(gl, 14).mul(0.4).add(0.01))));
+  const glint = pow(gl, 1400).mul(facing(cameraPosition).mul(2.4).add(0.3).add(glareU.mul(5))).mul(crest.mul(0.8).add(0.2));
+  sea = sea.add(LAMP_COL.mul(glint.mul(0.6)));
+  // an elder's pulse glints on the crests toward it, broken up by the chop
+  const eg = pow(max(dot(rd, eldersDir), 0), 320).mul(crest.mul(0.85).add(0.15));
+  sea = sea.add(eG.mul(eg.mul(0.35)));
+  // white water: near, on the swell's peaks; far off, a cap now and then that breaks and goes
+  const near = float(1).sub(smoothstep(50, 200, wdist));
+  const brk = mx_noise_float(vec3(positionWorld.xz.mul(vec2(0.25, 0.45)), time.mul(0.04)));
+  const cap = smoothstep(1.5, 2.1, vH.add(brk.mul(0.5)));
+  const foamLit = inL.mul(0.6).add(0.25);
+  sea = mix(sea, color('#3A3F3A').mul(foamLit), cap.mul(near).mul(0.45));
+  const wc = mx_noise_float(vec3(chopP.mul(vec2(0.05, 0.11)), time.mul(0.2)));
+  const farBand = smoothstep(110, 240, wdist).mul(float(1).sub(smoothstep(700, 1500, wdist)));
+  sea = mix(sea, color('#4A4F4A').mul(foamLit), smoothstep(0.6, 0.74, wc.add(vH.mul(0.12))).mul(farBand).mul(0.5));
+  // heavier haze on the water than in the air, so the far sea goes into the horizon
+  // the light from under the surface comes through where the surface does not reflect, and is seen
+  // through the air's haze rather than the sea's heavier one, so it carries to the island
+  const seaHazed = mix(sea, sky(v), hazeK(wdist, 0.0052))
+    .add(lum.mul(float(1).sub(fres)).mul(float(1).sub(hazeK(wdist, islandHaze.mul(1.2)))));
+  // surf round the island, in island space, kept clearer than the water by the island's own haze:
+  // a pale line breaking where each rock meets the water, and white water thrown out round it
   const ang = atan(rel.y, rel.x);
   const surge = sin(time.mul(0.6).add(ang.mul(5)).add(length(rel).mul(0.12))).mul(0.5).add(0.5);
   const torn = mx_noise_float(vec3(rel.mul(0.12), time.mul(0.12))).mul(0.5).add(0.5);
   const surf = smoothstep(0.35, 0.8, surfK.mul(surge.mul(0.5).add(0.6)).mul(torn.mul(0.7).add(0.5)))
     .max(line.mul(smoothstep(0.35, 0.6, torn)).mul(0.9));
-  const surfCol = mix(color('#8E938C'), sky(v), hazeK(wdist, islandHaze.mul(1.15)));
+  const surfCol = mix(color('#6A6F68').mul(lampNear.mul(0.5).add(swathe).add(eLum.mul(0.1)).add(0.35)), sky(v), hazeK(wdist, islandHaze.mul(1.15)));
   seaMat.colorNode = mix(seaHazed, surfCol, surf.mul(0.75));
   const seaMesh = new THREE.Mesh(seaGeometry(), seaMat);
   seaMesh.position.y = SEA_Y;
@@ -359,14 +423,17 @@ export function buildVoid(scene) {
   const cloudMat = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide });
   const cp = positionWorld.xz.add(vec2(time.mul(0.6), 0));
   const cn = mx_noise_float(vec3(cp.mul(vec2(0.005, 0.016)), 1.0)).add(mx_noise_float(vec3(cp.mul(vec2(0.014, 0.04)), 3.0)).mul(0.45));
-  let cloud = mix(color('#1B1922'), color('#2C2833'), smoothstep(-0.7, 0.7, cn));
+  let cloud = mix(color('#09080C'), color('#121017'), smoothstep(-0.7, 0.7, cn));
   // the beam running along the underside, and the lamp's glow where it lights the cloud base
   const lit = beamOnCloud(positionWorld);
   cloud = cloud.add(color('#4E4C3C').mul(lit.mul(cn.mul(0.3).add(0.85))));
   const ld = length(positionWorld.xz.sub(lampU.xz));
-  cloud = cloud.add(color('#6E6A50').mul(exp(ld.mul(-0.025)).mul(0.6).add(exp(ld.mul(-0.006)).mul(0.12)))
+  cloud = cloud.add(color('#6E6C5C').mul(exp(ld.mul(-0.025)).mul(0.6).add(exp(ld.mul(-0.006)).mul(0.06)))
     .mul(facing(cameraPosition).mul(0.6).add(0.4).add(glareU.mul(1.2))));
-  cloud = cloud.add(eldersGlow.mul(0.04));
+  // a pulse lights the underside of the whole ceiling, most toward it and out over the far water,
+  // the thinner cloud more than the thick
+  const cv = normalize(positionWorld.sub(cameraPosition));
+  cloud = cloud.add(eG.mul(eldersToward(cv).mul(smoothstep(0.6, 0.05, cv.y)).mul(0.03).add(0.002)).mul(float(1.15).sub(smoothstep(-0.7, 0.7, cn).mul(0.5))));
   cloudMat.colorNode = cloud;
   const cloudMesh = new THREE.Mesh(new THREE.PlaneGeometry(6000, 6000, 1, 1), cloudMat);
   cloudMesh.rotation.x = Math.PI / 2;
@@ -504,8 +571,9 @@ export function buildVoid(scene) {
     // the gallery and dome catch a little of the lamp
     const lampSpill = smoothstep(GALLERY - 3, GALLERY + 1, lp.y).mul(float(1).sub(smoothstep(LANT1 + 2, LANT1 + 7, lp.y)))
       .mul(facing(cameraPosition).mul(0.5).add(0.12).add(glareU));
-    const beam = LAMP_COL.mul(beamLit(positionWorld).mul(0.05));
-    const shade = mix(base.mul(lightK), color('#08090A'), slit).add(color('#7A6A3A').mul(litW.mul(0.3))).add(beam);
+    const beam = HALO_COL.mul(beamLit(positionWorld).mul(0.06));
+    const rim = eG.mul(max(dot(nW, eldersDir), 0).pow(2).mul(0.05));
+    const shade = mix(base.mul(lightK).mul(0.6), color('#040505'), slit).add(rim).add(color('#7A6A3A').mul(litW.mul(0.3))).add(beam);
     stoneMat.colorNode = hazed(shade.add(LAMP_COL.mul(lampSpill.mul(0.12))), islandHaze);
   }
   const stone = new THREE.Mesh(mergeGeometries([towerGeo, corbelGeo, domeGeo, ironGeo]), stoneMat);
@@ -528,7 +596,7 @@ export function buildVoid(scene) {
     const dark = abs(pane.sub(8)).lessThan(0.5).select(0.04, 1);     // the pane just right of the viewer's line
     const level = ph.mul(0.6).add(0.4).mul(dark);
     const sick = mix(LAMP_COL, color('#BFCB86'), hash(pane, float(9.1)).mul(0.7));
-    const glow = facing(cameraPosition).mul(1.8).add(0.35).add(glareU.mul(4));
+    const glow = facing(cameraPosition).mul(2.4).add(0.35).add(glareU.mul(6));
     const glass = color('#111315').add(sick.mul(core.mul(glow).mul(level).mul(0.7)));
     glassMat.colorNode = hazed(mix(glass, color('#0C0C0D'), bar), islandHaze.mul(0.9));
   }
@@ -568,7 +636,7 @@ export function buildVoid(scene) {
     const w = max(body, head);
     const a = smoothstep(w.add(0.2), w.sub(0.25), x.add(wob)).mul(smoothstep(0.0, 0.2, y));
     const p = positionWorld, fd = length(p.sub(cameraPosition));
-    const col = color('#0A0B0D').add(LAMP_COL.mul(beamLit(p).mul(0.05)));
+    const col = color('#040506').add(HALO_COL.mul(beamLit(p).mul(0.05)));
     figMat.colorNode = mix(col, sky(normalize(p.sub(cameraPosition))), hazeK(fd, islandHaze).mul(0.6));
     figMat.opacityNode = a.mul(0.85);
   }
