@@ -27,3 +27,9 @@ A floating advent calendar in a liminal void. Twenty-four doors, an eldritch thi
   (*"still a sense that everything belongs to my site styling"*); nothing swings outward, so doors
   are boards folding inward (`calendar/folding.js`); a bright lamp inside the active door, a dimmer
   glow in older open ones. Days 1 to 3 go to him for sign-off before the other days carry on.
+- Robin, 2026-12-04, on the world behind the calendar: *"I dont want that rendered as much in the ... "block
+  colour" format - that can be more realistic, faded, distant. make the lighthouse really old looking,
+  ominous, susbtantial, on a rocky issland"*. The calendar and horrors stay flat; the sea, sky and
+  lighthouse go realistic and hazy.
+- The loading screen is inline SVG built by `tools/loader.py`; edit the script and rerun it, never the
+  SVG in index.html. `?loader` holds it on screen for checking.
