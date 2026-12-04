@@ -78,6 +78,8 @@ export default {
 
     // The neck: thick at the root, thinning to the head.
     const neck = kit.tube(neckMat, { segments: 80, radial: 16, radius: (u) => lerp(0.15, 0.074, Math.pow(u, 0.8)) });
+    // kit.tube winds its triangles inside out (front faces point into the tube), so turn them round
+    { const ix = neck.geometry.index.array; for (let i = 0; i < ix.length; i += 3) { const k = ix[i + 1]; ix[i + 1] = ix[i + 2]; ix[i + 2] = k; } }
     root.add(neck);
 
     // Spine ridges: thin blades along the back of the neck.
