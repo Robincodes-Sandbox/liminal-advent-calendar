@@ -13,9 +13,14 @@ const DOOR_T = 0.08;          // door thickness
 const PANEL_BACK = -(PANEL + 2 * BEVEL);
 const CAVITY = 1.15;          // tray depth behind the panel
 
-/* Door colours: a fixed order so neighbours rarely match. */
-const DOOR_COLOURS = [PALETTE.red, PALETTE.blue, PALETTE.green, PALETTE.amber, PALETTE.purple, PALETTE.slate, PALETTE.bone];
-export const doorColour = (day) => DOOR_COLOURS[(day * 5) % DOOR_COLOURS.length];
+/* Door colours, assigned by hand-checked search so that no two doors touching along an edge or at
+ * a corner share a colour. Bone is not used: bone doors on the bone panel read as empty holes.
+ * Frost, a pale blue, takes its place as the one light door colour. */
+const FROST = '#93B4D6'; // the blue's hue, lifted: a linear tint toward white went grey
+const C = { red: PALETTE.red, blue: PALETTE.blue, green: PALETTE.green, amber: PALETTE.amber, purple: PALETTE.purple, slate: PALETTE.slate, frost: FROST };
+const BY_DAY = ('amber frost green slate blue purple red amber red green red purple purple blue amber frost green '
+  + 'slate purple frost blue green red amber').split(' ');
+export const doorColour = (day) => C[BY_DAY[day - 1]];
 
 function roundedRect(path, x, y, w, h, r) {
   path.moveTo(x + r, y);
@@ -49,7 +54,10 @@ function faceTexture(day, w, h, hex) {
   c.width = Math.round(px * w); c.height = Math.round(px * h);
   const g = c.getContext('2d');
   g.fillStyle = hex; g.fillRect(0, 0, c.width, c.height);
-  const dark = new THREE.Color(hex).getHSL({}).l < 0.5;
+  // white or ink, whichever has the higher contrast against the face (WCAG relative luminance)
+  const lum = new THREE.Color(hex).getRGB({}, THREE.LinearSRGBColorSpace);
+  const L = 0.2126 * lum.r + 0.7152 * lum.g + 0.0722 * lum.b;
+  const dark = 1.05 / (L + 0.05) > (L + 0.05) / 0.0617;
   // the faint print: rows of dots, as on the diagram blocks
   g.fillStyle = dark ? 'rgba(255,255,255,.10)' : 'rgba(0,0,0,.06)';
   const step = px * 0.1;
@@ -122,7 +130,7 @@ export function buildBox() {
     const body = new THREE.Mesh(new RoundedBoxGeometry(o.w, o.h, DOOR_T, 2, 0.018), matte(shade(hex, 0.08), { rough: 0.8 }));
     body.position.x = o.w / 2;
     body.castShadow = body.receiveShadow = true;
-    const faceMat = new THREE.MeshStandardNodeMaterial({ roughness: 0.82, metalness: 0, map: faceTexture(d.day, o.w, o.h, hex) });
+    const faceMat = new THREE.MeshStandardNodeMaterial({ roughness: 1, metalness: 0, map: faceTexture(d.day, o.w, o.h, hex) });
     const face = new THREE.Mesh(new THREE.PlaneGeometry(o.w - 0.03, o.h - 0.03), faceMat);
     face.position.set(o.w / 2, 0, DOOR_T / 2 + 0.0015);
     face.receiveShadow = true;

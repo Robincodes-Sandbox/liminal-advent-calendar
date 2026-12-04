@@ -20,8 +20,7 @@ await document.fonts.load('600 100px "Inter Tight"').catch(() => {});
 
 const renderer = new THREE.WebGPURenderer({ canvas, antialias: false });
 renderer.setSize(innerWidth, innerHeight);
-renderer.toneMapping = THREE.NeutralToneMapping;
-renderer.toneMappingExposure = 1.18;
+renderer.toneMapping = THREE.NoToneMapping; // the pipeline applies its own curve
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFShadowMap;
 await renderer.init();
@@ -32,9 +31,11 @@ const CAM_HOME = new THREE.Vector3(0, 0.4, 26);
 camera.position.copy(CAM_HOME);
 
 // Light: a key from the top left as in the diagrams, a sky and ground fill, and a faint warm rim.
-const hemi = new THREE.HemisphereLight(tint(PALETTE.wash, 0.5), '#8C8273', 1.1);
+// Near-white on purpose: a warm key and a brown ground fill greyed the blue and purple doors.
+// Balanced so a door face square to the key reads at its palette hex (tools/palette.mjs).
+const hemi = new THREE.HemisphereLight('#FFFFFF', '#9E9C98', 1.45);
 scene.add(hemi);
-const key = new THREE.DirectionalLight('#FFF6E8', 2.6);
+const key = new THREE.DirectionalLight('#FFFDF9', 3.35);
 key.position.set(-7, 9, 11);
 key.castShadow = true;
 key.shadow.mapSize.set(2048, 2048);
@@ -191,7 +192,7 @@ window.__advent = {
     return { n: s.length, p50: q(0.5), p95: q(0.95), max: q(1) };
   },
   backend: () => (renderer.backend.isWebGPUBackend ? 'webgpu' : 'webgl2'),
-  pipe, scene, camera, doors, director,
+  pipe, scene, camera, doors, director, lights: { key, hemi, rim },
 };
 
 if (params.has('day')) {

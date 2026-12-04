@@ -4,7 +4,8 @@
  * Quality tiers trade SSGI samples and resolution for frame time. */
 import * as THREE from 'three/webgpu';
 import {
-  pass, mrt, output, diffuseColor, normalView, packNormalToRGB, unpackRGBToNormal, velocity, sample, vec4, add, uniform, mix, float,
+  pass, mrt, output, diffuseColor, normalView, packNormalToRGB, unpackRGBToNormal, velocity, sample, vec4, vec3, add, uniform, mix, float,
+  Fn, max, select,
 } from 'three/tsl';
 import { ssgi } from 'three/addons/tsl/display/SSGINode.js';
 import { traa } from 'three/addons/tsl/display/TRAANode.js';
@@ -15,6 +16,18 @@ export const TIERS = {
   medium: { slices: 2, steps: 8, pixelRatio: 1.25, bloom: true },
   low: { slices: 1, steps: 8, pixelRatio: 1, bloom: false },
 };
+
+/* Tone curve: linear up to 0.8, then the Khronos PBR Neutral shoulder. Neutral's toe (it subtracts
+ * up to 0.04 from every channel) is left out: on flat palette colours it crushed slate to ink and
+ * pushed purple and red darker and more saturated than their hex. */
+const shoulder = Fn(([c]) => {
+  const start = float(0.8), d = float(0.2);
+  const peak = max(c.r, max(c.g, c.b)).max(1e-5);
+  const newPeak = float(1).sub(d.mul(d).div(peak.add(d).sub(start)));
+  const g = float(1).sub(float(1).div(peak.sub(newPeak).mul(0.15).add(1)));
+  const squeezed = mix(c.mul(newPeak.div(peak)), vec3(newPeak), g);
+  return select(peak.lessThan(start), c, squeezed);
+});
 
 export function makePipeline(renderer, scene, camera, tierName = 'high') {
   const pipeline = new THREE.RenderPipeline(renderer);
@@ -51,7 +64,11 @@ export function makePipeline(renderer, scene, camera, tierName = 'high') {
   const bloomAmount = uniform(1);
   const composed = lit.add(glow.mul(bloomAmount));
 
-  const aa = traa(composed, depthTex, velocityTex, camera);
+  const exposure = uniform(1);
+  const mapped = vec4(shoulder(composed.rgb.mul(exposure)), 1);
+
+  // TRAA resolves in display space, where its variance clip sees what the eye sees.
+  const aa = traa(mapped, depthTex, velocityTex, camera);
   pipeline.outputNode = aa;
 
   let tier = null;
@@ -66,7 +83,7 @@ export function makePipeline(renderer, scene, camera, tierName = 'high') {
   setTier(tierName);
 
   return {
-    pipeline, gi, giAmount, aoAmount, bloomAmount,
+    pipeline, gi, giAmount, aoAmount, bloomAmount, exposure,
     get tier() { return tier; },
     setTier,
     render() { pipeline.render(); },
