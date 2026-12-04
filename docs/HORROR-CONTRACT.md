@@ -19,6 +19,7 @@ export default {
     return {
       root,
       update(s) { /* pose everything from s */ },
+      look(s) { /* optional: the static form, woken by the pointer (below) */ },
     };
   },
 };
@@ -82,6 +83,37 @@ shows.
 Practical pattern (day01): compute `live = 1 - ease.inOutCubic(s.settle)` and scale every time-driven
 term by it, lerping lengths, sizes and openness between their static and live values.
 
+A settle that lerps straight from the live pose to the static one cuts through whatever is between
+them: day 1's tentacles went through the face and the folded boards that way. Retract along the path
+the part came out by, and only blend into the static pose once everything is back inside.
+
+## Woken by the pointer
+
+Robin, 2026-12-04: *"when hovering over an "inactive" entity it should come to life slightly, not
+growing much, but interact slightly with the mouse e.g. looking at it, tilting towards it, colour
+should fade in 25%"*.
+
+When the pointer is over an open door whose horror is static, the lifecycle wakes it: `wake` eases 0
+to 1 over 0.8 s and back over 1.2 s after the pointer leaves, a quarter of the colour comes back
+(grey 1 to 0.75), and `look(s)` is called every frame while `wake > 0`. When `wake` reaches 0 the
+lifecycle calls `update` with the static state once more, so the form is exactly what a reload shows.
+
+| field | meaning |
+|---|---|
+| `s.wake` | 0 to 1, eased |
+| `s.pointer` | a Vector3, where the pointer meets the plane of the opening (z = 0), in horror units |
+| `s.t`, `s.dt` | seconds since this waking began, and since the last frame |
+| `s.cavity`, `s.presentFor` | as in `update` |
+
+- Pose absolutely from the static form plus offsets scaled by `wake`, never by accumulating, so it
+  ends exactly at the static form. The simplest way (days 2 and 3): set a few "woken" values, call
+  your own `update` with `{phase: 'static', settle: 1, t: 0}`, and read them there.
+- Slight: growth of a few percent at most, a few degrees of lean. Slow and deliberate, no bounce.
+  `kit.follow()` gives the house motion for attention: a held stare, one stepped re-aim, then a slow
+  lag; `follow.update(yaw, pitch, s)` returns the angles to use, already faded with `wake`.
+- `kit.keepOut` still applies to everything you move.
+- Without `look`, the whole root leans a few degrees towards the pointer about its own centre.
+
 ## The kit
 
 `build(kit)` gets a kit for its door. Everything it makes through the kit is greyed and dissolved
@@ -99,8 +131,12 @@ automatically.
   `tube.setPoints(vec3[])` each frame with a few control points; `tube.frameAt(u)` gives the point,
   tangent, normal, binormal and radius there, to hang suckers, spines or eyes on.
 - `kit.keepOut(v, r)`: moves point `v` (radius `r`) off every solid surface: the cavity walls and back,
-  the front face outside the opening, and the folded door boards where they are that frame. Run it on every tube control point and
-  every part centre you pose; it is the no-clipping rule in one call. Your own parts colliding with
+  the front face outside the opening, the lip of the opening and the folded door boards where they
+  are that frame, keeping a rounded distance `r` round their edges. Run it on every tube control point
+  and every part centre you pose, instanced ones included (eyes, suckers), with the part's real
+  radius; it is the no-clipping rule in one call. It moves points, not surfaces: a marching-cubes or
+  other field surface also needs its field kept clear (day02 empties the cells round `kit.fold`, the
+  boards' box in horror units). Your own parts colliding with
   each other are still yours to prevent.
 - `kit.rng(seed)` (seeded: `()`, `.range(a, b)`, `.pick(arr)`, `.sign()`), `kit.noise1(x, seed)`,
   `kit.ease` (inOutCubic, outCubic, inCubic, outBack, outElastic, outQuint), `kit.smooth`,
@@ -153,3 +189,7 @@ automatically.
 - `node tools/shot.mjs "?reset&all&still" out.png 7500 "__advent.open(N)" "900:a.png,2200:b.png,3600:c.png"`
   takes timed screenshots and prints the state and any console errors.
 - Check the static form after a reload: open it, then load `?all&still` without `reset`.
+- `node tools/clip.mjs N` steps door N's whole performance a frame at a time and lists every frame
+  where any part passes through the boards, the bevelled lip, the face or the cavity walls. `--wake`
+  also sweeps the pointer over the static form and checks it returns exactly. A horror is done when
+  both report 0 hits.
