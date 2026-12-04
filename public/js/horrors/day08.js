@@ -1,6 +1,8 @@
-/* Day 8: the long one. A segmented eel lies in an S along the floor of the tray. It lunges out of
- * the door, swims a loop in front of the box that passes over its own neck, rears up to look at
- * the viewer with eight eyes, then reverses along its own track back into the box.
+/* Day 8: the long one. A segmented eel lies in an S along the floor of the tray, eight eyes already
+ * open. It slides out over the sill without a ripple, as if on a rail, and raises its front third
+ * into a tall curve in front of the box, every eye on the viewer. It holds there. Back in the box
+ * the tip of its tail lifts off the floor and points the same way. Once, the head is suddenly at
+ * a new angle. Then it draws back along its own track into the box, still watching.
  * Static form: coiled small on the tray floor, head resting on the coil, eyes sunk shut. */
 
 const ROWS = 161;          // body samples, head to tail
@@ -74,7 +76,7 @@ export default {
     const root = new THREE.Group();
     const floorY = -cavity.h / 2;
 
-    const skin = kit.mat(kit.tint(PALETTE.blue, 0.06), { rough: 0.6, print: 'rows', printScale: 46 });
+    const skin = kit.mat(kit.tint(PALETTE.blue, 0.16), { rough: 0.6, print: 'rows', printScale: 46 });
     const lightMat = kit.mat(kit.tint(PALETTE.amber, 0.2), { rough: 0.4, emissive: 0.55 });
     const finMat = kit.mat(kit.tint(PALETTE.blue, 0.5), { rough: 0.7, side: 'double', print: 'hatch', printScale: 14 });
     const headMat = kit.mat(kit.tint(PALETTE.blue, 0.08), { rough: 0.55, print: 'dots', printScale: 18 });
@@ -85,25 +87,19 @@ export default {
     // The track it swims: an S on the tray floor, out through the opening, a loop that passes over
     // its own neck, then a wide arc. Arc-length parameterised so the body slides along it.
     const fy = floorY + RAD + 0.012;
-    const loop = [];
-    for (let k = 0; k <= 8; k++) {
-      const th = -Math.PI / 2 + (k / 8) * Math.PI * 2;
-      loop.push(V(0.3 + 0.78 * Math.cos(th), 0.7 + 0.78 * Math.sin(th), 0.85 + 0.9 * (k / 8)));
-    }
     const track = new THREE.CatmullRomCurve3([
       V(0.85, fy, -1.12), V(-0.8, fy, -1.12), V(-0.97, fy, -0.95), V(-0.8, fy, -0.78),
       V(0.8, fy, -0.78), V(0.97, fy, -0.61), V(0.8, fy + 0.01, -0.44), V(0.0, fy + 0.03, -0.42),
-      V(-0.5, fy + 0.06, -0.28), V(-0.3, -0.24, 0.12), V(-0.15, -0.12, 0.5),
-      ...loop,
-      V(1.0, 0.0, 1.95), V(1.3, 0.45, 2.15), V(1.05, 0.95, 2.25), V(0.5, 1.2, 2.1), V(0.0, 1.3, 1.8),
+      V(-0.5, fy + 0.04, -0.28), V(-0.22, fy + 0.01, 0.2), V(0.12, fy + 0.03, 0.6),
+      V(0.42, -0.24, 0.95), V(0.5, 0.18, 1.18), V(0.32, 0.6, 1.26), V(0.06, 0.88, 1.2), V(-0.12, 0.98, 1.3),
     ], false, 'centripetal');
     track.arcLengthDivisions = 1200;
     const trackLen = track.getLength();
     // where the opening is along the track: the head starts just inside it
     let sDoor = 0;
     { const p = new THREE.Vector3(); for (let k = 0; k <= 400; k++) { track.getPointAt(k / 400, p); if (p.z > -0.08) { sDoor = (k / 400) * trackLen; break; } } }
-    const s0 = sDoor - 0.12;
-    const reach = Math.min(7.6, trackLen - s0 - 0.05);
+    const s0 = sDoor - 0.62;
+    const reach = trackLen - s0 - 0.02;
 
     // The static coil: an Archimedean spiral on the tray floor, head at the middle, raised on it.
     const coilC = V(0.05, floorY, -cavity.d * 0.53);
@@ -214,12 +210,16 @@ export default {
     const inv = new THREE.Matrix4(), Z = V(0, 0, 1), Y = V(0, 1, 0), lookL = V(0, 0, 0);
     const e1 = new THREE.Euler();
 
+    const even = (x) => 0.5 - 0.5 * Math.cos(Math.PI * clamp01(x));
     function headTravel(t) {
-      // lunge out, swim the loop, hold and rear, reverse back in
-      if (t < 2.9) return reach * ease.outCubic(t / 2.9);
-      if (t < 3.4) return reach;
-      return reach * (1 - ease.inOutCubic(clamp01((t - 3.4) / 1.55)));
+      // still for half a second, an even slide out, a long hold, an even slide back in
+      if (t < 0.45) return 0;
+      if (t < 2.75) return reach * even((t - 0.45) / 2.3);
+      if (t < 3.45) return reach;
+      return reach * (1 - even((t - 3.45) / 1.5));
     }
+    // the jarring beat: the head is suddenly tilted, in three frames, and stays so until it goes
+    const snap = (t) => smooth(3.02, 3.07, t) * (1 - smooth(3.6, 4.3, t));
 
     return {
       root,
@@ -228,26 +228,17 @@ export default {
         const live = 1 - ease.inOutCubic(s.settle);
         const k = 1 - live;
         const sh = s0 + headTravel(t) * live;
-        const speed = live > 0 ? Math.abs(headTravel(t + 0.02) - headTravel(t)) / 0.02 : 0;
-        const wig = live * (0.35 + Math.min(1, speed / 3)) ;
-        const rear = live * smooth(2.75, 3.15, t) * (1 - smooth(3.35, 3.7, t));
+        const rear = live * smooth(1.6, 2.7, t) * (1 - smooth(3.5, 4.4, t));
+        const lift = live * smooth(2.3, 3.0, t) * (1 - smooth(3.45, 4.1, t));
 
         for (let i = 0; i < ROWS; i++) {
           const sig = (i / (ROWS - 1)) * LEN;
           const ss = Math.max(0, Math.min(trackLen, sh - sig));
           track.getPointAt(ss / trackLen, P[i]);
-          if (live > 0) {
-            track.getTangentAt(ss / trackLen, tmp);
-            tmp2.crossVectors(tmp, up).normalize();
-            const outside = smooth(-0.05, 0.45, P[i].z);
-            const amp = 0.09 * smooth(0.1, 0.9, sig) * outside * wig;
-            P[i].addScaledVector(tmp2, Math.sin(sig * 5.2 - t * 9.5) * amp);
-            P[i].y += Math.sin(sig * 2.6 - t * 6.0) * 0.025 * outside * wig;
-            P[i].y += rear * 0.32 * Math.exp(-sig / 0.4);
-            P[i].z += rear * 0.12 * Math.exp(-sig / 0.4);
-          }
+          if (lift > 0) { const f = smooth(0.8, 1, i / (ROWS - 1)); P[i].y += lift * 0.34 * f * f; P[i].z += lift * 0.08 * f * f; }
           if (k > 0) P[i].lerp(coil[Math.min(ROWS - 1, Math.round((i / (ROWS - 1)) * (ROWS - 1)))], k);
           R[i] = R0[i] * lerp(sRad, 1, live);
+          kit.keepOut(P[i], R[i] + finH(i / (ROWS - 1)) * 0.6);
         }
         body.set(P, R, up);
 
@@ -255,7 +246,7 @@ export default {
         for (let c = 0; c < LIGHTS; c++) {
           const u = (c + 0.5) / SEGS + 0.06;
           const i = Math.round(u * (ROWS - 1));
-          const pulse = 0.75 + 0.25 * live * Math.sin(t * 7 - c * 0.6);
+          const pulse = 0.85 + 0.15 * live * Math.sin(t * 1.6 - c * 0.5);
           const r = R[i] * 0.17 * pulse;
           for (let side = 0; side < 2; side++) {
             const sg = side ? 1 : -1;
@@ -271,11 +262,13 @@ export default {
           const u = i / (ROWS - 1);
           const h = finH(u) * lerp(0.55, 1, live);
           const N = body.N[i], Bn = body.B[i];
-          const sway = Math.sin(u * 34 - t * 11) * 0.018 * live * smooth(0.1, 0.5, u);
+          const sway = 0;
           const bx = P[i].x + N.x * R[i] * 0.8, by = P[i].y + N.y * R[i] * 0.8, bz = P[i].z + N.z * R[i] * 0.8;
           const o = i * 6;
           finPos[o] = bx; finPos[o + 1] = by; finPos[o + 2] = bz;
-          finPos[o + 3] = bx + N.x * h + Bn.x * sway; finPos[o + 4] = by + N.y * h + Bn.y * sway; finPos[o + 5] = bz + N.z * h + Bn.z * sway;
+          tmp.set(bx + N.x * h + Bn.x * sway, by + N.y * h + Bn.y * sway, bz + N.z * h + Bn.z * sway);
+          kit.keepOut(tmp, 0.004);
+          finPos[o + 3] = tmp.x; finPos[o + 4] = tmp.y; finPos[o + 5] = tmp.z;
           finNor[o] = finNor[o + 3] = Bn.x; finNor[o + 1] = finNor[o + 4] = Bn.y; finNor[o + 2] = finNor[o + 5] = Bn.z;
         }
         finGeo.attributes.position.needsUpdate = true; finGeo.attributes.normal.needsUpdate = true;
@@ -286,6 +279,8 @@ export default {
         if (rear > 0) { tmp.copy(view).sub(P[0]).normalize(); fwd.lerp(tmp, rear * 0.85).normalize(); }
         m4.lookAt(fwd, ZERO, up);
         head.quaternion.setFromRotationMatrix(m4);
+        const sn = live > 0 ? snap(t) * live : 0;
+        if (sn > 0) { e1.set(0.12 * sn, 0, 0.42 * sn); q2.setFromEuler(e1); head.quaternion.multiply(q2); }
         head.scale.setScalar((RAD / 0.075) * lerp(0.95, 1.3, live));
         head.updateMatrix();
 
@@ -294,16 +289,15 @@ export default {
         lookL.copy(view).applyMatrix4(inv);
         for (let e = 0; e < EYES; e++) {
           const ey = eyes[e];
-          let blink = 0;
-          if (live > 0) { const ph = (t - ey.blinkAt) % 1.9; blink = ph > 0 && ph < 0.16 ? Math.sin((ph / 0.16) * Math.PI) : 0; }
-          const shut = Math.max(k, blink * 0.8);
+          // open from the first frame, one pair after another, and never blink
+          const shut = Math.max(k, live > 0 ? 1 - smooth(0.04 * e, 0.12 + 0.04 * e, t) : 1);
           tmp.copy(ey.base).addScaledVector(ey.out, -ey.size * (0.35 + 1.05 * shut));
           sc.setScalar(ey.size);
           m4.compose(tmp, q.identity(), sc);
           sclera.setMatrixAt(e, m4);
           // look direction: between the eye's own outward normal and the viewer
           tmp2.copy(lookL).sub(tmp).normalize();
-          const look = live * (0.35 + 0.6 * rear);
+          const look = live * smooth(0.0, 0.3, t);
           tmp2.lerp(ey.out, 1 - look).normalize();
           q.setFromUnitVectors(Z, tmp2);
           tmp.addScaledVector(tmp2, ey.size * 1.002);
@@ -318,7 +312,7 @@ export default {
         // side fins paddle while it swims, fold flat at rest
         for (let f = 0; f < 2; f++) {
           const side = f ? 1 : -1;
-          const flap = live * Math.sin(t * 13 + f * 1.3) * 0.5;
+          const flap = live * 0.35;
           e1.set(0, side * (Math.PI / 2 + 0.5 + flap - k * 0.9), side * 0.25);
           q.setFromEuler(e1);
           m4.compose(tmp.set(side * 0.075, -0.01, 0.03), q, sc.set(side, 1, 1));
