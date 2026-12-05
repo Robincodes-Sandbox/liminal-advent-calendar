@@ -207,6 +207,7 @@ export function analyse(data) {
   const accent = parts.map((p) => present.map((i) => p.m[i] > Math.max(0.5, 1.5 * p.medMove)));
   const pairStats = new Map();
   let crossFrames = 0, tangentFrames = 0;
+  const crossPairs = {};   // which limbs cross, and in how many frames
   for (const i of present) {
     const lines = parts.map((p) => scr[p.k][i]);
     let crossed = false, tangent = false;
@@ -235,7 +236,7 @@ export function analyse(data) {
       // a limb seen end on (its scored length on screen under twice its width) reads as a disc: it has no
       // edge to cross or kiss along, so it is not scored for either
       const edged = A.length > 3 && B.length > 3 && span(A, xa, xb, parts[a].radius) && span(B, ya, yb, parts[b].radius);
-      if (cross && edged) crossed = true;
+      if (cross && edged) { crossed = true; const ck = `${parts[a].name} x ${parts[b].name}`; crossPairs[ck] = (crossPairs[ck] || 0) + 1; }
       else if (edged && dMin >= rr && dMin < rr + 3) tangent = true;   // edges kissing: within 3 px
       if (overlap) {
         const [front, back] = za < zb ? [a, b] : [b, a];
@@ -414,6 +415,7 @@ export function analyse(data) {
     snapList: parts.flatMap((p) => p.snaps.map((i) => [i, p.name, +p.m[i].toFixed(1), +p.medMove.toFixed(2)])).sort((x, y) => x[0] - y[0]),
     parts: parts.map((p) => ({ name: p.name, cls: p.cls, held: +(p.heldShare * 100).toFixed(0), longest: p.longest, onsetsPerS: +(p.onsets.length / (present.length / fps)).toFixed(1), snaps: p.snaps.length, medMovePx: +p.medMove.toFixed(2) })),
     lags, deadStop: theDead ? { at: +(theDead[0] / fps).toFixed(2), frames: theDead[1] } : null,
+    crossPairs,
     actions: limbs.map((p, a) => ({ part: p.name, neighbour: nb[a] >= 0 ? limbs[nb[a]].name : null, acts: acts[a].map((x) => x ?? '-').join(' ') })),
     snaps: snapEvents.map((i) => +(i / fps).toFixed(3)), cues: cueTotal, layers: { smooth: layer('smooth'), stepped: layer('stepped'), mixed: layer('mixed'), still: layer('still') },
     probes: probeRows.map((r) => ({ part: r.part, j: r.j, r: +r.r.toFixed(4), cls: r.cls, held: +r.held.toFixed(2), onsets: +r.onsets.toFixed(1), rough: +r.rough.toFixed(2) })),

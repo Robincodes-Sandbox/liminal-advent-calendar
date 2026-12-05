@@ -4,7 +4,7 @@
 import * as THREE from 'three/webgpu';
 import {
   uniform, color, vec3, mix, float, luminance, smoothstep, positionLocal, mx_noise_float, uv, fract, step,
-  max, length,
+  max, length, attribute,
 } from 'three/tsl';
 import * as motion from './motion.js';
 
@@ -110,7 +110,7 @@ export function makeKit({ day, cavity, fold = null, touch = null, cue = null }) 
   function mat(hexColour, opts = {}) {
     const {
       rough = 0.88, metal = 0, emissive = 0, glow = hexColour, print = null, printScale = 8,
-      transient = false, side = 'front', flat = false, opacity = 1,
+      transient = false, side = 'front', flat = false, opacity = 1, under = null,
     } = opts;
     const m = new THREE.MeshStandardNodeMaterial({ roughness: rough, metalness: metal, flatShading: flat });
     let base = color(hexColour);
@@ -119,6 +119,8 @@ export function makeKit({ day, cavity, fold = null, touch = null, cue = null }) 
       const k = printMask(print, printScale);
       base = dark ? mix(base, vec3(1), k.mul(0.16)) : mix(base, vec3(0), k.mul(0.085));
     }
+    // a second flat colour for the side a tube marks as its underside (tube option `under`)
+    if (under) base = mix(base, color(under), attribute('under', 'float'));
     m.colorNode = greyed(base);
     if (emissive > 0) {
       // Glow fades as the horror greys, so a static form never lights its neighbours.
@@ -163,7 +165,7 @@ export function makeKit({ day, cavity, fold = null, touch = null, cue = null }) 
    * After setPoints, `frameAt(u)` returns {p, t, n, b, r}: point, tangent, normal, binormal, radius,
    * for hanging suckers, spines or eyes on the surface.
    */
-  function tube(material, { segments = 40, radial = 10, radius = (s) => 0.06 * (1 - s) + 0.008 } = {}) {
+  function tube(material, { segments = 40, radial = 10, radius = (s) => 0.06 * (1 - s) + 0.008, crease = 0, under = false } = {}) {
     const rows = segments + 1, cols = radial + 1;
     const pos = new Float32Array(rows * cols * 3), nor = new Float32Array(rows * cols * 3), uvs = new Float32Array(rows * cols * 2);
     const index = [];
@@ -179,12 +181,19 @@ export function makeKit({ day, cavity, fold = null, touch = null, cue = null }) 
     g.setAttribute('normal', new THREE.BufferAttribute(nor, 3).setUsage(THREE.DynamicDrawUsage));
     g.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
     g.setIndex(index);
+    // `under`: a 0..1 per vertex, 1 on the side facing m.under[ring] (a direction per ring the caller sets),
+    // read by a material made with the `under` option, so an arm can be pale beneath and dark on top
+    const und = under ? new Float32Array(rows * cols) : null;
+    if (und) g.setAttribute('under', new THREE.BufferAttribute(und, 1).setUsage(THREE.DynamicDrawUsage));
     const m = mesh(g, material);
     m.frustumCulled = false;
+    if (und) m.under = Array.from({ length: rows }, () => new THREE.Vector3(0, 0, -1));
     const curve = new THREE.CatmullRomCurve3([new THREE.Vector3(), new THREE.Vector3(0, 0, 1)], false, 'centripetal');
     const P = [], T = [], N = [], B = [], R = [];
     for (let i = 0; i < rows; i++) { P.push(new THREE.Vector3()); T.push(new THREE.Vector3()); N.push(new THREE.Vector3()); B.push(new THREE.Vector3()); R.push(radius(i / segments)); }
-    const tmp = new THREE.Vector3(), q = new THREE.Quaternion();
+    const tmp = new THREE.Vector3(), q = new THREE.Quaternion(), K = new THREE.Vector3();
+    // the radius down the tube can change every frame (an arm thinning as it stretches)
+    m.setRadius = (fn) => { for (let i = 0; i < rows; i++) R[i] = fn(i / segments); };
     m.setPoints = (points) => {
       curve.points = points;
       for (let i = 0; i < rows; i++) curve.getPoint(i / segments, P[i]);
@@ -199,13 +208,32 @@ export function makeKit({ day, cavity, fold = null, touch = null, cue = null }) 
         q.setFromUnitVectors(T[i - 1], T[i]);
         N[i].copy(N[i - 1]).applyQuaternion(q); B[i].crossVectors(T[i], N[i]).normalize();
       }
-      for (let i = 0; i < rows; i++) for (let j = 0; j < cols; j++) {
-        const ang = (j / radial) * Math.PI * 2, c = Math.cos(ang), s2 = Math.sin(ang), k = (i * cols + j) * 3;
-        const nx = N[i].x * c + B[i].x * s2, ny = N[i].y * c + B[i].y * s2, nz = N[i].z * c + B[i].z * s2;
-        pos[k] = P[i].x + nx * R[i]; pos[k + 1] = P[i].y + ny * R[i]; pos[k + 2] = P[i].z + nz * R[i];
-        nor[k] = nx; nor[k + 1] = ny; nor[k + 2] = nz;
+      for (let i = 0; i < rows; i++) {
+        // `crease`: skin bunches into rings on the inside of a bend and stretches thinner on the outside
+        let bend = 0;
+        if (crease > 0) {
+          K.subVectors(T[Math.min(segments, i + 1)], T[Math.max(0, i - 1)]);
+          bend = Math.min(1, K.length() / 0.3); if (bend > 1e-4) K.normalize();
+        }
+        const ring = 0.5 + 0.5 * Math.cos(i * 1.9), dring = -Math.sin(i * 1.9);
+        for (let j = 0; j < cols; j++) {
+          const ang = (j / radial) * Math.PI * 2, c = Math.cos(ang), s2 = Math.sin(ang), k = (i * cols + j) * 3;
+          let nx = N[i].x * c + B[i].x * s2, ny = N[i].y * c + B[i].y * s2, nz = N[i].z * c + B[i].z * s2;
+          let r = R[i], tilt = 0;
+          if (bend > 1e-4) {
+            const d = nx * K.x + ny * K.y + nz * K.z, inside = Math.max(0, d) * bend;
+            r *= 1 + crease * (inside * ring - 0.5 * Math.max(0, -d) * bend);
+            tilt = crease * inside * dring * 1.5;
+          }
+          pos[k] = P[i].x + nx * r; pos[k + 1] = P[i].y + ny * r; pos[k + 2] = P[i].z + nz * r;
+          nx -= T[i].x * tilt; ny -= T[i].y * tilt; nz -= T[i].z * tilt;
+          const nl = Math.hypot(nx, ny, nz) || 1;
+          nor[k] = nx / nl; nor[k + 1] = ny / nl; nor[k + 2] = nz / nl;
+          if (und) { const U = m.underFn ? m.underFn(T[i], i / segments, m.under[i]) : m.under[i], dd = (nx * U.x + ny * U.y + nz * U.z) / nl; und[i * cols + j] = dd > 0.25 ? 1 : dd > 0.05 ? (dd - 0.05) / 0.2 : 0; }
+        }
       }
       g.attributes.position.needsUpdate = true; g.attributes.normal.needsUpdate = true;
+      if (und) g.attributes.under.needsUpdate = true;
     };
     m.frameAt = (u) => {
       const i = Math.round(clamp01(u) * segments);
