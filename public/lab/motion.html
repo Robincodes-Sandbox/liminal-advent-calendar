@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Motion lab</title>
+<style>
+  :root { --bg: #9a9893; --ink: #1d1b1f; --panel: #ecebe7; --line: #c9c6bf; --accent: #6b3fa0; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 14px/1.4 system-ui, sans-serif; color: var(--ink); background: var(--panel); display: grid; grid-template-columns: minmax(0, 1fr) 300px; min-height: 100vh; }
+  main { padding: 16px; display: flex; flex-direction: column; gap: 10px; align-items: center; }
+  #view { width: min(62vh, 100%); aspect-ratio: 1; background: var(--bg); display: block; border-radius: 4px; }
+  #bar { width: min(90vh, 100%); display: grid; gap: 8px; }
+  .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  button, select { font: inherit; padding: 5px 10px; border: 1px solid var(--line); border-radius: 4px; background: #fff; color: var(--ink); cursor: pointer; }
+  button:focus-visible, select:focus-visible, input:focus-visible { outline: 3px solid #fd0; outline-offset: 1px; }
+  button[aria-pressed="true"] { background: var(--ink); color: #fff; }
+  #scrub { flex: 1; min-width: 200px; }
+  #time { font-variant-numeric: tabular-nums; min-width: 220px; }
+  #strip { width: 100%; height: 150px; display: block; background: #fff; border: 1px solid var(--line); border-radius: 4px; cursor: crosshair; }
+  aside { border-left: 1px solid var(--line); padding: 16px; overflow: auto; max-height: 100vh; }
+  h1 { font-size: 17px; margin: 0 0 4px; }
+  h2 { font-size: 14px; margin: 18px 0 6px; }
+  p.note { margin: 0 0 8px; color: #555; font-size: 13px; }
+  table { border-collapse: collapse; width: 100%; }
+  td { padding: 3px 2px; border-bottom: 1px solid var(--line); }
+  td.name { width: 100%; }
+  label { display: inline-flex; gap: 4px; align-items: center; }
+  a { color: var(--accent); }
+  kbd { font: 12px system-ui; border: 1px solid var(--line); border-radius: 3px; padding: 0 4px; background: #fff; }
+</style>
+<script type="importmap">
+{ "imports": {
+  "three": "../vendor/three/build/three.webgpu.js",
+  "three/webgpu": "../vendor/three/build/three.webgpu.js",
+  "three/tsl": "../vendor/three/build/three.tsl.js",
+  "three/addons/": "../vendor/three/examples/jsm/"
+} }
+</script>
+</head>
+<body>
+<main>
+  <canvas id="view" width="900" height="900" aria-label="The horror on its own"></canvas>
+  <div id="bar">
+    <div class="row">
+      <button id="play" type="button">Play</button>
+      <button id="back" type="button" title="Comma key">Back one frame</button>
+      <button id="fwd" type="button" title="Full stop key">Forward one frame</button>
+      <label>Speed <select id="speed"><option value="0.25">0.25x</option><option value="0.5">0.5x</option><option value="1" selected>1x</option></select></label>
+      <label>Onion skin <select id="onion"><option value="0">Off</option><option value="2">2 frames</option><option value="3">3 frames</option></select></label>
+      <label><input type="checkbox" id="loop" checked> Loop</label>
+    </div>
+    <div class="row">
+      <input type="range" id="scrub" min="0" max="1" step="1" value="0" aria-label="Timeline, one step per frame">
+      <span id="time" aria-live="off"></span>
+    </div>
+    <canvas id="strip" width="1200" height="150" aria-label="Motion per part over time: bright is moving, dark is held, white ticks are sound cues"></canvas>
+    <p class="note">The strip: one row per part, frame by frame. Bright is moving, dark grey is held still, black is held with everything else (a dead stop). Ticks above are sound cues. Click it to jump there. Keys: <kbd>Space</kbd> play, <kbd>,</kbd> and <kbd>.</kbd> step a frame.</p>
+  </div>
+</main>
+<aside>
+  <h1 id="title">Motion lab</h1>
+  <p class="note" id="sub"></p>
+  <p class="note"><a id="scene" href="../">Watch it in the scene</a> (opens the calendar with this door opening)</p>
+  <div class="row"><label>Day <select id="day"></select></label></div>
+  <h2>Parts</h2>
+  <p class="note">Show or hide each part. Solo shows that part alone.</p>
+  <table id="parts"></table>
+  <div class="row" style="margin-top:8px"><button id="all" type="button">Show every part</button></div>
+  <h2>Guides</h2>
+  <label><input type="checkbox" id="guides" checked> The opening and the folded door</label>
+</aside>
+<script type="module" src="./lab.js"></script>
+</body>
+</html>

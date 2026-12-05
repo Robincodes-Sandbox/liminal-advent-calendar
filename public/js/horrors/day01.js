@@ -192,6 +192,15 @@ export default {
     const JUMPED = HOLD_AT + HOLD_FOR;
     let probe = {};
     root.userData.probe = () => probe;
+    // the parts, for the motion lab and tools/motion/: each one's probes in horror units, with the
+    // thickness there (a tentacle's control points; the pupil; the lids' front edges)
+    const wp = (o, x, y, z, r) => { o.localToWorld(at.set(x, y, z)); root.worldToLocal(at); return [at.x, at.y, at.z, r]; };
+    root.userData.parts = [
+      ...arms.map((arm, i) => ({ name: `tentacle ${i + 1}${arm.hinge ? ' (hinge)' : ''}`, objects: [arm.m, arm.suckers],
+        probe: () => arm.pts.map((p, k) => [p.x, p.y, p.z, arm.radius(k / (POINTS - 1))]) })),
+      { name: 'eye', objects: [look], probe: () => [wp(pupil, 0, 0, 0, 0.14)] },
+      { name: 'lids', objects: [lidTop, lidBot], probe: () => [wp(lidTop, 0, 0, 0.152, 0.012), wp(lidBot, 0, 0, 0.152, 0.012)] },
+    ];
     return {
       root,
       update(s) {

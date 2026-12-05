@@ -1,0 +1,281 @@
+// Measures a horror's performance against the motion standards (docs/MOTION.md, "Standards").
+//   node tools/motion/analyse.mjs data.json [--md report.md] [--json report.json]
+// data.json is what the motion lab's sweep returns (tools/motion/run.mjs writes it): every part's probes
+// ([x, y, z, radius] in horror units) on every frame at 60 fps. Distances are measured in pixels at the
+// scene's framing (the door's camera, a 1280 x 800 window), so "still" means still on screen.
+import fs from 'node:fs';
+
+export const STILL = 0.02;   // px a part may move in a frame and still count as held
+const H = 800, ASPECT = 1280 / 800;
+
+/* ---- projection through the scene's camera ---- */
+function projector(cam) {
+  const P = cam.position, T = cam.target;
+  const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+  const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+  const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+  const norm = (a) => { const l = Math.hypot(...a); return a.map((x) => x / l); };
+  const f = norm(sub(T, P)), r = norm(cross(f, [0, 1, 0])), u = cross(r, f);
+  const k = (H / 2) / Math.tan((cam.fov * Math.PI) / 360);
+  return (q) => { const d = sub(q, P), z = dot(d, f); return [(dot(d, r) / z) * k, (dot(d, u) / z) * k, z, k / z]; };
+}
+
+const median = (a) => { if (!a.length) return 0; const s = [...a].sort((x, y) => x - y); return s[Math.floor(s.length / 2)]; };
+const mean = (a) => (a.length ? a.reduce((x, y) => x + y, 0) / a.length : 0);
+const pct = (a, p) => { if (!a.length) return 0; const s = [...a].sort((x, y) => x - y); return s[Math.min(s.length - 1, Math.floor(p * s.length))]; };
+function ranks(a) { const o = a.map((v, i) => [v, i]).sort((x, y) => x[0] - y[0]), r = new Array(a.length); o.forEach(([, i], k) => { r[i] = k; }); return r; }
+function spearman(a, b) {
+  const ra = ranks(a), rb = ranks(b), ma = mean(ra), mb = mean(rb);
+  let n = 0, da = 0, db = 0;
+  for (let i = 0; i < a.length; i++) { n += (ra[i] - ma) * (rb[i] - mb); da += (ra[i] - ma) ** 2; db += (rb[i] - mb) ** 2; }
+  return da && db ? n / Math.sqrt(da * db) : 0;
+}
+/** runs of true in a boolean list: [[start, length], ...] */
+function runs(bits, from = 0, to = bits.length) {
+  const out = [];
+  let s = -1;
+  for (let i = from; i < to; i++) {
+    if (bits[i] && s < 0) s = i;
+    if (!bits[i] && s >= 0) { out.push([s, i - s]); s = -1; }
+  }
+  if (s >= 0) out.push([s, to - s]);
+  return out;
+}
+function segDist(a, b, c, d) {
+  // 2D: shortest distance between segments ab and cd, and whether they cross
+  const cr = (o, p, q) => (p[0] - o[0]) * (q[1] - o[1]) - (p[1] - o[1]) * (q[0] - o[0]);
+  const d1 = cr(c, d, a), d2 = cr(c, d, b), d3 = cr(a, b, c), d4 = cr(a, b, d);
+  if (((d1 > 0) !== (d2 > 0)) && ((d3 > 0) !== (d4 > 0))) return [0, true];
+  const pd = (p, s0, s1) => {
+    const vx = s1[0] - s0[0], vy = s1[1] - s0[1], l = vx * vx + vy * vy;
+    const t = l ? Math.max(0, Math.min(1, ((p[0] - s0[0]) * vx + (p[1] - s0[1]) * vy) / l)) : 0;
+    return Math.hypot(p[0] - s0[0] - t * vx, p[1] - s0[1] - t * vy);
+  };
+  return [Math.min(pd(a, c, d), pd(b, c, d), pd(c, a, b), pd(d, a, b)), false];
+}
+
+export function analyse(data) {
+  const proj = projector(data.camera), N = data.frames, fps = data.fps;
+  const present = [], settle = [];
+  data.meta.forEach((m, i) => { if (i > 0 && m[1] === 'present') present.push(i); if (m[1] === 'settle') settle.push(i); });
+  const P0 = present[0], P1 = present.at(-1) + 1;
+  // screen positions per part, frame, probe: [x, y, depth, px per unit]
+  const scr = data.probes.map((frames) => frames.map((f) => f.map((q) => proj(q))));
+  const parts = data.parts.map((name, k) => {
+    const probes = data.probes[k][0].length;
+    const disp = Array.from({ length: probes }, () => new Float64Array(N));
+    for (let i = 1; i < N; i++) for (let j = 0; j < probes; j++) {
+      const a = scr[k][i][j], b = scr[k][i - 1][j];
+      disp[j][i] = Math.hypot(a[0] - b[0], a[1] - b[1]);
+    }
+    const m = new Float64Array(N);
+    for (let i = 1; i < N; i++) for (let j = 0; j < probes; j++) m[i] = Math.max(m[i], disp[j][i]);
+    return { name, k, probes, disp, m, radius: data.probes[k][0].map((q) => q[3]) };
+  });
+  const held = (p, i) => p.m[i] < STILL;
+
+  /* the dead stop: every part still on the same frame */
+  const still = Array.from({ length: N }, (_, i) => i > 0 && parts.every((p) => held(p, i)));
+  const stills = runs(still, P0, P1);
+  const deadStops = stills.filter((r) => r[1] >= 6);
+  const dead = new Set();
+  const theDead = deadStops.length ? deadStops.reduce((a, b) => (b[1] > a[1] ? b : a)) : null;
+  if (theDead) for (let i = theDead[0]; i < theDead[0] + theDead[1]; i++) dead.add(i);
+  const otherStills = stills.filter((r) => r !== theDead);
+
+  /* lulls: the whole creature barely moving, smoothed over 6 frames, against its own median */
+  const E = Array.from({ length: N }, (_, i) => parts.reduce((s, p) => s + p.m[i], 0));
+  const Es = E.map((_, i) => mean(E.slice(Math.max(0, i - 3), i + 3)));
+  const Emed = median(present.map((i) => E[i]));
+  const lulls = runs(Es.map((e, i) => e < 0.1 * Emed && !dead.has(i)), P0, P1).filter((r) => r[1] >= 12);
+
+  /* per part: holds, onsets, snaps */
+  for (const p of parts) {
+    const hb = Array.from({ length: N }, (_, i) => i > 0 && held(p, i) && !dead.has(i));
+    p.holds = runs(hb, P0, P1).map((r) => r[1]);
+    p.heldShare = present.filter((i) => held(p, i)).length / present.length;
+    p.longest = Math.max(0, ...p.holds);
+    p.onsets = present.filter((i) => !held(p, i) && held(p, i - 1));
+    const moving = present.filter((i) => !held(p, i)).map((i) => p.m[i]);
+    p.medMove = median(moving);
+    const thr = Math.max(8, 6 * p.medMove);
+    const hits = present.filter((i) => p.m[i] > thr);
+    p.snaps = hits.filter((i, n) => n === 0 || i - hits[n - 1] > 3);
+    p.cls = p.heldShare < 0.1 ? 'smooth' : p.heldShare > 0.8 ? 'still' : p.heldShare >= 0.3 ? 'stepped' : 'mixed';
+  }
+
+  /* probe layers and mass: every probe of every limb (parts with more than 3 probes), root point excluded */
+  const probeRows = [];
+  for (const p of parts) {
+    for (let j = 0; j < p.probes; j++) {
+      if (p.probes > 3 && j === 0) continue;
+      const d = p.disp[j], h = present.filter((i) => d[i] < STILL).length / present.length;
+      const ons = present.filter((i) => d[i] >= STILL && d[i - 1] < STILL).length / (present.length / fps);
+      // roughness: how much the velocity changes frame to frame against how fast it goes
+      let acc = 0, sp = 0;
+      for (const i of present) {
+        if (i < 2) continue;
+        const a = scr[p.k][i][j], b = scr[p.k][i - 1][j], c = scr[p.k][i - 2][j];
+        acc += Math.hypot(a[0] - 2 * b[0] + c[0], a[1] - 2 * b[1] + c[1]); sp += d[i];
+      }
+      const steps = present.map((i) => d[i]).filter((x) => x >= STILL);
+      probeRows.push({ part: p.name, j, r: p.radius[j], limb: p.probes > 3, held: h, onsets: ons, rough: sp ? acc / sp : 0,
+        cv: steps.length > 3 ? Math.sqrt(mean(steps.map((x) => (x - mean(steps)) ** 2))) / mean(steps) : 0,
+        cls: h < 0.1 ? 'smooth' : h > 0.8 ? 'still' : h >= 0.3 ? 'stepped' : 'mixed' });
+    }
+  }
+  const limbRows = probeRows.filter((r) => r.limb);
+  const rhoOnsets = spearman(limbRows.map((r) => r.r), limbRows.map((r) => r.onsets));
+  const rhoRough = spearman(limbRows.map((r) => r.r), limbRows.map((r) => r.rough));
+  // lag: the thick end follows the tip (speed envelopes, cross-correlated)
+  const lags = parts.filter((p) => p.probes > 3).map((p) => {
+    const sm = (d) => present.map((i) => mean(Array.from(d.slice(Math.max(1, i - 4), i + 5))));
+    const tip = sm(p.disp[p.probes - 1]), thick = sm(p.disp[Math.min(2, p.probes - 1)]);
+    let best = 0, bestC = -Infinity;
+    for (let L = -12; L <= 12; L++) {
+      let c = 0;
+      for (let i = 0; i < tip.length; i++) { const k = i + L; if (k >= 0 && k < thick.length) c += tip[i] * thick[k]; }
+      if (c > bestC) { bestC = c; best = L; }
+    }
+    return { part: p.name, lag: best };
+  });
+
+  /* stagger: parts starting a step on the same frame */
+  const onsetSets = parts.map((p) => new Set(p.onsets));
+  const steppers = parts.filter((p) => p.onsets.length >= 3);
+  let jac = [], sync = 0;
+  for (let a = 0; a < steppers.length; a++) for (let b = a + 1; b < steppers.length; b++) {
+    const A = onsetSets[steppers[a].k], B = onsetSets[steppers[b].k];
+    let both = 0; for (const x of A) if (B.has(x)) both++;
+    jac.push(both / (A.size + B.size - both || 1));
+  }
+  for (const i of present) { const n = steppers.filter((p) => onsetSets[p.k].has(i)).length; if (steppers.length >= 3 && n > 0.6 * steppers.length) sync++; }
+
+  /* depth and counterpoint: parts that overlap on screen, which is in front, who accents when */
+  const accent = parts.map((p) => present.map((i) => p.m[i] > Math.max(0.5, 1.5 * p.medMove)));
+  const pairStats = new Map();
+  let crossFrames = 0, tangentFrames = 0;
+  for (const i of present) {
+    const lines = parts.map((p) => scr[p.k][i]);
+    let crossed = false, tangent = false;
+    for (let a = 0; a < parts.length; a++) for (let b = a + 1; b < parts.length; b++) {
+      const A = lines[a], B = lines[b], ja = A.length > 3 ? 1 : 0, jb = B.length > 3 ? 1 : 0;
+      let dMin = Infinity, cross = false, rr = 0;
+      for (let x = ja; x < Math.max(1, A.length - 1) + (A.length === 1 ? 0 : 0); x++) for (let y = jb; y < Math.max(1, B.length - 1); y++) {
+        const a0 = A[x], a1 = A.length > 1 ? A[x + 1] : A[x], b0 = B[y], b1 = B.length > 1 ? B[y + 1] : B[y];
+        const [dd, c] = segDist(a0, a1, b0, b1);
+        const r = parts[a].radius[x] * a0[3] + parts[b].radius[y] * b0[3];
+        if (dd - r < dMin - rr) { dMin = dd; rr = r; }
+        if (c && A.length > 3 && B.length > 3) cross = true;
+      }
+      const overlap = dMin < rr;
+      if (cross) crossed = true;
+      else if (A.length > 3 && B.length > 3 && dMin >= rr && dMin < rr + 3) tangent = true;   // edges kissing: within 3 px
+      if (overlap) {
+        const za = mean(A.map((q) => q[2])), zb = mean(B.map((q) => q[2]));
+        const [front, back] = za < zb ? [a, b] : [b, a];
+        const key = `${front}>${back}`;
+        const s = pairStats.get(key) || { front, back, frames: 0, one: 0, either: 0, both: 0 };
+        s.frames++;
+        const ix = i - present[0], fa = accent[front][ix], ba = accent[back][ix];
+        if (fa || ba) s.either++;
+        if (fa !== ba) s.one++;
+        if (fa && ba) s.both++;
+        pairStats.set(key, s);
+      }
+    }
+    if (crossed) crossFrames++;
+    if (tangent) tangentFrames++;
+  }
+  const pairs = [...pairStats.values()].filter((s) => s.frames >= 12 && s.either >= 4);
+  const cpOne = pairs.reduce((s, p) => s + p.one, 0), cpEither = pairs.reduce((s, p) => s + p.either, 0);
+  // front leads: in each overlapping pair, does the front part's accent come first more often than not?
+  let leads = 0, leadPairs = 0;
+  for (const s of pairs) {
+    const F = accent[s.front], B = accent[s.back];
+    let fFirst = 0, bFirst = 0;
+    for (let i = 1; i < F.length; i++) {
+      if (F[i] && !F[i - 1]) { for (let k = 1; k <= 8; k++) { if (B[i + k] && !B[i + k - 1]) { fFirst++; break; } } }
+      if (B[i] && !B[i - 1]) { for (let k = 1; k <= 8; k++) { if (F[i + k] && !F[i + k - 1]) { bFirst++; break; } } }
+    }
+    if (fFirst + bFirst) { leadPairs++; if (fFirst >= bFirst) leads++; }
+  }
+
+  /* contact and sound */
+  const touchFrames = data.touches.filter((t, i) => t.length && data.meta[i][1] !== 'static').length;
+  const touchMax = Math.max(0, ...data.touches.flat().map((t) => t[3]));
+  const interiorFrames = data.interior.filter((n) => n > 0).length;
+  const cueFrames = data.cues.map((c) => c.length);
+  const cueTotal = cueFrames.reduce((a, b) => a + b, 0);
+  let busiest = 0;
+  for (let i = 0; i < N; i++) busiest = Math.max(busiest, cueFrames.slice(i, i + fps).reduce((a, b) => a + b, 0));
+  const allSnaps = parts.flatMap((p) => p.snaps.map((i) => ({ part: p.name, i })));
+  const snapEvents = [...new Set(allSnaps.map((s) => s.i))].sort((a, b) => a - b).filter((i, n, a) => n === 0 || i - a[n - 1] > 3);
+  const cuedSnaps = snapEvents.filter((i) => cueFrames.slice(Math.max(0, i - 2), i + 3).some((n) => n > 0)).length;
+
+  /* settle: the withdrawal's own stills */
+  const settleStill = runs(still, settle[0] ?? N, (settle.at(-1) ?? N - 2) + 1);
+
+  const layer = (c) => probeRows.filter((r) => r.cls === c).length / probeRows.length;
+  const holdsAll = parts.flatMap((p) => p.holds);
+  const stepped = probeRows.filter((r) => r.cls === 'stepped');
+  const S = [];
+  const add = (id, name, target, value, pass, note = '') => S.push({ id, name, target, value, pass: !!pass, note });
+  const f2 = (x) => (Number.isFinite(x) ? +x.toFixed(2) : x);
+  const fr = (n) => `${n} fr (${(n / fps).toFixed(2)} s)`;
+
+  add('S1', 'Held share, whole performance', '25% to 60% of part-frames held', `${(mean(parts.map((p) => p.heldShare)) * 100).toFixed(0)}%`,
+    mean(parts.map((p) => p.heldShare)) >= 0.25 && mean(parts.map((p) => p.heldShare)) <= 0.6);
+  add('S2', 'Layers: smooth probes', '20% to 60%', `${(layer('smooth') * 100).toFixed(0)}%`, layer('smooth') >= 0.2 && layer('smooth') <= 0.6);
+  add('S3', 'Layers: stepped probes', 'at least 30%', `${(layer('stepped') * 100).toFixed(0)}%`, layer('stepped') >= 0.3);
+  add('S4', 'Layers: probes held most of the time', 'at most 10% held over 80% of frames', `${(layer('still') * 100).toFixed(0)}%`, layer('still') <= 0.1);
+  add('S5', 'Dead stops (everything still 6+ frames)', 'at most 1, lasting 12 to 36 frames', deadStops.length ? deadStops.map((r) => fr(r[1])).join(', ') : 'none',
+    deadStops.length <= 1 && (!theDead || (theDead[1] >= 12 && theDead[1] <= 36)));
+  add('S6', 'Other moments with everything still', 'none longer than 3 frames', otherStills.length ? `longest ${fr(Math.max(...otherStills.map((r) => r[1])))}, ${otherStills.length} in all` : 'none',
+    otherStills.every((r) => r[1] <= 3));
+  add('S7', 'Lulls (whole creature under 10% of its median motion, 0.2 s+)', 'none outside the dead stop', lulls.length ? lulls.map((r) => `${fr(r[1])} at ${(r[0] / fps).toFixed(2)} s`).join(', ') : 'none', lulls.length === 0);
+  add('S8', 'Longest hold of any part, dead stop aside', 'at most 10 frames', fr(Math.max(0, ...parts.map((p) => p.longest))), Math.max(0, ...parts.map((p) => p.longest)) <= 10);
+  add('S9', 'Holds, 95th percentile', 'at most 6 frames', fr(pct(holdsAll, 0.95)), pct(holdsAll, 0.95) <= 6);
+  add('S10', 'Mass: thinner steps more often', 'Spearman rho(radius, step onsets) at most -0.5', f2(rhoOnsets), rhoOnsets <= -0.5);
+  add('S11', 'Mass: thinner moves rougher', 'rho(radius, roughness) at most -0.5', f2(rhoRough), rhoRough <= -0.5);
+  add('S12', 'Mass: thick end lags the tip', 'lag of 2+ frames on at least 5 of 7 limbs', lags.map((l) => l.lag).join(' '), lags.filter((l) => l.lag >= 2).length >= Math.min(5, lags.length));
+  add('S13', 'Stagger: steps shared between parts', 'mean pairwise overlap of step onsets at most 0.3', f2(mean(jac)), mean(jac) <= 0.3);
+  add('S14', 'Stagger: frames where most parts step together', 'at most 3', `${sync}`, sync <= 3);
+  add('S15', 'Counterpoint: overlapping parts accent one at a time', 'at least 75% of accent frames', cpEither ? `${((cpOne / cpEither) * 100).toFixed(0)}% over ${pairs.length} pairs` : 'no overlaps', !cpEither || cpOne / cpEither >= 0.75);
+  add('S16', 'Front leads', 'the front part accents first in at least half the overlapping pairs', leadPairs ? `${leads} of ${leadPairs}` : 'n/a', !leadPairs || leads / leadPairs >= 0.5);
+  add('S17', 'Silhouette: limbs crossing on screen', 'at most 2% of frames', `${((crossFrames / present.length) * 100).toFixed(1)}%`, crossFrames / present.length <= 0.02);
+  add('S18', 'Silhouette: limbs kissing edge to edge (within 3 px)', 'at most 8% of frames', `${((tangentFrames / present.length) * 100).toFixed(1)}%`, tangentFrames / present.length <= 0.08);
+  add('S19', 'Snaps (a part jumps 6x its usual step and 8 px+)', '3 to 10', `${snapEvents.length}`, snapEvents.length >= 3 && snapEvents.length <= 10);
+  add('S20', 'Spacing of stepped probes is uneven', 'median coefficient of variation of step size at least 0.35', f2(median(stepped.map((r) => r.cv))), stepped.length === 0 || median(stepped.map((r) => r.cv)) >= 0.35);
+  add('S21', 'Contact: the boards and the room are touched', 'touch frames and interior frames above 0', `${touchFrames} board, ${interiorFrames} room, peak ${f2(touchMax)}`, touchFrames > 0 && interiorFrames > 0);
+  add('S22', 'Sound: snaps are cued', 'at least 80% of snaps (when the horror cues at all)', cueTotal ? `${cuedSnaps} of ${snapEvents.length}` : 'no cues', !cueTotal || !snapEvents.length || cuedSnaps / snapEvents.length >= 0.8);
+  add('S23', 'Sound: not too busy', 'at most 8 cues in any second', `${busiest}`, busiest <= 8);
+  add('S24', 'Settle: everything still 6+ frames before the end', 'none (info)', settleStill.filter((r) => r[1] >= 6).map((r) => fr(r[1])).join(', ') || 'none', true, 'info');
+
+  return {
+    day: data.day, name: data.name, frames: N, standards: S, passed: S.filter((s) => s.pass).length, total: S.length,
+    parts: parts.map((p) => ({ name: p.name, cls: p.cls, held: +(p.heldShare * 100).toFixed(0), longest: p.longest, onsetsPerS: +(p.onsets.length / (present.length / fps)).toFixed(1), snaps: p.snaps.length, medMovePx: +p.medMove.toFixed(2) })),
+    lags, deadStop: theDead ? { at: +(theDead[0] / fps).toFixed(2), frames: theDead[1] } : null,
+    snaps: snapEvents.map((i) => +(i / fps).toFixed(3)), cues: cueTotal, layers: { smooth: layer('smooth'), stepped: layer('stepped'), mixed: layer('mixed'), still: layer('still') },
+    probes: probeRows.map((r) => ({ part: r.part, j: r.j, r: +r.r.toFixed(4), cls: r.cls, held: +r.held.toFixed(2), onsets: +r.onsets.toFixed(1), rough: +r.rough.toFixed(2) })),
+  };
+}
+
+export function markdown(a) {
+  const L = [`# Day ${a.day}: ${a.name}, ${a.passed} of ${a.total} standards pass`, '', '| | Standard | Target | Measured | Pass |', '|---|---|---|---|---|'];
+  for (const s of a.standards) L.push(`| ${s.id} | ${s.name} | ${s.target} | ${s.value} | ${s.note === 'info' ? 'info' : s.pass ? 'pass' : '**fail**'} |`);
+  L.push('', '| Part | Layer | Held | Longest hold | Step onsets a second | Snaps | Median move px |', '|---|---|---|---|---|---|---|');
+  for (const p of a.parts) L.push(`| ${p.name} | ${p.cls} | ${p.held}% | ${p.longest} fr | ${p.onsetsPerS} | ${p.snaps} | ${p.medMovePx} |`);
+  L.push('', `Snaps at ${a.snaps.join(', ') || 'none'} s. Dead stop: ${a.deadStop ? `${a.deadStop.frames} frames at ${a.deadStop.at} s` : 'none'}. Sound cues: ${a.cues}.`);
+  return L.join('\n') + '\n';
+}
+
+if (import.meta.url === `file://${process.argv[1]}`) {
+  const args = process.argv.slice(2);
+  const opt = (k) => { const i = args.indexOf(k); return i < 0 ? null : args[i + 1]; };
+  const a = analyse(JSON.parse(fs.readFileSync(args[0], 'utf8')));
+  const md = markdown(a);
+  if (opt('--md')) fs.writeFileSync(opt('--md'), md);
+  if (opt('--json')) fs.writeFileSync(opt('--json'), JSON.stringify(a, null, 1));
+  console.log(md);
+}
