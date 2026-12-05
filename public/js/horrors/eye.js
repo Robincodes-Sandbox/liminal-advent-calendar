@@ -509,7 +509,7 @@ export function makeEye(kit, o = {}) {
       const margin = (up) => { const h = up ? lidState.upper : -lidState.lower; return toSphere(0, h, R + TH, new THREE.Vector3()); };
       return [
         { name, group: name, objects: [globeMesh], probe: () => [wp(globe, 0, 0, apex, R)] },
-        { name: `${name} lids`, group: name, objects: [lids], probe: () => { const a = margin(true), b = margin(false); return [wp(group, a.x, a.y, a.z, rr), wp(group, b.x, b.y, b.z, rr)]; } },
+        { name: `${name} lids`, group: name, objects: [lids], probe: () => { const a = margin(true), b = margin(false); return [wp(group, a.x, a.y, a.z, TH), wp(group, b.x, b.y, b.z, TH)]; } },
         ...(o.membrane !== false ? [{ name: `${name} membrane`, group: name, objects: [membrane], probe: () => [wp(globe, -side * R * (1 - 2 * U.membrane.value), 0, R, 0.01)] }] : []),
       ];
     },
