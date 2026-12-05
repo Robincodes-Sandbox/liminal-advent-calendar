@@ -198,7 +198,7 @@ export default {
     const PZ = M.track([[0, S_POS.z], [KNOCK_L, S_POS.z + 0.42, 'strike'], [0.26, S_POS.z + 0.18, 'smooth'], [KNOCK_J, S_POS.z - 0.24, 'strike'],
       [0.46, S_POS.z - 0.16, 'smooth'], [0.86, LIVE_POS.z, 'lunge'], [YANK, LIVE_POS.z], [YANK + 0.14, MID.z, 'lunge'], [HOME, S_POS.z + 0.12, 'smooth'], [4.16, S_POS.z, 'smooth']]);
     const SZ = M.track([[0, S_SCALE], [0.46, S_SCALE], [0.86, L_SCALE, 'lunge'], [YANK, L_SCALE], [YANK + 0.14, 0.56, 'lunge'],
-      [HOME, 0.3, 'smooth'], [4.2, S_SCALE, 'smooth']]);
+      [3.72, 0.31, 'smooth'], [HOME, 0.3, 'smooth'], [4.2, S_SCALE, 'smooth']]);
     const SPIN = M.track([[0, S_ROT.z], [KNOCK_L, S_ROT.z + 1.0, 'strike'], [0.26, S_ROT.z + 0.8, 'smooth'], [KNOCK_J, S_ROT.z + 1.9, 'strike'],
       [0.46, S_ROT.z + 1.6, 'smooth'], [SPIN_CUT, -1.0, 'lunge'], [SPIN_CUT + 0.05, -0.55, 'snap'], [0.98, -0.3, 'smooth'], [YANK, -0.3],
       [YANK + 0.14, 0.4, 'lunge'], [HOME, S_ROT.z + TAU + 0.25, 'smooth'], [4.12, S_ROT.z + TAU - 0.12, 'smooth'], [4.26, S_ROT.z + TAU + 0.05, 'smooth'], [4.4, S_ROT.z + TAU, 'smooth']]);
@@ -228,21 +228,25 @@ export default {
     // The body's outline in shell space, sampled on the rim of the tube and the spine tips, so the whole
     // shell (not just its centre) is kept off the boards, the lip and the walls.
     const OUTLINE = [];
-    for (let th = -WHORLS * Math.PI * 2 + 2.5; th <= 0.001; th += 0.38) {
+    for (let th = -WHORLS * Math.PI * 2 + 2.5; th <= 0.001; th += 0.2) {
       const c = spiral(th, V(0, 0, 0)), t1 = V(0, 0, 0), n1 = V(0, 0, 0);
       frame(th, t1, n1);
       const rr = K_TUBE * Math.exp(B_RATE * th);
-      OUTLINE.push(c.clone().addScaledVector(n1, rr * 1.12), c.clone().addScaledVector(n1, rr * 2.05), c.clone().addScaledVector(n1, -rr),
-        c.clone().add(V(0, 0, rr * FLAT)), c.clone().add(V(0, 0, -rr * FLAT)));
+      // the ribs' collar all the way round (their torus reaches 1.17 of the tube), and the spine tips
+      for (let a = 0; a < 8; a++) {
+        const ca = Math.cos(a * Math.PI / 4), sa = Math.sin(a * Math.PI / 4);
+        OUTLINE.push(c.clone().addScaledVector(n1, rr * 1.2 * ca).add(V(0, 0, rr * 1.2 * FLAT * sa)));
+      }
+      OUTLINE.push(c.clone().addScaledVector(n1, rr * 2.12));
     }
     const ow = V(0, 0, 0), op = V(0, 0, 0), mS = new THREE.Matrix4();
     const keepShell = (press) => {
-      for (let pass = 0; pass < 3; pass++) {
+      for (let pass = 0; pass < 5; pass++) {
         mS.compose(shell.position, shell.quaternion, shell.scale);
         let best = 0; op.set(0, 0, 0);
         for (const o of OUTLINE) {
           ow.copy(o).applyMatrix4(mS); const x = ow.x, y = ow.y, z = ow.z;
-          kit.keepOut(ow, 0.012, pass === 0 ? press : 0);
+          kit.keepOut(ow, 0.016, pass === 0 ? press : 0);
           const d2 = (ow.x - x) ** 2 + (ow.y - y) ** 2 + (ow.z - z) ** 2;
           if (d2 > best) { best = d2; op.set(ow.x - x, ow.y - y, ow.z - z); }
         }
