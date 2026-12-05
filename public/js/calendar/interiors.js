@@ -599,6 +599,94 @@ const BEYOND = {
       return { col, far: select(M.hit, float(0.4), float(1)) };
     });
   },
+  /** Day 8, the long one's cavern, seen from a little above its lake. Rock overhead and to the
+   * sides, hung with points of stone that sit nearer than the rest and slide across as you lean; a
+   * cold light very far off, low; the lake a black mirror of all of it. Now and then the whole cave is
+   * lit, twice in quick succession, as by lightning. In the lake are humps: more of the eel, or another,
+   * rising and sinking on held frames, and over the nearest, sometimes, two small amber eyes. Laid out
+   * in window coordinates round the line of sight (as the universe is), so it sits far away, with each
+   * layer shifted by its own depth as the eye moves. */
+  cavern(ctx) {
+    return portalCard(ctx, ({ C, R, F, C0 }) => {
+      const Rt = normalize(cross(F, vec3(0, 1, 0))), Up = cross(Rt, F);
+      const zf = dot(R, F).max(0.05);
+      const X = dot(R, Rt).div(zf).div(0.02), Y = dot(R, Up).div(zf).div(0.02);
+      const px = fwidth(X).add(fwidth(Y)).max(0.004);
+      // parallax: a layer at depth k moves k window units for each metre the eye moves off the line
+      const dC = C.sub(C0), sh = vec2(dot(dC, Rt), dot(dC, Up));
+      const at = (k) => vec2(X, Y).add(sh.mul(k));
+      const st = floor(time.mul(6)).div(6);          // the lake's things move on held frames
+      const ph = fract(time.div(13)), ph2 = fract(time.div(31).add(0.37));
+      const flash = smoothstep(0.0, 0.003, ph).mul(smoothstep(0.016, 0.008, ph))
+        .add(smoothstep(0.026, 0.029, ph).mul(smoothstep(0.05, 0.034, ph)).mul(0.7))
+        .add(smoothstep(0.0, 0.002, ph2).mul(smoothstep(0.009, 0.004, ph2)).mul(0.45));
+      const LT = vec2(0.18, -0.16), HZ = -0.2;        // the far light; the lake's far shore
+      const FOG = color('#070C0E'), ROCK = color('#2A2925'), PALE = color('#8E9890'), COLD = color('#BCD0D6');
+      // everything above the water, at window point q (the lake reflects this at the mirrored point)
+      const above = (q) => {
+        const d = length(q.sub(LT));
+        let col = FOG.add(COLD.mul(exp(d.div(0.035).pow(2).negate()).mul(0.9).add(exp(d.div(0.5).negate()).mul(0.07))));
+        // the roof and walls: a rough arch, strata across it, its edge lit from the far light
+        const p = q.add(sh.mul(0.06 - 0.0));
+        const n = noise(vec3(p.x.mul(2.6), p.y.mul(2.6), 1.7));
+        const edge = p.y.sub(p.x.mul(p.x).mul(0.32).add(0.38).add(n.mul(0.1)));
+        const rock = smoothstep(px.negate(), px, edge);
+        const strata = fract(p.y.mul(9).add(noise(vec3(p.x.mul(4), p.y.mul(3), 4.2)).mul(1.4)));
+        const rc = mix(ROCK, ROCK.mul(0.55), smoothstep(0.3, 0.7, strata)).add(PALE.mul(smoothstep(0.92, 0.97, strata)).mul(0.25));
+        const rim = exp(edge.div(0.05).negate()).mul(exp(length(p.sub(LT)).div(0.9).negate()));
+        const rl = rim.mul(0.9).add(flash.mul(2.4)).add(0.05);
+        col = mix(col, rc.mul(rl).add(COLD.mul(rim).mul(0.08)), rock);
+        // hanging points of stone, nearer than the roof
+        const v = at(0.22), cw = 0.21, cell = floor(v.x.div(cw)), fx = fract(v.x.div(cw)).sub(0.5);
+        const len = hash2(vec2(cell, 3), 31).mul(0.55).add(0.15), wid = hash2(vec2(cell, 5), 32).mul(0.25).add(0.12);
+        const top = v.x.mul(v.x).mul(0.32).add(0.42);
+        const tip = top.sub(len);
+        const inSt = smoothstep(px, px.negate(), abs(fx).sub(wid.mul(v.y.sub(tip)).div(len).max(0))).mul(v.y.greaterThan(tip).select(1, 0));
+        const lit = flash.mul(2).add(exp(length(v.sub(LT)).div(0.6).negate()).mul(0.2)).add(0.03);
+        col = mix(col, ROCK.mul(lit), inSt.mul(hash2(vec2(cell, 7), 33).greaterThan(0.35).select(1, 0)));
+        return col;
+      };
+      // the humps on the water: nearest first, each a half-ellipse standing on its own waterline
+      const humps = (q, mirror) => {
+        let col = vec4(0, 0, 0, 0);
+        for (let i = 0; i < 6; i++) {
+          const dist = 1 + i * 0.9, k = 0.05 / dist;
+          const v = q.add(sh.mul(k));
+          const cx = Math.sin(i * 2.3 + 0.6) * 0.75 / Math.sqrt(dist);
+          const base = float(HZ - 0.32 / dist).add(sin(st.mul(0.4).add(i * 1.7)).mul(0.012 / dist));
+          const rx = 0.2 / dist, ry = 0.12 / dist;
+          const e = vec2(v.x.sub(cx).div(rx), v.y.sub(base).div(ry));
+          const r = length(e);
+          const up = mirror ? v.y.lessThan(base).select(1, 0) : v.y.greaterThan(base).select(1, 0);
+          const inH = smoothstep(1, float(1).sub(px.div(ry).mul(1.5)), r).mul(up);
+          const crest = smoothstep(0.75, 0.95, r).mul(e.y.greaterThan(0.2).select(1, 0));
+          const dots = smoothstep(0.35, 0.15, abs(fract(e.x.mul(2.5)).sub(0.5))).mul(smoothstep(0.55, 0.7, r)).mul(smoothstep(0.85, 0.72, r));
+          const lit = flash.mul(1.8).add(exp(length(v.sub(LT)).div(0.7).negate()).mul(0.35)).add(0.03);
+          const hc = color('#1B2630').mul(lit).add(COLD.mul(crest).mul(lit).mul(0.35)).add(color('#C08030').mul(dots).mul(0.18));
+          col = select(inH.greaterThan(col.w), vec4(hc, inH), col);
+        }
+        return col;
+      };
+      const q = vec2(X, Y);
+      const water = q.y.lessThan(HZ);
+      // the lake: the mirrored point, broken by slow ripples that widen towards you
+      const depthW = float(HZ).sub(q.y).max(0);
+      const rip = noise(vec3(q.x.mul(3).div(depthW.add(0.05)), float(1).div(depthW.mul(14).add(0.02)), st.mul(0.2))).mul(depthW.mul(0.08));
+      const qm = vec2(q.x.add(rip), float(2 * HZ).sub(q.y));
+      let col = select(water, above(qm).mul(0.38).add(FOG.mul(0.5)), above(q));
+      col = col.add(COLD.mul(exp(abs(q.y.sub(HZ)).div(0.004).negate())).mul(exp(abs(q.x.sub(LT.x)).div(0.25).negate())).mul(0.25));
+      const hu = humps(q, false), hm = humps(vec2(q.x.add(rip), q.y), true);
+      col = mix(col, hu.xyz, hu.w);
+      col = mix(col, hm.xyz.mul(0.4), hm.w.mul(water.select(1, 0)));
+      // two eyes over the nearest hump, open for a while every 23 s
+      const E = vec2(Math.sin(0.6) * 0.75, HZ - 0.32 + 0.1);
+      const v0 = q.add(sh.mul(0.05));
+      const eye = (o) => smoothstep(0.022, 0.01, length(v0.sub(E.add(vec2(o, 0)))));
+      const open = smoothstep(0.0, 0.02, fract(time.div(23)).sub(0.35)).mul(smoothstep(0.0, 0.02, float(0.8).sub(fract(time.div(23)))));
+      col = col.add(color('#E0A040').mul(eye(-0.035).add(eye(0.035))).mul(open).mul(1.3));
+      return { col: col.mul(ctx.lamp.mul(0.3).add(0.7)), far: float(1) };
+    });
+  },
 };
 
 const pow09 = (seg) => float(0.9).pow(seg);
@@ -615,7 +703,7 @@ export const INTERIORS = {
   5: { kind: 'dressed', surface: ['planks', { woodHex: '#4A3F33', seed: 5 }], props: [] },
   6: { kind: 'plain', spec: 'sky below' },
   7: { kind: 'dressed', surface: ['paint', { lowHex: '#5A4A3C', highHex: '#B2AA93', seed: 7 }], props: [] },
-  8: { kind: 'plain', spec: 'cavern' },
+  8: { kind: 'beyond', space: ['cavern', {}] },
   9: { kind: 'dressed', surface: ['planks', { woodHex: '#3F3830', seed: 9, board: 0.14 }], props: [] },
   10: { kind: 'plain', spec: 'open sea' },
   11: { kind: 'dressed', surface: ['plaster', { baseHex: '#8F8A7A', dampHex: '#4C5048', seed: 11 }], props: [] },
