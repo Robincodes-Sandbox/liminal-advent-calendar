@@ -17,7 +17,10 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 export default {
   name: 'Moths',
-  presentFor: 4.6,
+  presentFor: 4.25,
+  // a replay starts once the pinned one's wings are open, as they are at rest, so it comes out of the static
+  // form (s.fromStatic) and the others rise round it
+  replayFrom: 0.12,
 
   build(kit) {
     const { THREE, PALETTE, clamp01, lerp, motion: M } = kit;
@@ -31,7 +34,7 @@ export default {
     const E = new THREE.Vector2(0.05, -0.037);    // the eye-spot, on the hindwing
     const P0 = new THREE.Vector3(0.04, 0.2, -D + 0.024);
     const q0 = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0, 0.14));
-    const STOP = 2.6, TURN = 2.66, RET = 3.02;
+    const STOP = 2.6, TURN = 2.62, RET = 3.02;
     const U = kit.uniforms;
 
     // ---- Parts. Moth space: the body along +y (head up), wings out along x, the back (and the eyes) +z.
@@ -182,6 +185,16 @@ export default {
         tone: r.range(0, 0.25),
       });
     }
+    // How each one beats, on smooth time (Robin, 5 Dec: smooth, every 1/30th a chosen pose): bursts of
+    // strokes, a quick downstroke and a slower lift, between glides with the wings held half up. The big
+    // ones beat slower and deeper. Its own rate, phase and burst rhythm per moth, so none beat together.
+    // (flutter() above still runs, so the seeded layout is the one Robin signed off.)
+    const r2 = kit.rng(616);
+    for (const m of fl) {
+      m.e -= 0.15; m.a -= 0.15; m.q = new THREE.Quaternion(); m.qt = -1;
+      m.fq = r2.range(3.4, 4.4) / Math.sqrt(m.b); m.ph = r2(); m.bs = r2.range(0, 50);
+      m.amp = r2.range(0.95, 1.15); m.gl = r2.range(0.4, 0.62);
+    }
     // they go back in an order of their own
     const order = fl.map((m, j) => j);
     for (let j = order.length - 1; j > 0; j--) { const x = Math.floor(r() * (j + 1)); [order[j], order[x]] = [order[x], order[j]]; }
@@ -249,27 +262,42 @@ export default {
 
     // ---- One of the others at time t. Returns false while it is not out.
     const P = new THREE.Vector3(), V = new THREE.Vector3(), F = new THREE.Vector3(), Q = new THREE.Quaternion();
-    const Qf = new THREE.Quaternion(), qa = new THREE.Quaternion();
-    const st = { sc: 0, th: 0, press: 0, show: 0 };
+    const Qf = new THREE.Quaternion(), qa = new THREE.Quaternion(), Vr = new THREE.Vector3();
+    const st = { sc: 0, th: 0, press: 0, show: 0, lift: 0 };
     function circle(m, tc, out, vel) {
-      const tt = Math.max(tc, m.a);
+      const tt = tc;
       const ph = m.phi + m.w * (tt - m.a);
-      const rr = m.R + 0.05 * M.yank(tt, m.seed, { every: 0.9, chance: 0.6, hit: 0.05, hold: 0.2, back: 0.5, from: m.a });
-      out.set(rr * Math.cos(ph), rr * Math.sin(ph), m.z + 0.035 * M.yank(tt, m.seed + 100, { every: 1.1, chance: 0.5, from: m.a }));
+      const yk = M.yank(tt, m.seed, { every: 1.3, chance: 0.4, hit: 0.03, hold: 0.2, back: 0.5, from: m.a });
+      if (vel) m.yk = yk;
+      const rr = m.R + 0.14 * yk;
+      out.set(rr * Math.cos(ph), rr * Math.sin(ph), m.z);
       if (vel) vel.set(-Math.sin(ph), Math.cos(ph), 0);
       return out;
     }
-    const flap = (m, t) => m.seq[(Math.floor((Math.min(t, STOP) - m.e) * m.rate + 1e-6) + m.off) % m.seq.length];
+    const wave = (x) => (x < 0.36 ? 0.5 + 0.5 * Math.cos(Math.PI * x / 0.36) : 0.5 - 0.5 * Math.cos(Math.PI * (x - 0.36) / 0.64));
+    const burst = (m, t) => kit.smooth(-0.25, 0.35, kit.noise1(t * 1.3 + m.bs, m.seed));
+    // the wing angle (0 flat, 1.4 shut over the back) and, from the same stroke, how far the body lifts
+    function flap(m, t) {
+      t = Math.min(t, STOP);
+      const env = Math.max(burst(m, t), 1 - kit.smooth(0.3, 0.8, t - m.e));
+      const w = wave(((t - m.e) * m.fq + m.ph) % 1);
+      st.lift = env * (0.5 - w) * 0.014 * m.b;
+      return lerp(m.gl, lerp(0.08, 1.32 * m.amp, w), env);
+    }
     function flier(m, t) {
-      const tt = m.held ? M.frames(t, 12) : t;
+      const tt = t;
       if (t < m.e || t >= m.end) return false;
       st.press = 0; st.show = M.snap(t, TURN, 0.1, 3);
       if (tt < m.a) {
         // up out of the sky under the floor, through the opening, to its place on the ring
-        const u = M.ease.lunge((tt - m.e) / m.dOut);
+        // out at speed through the middle of the opening, and over the last of the way it merges into its
+        // place on the ring as that place moves on, so it is already circling when it gets there
+        const x = clamp01((tt - m.e) / m.dOut), u = M.ease.lunge(x), j = kit.smooth(0.55, 1, x);
         B0.copy(m.up); B1.set(m.up.x, m.up.y + 0.45, m.up.z * 0.7);
         B2.set(0.12 * m.c.x, 0.12 * m.c.y, 0.3); circle(m, m.a, B3, null);
-        bez(P, u); bezd(V, Math.max(u, 0.02)); orient(Q, P, V);
+        bez(P, u); bezd(V, Math.max(u, 0.02)).normalize();
+        circle(m, tt, F, Vr);
+        P.lerp(F, j); V.lerp(Vr, j); orient(Q, P, V);
         st.sc = m.sz * lerp(0.25, 1, clamp01(u / 0.3));
         st.th = flap(m, t);
         st.press = 0.3;
@@ -278,6 +306,7 @@ export default {
         circle(m, Math.min(tt, STOP), P, V); orient(Q, P, V);
         st.sc = m.sz;
         st.th = flap(m, t);
+        P.y += st.lift;
         if (t >= STOP) {
           const turn = M.snap(t, TURN, 0.1, 3);
           Qf.copy(Q); orient(qa, P, UP); Q.slerpQuaternions(Qf, qa, turn);
@@ -286,16 +315,25 @@ export default {
         }
       } else {
         // back down, slowly at first, then all at once, through the floor
-        const u = M.ease.jhk((tt - m.ret) / m.dRet);
+        const x = clamp01((tt - m.ret) / m.dRet), u = x < 0.4 ? 0.12 * x / 0.4 : 0.12 + 0.88 * ((x - 0.4) / 0.6) ** 2;
         circle(m, STOP, F, null);
-        B0.copy(F); B1.set(F.x * 0.35, F.y * 0.35, Math.max(F.z, 0.3));
+        B0.copy(F); B1.set(F.x * 0.45, F.y * 0.45 + 0.12, Math.max(F.z, 0.3));
         B2.set(m.dn.x, m.dn.y + 0.4, m.dn.z * 0.6); B3.copy(m.dn);
         bez(P, u); bezd(V, Math.min(u, 0.98)); orient(Q, P, V);
         st.sc = m.sz * lerp(1, 0.25, clamp01((u - 0.7) / 0.3));
         st.th = 1.4;
       }
+      // the body turns to its heading over a few frames, never in one (heading straight at the viewer, the
+      // way it is going can swing round at once); the turn to the viewer at the stop stays a cut
+      const dq = t - m.qt;
+      if (dq > 0 && dq < 0.1 && !(t >= STOP && t < m.ret)) { m.q.slerp(Q, 1 - Math.exp(-dq * 14)); Q.copy(m.q); }
+      else m.q.copy(Q);
+      m.qt = t;
       return true;
     }
+    const JERK_OUT = new Set([1, 6, 13]);
+    const byEnd = [...fl].sort((a, b) => a.end - b.end), firstBack = byEnd[0], lastBack = byEnd[byEnd.length - 1];
+    const jerk = (j) => (j < 0 || j > 0.36 ? 0 : j < 0.034 ? 1 : 1 - (j - 0.034) / 0.326);
     // ---- Waking, sound, probe.
     let woke = null;
     const eyeAim = kit.follow({ hold: 0.5, cut: 0.8, rate: 0.9 });
@@ -311,6 +349,54 @@ export default {
     let probe = {};
     root.userData.probe = () => probe;
 
+    // It watches you as it plays (s.pointerNow): every eye fixes where the pointer is, holds there, and
+    // re-aims in a three-frame cut when the pointer has moved far enough and the hold is up; back to the
+    // viewer in one more cut when the pointer leaves. The aim point stands out in front of the opening,
+    // so the moths in front of the door look out towards it, not back at the plane.
+    const pA = { a: new THREE.Vector3(), b: new THREE.Vector3(), on0: 0, on1: 0, at: -1e9, hold: 0, t: -1e9, n: 0 };
+    const pAt = new THREE.Vector3(), pWant = new THREE.Vector3();
+    function pointerAim(s, t) {
+      if (t < pA.t) { pA.on0 = pA.on1 = 0; pA.at = -1e9; }
+      pA.t = t;
+      const p = s.pointerNow;
+      if (p) pWant.set(p.x, p.y, 1.4);
+      const far = p ? (pA.on1 ? pWant.distanceTo(pA.b) : 1) : (pA.on1 ? 1 : 0);
+      if (far > 0.12 && (t - pA.at > pA.hold || (!p && pA.on1))) {
+        const k = Math.min(1, Math.floor(Math.max(0, t - pA.at) * 60 + 1e-6) / 3);
+        pA.a.lerpVectors(pA.a, pA.b, k); pA.on0 = lerp(pA.on0, pA.on1, k);
+        if (p) pA.b.copy(pWant);
+        pA.on1 = p ? 1 : 0; pA.at = t; pA.n++;
+        pA.hold = 0.3 + 0.3 * M.hash(pA.n, 61);
+        if (pA.on0 === 0) pA.a.copy(pA.b);
+      }
+      const k = Math.min(1, Math.floor(Math.max(0, t - pA.at) * 60 + 1e-6) / 3);
+      return { k: lerp(pA.on0, pA.on1, k), p: pAt.lerpVectors(pA.a, pA.b, k), cut: k > 0 && k < 1 };
+    }
+    const lookAt = new THREE.Vector3();
+    // The form a replay starts from: the pinned one's wings and eyes as last drawn at rest (static or woken).
+    const held = { thR: 0.3, thL: 0.1, ox: [0, 0], oy: [0, 0] };
+    function hold(thR, thL) {
+      held.thR = thR; held.thL = thL;
+      for (let s2 = 0; s2 < 2; s2++) { held.ox[s2] = waArr[4 * s2]; held.oy[s2] = waArr[4 * s2 + 1]; }
+    }
+    // the parts, for the motion lab and tools/motion/: each moth's body and its wing tips, from the instances
+    const TIPS = [new THREE.Vector3(0.104, 0.046, 0)];
+    const pm4 = new THREE.Matrix4(), pv = new THREE.Vector3();
+    const mothProbe = (i) => () => {
+      const out = [];
+      body.getMatrixAt(i, pm4);
+      const sc = Math.hypot(pm4.elements[0], pm4.elements[1], pm4.elements[2]);
+      const hidden = i >= body.count || sc < 1e-3;
+      pv.setFromMatrixPosition(pm4); out.push([pv.x, pv.y, pv.z, hidden ? 0 : Math.max(0.005, 0.008 * sc)]);
+      for (let w = 0; w < 2; w++) {
+        wings.getMatrixAt(2 * i + w, pm4);
+        for (const tp of TIPS) { pv.copy(tp).applyMatrix4(pm4); out.push([pv.x, pv.y, pv.z, hidden ? 0 : Math.max(0.005, 0.012 * sc)]); }
+      }
+      return out;
+    };
+    root.userData.parts = [{ name: 'pinned moth', objects: [wings, body], probe: mothProbe(0) },
+      ...fl.map((m) => ({ name: `moth ${m.i}`, objects: [wings, body], probe: mothProbe(m.i) }))];
+
     return {
       root,
       update(s) {
@@ -322,6 +408,11 @@ export default {
         if (t < prevT) prevT = -1;
         const crossed = (at) => prevT >= 0 && prevT < at && t >= at;
         cam.copy(camWorld); root.worldToLocal(cam);
+        const fs = staticPose ? 0 : (s.fromStatic || 0);
+        // where the eyes look: the viewer, or the pointer while it is on the door
+        const pn = pA.n, pa = !staticPose && !woke ? pointerAim(s, t) : null;
+        lookAt.copy(cam);
+        if (pa && pa.k > 0) lookAt.lerp(pa.p, pa.k);
 
         // the others
         let out = 0, twR = 0, twL = 0;
@@ -329,39 +420,54 @@ export default {
           if (!staticPose && flier(m, t)) {
             out++;
             P.copy(kit.keepOut(P, 0.115 * st.sc, s.phase === 'present' && !woke ? st.press : 0));
-            pose(m.i, P, Q, st.sc, st.th, st.th, cam, 1, m.tone, st.show);
+            pose(m.i, P, Q, st.sc, st.th, st.th, lookAt, 1, m.tone, st.show);
           } else hide(m.i);
           if (staticPose) continue;
-          // the pinned one jerks as each one leaves and comes back
-          if (t >= m.e && t - m.e < 0.05) { if (m.i % 2) twR = 0.4; else twL = 0.4; }
-          if (t >= m.end && t - m.end < 0.05) { twR = Math.max(twR, 0.25); twL = Math.max(twL, 0.25); }
-          if (cue) {
-            if (crossed(m.e) && m.i === 1) cue('tick', { p: m.up, strength: 0.3, bulk: 0.2 });
-            else if (crossed(m.e) && m.i % 4 === 0) cue('tick', { p: m.up, strength: 0.16, bulk: 0.1 });
-            const last = m === fl[order[order.length - 1]];
-            if (crossed(m.end) && (last || m.i % 5 === 0)) cue('tick', { p: m.dn, strength: last ? 0.4 : 0.16, bulk: 0.12 });
+          // the pinned one's wings jerk against the pin as the first few come out and the first and last go
+          // back: in two frames, then easing back down over a third of a second
+          const jo = JERK_OUT.has(m.i), jb = m === firstBack || m === lastBack;
+          if (jo) { const j = jerk(t - m.e) * (m.i === 1 ? 1.15 : 0.75); if (m.i % 2) twR = Math.max(twR, j); else twL = Math.max(twL, j); }
+          if (jb) { const j = jerk(t - m.end) * 0.3; twR = Math.max(twR, j); twL = Math.max(twL, j); }
+          // and when the last is in, it beats against the pin three times, each weaker, then gives up
+          if (m === lastBack) {
+            const a = t - m.end;
+            if (a > 0 && a < 0.5) { const b = (1 - a / 0.5) * Math.abs(Math.sin(a * Math.PI * 6.2)); twR = Math.max(twR, 0.42 * b); twL = Math.max(twL, 0.34 * b); }
           }
+          if (cue) {
+            if (jo && crossed(m.e)) cue('snap', { p: P0, strength: m.i === 1 ? 0.35 : 0.22, bulk: 0.2 });
+            // a yank off its ring
+            if ((m.yk || 0) - (m.ykPrev || 0) > 0.3) cue('tick', { p: P, strength: 0.14, bulk: 0.08 });
+            if (jb && crossed(m.end)) cue('snap', { p: P0, strength: m === lastBack ? 0.4 : 0.25, bulk: 0.2 });
+          }
+          m.ykPrev = m.yk || 0;
         }
 
         // the pinned one: wings shut, open in one cut; eyes on the viewer; at rest, open and uneven
-        const open = M.snap(t, 0.12, 0.08, 3);
+        const open = M.snap(t, 0.02, 0.08, 3);
         const base = lerp(1.3, 0.08, open);
         const wk = clamp01(k / 0.6), lk = (t >= 0.3 ? 1 : 0) * (1 - clamp01((k - 0.35) / 0.65));
-        let thR = lerp(base + twR, 0.3, wk), thL = lerp(base + twL, 0.1, wk);
-        let look = cam, lookK = staticPose ? 0 : lk;
+        // and pinned, it still breathes against the pin, a few hundredths of a radian, on smooth time
+        const br = staticPose ? 0 : live * open * (1 - kit.smooth(STOP - 0.2, STOP, t) + kit.smooth(RET, RET + 0.3, t));
+        let thR = lerp(base + twR + 0.07 * br * Math.sin(t * 3.3), 0.3, wk), thL = lerp(base + twL + 0.06 * br * Math.sin(t * 2.7 + 1.2), 0.1, wk);
+        let look = lookAt, lookK = staticPose ? 0 : lk;
         if (woke) {
           thR += 0.2 * woke.wake; thL += 0.24 * woke.wake;
           aim.set(Math.sin(woke.yaw), Math.sin(woke.pitch), Math.cos(woke.yaw)).multiplyScalar(10).add(P0);
           look = aim; lookK = woke.wake;
         }
+        // a replay: out of the form it was clicked in, into the live pose
+        if (fs > 0) { thR = lerp(thR, held.thR, fs); thL = lerp(thL, held.thL, fs); }
         pose(0, P0, q0, MS, thR, thL, look, lookK, 0.99, staticPose ? 1 : open, -0.0026, -0.003);
+        if (fs > 0) for (let w = 0; w < 2; w++) { waArr[4 * w] = lerp(waArr[4 * w], held.ox[w], fs); waArr[4 * w + 1] = lerp(waArr[4 * w + 1], held.oy[w], fs); }
+        if (staticPose) hold(thR, thL);
 
         if (cue) {
-          if (crossed(0.12)) cue('tick', { p: P0, strength: 0.35, bulk: 0.2 });
+          if (crossed(0.02)) cue('tick', { p: P0, strength: 0.35, bulk: 0.2 });
           if (crossed(0.3)) cue('tick', { p: P0, strength: 0.2, bulk: 0.1 });
-          if (crossed(TURN)) cue('snap', { p: P0, strength: 0.6, bulk: 0.5 });
+          if (crossed(TURN + 0.034)) cue('snap', { p: P0, strength: 0.6, bulk: 0.5 });
           if (crossed(RET)) cue('tick', { p: P0, strength: 0.5, bulk: 0.3 });
           if (k > 0 && prevK === 0) cue('creak', { p: P0, strength: 0.25, bulk: 0.2 });
+          if (pA.n !== pn && t > 0.3) cue('tick', { p: P0, strength: 0.1, bulk: 0.03 });
         }
 
         // nothing out: draw the pinned one alone
