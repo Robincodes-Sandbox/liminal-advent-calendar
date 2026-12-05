@@ -12,13 +12,18 @@ contact with things, even the door"*.
 
 ## The language in one paragraph
 
-Stillness and sudden, wrong motion working against each other. A part either creeps at an even,
-inanimate speed with no wind-up, or holds dead still, or changes speed and direction at once and stops
-without slowing down. The parts of one creature keep different time: the body drifts smoothly while a
-limb is on held frames, or is yanked by something that is not the body. Limbs lead from the tip, as if
-pulled. Eyes jump and fixate. Nothing springs or settles the way physics would, except the door it
-pushes against, which gives and springs back, so the creature is the wrong thing in a room that obeys
-the rules.
+Smooth, designed motion broken by a few sudden, wrong moments. Every frame of the creature lies on a
+curve someone chose: limbs reach, curl, unroll and flap each in their own way and their own time, and
+neighbouring limbs are never doing the same thing. Against that, a handful of accents (three to ten in
+a performance): a dead stop, a jump, a shove, a part that changes speed and direction at once. Each
+accent is heard as it lands. A fast move that is not an accent travels as a smear, stretched along its
+path over a frame or two, not as a jump. The parts of one creature keep different time: the thick
+body drifts and heaves slowly while the thin tips move quickly and early. Eyes jump and fixate. Nothing
+springs or settles the way physics would, except the door it pushes against, which gives and springs
+back, so the creature is the wrong thing in a room that obeys the rules.
+
+Round 3 (2026-12-05) moved the default from stepped to smooth. The sections below on judder, held
+frames and boil still describe accents; they are no longer the texture of every frame.
 
 ## Where it comes from
 
@@ -334,13 +339,14 @@ calendar on that door.
 ## Rules for a horror
 
 1. **Something is always moving.** Robin, 2026-12-05: *"At the moment too many larger pauses."* The thick
-   body drifts and heaves on smooth time while the thin parts step and hold on twos and threes, so a
+   body drifts and heaves on smooth time while the thin parts move quicker on their own curves, so a
    hold is a few frames, not a second. One dead stop per performance, everything frozen together, is
    the exception, and it is short (0.2 to 0.6 s). See "Standards".
 2. **No ease on both ends.** Start at speed or end at speed (`strike`, `lunge`, `snap`, `creep`). One
    part per creature may be smooth, as the contrast.
-3. **No anticipation, no overshoot, no moving hold** on the creature. (`kit.ease.outBack` and
-   `outElastic` stay banned.)
+3. **No anticipation, no overshoot** on the creature. (`kit.ease.outBack` and `outElastic` stay
+   banned.) A moving hold is allowed as a micro layer only: 0.5 to 2% of the limb's length, slow and
+   seeded per limb (a flap, a breath), so a held pose is alive without the pose itself drifting.
 4. **Parts keep different time.** At least two clocks per creature: smooth time, `frames(t, 8 to 12)`, a
    `freeze` clock. Seed per part, so no two limbs yank or breathe together.
 5. **Limbs lead from the tip** (`lead`), or yank from outside. Never the natural root-first drag on
@@ -354,8 +360,10 @@ calendar on that door.
    (`kit.keepOut(v, r, press)` does this for you), and the door gives and springs back. The creature
    never springs; the room does.
 9. **The settle** is a withdrawal on `creep` or `steps`, ending exactly on the static form.
-10. **Not a jitter.** Held frames and yanks are seeded and sparse. If it reads as noise or shivering,
-    there is too much.
+10. **Not a jitter.** Held frames and yanks are seeded and sparse: 3 to 10 snaps a performance, each
+    one cued (S19, S22). If it reads as noise or shivering, there is too much. A fast move that is not
+    meant as an accent is a smear: let it cover the distance over two or three frames along its path
+    (day 1's `yankSmear`) so no single frame jumps more than about 8 px.
 
 ## Hand-over
 
@@ -465,3 +473,7 @@ calendar on that door.
   Margins are thin (S19 at 10, V2 at 35%): re-run the lab after any change to day01.js. Clip and wake
   0 hits, contact errors 0, console clean; wake max difference 9.18e-6, the eye's, as before.
   `tools/motion/run.mjs` takes `MOTION_BASE` to point the lab at another server (a worktree).
+- 2026-12-05, standard (motion): "The language in one paragraph" and rules 1, 3 and 10 now say round 3
+  in words. Smooth designed curves are the default and held frames are accents; a moving hold is
+  allowed as a micro layer of 0.5 to 2% of a limb's length; 3 to 10 snaps a performance, each cued, and
+  any other fast move goes as a smear over two or three frames. No check changed.
