@@ -5,7 +5,7 @@ const [, , query, ovr = ''] = process.argv;
 const b = await chromium.launch({ headless: true, args: ['--enable-unsafe-webgpu', '--enable-gpu', '--use-angle=metal', '--ignore-gpu-blocklist'] });
 const p = await b.newPage({ viewport: { width: 1512, height: 945 }, deviceScaleFactor: 2 });
 for (const [k, f] of ovr ? ovr.split(',').map((x) => x.split('=')) : []) await p.route(new RegExp('/js/' + k.replace(/[./]/g, (x) => '\\' + x) + '(\\?.*)?$'), (rt) => rt.fulfill({ status: 200, contentType: 'text/javascript', body: readFileSync(f, 'utf8') }));
-await p.goto(`https://liminal-advent-calendar.projects.localhost/${query}`);
+await p.goto(`${process.env.BASE || "https://liminal-advent-calendar.projects.localhost/"}${query}`);
 await p.waitForFunction(() => document.body.classList.contains('ready'), null, { timeout: 120000 });
 await p.waitForTimeout(5000);
 for (const to of ['medium', 'low', 'medium', 'high']) {

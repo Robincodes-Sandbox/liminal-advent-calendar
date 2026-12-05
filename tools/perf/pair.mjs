@@ -8,7 +8,7 @@ const b = await chromium.launch({ headless: true, args: ['--enable-unsafe-webgpu
 const p = await b.newPage({ viewport: { width: VW, height: VH }, deviceScaleFactor: DSF });
 for (const [k, f] of (process.env.OVR || '').split(',').filter(Boolean).map((x) => x.split('='))) await p.route(new RegExp('/js/' + k.replace(/[./]/g, (x) => '\\' + x) + '(\\?.*)?$'), (rt) => rt.fulfill({ status: 200, contentType: 'text/javascript', body: readFileSync(f, 'utf8') }));
 const errs = []; p.on('pageerror', (e) => errs.push(e.message));
-await p.goto(`https://liminal-advent-calendar.projects.localhost/${query}`);
+await p.goto(`${process.env.BASE || "https://liminal-advent-calendar.projects.localhost/"}${query}`);
 await p.waitForFunction(() => document.body.classList.contains('ready'), null, { timeout: 120000 });
 await p.waitForTimeout(4000);
 await p.evaluate(() => { window.__hide = (pre, v) => __advent.scene.traverse((o) => { if (pre.split(',').some((n) => o.name.startsWith(n))) o.visible = v; }); });

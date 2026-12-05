@@ -11,7 +11,7 @@ for (let r = 0; r < +rounds; r++) for (const c of (r % 2 ? [...conf].reverse() :
   const p = await b.newPage({ viewport: { width: VW, height: VH }, deviceScaleFactor: DSF });
   for (const [k, f] of c.ovr) await p.route(new RegExp('/js/' + k.replace(/[./]/g, (x) => '\\' + x) + '(\\?.*)?$'), (rt) => rt.fulfill({ status: 200, contentType: 'text/javascript', body: readFileSync(f, 'utf8') }));
   const errs = []; p.on('pageerror', (e) => errs.push(e.message));
-  await p.goto(`https://liminal-advent-calendar.projects.localhost/${c.query}`);
+  await p.goto(`${process.env.BASE || "https://liminal-advent-calendar.projects.localhost/"}${c.query}`);
   await p.waitForFunction(() => document.body.classList.contains('ready'), null, { timeout: 120000 });
   if (c.hide.length) await p.evaluate((h) => __advent.scene.traverse((o) => { if (h.some((n) => o.name.startsWith(n))) o.visible = false; }), c.hide);
   await p.waitForTimeout(4000);

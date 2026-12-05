@@ -266,7 +266,26 @@ const smoother = (x) => { x = Math.min(1, Math.max(0, x)); return x * x * x * (x
 // thread free in between (render/precompile.js); ?nocompile to compare.
 if (!params.has('nocompile')) await precompile.warm(() => pipe.render(), (f) => window.__progress?.(0.8 + 0.15 * f));
 
+// At rest the page draws at IDLE_FPS (?idlefps=N, 0 for every frame): no door or horror moving, no input for
+// IDLE_AFTER seconds, the box and torch settled on the pointer, no camera lean and the beam's wash round the
+// back. The sea, fog and beam still move, on a whole number of display frames so the pacing stays even. Any
+// input draws the very next display frame; the clock carries the skipped time, so nothing jumps.
+// The key light's shadow is redrawn KEY_SHADOW_EVERY idle frames: only the drift moves under it then, about
+// a fifth of a shadow texel between redraws.
+const IDLE_FPS = params.has('idlefps') ? Math.max(0, +params.get('idlefps') || 0) : 30;
+const IDLE_AFTER = 1.5, KEY_SHADOW_EVERY = 8;
+let inputAt = performance.now(), drawnAt = 0, idleNow = false, idleSince = 0, idleDrawn = 0, idleSkipped = 0;
+const poke = () => { inputAt = performance.now(); };
+for (const e of ['pointermove', 'pointerdown', 'pointerup', 'keydown', 'wheel', 'resize', 'focus']) addEventListener(e, poke, { passive: true });
+function resting(now) {
+  return IDLE_FPS > 0 && now - inputAt > IDLE_AFTER * 1000 && !director.isActive() && lean.day === 0
+    && lagP.distanceToSquared(target) < 1e-8 && smoothP.distanceToSquared(target) < 1e-8
+    && Math.abs(torchWant - torchK) < 1e-3 && beamLight.intensity === 0;
+}
+
 renderer.setAnimationLoop((ms) => {
+  if (idleNow && inputAt < drawnAt && ms - drawnAt < 1000 / IDLE_FPS - 4) { idleSkipped++; adapt.pause?.(); return; }
+  drawnAt = ms;
   clock.update(ms);
   const dt = Math.min(0.05, clock.getDelta());
   const t = clock.getElapsed();
@@ -321,6 +340,10 @@ renderer.setAnimationLoop((ms) => {
   updateAtmosphere(key, calendar, t, camera);
   world.update(t, camera);
   elders.update(t, dt, pipe.tier);
+  const was = idleNow;
+  idleNow = resting(performance.now());
+  if (idleNow !== was) { key.shadow.autoUpdate = !idleNow; idleSince = t; }
+  if (idleNow && idleDrawn++ % KEY_SHADOW_EVERY === 0) key.shadow.needsUpdate = true;
   pipe.render();
   sound?.update(t, dt);
 
@@ -328,7 +351,8 @@ renderer.setAnimationLoop((ms) => {
   if (frames.length < 3) window.__progress?.(0.95 + 0.02 * frames.length);
   if (frames.length === 3) window.__loaded?.();
   if (frames.length > 600) frames.shift();
-  adapt(ms);
+  // idle frames are slow on purpose and are no measure of what the machine can do
+  if (idleNow) adapt.pause?.(); else adapt(ms);
 });
 
 function stats(series) {
@@ -347,6 +371,7 @@ window.__advent = {
   tier: (n) => (n ? pipe.setTier(n) : pipe.tier),
   tierLog: () => adapt.probe?.() ?? null,
   frames: () => stats(frames),
+  idle: () => ({ idle: idleNow, fps: IDLE_FPS, since: +idleSince.toFixed(2), skipped: idleSkipped }),
   backend: () => (renderer.backend.isWebGPUBackend ? 'webgpu' : 'webgl2'),
   pipe, scene, camera, doors, director, lights: { key, hemi, beam: beamLight, lamp }, camHome: CAM_HOME, lookHome: LOOK_HOME,
 };

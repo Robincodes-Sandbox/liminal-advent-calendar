@@ -5,6 +5,8 @@ const [, , query = '?reset&all&still', secs = '8'] = process.argv;
 const OVR = process.env.OVR ? JSON.parse(process.env.OVR) : {}; // { "render/pipeline.js": "/tmp/x.js" }
 const b = await chromium.launch({ headless: true, args: ['--enable-unsafe-webgpu', '--enable-gpu', '--use-angle=metal', '--ignore-gpu-blocklist', '--enable-precise-memory-info'] });
 const p = await b.newPage({ viewport: { width: +(process.env.VW || 1440), height: +(process.env.VH || 900) }, deviceScaleFactor: +(process.env.DSF || 1) });
+// OPEN=all: every door already opened (localStorage), as a returning visitor with ?all sees it
+if (process.env.OPEN === 'all') await p.addInitScript(() => { if (!sessionStorage.getItem('seeded')) { localStorage.setItem('liminal-advent:opened', JSON.stringify(Array.from({ length: 24 }, (_, i) => i + 1))); sessionStorage.setItem('seeded', '1'); } });
 await p.route(/\/js\/main\.js(\?.*)?$/, async (r) => {
   const res = await r.fetch(); let body = await res.text();
   body = body.replace('antialias: false,', 'antialias: false, trackTimestamp: true,');
@@ -13,7 +15,7 @@ await p.route(/\/js\/main\.js(\?.*)?$/, async (r) => {
 });
 for (const [k, f] of Object.entries(OVR)) await p.route(new RegExp('/js/' + k.replace(/[./]/g, (c) => '\\' + c) + '(\\?.*)?$'), (r) => r.fulfill({ status: 200, contentType: 'text/javascript', body: readFileSync(f, 'utf8') }));
 const errs = []; p.on('pageerror', (e) => errs.push(e.message)); p.on('console', (m) => { if (m.type() === 'error') errs.push(m.text().slice(0, 160)); });
-await p.goto(`https://liminal-advent-calendar.projects.localhost/${query}`);
+await p.goto(`${process.env.BASE || "https://liminal-advent-calendar.projects.localhost/"}${query}`);
 await p.waitForFunction(() => document.body.classList.contains('ready'), null, { timeout: 120000 });
 await p.waitForTimeout(6000);
 const cdp = await p.context().newCDPSession(p);

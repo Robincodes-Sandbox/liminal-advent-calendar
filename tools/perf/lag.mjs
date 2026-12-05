@@ -9,7 +9,7 @@ for (let r = 0; r < +reps; r++) for (const c of conf) {
   const p = await b.newPage({ viewport: { width: 1440, height: 900 } });
   for (const [k, f] of c.ovr) await p.route(new RegExp('/js/' + k.replace(/[./]/g, (x) => '\\' + x) + '(\\?.*)?$'), (rt) => rt.fulfill({ status: 200, contentType: 'text/javascript', body: readFileSync(f, 'utf8') }));
   const errs = []; p.on('pageerror', (e) => errs.push(e.message));
-  await p.goto(`https://liminal-advent-calendar.projects.localhost/${c.query}`);
+  await p.goto(`${process.env.BASE || "https://liminal-advent-calendar.projects.localhost/"}${c.query}`);
   await p.waitForFunction(() => document.body.classList.contains('ready'), null, { timeout: 120000 });
   await p.evaluate(() => { window.__lighthouse?.at(4.5); window.__elders?.freeze?.(0); });
   const A = [560, 470], B = [880, 470];

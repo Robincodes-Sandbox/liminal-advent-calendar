@@ -6,7 +6,7 @@ const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
 const errors = [];
 page.on('console', (m) => { if (['error', 'warning'].includes(m.type())) errors.push(`${m.type()}: ${m.text()}`.slice(0, 400)); });
 page.on('pageerror', (e) => errors.push('pageerror: ' + e.message));
-await page.goto(`https://liminal-advent-calendar.projects.localhost/${query}`, { waitUntil: 'load' });
+await page.goto(`${process.env.BASE || "https://liminal-advent-calendar.projects.localhost/"}${query}`, { waitUntil: 'load' });
 await page.waitForFunction(() => document.body.classList.contains('ready'), null, { timeout: 30000 }).catch(() => errors.push('never ready'));
 if (js) await page.evaluate(js).catch((e) => errors.push('eval: ' + e.message));
 const t0 = Date.now();

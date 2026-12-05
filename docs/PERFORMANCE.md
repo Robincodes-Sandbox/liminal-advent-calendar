@@ -99,6 +99,52 @@ GPU queue. Before the fixes, with 30 to 50 ms frames, the same 4 to 7 frames cam
 before the browser's own compositor latency, which matches the half second Robin saw. The frame time
 was the lag; the smoothing constants from d1f84f0 were not changed.
 
+## At rest (2026-12-05)
+
+Robin, liminal-advent-calendar#34: *"try and optimize so that when everything else is in kind of a static
+state, it's not using up a lot of cycles. when I click on this, I want it to start from that."* Measured
+with `tools/perf/idle.mjs` over 20 s, tier high, 1512 x 945 at DSF 2, machine loaded. Headless Chrome
+runs rAF at 90 to 100 a second rather than at vsync, and its GPU timestamps include queue waits (they
+read over 100% busy), so the GPU process's CPU time stands in for GPU cost.
+
+**Frozen horrors were re-uploaded every frame.** three r187 (`Attributes.update`) re-sends every
+`DynamicDrawUsage` attribute on every render call, the scene and each shadow pass, changed or not. With
+all doors open that was about 300 MB a second and 64% of the main thread, for horrors that were not
+moving. `calendar/doors.js` now switches a horror's dynamic attributes to static when it freezes
+(`rest`, one last upload of the rest pose) and back when it wakes or replays (`unrest`), before it moves.
+Instance matrices are left alone: three picks their buffer from the usage when the pipeline is built.
+Day 2's marching-cubes and sheet attributes are static all the time, since every frame that changes
+them flags them; while it plays, uploads went from 2.9 to 0.65 MB a frame.
+
+**The page draws at 30 fps when nothing is happening** (`main.js`, `?idlefps=N`, 0 to turn it off). At
+rest means no door or horror moving, no input for 1.5 s, the box and torch settled on the pointer, no
+camera lean and the beam's wash round the back. Any input wakes it on the next frame (3 to 8 ms after
+the event in `wake` tests, no long first frame). The sea, fog and beam keep moving, at 30 fps. While
+at rest the key light's shadow redraws every 8th frame (about 4 a second) and the adapter ignores the
+slow frames (`adapt.pause`). `__advent.idle()` reports the state.
+
+| State | main thread busy | renderer process | GPU process | loop CPU p50/p95 |
+|---|---|---|---|---|
+| All open, before | 99.9% | 32.8% | 30.8% | 28.6 / 32.4 ms |
+| All open, after | 27.1% | 33.1% | 26.7% | 6.9 / 8.0 ms |
+| First visit, before | 26.7% | 32.2% | 32.5% | 3.7 / 4.2 ms |
+| First visit, after | 17.1% | 22.5% | 22.1% | 3.6 / 4.3 ms |
+
+Before, the all-open page managed 35 fps with the main thread saturated; after, it can draw at full rate
+the moment anything moves. Shimmer (EYE.md measure at doors 1, 9 and 13) and `clip.mjs 1 --wake` are
+unchanged.
+
+Not done, and why:
+
+- Dropping resolution at rest: the tier switch hitches 25 to 42 ms and the look changes.
+- Stopping TRAA once converged, or freezing SSGI: the sea, fog and jitter keep moving, so the shimmer
+  would come back and SSGI's noise needs TRAA's accumulation.
+- Resting through the beam's wash: its shadows move about 50 px a frame at 30 fps and would judder. The
+  wash is lit about a quarter of the time, so the page runs at full rate then.
+
+For Robin: the rest rate (30), resting through the beam wash, the key shadow's rest rate (every 8th
+frame), and whether hovering an awake horror should rest too (it runs at full rate now).
+
 ## What is left, ranked
 
 1. **The adapter drops to low on a loaded machine.** Low looks plainer (no bloom, one GI slice).
@@ -125,6 +171,9 @@ was the lag; the smoothing constants from d1f84f0 were not changed.
 8. **Elders mask upload warning during warm-up.** The 1536x400 mask canvases upload before
    `elders.update` paints them, which logs a harmless CopyExternalImageToTexture warning. Drawing them
    once at creation would silence it.
+9. **About 6000 small uniform writes a frame with all doors open.** The velocity pass makes three
+   refresh every object's uniforms on every render call. It is most of what the all-open page still
+   costs at rest; it is inside three.js.
 
 ## Smaller things noted in code
 
@@ -139,8 +188,12 @@ was the lag; the smoothing constants from d1f84f0 were not changed.
 
 ## Measuring
 
-The scripts take the site at https://liminal-advent-calendar.projects.localhost and use the
-Playwright install in `~/Projects/node_modules`.
+The scripts take the site at https://liminal-advent-calendar.projects.localhost (`BASE=` another, e.g.
+a worktree's server) and use the Playwright install in `~/Projects/node_modules`.
+
+- `tools/perf/idle.mjs`: what the page costs in real time while nothing happens: main-thread busy,
+  renderer and GPU process CPU, frames drawn, and the rest state. `node tools/perf/idle.mjs all+mouse 20`
+  (states `all` and `first`, with `+mouse` or `+hover`; `Q="&idlefps=0"` to compare against no rest).
 
 - `tools/perf/ab.mjs`: interleaved A/B of query strings or patched files, one browser, a fresh page
   per run. `VW=1512 VH=945 DSF=2 FR=200 node tools/perf/ab.mjs 4 "head=?reset&all&still&tier=high" "x=?reset&all&still&tier=high&off=denoise"`

@@ -35,6 +35,7 @@ export function makeAdapter(getTier, setTier) {
       if (good >= 10 && i < ORDER.length - 1 && now > holdUntil) { step(now, ORDER[i + 1]); lastUp = now; }
     } else good = 0;
   };
+  tick.pause = () => { prev = 0; }; // the page drew slowly on purpose (main.js idle): the next gap is no measure
   tick.probe = () => ({ log, p95: +p95.toFixed(1), refresh: +refresh.toFixed(1), good, holdUntil: Math.round(holdUntil) });
   return tick;
 }

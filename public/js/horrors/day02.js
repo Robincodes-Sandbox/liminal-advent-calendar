@@ -17,7 +17,7 @@
  * Static form: a low lumpy puddle on the cavity floor with three bubbles set in its skin and one eye
  * still open in it. Woken by the pointer: the open eye turns to it and widens, the puddle swells a little
  * on that side, and a second eye opens a crack beside the first. */
-import { MarchingCubes } from 'three/addons/objects/MarchingCubes.js';
+import { MarchingCubes, edgeTable, triTable } from 'three/addons/objects/MarchingCubes.js';
 import { color, mix, vec3, float, uniform, dot, max, normalize, luminance, smoothstep, positionLocal, mx_noise_float, attribute } from 'three/tsl';
 
 const RES = 46;            // marching cubes resolution across the field cube
@@ -28,6 +28,8 @@ const DRIPS = 5, TRAIL = 7;
 const SLOTS = 4, HOLES = 5;  // bubble domes on screen at once, holes torn in each as it bursts
 const EYES = 7, BULGES = 2;
 const FR = 1 / 60;
+// ?marchall: let three's MarchingCubes march the whole cube, to check march() against it
+const MARCH_ALL = typeof location !== 'undefined' && new URLSearchParams(location.search).has('marchall');
 
 export default {
   name: 'The bubbling mass',
@@ -88,6 +90,10 @@ export default {
     mc.isolation = ISO;
     mc.position.copy(C); mc.scale.setScalar(S);
     mc.castShadow = true; mc.receiveShadow = true; mc.frustumCulled = false;
+    // three re-uploads a dynamic attribute whole on every render call (the scene and each shadow pass), and
+    // these are 1.5 MB each. Every frame that changes them flags them (polygonize, updateSheet), so static
+    // usage sends each change once, only the part in use, and nothing on a frame that changes nothing.
+    for (const a of ['position', 'normal']) mc.geometry.attributes[a].setUsage(THREE.StaticDrawUsage);
     root.add(mc);
     const size = mc.size, size2 = mc.size2, field = mc.field, ncache = mc.normal_cache;
     const toW = (i) => (i - size / 2) / (size / 2) * S;   // cell index to offset from C
@@ -132,7 +138,10 @@ export default {
       const x0 = Math.max(1, Math.floor(cx - rc)), x1 = Math.min(size - 2, Math.ceil(cx + rc));
       const y0 = Math.max(1, Math.floor(cy - rc)), y1 = Math.min(size - 2, Math.ceil(cy + rc));
       const z0 = Math.max(1, Math.floor(cz - rc)), z1 = Math.min(size - 2, Math.ceil(cz + rc));
-      const fc = foldCells;
+      const fc = foldCells, bb = reach;
+      if (x0 < bb.x0) bb.x0 = x0; if (x1 > bb.x1) bb.x1 = x1;
+      if (y0 < bb.y0) bb.y0 = y0; if (y1 > bb.y1) bb.y1 = y1;
+      if (z0 < bb.z0) bb.z0 = z0; if (z1 > bb.z1) bb.z1 = z1;
       for (let z = z0; z <= z1; z++) {
         const dz = z - cz, dz2 = dz * dz, zf = z >= fc.z0 && z <= fc.z1;
         for (let y = y0; y <= y1; y++) {
@@ -174,12 +183,86 @@ export default {
       return out.copy(p).addScaledVector(dir, lo);
     }
 
+    /* mc.update() marches every cell of the cube, though only the cells the balls reached can hold any
+     * surface (`reach`, the cells splat wrote to). march() is three's own march (MarchingCubes.js
+     * polygonize, smooth normals, no uvs or colours), the same cells in the same order and the same
+     * arithmetic, over that box only: the triangles come out identical, bit for bit, for about a third
+     * of the time. */
+    const reach = { x0: 0, x1: 0, y0: 0, y1: 0, z0: 0, z1: 0 };
+    const vl = new Float32Array(36), nl = new Float32Array(36), mpa = mc.positionArray, mna = mc.normalArray;
+    const delta = mc.delta, half = mc.halfsize, yd = size, zd = size2;
+    function norm(q) {
+      const q3 = q * 3;
+      if (ncache[q3] === 0.0) {
+        ncache[q3] = field[q - 1] - field[q + 1];
+        ncache[q3 + 1] = field[q - yd] - field[q + yd];
+        ncache[q3 + 2] = field[q - zd] - field[q + zd];
+      }
+    }
+    // an edge's crossing: along axis a (0 x, 1 y, 2 z) from cell q, whose neighbour is `step` cells on
+    function vint(q, off, a, step, x, y, z, v1, v2) {
+      const mu = (ISO - v1) / (v2 - v1), q3 = q * 3, q2 = q3 + step * 3;
+      vl[off] = a === 0 ? x + mu * delta : x; vl[off + 1] = a === 1 ? y + mu * delta : y; vl[off + 2] = a === 2 ? z + mu * delta : z;
+      nl[off] = ncache[q3] + (ncache[q2] - ncache[q3]) * mu;
+      nl[off + 1] = ncache[q3 + 1] + (ncache[q2 + 1] - ncache[q3 + 1]) * mu;
+      nl[off + 2] = ncache[q3 + 2] + (ncache[q2 + 2] - ncache[q3 + 2]) * mu;
+    }
+    function march() {
+      let count = 0;
+      const last = size - 3;
+      const z0 = Math.max(1, reach.z0 - 1), z1 = Math.min(last, reach.z1), y0 = Math.max(1, reach.y0 - 1), y1 = Math.min(last, reach.y1);
+      const x0 = Math.max(1, reach.x0 - 1), x1 = Math.min(last, reach.x1);
+      for (let z = z0; z <= z1; z++) {
+        const fz = (z - half) / half;
+        for (let y = y0; y <= y1; y++) {
+          const fy = (y - half) / half, row = size2 * z + size * y;
+          for (let x = x0; x <= x1; x++) {
+            const q = row + x, q1 = q + 1, qy = q + yd, q1y = q1 + yd, qz = q + zd, q1z = q1 + zd, qyz = q + yd + zd, q1yz = q1 + yd + zd;
+            const f0 = field[q], f1 = field[q1], f2 = field[qy], f3 = field[q1y], f4 = field[qz], f5 = field[q1z], f6 = field[qyz], f7 = field[q1yz];
+            let ci = 0;
+            if (f0 < ISO) ci |= 1; if (f1 < ISO) ci |= 2; if (f2 < ISO) ci |= 8; if (f3 < ISO) ci |= 4;
+            if (f4 < ISO) ci |= 16; if (f5 < ISO) ci |= 32; if (f6 < ISO) ci |= 128; if (f7 < ISO) ci |= 64;
+            const bits = edgeTable[ci];
+            if (bits === 0) continue;
+            const fx = (x - half) / half, fx2 = fx + delta, fy2 = fy + delta, fz2 = fz + delta;
+            if (bits & 1) { norm(q); norm(q1); vint(q, 0, 0, 1, fx, fy, fz, f0, f1); }
+            if (bits & 2) { norm(q1); norm(q1y); vint(q1, 3, 1, yd, fx2, fy, fz, f1, f3); }
+            if (bits & 4) { norm(qy); norm(q1y); vint(qy, 6, 0, 1, fx, fy2, fz, f2, f3); }
+            if (bits & 8) { norm(q); norm(qy); vint(q, 9, 1, yd, fx, fy, fz, f0, f2); }
+            if (bits & 16) { norm(qz); norm(q1z); vint(qz, 12, 0, 1, fx, fy, fz2, f4, f5); }
+            if (bits & 32) { norm(q1z); norm(q1yz); vint(q1z, 15, 1, yd, fx2, fy, fz2, f5, f7); }
+            if (bits & 64) { norm(qyz); norm(q1yz); vint(qyz, 18, 0, 1, fx, fy2, fz2, f6, f7); }
+            if (bits & 128) { norm(qz); norm(qyz); vint(qz, 21, 1, yd, fx, fy, fz2, f4, f6); }
+            if (bits & 256) { norm(q); norm(qz); vint(q, 24, 2, zd, fx, fy, fz, f0, f4); }
+            if (bits & 512) { norm(q1); norm(q1z); vint(q1, 27, 2, zd, fx2, fy, fz, f1, f5); }
+            if (bits & 1024) { norm(q1y); norm(q1yz); vint(q1y, 30, 2, zd, fx2, fy2, fz, f3, f7); }
+            if (bits & 2048) { norm(qy); norm(qyz); vint(qy, 33, 2, zd, fx, fy2, fz, f2, f6); }
+            const t0 = ci << 4;
+            for (let i = 0; triTable[t0 + i] != -1; i += 3) {
+              const c = count * 3;
+              for (let k = 0; k < 3; k++) {
+                const o = 3 * triTable[t0 + i + k], ck = c + k * 3;
+                mpa[ck] = vl[o]; mpa[ck + 1] = vl[o + 1]; mpa[ck + 2] = vl[o + 2];
+                mna[ck] = nl[o]; mna[ck + 1] = nl[o + 1]; mna[ck + 2] = nl[o + 2];
+              }
+              count += 3;
+            }
+          }
+        }
+      }
+      mc.count = count;
+      mc.geometry.setDrawRange(0, count);
+      mc.geometry.attributes.position.needsUpdate = true;
+      mc.geometry.attributes.normal.needsUpdate = true;
+    }
+
     const KV = new THREE.Vector3();
     function polygonize(staticPose) {
       field.fill(0); ncache.fill(0);
       updateFoldCells();
+      reach.x0 = reach.y0 = reach.z0 = size; reach.x1 = reach.y1 = reach.z1 = -1;
       for (let b = 0; b < nb; b++) { const o = b * 5; splat(balls[o], balls[o + 1], balls[o + 2], balls[o + 3], balls[o + 4]); }
-      mc.update();
+      if (MARCH_ALL) mc.update(); else march();
       // MarchingCubes keeps its vertex count in .count, which WebGPU reads as an instance count.
       const n = mc.count; mc.count = 1;
       // Keep every vertex where it may be: out of the panel while live, inside the cavity when static.
@@ -274,10 +357,10 @@ export default {
       const v = j * (NX + 1) + i;
       sPos[v * 3] = lerp(SX0, SX1, i / NX); sPos[v * 3 + 1] = lerp(SY0, SY1, j / NY); sPos[v * 3 + 2] = 0.0008; sNor[v * 3 + 2] = 1;
     }
-    sheetGeo.setAttribute('position', new THREE.BufferAttribute(sPos, 3).setUsage(THREE.DynamicDrawUsage));
-    sheetGeo.setAttribute('normal', new THREE.BufferAttribute(sNor, 3).setUsage(THREE.DynamicDrawUsage));
-    sheetGeo.setAttribute('cover', new THREE.BufferAttribute(sCov, 1).setUsage(THREE.DynamicDrawUsage));
-    sheetGeo.setIndex(new THREE.BufferAttribute(sIdx, 1).setUsage(THREE.DynamicDrawUsage));
+    sheetGeo.setAttribute('position', new THREE.BufferAttribute(sPos, 3));
+    sheetGeo.setAttribute('normal', new THREE.BufferAttribute(sNor, 3));
+    sheetGeo.setAttribute('cover', new THREE.BufferAttribute(sCov, 1));
+    sheetGeo.setIndex(new THREE.BufferAttribute(sIdx, 1));
     sheetGeo.setDrawRange(0, 0);
     const sheetMat = kit.mat(dark, { rough: 0.6 });
     {
@@ -383,11 +466,15 @@ export default {
         }
       }
       // positions on the face (kept on it), normals across the height field, and the triangles that show
+      // keepOut leaves a point alone when it is on or in front of the face (z >= r) and below the opening's
+      // reach (|y| > h/2 + r): it neither clamps nor meets the boards. Those are most of the grid, so they
+      // skip the call; what keepOut would return for them is the point as given.
       let n = 0;
+      const clear = kit.cavity.h / 2 + 0.0008;
       for (let j = 0; j <= NY; j++) for (let i = 0; i <= NX; i++) {
-        const v = j * (NX + 1) + i, o = v * 3;
-        kit.keepOut(SK.set(sPos[o], sPos[o + 1], 0.0008 + sH[v]), 0.0008);
-        sPos[o + 2] = SK.z;
+        const v = j * (NX + 1) + i, o = v * 3, z = 0.0008 + sH[v];
+        if (z >= 0.0008 && Math.abs(sPos[o + 1]) > clear) sPos[o + 2] = z;
+        else { kit.keepOut(SK.set(sPos[o], sPos[o + 1], z), 0.0008); sPos[o + 2] = SK.z; }
         const hl = sH[j * (NX + 1) + Math.max(0, i - 1)], hr = sH[j * (NX + 1) + Math.min(NX, i + 1)];
         const hu = sH[Math.max(0, j - 1) * (NX + 1) + i], hd = sH[Math.min(NY, j + 1) * (NX + 1) + i];
         const gx = -(hr - hl) / (2 * dx), gy = (hd - hu) / (2 * dy), il = 1 / Math.hypot(gx, gy, 1);

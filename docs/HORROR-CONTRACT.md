@@ -5,6 +5,11 @@ horror module builds its geometry once and poses it from the state it is handed.
 (`public/js/calendar/doors.js`) owns time, greying and dissolving. A missing or broken module shows a
 grey placeholder rather than breaking the page.
 
+Geometry you rewrite each frame: set `needsUpdate` (and an update range if only part is in use) on every
+frame that changes it. Once the horror freezes, the lifecycle makes its `DynamicDrawUsage` attributes
+static, so they stop being re-sent every render call, and makes them dynamic again on a wake or replay
+(PERFORMANCE.md, "At rest"). A large buffer you always flag can be static from the start, as day 2's are.
+
 `day01.js` (tentacles) is the worked example. Read it and `kit.js` before writing one.
 
 ## The module

@@ -2,7 +2,7 @@
 import { chromium } from '/Users/robin/Projects/node_modules/playwright/index.mjs';
 const b = await chromium.launch({ headless: true, args: ['--enable-unsafe-webgpu', '--enable-gpu', '--use-angle=metal', '--ignore-gpu-blocklist'] });
 const p = await b.newPage({ viewport: { width: 1512, height: 945 }, deviceScaleFactor: 2 });
-await p.goto(`https://liminal-advent-calendar.projects.localhost/${process.argv[2]}`);
+await p.goto(`${process.env.BASE || "https://liminal-advent-calendar.projects.localhost/"}${process.argv[2]}`);
 await p.waitForFunction(() => document.body.classList.contains('ready'), null, { timeout: 120000 });
 await p.waitForTimeout(5000);
 const c = await p.context().newCDPSession(p);

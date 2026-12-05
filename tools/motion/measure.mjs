@@ -8,7 +8,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 const days = process.argv.slice(2).map(Number).filter((d) => d >= 1 && d <= 24);
-const base = 'https://liminal-advent-calendar.projects.localhost/';
+const base = process.env.MOTION_BASE || 'https://liminal-advent-calendar.projects.localhost/';
 const file = path.join(path.dirname(new URL(import.meta.url).pathname), '../../public/lab/days.json');
 const store = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : {};
 

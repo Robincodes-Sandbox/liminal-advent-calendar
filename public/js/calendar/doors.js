@@ -2,7 +2,7 @@
  * its greyed static form, then static and frozen. The director owns the timeline and drives each
  * horror's kit uniforms; the horror module only builds geometry and poses it from the state it
  * is handed. See docs/HORROR-CONTRACT.md. */
-import { Vector3, Matrix4, Ray, Box3, Color } from 'three/webgpu';
+import { Vector3, Matrix4, Ray, Box3, Color, DynamicDrawUsage, StaticDrawUsage } from 'three/webgpu';
 import { makeKit, ease, smooth, clamp01 } from '../horrors/kit.js';
 import { buildInterior } from './interiors.js';
 import { ease as motion } from '../horrors/motion.js';
@@ -216,6 +216,28 @@ export function makeDirector({ doors, onEvent = () => {}, compile = null, allowe
     }
   }
 
+  /* At rest a horror's geometry does not change, but three re-uploads every DynamicDrawUsage attribute on every
+   * render call (scene and each shadow pass), moved or not: with all doors open that was about 300 MB a second
+   * and most of the frame. Frozen, those attributes go static (one last upload of the rest pose); a wake or
+   * replay gives them back their dynamic usage before the horror moves again. Instance matrices are left as
+   * they are: three chooses their buffer from the usage when the pipeline is built. */
+  function rest(r) {
+    if (r.rested || !r.horror) return;
+    const list = r.rested = [];
+    r.horror.root.traverse((o) => {
+      const g = o.geometry;
+      if (!g) return;
+      for (const a of [...Object.values(g.attributes), g.index]) {
+        if (a && a.usage === DynamicDrawUsage) { a.usage = StaticDrawUsage; a.needsUpdate = true; list.push(a); }
+      }
+    });
+  }
+  function unrest(r) {
+    if (!r.rested) return;
+    for (const a of r.rested) a.usage = DynamicDrawUsage;
+    r.rested = null;
+  }
+
   /** Start a door's click: its signature (or the locked knock) from this frame. */
   function click(r, events, k = 1) {
     r.click = { events, k, t: 0, prev: -1e-6, len: lengthOf(events) };
@@ -240,6 +262,7 @@ export function makeDirector({ doors, onEvent = () => {}, compile = null, allowe
       r.phase = 'static';
       pose(r, 'static', r.presentFor + SETTLE_TIME, 0);
       r.frozen = true;
+      rest(r);
     } else {
       r.readyMs = performance.now() - r.pressAt;
       // the fold waits out the click's opening beats; if the load ran past MAX_HOLD it has already begun
@@ -326,7 +349,7 @@ export function makeDirector({ doors, onEvent = () => {}, compile = null, allowe
     r.wakeK = clamp01(r.wakeK + (r.wakeTarget > 0 ? dt / WAKE_IN : -dt / WAKE_OUT));
     r.wake = ease.inOutCubic(r.wakeK);
     if (r.wakeK > 0) {
-      if (was === 0) { r.wakeT = 0; r.aim.set(0, 0, 0); }
+      if (was === 0) { r.wakeT = 0; r.aim.set(0, 0, 0); unrest(r); }
       r.wakeT += dt;
       r.kit.uniforms.grey.value = 1 - WAKE_COLOUR * r.wake;
       const s = { wake: r.wake, pointer: r.pointer, dt, t: r.wakeT, cavity: r.kit.cavity, presentFor: r.presentFor, touch: r.kit.touch, cue: r.kit.cue };
@@ -338,6 +361,7 @@ export function makeDirector({ doors, onEvent = () => {}, compile = null, allowe
       r.wakeT = 0;
       r.horror.root.position.set(0, 0, 0); r.horror.root.rotation.set(0, 0, 0);
       pose(r, 'static', r.presentFor + SETTLE_TIME, 0);
+      rest(r);
     }
   }
 
@@ -349,6 +373,7 @@ export function makeDirector({ doors, onEvent = () => {}, compile = null, allowe
     r.wakeK = r.wake = r.wakeTarget = r.wakeT = 0;
     r.horror.root.position.set(0, 0, 0); r.horror.root.rotation.set(0, 0, 0);
     r.errored = r.lookErrored = false;
+    unrest(r);
     r.frozen = false; r.phase = 'opening'; r.t = -REPLAY_LEAD;
     click(r, SIGNATURES[day] || SIGNATURES[1], REPLAY_K);
     onEvent({ type: 'open', day, name: r.module.name, replay: true });
@@ -433,7 +458,7 @@ export function makeDirector({ doors, onEvent = () => {}, compile = null, allowe
       if (r.phase === 'opening' && phase === 'present') onEvent({ type: 'present', day: r.day, name: r.module.name });
       r.phase = phase;
       pose(r, phase, r.t, dt);
-      if (phase === 'static') r.frozen = true;
+      if (phase === 'static') { r.frozen = true; rest(r); }
     }
     // the whole box lurches with whatever moved inside it
     calendar.position.set(calendarRest.x + lurch.x, calendarRest.y + lurch.y, calendarRest.z + lurch.z);
