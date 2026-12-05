@@ -156,12 +156,16 @@ const allowAll = params.has('all') || today.getMonth() !== 11;
 const allowed = (day) => allowAll || day <= today.getDate();
 
 let precompile = null;
+let markDrawn;
+const drawn = new Promise((resolve) => { markDrawn = resolve; });
 let sound = null; // audio/sound.js, loaded once the scene is up
 const director = makeDirector({
   doors,
   allowed, // only a door that can open is fetched ahead of its press
   // A horror's pipelines are built before its first draw (render/precompile.js); ?nocompile to compare.
-  compile: params.has('nocompile') ? null : (root, anchor) => (precompile && frames.length ? precompile(root, anchor) : undefined),
+  // Before the precompiler exists (doors restored open, which the loader's warm-up builds) it is skipped;
+  // after, a compile asked for before the first frames (?day) waits for them rather than being skipped.
+  compile: params.has('nocompile') ? null : (root, anchor) => (precompile ? drawn.then(() => precompile(root, anchor)) : undefined),
   onCue: (day, name, o) => sound?.cue(day, name, o),
   onKnock: (day, kind, prm, k, delays) => sound?.knock(day, kind, prm, k, delays),
   onContact: (day, pressure) => sound?.contact(day, pressure),
@@ -349,7 +353,7 @@ renderer.setAnimationLoop((ms) => {
 
   frames.push(dt);
   if (frames.length < 3) window.__progress?.(0.95 + 0.02 * frames.length);
-  if (frames.length === 3) window.__loaded?.();
+  if (frames.length === 3) { window.__loaded?.(); markDrawn(); }
   if (frames.length > 600) frames.shift();
   // idle frames are slow on purpose and are no measure of what the machine can do
   if (idleNow) adapt.pause?.(); else adapt(ms);
