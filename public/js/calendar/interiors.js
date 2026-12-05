@@ -739,6 +739,86 @@ const BEYOND = {
       return { col: col.mul(ctx.lamp.mul(0.3).add(0.7)), far: float(1) };
     });
   },
+
+  /** Day 14, the neck's shaft: the window opens high in the side of a square brick shaft, looking a
+   * little down across it. It drops out of sight and climbs out of sight, banded with iron rings. Light
+   * comes only from far below, a dull amber, and from the open top when the lightning goes. A chain
+   * hangs down the middle on held frames, and deep down the walls a few eyes open and shut, out of step.
+   * Traced, so it moves as you lean. */
+  shaft(ctx) {
+    return portalCard(ctx, ({ C, R, F, C0 }) => {
+      const Rt = normalize(cross(F, vec3(0, 1, 0))), Up = cross(Rt, F);
+      const zf = dot(R, F).max(0.05);
+      const X = dot(R, Rt).div(zf).div(0.07), Y = dot(R, Up).div(zf).div(0.07);
+      const dC = C.sub(C0), o = vec3(dot(dC, Rt), dot(dC, Up), 0).mul(0.15);
+      const st = floor(time.mul(6)).div(6);
+      const ph = fract(time.div(11)), ph2 = fract(time.div(29).add(0.6));
+      const flash = smoothstep(0.0, 0.003, ph).mul(smoothstep(0.018, 0.008, ph))
+        .add(smoothstep(0.03, 0.033, ph).mul(smoothstep(0.055, 0.038, ph)).mul(0.6))
+        .add(smoothstep(0.0, 0.002, ph2).mul(smoothstep(0.01, 0.004, ph2)).mul(0.5));
+      // the ray in the shaft's frame: y up the shaft, z across it, tipped down by 0.5 rad
+      const ca = Math.cos(0.5), sa = Math.sin(0.5);
+      const d = vec3(X, Y.mul(ca).sub(sa), Y.mul(sa).add(ca));
+      const A = 0.75, DF = 1.7, BN = 0.25;              // half-width; the far wall; the near wall behind
+      const BRICK = color('#4A3428'), MORTAR = color('#100C0A'), IRON = color('#23272A');
+      const AMBER = color('#C8742C'), COLD = color('#B8CCD4'), DARK = color('#030405');
+      const tZ = select(d.z.greaterThan(0), float(DF).div(d.z.max(1e-4)), float(BN).div(d.z.negate().max(1e-4)));
+      const tX = float(A).sub(o.x.mul(sign(d.x))).div(abs(d.x).max(1e-4));
+      const side = tX.lessThan(tZ);
+      const tt = min(tZ, tX);
+      const P = o.add(d.mul(tt));
+      const u = select(side, P.z.add(sign(d.x).mul(3.1)), P.x), v = P.y;
+      const px = fwidth(u).add(fwidth(v)).max(0.002);
+      // bricks: stretcher bond, a little uneven, mortar sunk
+      const bh = 0.09, bw = 0.24;
+      const row = floor(v.div(bh));
+      const uu = u.div(bw).add(row.mul(0.5)).add(hash2(vec2(row, 1), 41).mul(0.12));
+      const cell = vec2(floor(uu), row);
+      const gu = fract(uu).sub(0.5).abs().mul(bw), gv = fract(v.div(bh)).sub(0.5).abs().mul(bh);
+      const mw = float(bw / 2 - 0.008), mh = float(bh / 2 - 0.008);
+      const mortar = smoothstep(mw.sub(px), mw.add(px), gu).max(smoothstep(mh.sub(px), mh.add(px), gv));
+      const tone = hash2(cell, 43).mul(0.5).add(0.6).mul(noise(vec3(u.mul(9), v.mul(9), 2.0)).mul(0.25).add(0.85));
+      let wall = mix(BRICK.mul(tone), MORTAR, mortar);
+      // iron rings round the shaft every 1.1 m, riveted
+      const rv = fract(v.div(1.1).add(0.5)).sub(0.5).abs().mul(1.1);
+      const band = smoothstep(px.add(0.07), float(0.07).sub(px), rv);
+      const rivet = smoothstep(0.018, 0.01, length(vec2(fract(u.div(0.16)).sub(0.5).mul(0.16), rv.sub(0.035)))).mul(band);
+      wall = mix(wall, IRON.add(COLD.mul(rivet).mul(0.3)).add(AMBER.mul(0.9).mul(smoothstep(0.045, 0.07, rv)).mul(select(fract(v.div(1.1).add(0.5)).lessThan(0.5), float(1), float(0)))), band);
+      // a ladder of iron staples down the far wall, each lit on its underside from below
+      const sv = fract(v.div(0.3)).sub(0.5).mul(0.3);
+      const rung = smoothstep(px.add(0.012), float(0.012).sub(px), abs(sv)).mul(smoothstep(px.add(0.13), float(0.13).sub(px), abs(u.add(0.22)))).mul(select(side, float(0), float(1)));
+      wall = mix(wall, IRON.add(AMBER.mul(0.5).mul(smoothstep(0.0, -0.012, sv))), rung);
+      // light: amber from far below, rising up the walls; the lightning from the open top, falling off downwards
+      const glow = exp(v.negate().max(0).div(2.5).negate()).oneMinus().mul(1.5).add(0.22);
+      const topl = exp(float(3).sub(v).max(0).div(2.5).negate()).mul(flash).mul(3.5);
+      const lit = AMBER.mul(glow).add(COLD.mul(topl)).add(0.02);
+      let col = wall.mul(lit).mul(select(side, float(0.7), float(1)));
+      // eyes deep down the walls: a few bricks are eyes, opening and shutting on their own held clocks
+      const eyeCell = vec2(floor(u.div(0.48)), floor(v.div(0.36)));
+      const isEye = hash2(eyeCell, 47).lessThan(0.1).and(v.lessThan(-1.2)).and(v.greaterThan(-9));
+      const ec = vec2(fract(u.div(0.48)).sub(0.5).mul(0.48), fract(v.div(0.36)).sub(0.5).mul(0.36));
+      const open = step(0.6, fract(st.mul(0.11).add(hash2(eyeCell, 49))));
+      const eye = smoothstep(0.02, 0.011, length(vec2(abs(ec.x).sub(0.04), ec.y.mul(2.2)))).mul(open);
+      col = col.add(color('#F0B050').mul(eye).mul(select(isEye, float(1), float(0))).mul(1.6));
+      // the shaft goes on: down it turns to the amber dark, up to black, lit by the flash
+      const dn = normalize(d).y;
+      const fogC = mix(DARK, AMBER.mul(0.22), smoothstep(-0.3, -0.9, dn)).add(COLD.mul(flash).mul(smoothstep(0.2, 0.9, dn)).mul(0.6));
+      const fade = exp(abs(v).div(7).negate()).mul(exp(tt.div(12).negate()));
+      col = mix(fogC, col, fade);
+      // the chain down the middle, swinging a little on held frames, nearer than the far wall
+      const zc = 0.9, xc = sin(st.mul(0.7)).mul(0.04).add(0.16);
+      const tc = float(zc).sub(o.z).div(d.z.max(1e-4));
+      const cyy = o.y.add(d.y.mul(tc));
+      const cxp = o.x.add(d.x.mul(tc)).sub(xc.add(sin(st.mul(0.7).add(1.3)).mul(cyy).mul(0.01)));
+      const link = fract(cyy.mul(9)), wch = select(link.lessThan(0.5), float(0.035), float(0.018));
+      const onChain = smoothstep(wch.add(0.004), wch.sub(0.004), abs(cxp)).mul(select(tc.lessThan(tt).and(d.z.greaterThan(0)), float(1), float(0)));
+      const clit = AMBER.mul(exp(cyy.negate().max(0).div(4).negate()).oneMinus().mul(1.0).add(0.1))
+        .add(COLD.mul(exp(float(3).sub(cyy).max(0).div(2.5).negate()).mul(flash).mul(3.5)));
+      const cfade = exp(abs(cyy).div(7).negate());
+      col = mix(col, mix(fogC, IRON.mul(clit).mul(0.6), cfade), onChain);
+      return { col: col.mul(ctx.lamp.mul(0.3).add(0.7)), far: float(1) };
+    });
+  },
 };
 
 const pow09 = (seg) => float(0.9).pow(seg);
@@ -761,8 +841,8 @@ export const INTERIORS = {
   11: { kind: 'dressed', surface: ['plaster', { baseHex: '#8F8A7A', dampHex: '#4C5048', seed: 11 }], props: [] },
   12: { kind: 'dressed', surface: ['wallpaper', { paperHex: '#6E5F58', motifHex: '#94857A', seed: 12, pitch: 0.08 }], props: [] },
   13: { kind: 'dressed', surface: ['paint', { lowHex: '#33474F', highHex: '#A9A48F', seed: 13 }], props: [] },
-  14: { kind: 'plain', spec: 'shaft' },
-  15: { kind: 'dressed', surface: ['planks', { woodHex: '#54483A', seed: 15, board: 0.09 }], props: [] },
+  14: { kind: 'beyond', space: ['shaft', {}] },
+  15: { kind: 'dressed', surface: ['planks', { woodHex: '#54483A', seed: 15, board: 0.09 }], props: [['ring', { x: -0.22, z: 0.8 }], ['jars', { x: -0.25, y: 0.24, count: 4, width: 0.34 }]] },
   16: { kind: 'dressed', surface: ['tiles', { waterY: 10, tileHex: '#9FB0A8', seed: 16 }], props: [] },
   17: { kind: 'beyond', space: ['universe', {}] },
   18: { kind: 'dressed', surface: ['wallpaper', { paperHex: '#5D6650', motifHex: '#7F8770', seed: 18 }], props: [] },
