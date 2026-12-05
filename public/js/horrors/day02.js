@@ -18,7 +18,7 @@
  * still open in it. Woken by the pointer: the open eye turns to it and widens, the puddle swells a little
  * on that side, and a second eye opens a crack beside the first. */
 import { MarchingCubes, edgeTable, triTable } from 'three/addons/objects/MarchingCubes.js';
-import { color, mix, vec3, float, uniform, dot, max, normalize, luminance, smoothstep, positionLocal, mx_noise_float, attribute } from 'three/tsl';
+import { color, mix, vec3, float, uniform, dot, max, normalize, luminance, smoothstep, positionLocal, mx_noise_float, attribute, viewportSharedTexture, screenUV, normalView } from 'three/tsl';
 import { makeEyes } from './eye.js';
 
 const RES = 46;            // marching cubes resolution across the field cube
@@ -74,6 +74,16 @@ export default {
     const mid = kit.blend(PALETTE.ink, PALETTE.green, 0.72);
     const uStretch = uniform(0), uSlump = uniform(0);
     const greyOf = (c) => { const l = luminance(c); return mix(c, vec3(l.mul(0.42).add(0.36), l.mul(0.42).add(0.37), l.mul(0.42).add(0.39)), kit.uniforms.grey); };
+    // See-through, with refraction (Robin, 2026-12-05: "make it transparent with even refraction effects
+    // relatively cheaply"). The cheap way: the frame drawn so far (viewportSharedTexture, one copy of the
+    // colour target a frame, shared by both materials), read a little off where the surface's normal points,
+    // tinted green and mixed in by how square-on the skin faces you. The rim stays the dark skin; the middle
+    // shows the room and the eyes in it bent behind. No transmission pass, no second scene render.
+    const jelly = (m, bend) => {
+      const facing = normalView.z.abs();
+      m.backdropNode = viewportSharedTexture(screenUV.add(normalView.xy.mul(-bend))).rgb.mul(vec3(0.62, 0.95, 0.66));
+      m.backdropAlphaNode = smoothstep(0.15, 0.85, facing).mul(0.8).mul(float(1).sub(kit.uniforms.grey.mul(0.35)));
+    };
     const massMat = kit.mat(dark, { rough: 0.72 });
     {
       const n = mx_noise_float(positionLocal.mul(2.6).add(vec3(0, kit.uniforms.time.mul(-0.06), 0))).mul(0.5).add(0.5);
@@ -85,6 +95,7 @@ export default {
       massMat.colorNode = greyOf(c);
       const sheen = smoothstep(0.35, 0.75, mx_noise_float(positionLocal.mul(1.7)).mul(0.5).add(0.5));
       massMat.roughnessNode = float(0.72).sub(uStretch.mul(sheen.mul(0.2).add(0.1)));
+      jelly(massMat, 0.07);
     }
 
     // The mass: marching cubes with its ball routine replaced by a compact polynomial kernel and a
@@ -372,6 +383,7 @@ export default {
       sheetMat.colorNode = greyOf(mix(color(dark), color(mid), smoothstep(0.5, 0.62, n).mul(0.6)));
       sheetMat.roughnessNode = float(0.42);
       sheetMat.maskNode = attribute('cover', 'float').greaterThan(0);
+      jelly(sheetMat, 0.03);
     }
     const sheet = kit.mesh(sheetGeo, sheetMat);
     sheet.frustumCulled = false;
