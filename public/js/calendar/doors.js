@@ -167,6 +167,36 @@ export function makeDirector({ doors, onEvent = () => {}, compile = null, allowe
     if (!r.touched) { r.ca.fill(0); r.cv.fill(0); r.depth = r.depthV = r.dip = r.dipV = 0; }
   }
 
+  /* ---- Neighbours: the doors within reach of one, in its horror units, and whether each stands open
+   * (kit.neighbours, docs/HORROR-CONTRACT.md "Neighbours"). The rectangles are fixed; open and the
+   * folded boards are read live. ---- */
+  const near = new Map();
+  function neighboursOf(day) {
+    const d = doors.get(day);
+    let list = near.get(day);
+    if (!list) {
+      list = [];
+      for (const e of doors.values()) {
+        if (e === d) continue;
+        const k = e.scale / d.scale, x = (e.hole.x - d.hole.x) / d.scale, y = (e.hole.y - d.hole.y) / d.scale;
+        const w = e.hole.w / d.scale, h = e.hole.h / d.scale;
+        if (Math.abs(x) - w / 2 > 2.5 || Math.abs(y) - h / 2 > 2.5) continue;
+        list.push({ day: e.day, x, y, w, h, d: e.cavity.d * k, k, open: false, fold: null, box: { x0: 0, x1: 0, z0: 0, z1: 0 } });
+      }
+      near.set(day, list);
+    }
+    for (const n of list) {
+      const q = live.get(n.day);
+      n.open = !!q && q.phase !== 'closed' && q.door > 0.97;
+      if (n.open && q.foldBox && q.foldBox.x1 > q.foldBox.x0) {
+        const f = q.foldBox;
+        n.box.x0 = n.x + f.x0 * n.k; n.box.x1 = n.x + f.x1 * n.k; n.box.z0 = f.z0 * n.k; n.box.z1 = f.z1 * n.k;
+        n.fold = n.box;
+      } else n.fold = null;
+    }
+    return list;
+  }
+
   /* ---- Loading: shared by prefetch and open, so a hovered door's work is never done twice. ---- */
   function prepare(r, full) {
     if (!r.modP) r.modP = loadHorror(r.day);
@@ -176,7 +206,7 @@ export function makeDirector({ doors, onEvent = () => {}, compile = null, allowe
         const d = doors.get(r.day);
         // every contact also reaches the interior's props (interiors.js)
         const kit = makeKit({ day: r.day, cavity: d.cavity, fold: r.foldBox, touch: (p, pressure) => { touch(r, p, pressure); kit.interior?.touch(p, pressure); },
-          cue: onCue && ((name, o) => onCue(r.day, name, o)) });
+          cue: onCue && ((name, o) => onCue(r.day, name, o)), neighbours: () => neighboursOf(r.day) });
         let inter = null;
         try { inter = buildInterior(r.day, d); } catch (e) { console.error(`day ${r.day} interior:`, e); }
         kit.interior = inter ? inter.api : null;
