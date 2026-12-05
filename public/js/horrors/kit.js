@@ -83,8 +83,9 @@ function printMask(kind, scale) {
  * @param {(p:{x:number,y:number,z:number}, pressure:number) => void} [o.touch]  the director's handler for
  *        a horror pressing on the boards (docs/HORROR-CONTRACT.md, "Touching the door")
  * @param {(name:string, o:object) => void} [o.cue]  the director's handler for a sound cue (contract, "Sound")
+ * @param {() => object[]} [o.neighbours]  the doors round this one, in its horror units (contract, "Neighbours")
  */
-export function makeKit({ day, cavity, fold = null, touch = null, cue = null }) {
+export function makeKit({ day, cavity, fold = null, touch = null, cue = null, neighbours = null }) {
   const u = {
     grey: uniform(0),      // 0 alive, 1 greyed static form; the lifecycle drives it
     dissolve: uniform(0),  // 0 to 1: transient parts are eaten away; the lifecycle drives it
@@ -249,9 +250,12 @@ export function makeKit({ day, cavity, fold = null, touch = null, cue = null }) 
    * opening; `fold` is their bounding box in horror units, kept current by the director). Edges and
    * corners are kept at a rounded distance r, so a tube whose control points all pass through here
    * bends round the lip and the stack instead of cutting the corner. Moves v in place and returns it.
-   * Call it on every point you pose while the horror can reach those surfaces. */
-  function keepOut(v, r = 0, press = 0) {
+   * Call it on every point you pose while the horror can reach those surfaces.
+   * `through`: open neighbouring doors (kit.neighbours() entries with open true) whose openings a point
+   * may go into; inside one's opening it is kept in that door's cavity and off its folded boards instead. */
+  function keepOut(v, r = 0, press = 0, through = null) {
     const w2 = cavity.w / 2, h2 = cavity.h / 2;
+    if (through && v.z < r) for (const n of through) if (Math.abs(v.x - n.x) < n.w / 2 && Math.abs(v.y - n.y) < n.h / 2) return keepIn(v, r, n);
     let pushed = 0;
     for (let pass = 0; pass < 2; pass++) {
       if (v.z < 0) {
@@ -288,6 +292,24 @@ export function makeKit({ day, cavity, fold = null, touch = null, cue = null }) 
     }
     // pressing on the boards: they give (kit.touch), harder the further the part was pushed back
     if (press > 0 && pushed > 0) kitApi.touch(v, Math.min(1, press * (0.35 + pushed / Math.max(0.01, r))));
+    return v;
+  }
+
+  /** keepOut inside a neighbouring door's opening n: its walls and back, its folded boards. */
+  function keepIn(v, r, n) {
+    for (let pass = 0; pass < 2; pass++) {
+      const fx = Math.max(0, n.w / 2 - r), fy = Math.max(0, n.h / 2 - r);
+      v.x = n.x + Math.max(-fx, Math.min(fx, v.x - n.x));
+      v.y = n.y + Math.max(-fy, Math.min(fy, v.y - n.y));
+      v.z = Math.max(v.z, -n.d + r);
+      const f = n.fold;
+      if (f && f.x1 > f.x0) {
+        const cx = Math.max(f.x0, Math.min(f.x1, v.x)), cz = Math.max(f.z0, Math.min(f.z1, v.z));
+        const dx = v.x - cx, dz = v.z - cz, dd = Math.hypot(dx, dz);
+        if (dd >= 1e-6 && dd < r) { v.x = cx + (dx / dd) * r; v.z = cz + (dz / dd) * r; }
+        else if (dd < 1e-6) v.x = f.x1 + r;
+      }
+    }
     return v;
   }
 
@@ -330,6 +352,10 @@ export function makeKit({ day, cavity, fold = null, touch = null, cue = null }) 
   const kitApi = {
     THREE, PALETTE, tint, shade, blend, ease, smooth, clamp01, lerp, rng, noise1, motion,
     day, cavity, fold, uniforms: u, mat, mesh, instanced, tube, keepOut, follow, dispose,
+    /* The doors round this one (docs/HORROR-CONTRACT.md, "Neighbours"): [{day, x, y, w, h, d, open, fold}],
+     * the opening's centre and size and the cavity's depth in this door's horror units, whether it stands
+     * open now, and its folded boards' box (or null). Empty outside the calendar (the motion lab). */
+    neighbours: () => (neighbours ? neighbours() : []),
     touch: (p, pressure) => { if (kitApi.onTouch && pressure > 0) kitApi.onTouch(p, Math.min(1, pressure)); },
     onTouch: touch,
     /* A sound cue at a moment of motion (docs/HORROR-CONTRACT.md, "Sound"): kit.cue('tick', {p, strength, bulk}).

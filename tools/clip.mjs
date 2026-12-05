@@ -5,7 +5,8 @@
 // (tubes, instanced parts per instance, marching cubes) and tests:
 //   - every triangle edge against each door board's oriented box (the board's body, shrunk by TOL_B),
 //   - every vertex and edge midpoint against the cavity walls, the back and the panel's front face,
-//     in horror units (docs/HORROR-CONTRACT.md, "Space and scale").
+//     in horror units (docs/HORROR-CONTRACT.md, "Space and scale"); a hole the horror has broken through
+//     the back (root.userData.through) and an open neighbour's opening (kit.neighbours) count as open space.
 // --wake then wakes the static form with the pointer sweeping across the opening (doors.js wakeAt),
 // checks every frame of that, and checks the static pose is restored exactly once it falls asleep.
 // Prints each frame and part that penetrates, and a summary. Exit code 1 on any hit.
@@ -71,8 +72,19 @@ const out = await page.evaluate(async ({ day, dt, wake }) => {
   /** How far the hole's edge stands back from the door's edge at depth -z below the front face. */
   const lipAt = (z) => { if (z <= -BEVEL) return CLEAR; const c = 1 + z / BEVEL; return CLEAR + BEVEL * (1 - Math.sqrt(Math.max(0, 1 - c * c))); };
   // how far a horror-space point is inside a solid (null if not): walls, back, front face
+  // what this frame leaves open beyond the cavity: holes the horror has broken through the back wall
+  // (root.userData.through(), [{x, y, r}] in horror units) and the openings of neighbouring doors that
+  // stand open (kit.neighbours(), contract "Neighbours"); a point inside either is in open space
+  let holesNow = [], openNow = [];
   function wallDepth(x, y, z) {
     const w2 = cav.w / 2, h2 = cav.h / 2;
+    for (const n of openNow) {
+      if (Math.abs(x - n.x) <= n.w / 2 + TOL_W && Math.abs(y - n.y) <= n.h / 2 + TOL_W && z < TOL_W) {
+        if (z < -n.d - TOL_W) return { what: `back of door ${n.day}`, depth: -n.d - z };
+        return null;
+      }
+    }
+    if (z < -cav.d - TOL_W && holesNow.some((h) => Math.hypot(x - h.x, y - h.y) < h.r)) return null;
     if (z < -cav.d - TOL_W) return { what: 'back', depth: -cav.d - z };
     if (z < -TOL_W) {
       const e = lipAt(z) + TOL_W, ox = Math.abs(x) - w2 - e, oy = Math.abs(y) - h2 - e;
@@ -129,6 +141,8 @@ const out = await page.evaluate(async ({ day, dt, wake }) => {
   }
 
   function check() {
+    holesNow = r.horror.root.userData.through?.() || [];
+    openNow = (r.kit.neighbours?.() || []).filter((n) => n.open);
     calendar.updateMatrixWorld(true);
     toH.copy(d.anchor.matrixWorld).invert();
     for (const b of boards) b.inv.copy(b.body.matrixWorld).invert();
