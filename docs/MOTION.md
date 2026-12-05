@@ -493,6 +493,28 @@ calendar on that door.
   and each eye lags the skin under it (`dragOf`, a critically damped look back over half a second,
   so it is still a pure function of the clock). Clip and wake 0 hits, wake max difference 0, contact
   errors 0. Day 2 alone: about 20k tris and 7 draws at most, update mean 0.9 ms, p95 1.2 ms.
+- 2026-12-05, round 3, day 2 form rework (`tools/motion/out/day02/r3-17`, video beside it, with
+  `before-3-5-7.png` and `after-3-5-7.png`): 26 of 26 kept. G1 5 surges, 4 stalls, x3.32, 96% in
+  surges, R² 0.90; S8 7 frames; S15 92%; S19 4 snaps, every one cued. Review asked for weight, a sheet
+  down the front, varied drips and bunched eyes. Weight: the field cube moved down (S 1.1, centre y
+  -0.8) and the body is low and wide; the lip is a roll hanging just over the sill (five lip balls, a
+  fill ball between each pair and a bridge ball from each to the heap, live only), and the slump
+  lowers the top and fattens the roll. Sheet: a height-field mesh on the face below (88 x 52 grid, z =
+  face + film), cut out by a signed distance (a band under the roll with a lumpy edge, smin'd with
+  tapered-capsule fingers), thicker near the roll, with a rim and a gather behind each tip. The band
+  creeps out, is caught at the top of doors 18 and 11, gives way with the thud and creeps on. Eight
+  fingers: five catch at the door tops, swell, then lurch over (a third of the run in a frame, then a
+  gamma run) with their tips drawn into a board seam or the strip between the doors; one is caught
+  and never breaks; two wide lobes just seep. Drips: five beads at finger tips, sizes 0.044 to 0.085,
+  three just hang and sag, two slide ahead on a lengthening string that necks and snaps (0.17 and 0.36
+  long), the bead runs off down the door and the string springs back. Eyes: seven bunched on balls 0
+  and 2 at uneven sizes (0.62 to 1.14), half sunk (sink 0.5 to 0.8 eye radii), plus two field-only
+  bulges under the skin that roll about (analysed as eyes 8 and 9). Static puddle identical (mass and
+  drip balls 0 difference to r3-07), clip and wake 0 hits, contact errors 0. About 21k tris, 8 draws;
+  update p95 4.4 ms against 3.1 ms for r3-07 measured under the same machine load (the extra balls and
+  the sheet). Open: kit.touch only presses day 2's own boards, so the sheet cannot press doors 18 and 11
+  without a change to doors.js; in the front-on lab sheet the fingers late in the run can still read
+  as a fairly even row.
 - 2026-12-05, round 3, day 3 (`tools/motion/out/day03/r3-iter-10`, video beside it): 25 of 25, from 17 of
   25 (`r3-before`). Rebuilt to the round 3 brief. Each stalk's outer length is drawn by integrating its
   curvature from the bud on smooth time, every point late by its thickness (LAG 0.08 s after the

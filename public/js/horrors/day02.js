@@ -1,28 +1,32 @@
 /* Day 2: the bubbling mass. A dark green mass wells up from the back of the wide door under pressure,
  * not at a steady rate: it surges, stalls, surges again, each push of a different size, and a lobe of it
- * swells ahead of the rest on each push and then sags back under its own weight. The front lurches with
- * each push and slows as it spreads, and the lip over the sill thickens as the mass slumps into it.
- * Tongues run out from the lip, catch on the edge of the sill and swell there, then break over and run
- * down the front; two of them neck under the weight of their bulb and pinch off, the drop falls away and
- * the thread snaps back up. Bubbles rise under the skin, swell into thin domes and burst open in ragged
- * holes, the film collapsing a few frames later, and the crater left behind relaxes. Small bubbles come
- * quickly and often, big ones slowly and rarely. Small amber eyes open in it one by one, too many of them,
- * and none of them blinks. After the biggest push lands, everything stops dead for a moment.
- * Motion: docs/MOTION.md. The mass is one metaball surface (marching cubes over a compact-kernel field).
+ * swells ahead of the rest on each push and then sags back under its own weight. It is heavy: wider than
+ * it is tall, its top slumps and spreads after every push instead of doming, and where it reaches the
+ * sill it folds over the lip in a thick roll and sheets down the face of the doors below (18 and 11) as
+ * a thin film with a thicker rim. The rim splits into fingers of different lengths; they catch on the top
+ * edge of the door frames, swell there and break over, and the strip of panel between the two doors
+ * has no edge to catch on, so the finger there runs on. Beads gather where a rim gathers: some swell
+ * and hang, never falling; two neck into a long string that snaps, the bead running away down the door
+ * and the string springing back up. Bubbles rise under the skin, swell into thin domes and burst open in
+ * ragged holes, the film collapsing a few frames later, and the crater left behind relaxes. Small amber
+ * eyes open in it one by one, bunched together, half sunk in the skin, and two more roll under it,
+ * showing only as bulges. None of them blinks. After the biggest push lands, everything stops dead.
+ * Motion: docs/MOTION.md. The mass is one metaball surface (marching cubes over a compact-kernel field);
+ * the sheet on the face is a height field over the panel, cut out by a signed distance.
  * As it settles it draws back over the sill and sinks.
  * Static form: a low lumpy puddle on the cavity floor with three bubbles set in its skin and one eye
  * still open in it. Woken by the pointer: the open eye turns to it and widens, the puddle swells a little
  * on that side, and a second eye opens a crack beside the first. */
 import { MarchingCubes } from 'three/addons/objects/MarchingCubes.js';
-import { color, mix, vec3, float, uniform, dot, max, normalize, luminance, smoothstep, positionLocal, mx_noise_float } from 'three/tsl';
+import { color, mix, vec3, float, uniform, dot, max, normalize, luminance, smoothstep, positionLocal, mx_noise_float, attribute } from 'three/tsl';
 
 const RES = 46;            // marching cubes resolution across the field cube
-const S = 1.42;            // half-size of the field cube, horror units
+const S = 1.1;             // half-size of the field cube, horror units
 const ISO = 0.3;           // surface level of the kernel field
 const KR = 1.74;           // influence radius over surface radius for one ball at ISO
-const DRIPS = 5, TRAIL = 6;
+const DRIPS = 5, TRAIL = 7;
 const SLOTS = 4, HOLES = 5;  // bubble domes on screen at once, holes torn in each as it bursts
-const EYES = 9;
+const EYES = 7, BULGES = 2;
 const FR = 1 / 60;
 
 export default {
@@ -57,7 +61,7 @@ export default {
     const r = kit.rng(202);
     const root = new THREE.Group();
     const hw = cavity.w / 2, hh = cavity.h / 2, back = -cavity.d;
-    const C = new THREE.Vector3(0, -0.42, -0.2);   // centre of the field cube
+    const C = new THREE.Vector3(0, -0.8, -0.2);    // centre of the field cube: the cavity and the face below it
 
     // Colour: a dark green mass, mottled in the shader, with lighter green blisters. Where a push
     // stretches the skin it shines; where it slumps it creases across.
@@ -91,7 +95,7 @@ export default {
     for (let k = 0; k < size; k++) for (let j = 0; j < size; j++) for (let i = 0; i < size; i++) {
       const x = C.x + toW(i), y = C.y + toW(j), z = C.z + toW(k), q = k * size2 + j * size + i;
       const inHole = Math.abs(x) < hw - 0.012 && Math.abs(y) < hh - 0.008 && z > back + 0.01;
-      maskLive[q] = (z >= 0 || inHole) && y > -1.42 ? 1 : 0;
+      maskLive[q] = (z >= 0 || inHole) && y > -1.8 ? 1 : 0;
       maskStatic[q] = Math.abs(x) < hw - 0.05 && y > -hh - 0.04 && y < hh - 0.05 && z > back + 0.04 && z < -0.1 ? 1 : 0;
     }
     let mask = maskLive;
@@ -114,7 +118,7 @@ export default {
     // Balls for this frame: x, y, z, surface radius, weight. Body and tongues are solid and feed the
     // surface queries; bubbles, craters and falling drops are added to the field only. A crater has a
     // negative weight: it dents the skin where a bubble burst.
-    const MAXB = 80, balls = new Float32Array(MAXB * 5);
+    const MAXB = 100, balls = new Float32Array(MAXB * 5);
     let nb = 0, nSolid = 0;
     const push = (p, R, w = 1) => {
       if (R < 0.012 || nb >= MAXB) return;
@@ -199,11 +203,13 @@ export default {
       nor.clearUpdateRanges(); nor.addUpdateRange(0, n * 3);
     }
 
-    // ---- The body: a heap in the opening, plus a thick lip of balls pooling over the sill.
+    // ---- The body: a low heap spread over the floor of the opening, wider than it is tall (its top about
+    // halfway up the cavity, highest a little behind the middle and falling steeply at its edges, as a
+    // viscous current's does), and a thick roll of balls folded over the sill and sagging down its face.
     const body = [
-      [0, -0.1, -0.02, 0.36], [-0.44, -0.18, -0.12, 0.3], [0.46, -0.16, -0.08, 0.31], [-0.82, -0.28, -0.3, 0.22],
-      [0.84, -0.27, -0.26, 0.23], [-0.2, 0.16, -0.36, 0.24], [0.26, 0.13, -0.3, 0.25], [0, -0.08, -0.62, 0.3],
-      [-0.74, -0.39, 0.0, 0.18], [-0.37, -0.39, 0.04, 0.2], [0.02, -0.38, 0.06, 0.21], [0.38, -0.39, 0.04, 0.2], [0.75, -0.39, 0.0, 0.18],
+      [0, -0.27, -0.3, 0.33], [-0.5, -0.3, -0.34, 0.29], [0.5, -0.29, -0.31, 0.3], [-0.86, -0.36, -0.5, 0.22],
+      [0.86, -0.35, -0.46, 0.23], [-0.22, -0.21, -0.7, 0.27], [0.3, -0.22, -0.68, 0.27], [0, -0.25, -0.98, 0.27],
+      [-0.72, -0.54, 0.035, 0.088], [-0.36, -0.555, 0.045, 0.104], [0.02, -0.55, 0.05, 0.11], [0.38, -0.56, 0.045, 0.1], [0.74, -0.535, 0.035, 0.084],
     ].map(([x, y, z, R], i) => ({
       live: new THREE.Vector3(x, y, z), R,
       // the puddle: spread over the back half of the floor, centres on the floor so only a dome shows
@@ -219,32 +225,32 @@ export default {
     }));
     // how much of each push's lobe each ball takes: the lobe ball itself and its neighbours
     for (const b of body) b.lobeW = PUSH.map((p) => { const L = body[p[3]].live; return Math.exp(-b.live.distanceToSquared(L) / 0.09); });
-    const START = new THREE.Vector3();
+    const START = new THREE.Vector3(), ROLL = [0.96, 0.84, 1.0, 0.88], BRIDGE = [3, 1, 0, 2, 4];
     // one ball's pose at a mass time; writes the centre to out and returns its radius
     function ballAt(b, tm, out) {
       const tb = tm - b.lag, g = grown(tb), adv = Math.pow(g, 0.6);
-      START.set(b.live.x * 0.4, -0.42, -0.98);
+      START.set(b.live.x * 0.4, -0.4, -0.98);
       out.lerpVectors(START, b.live, adv);
       if (b.lip) {
         // the lip rides the front: fast shoves that slow as they spread, each part of it its own distance
         const f = front(tm), fz = 1 - (1 - f) ** 2.2;
         out.z = lerp(START.z, b.live.z, lerp(fz, Math.min(1, fz * b.gain), 0.5 * (1 - f)));
-        out.y = lerp(-0.42, b.live.y, Math.min(1, adv * 1.3));
+        out.y = lerp(-0.4, b.live.y, Math.min(1, adv * 1.3));
       }
       let R = b.R * Math.cbrt(0.04 + 0.96 * g);
-      // each push's lobe swells ahead and leans forward and up, then sags back
+      // each push's lobe swells ahead and leans forward, barely up, then sags back
       let lb = 0;
       for (let p = 0; p < PUSH.length; p++) lb += b.lobeW[p] * lobe(PUSH[p], tb);
       R *= 1 + 0.16 * lb;
-      out.z += 0.06 * lb; out.y += 0.035 * lb;
+      out.z += 0.05 * lb; out.y += (b.lip ? -0.02 : 0.012) * lb;
       // the side by the hinge shoulders into the folded boards while a push fills it
       if (b.live.x < -0.6) out.x -= 0.07 * stretch(tm);
       // the slump: weight settling down and out after each push; the top thins, the lip thickens
       const sl = slump(tb);
-      out.y -= (b.lip ? 0.012 : 0.05) * sl * adv;
-      out.x *= 1 + 0.05 * sl;
-      if (b.top) R *= 1 - 0.07 * sl;
-      if (b.lip) R *= 1 + 0.08 * sl;
+      out.y -= (b.lip ? 0.03 : 0.06) * sl * adv;
+      out.x *= 1 + 0.06 * sl;
+      if (b.top) R *= 1 - 0.1 * sl;
+      if (b.lip) R *= 1 + 0.1 * sl;
       // the heave, slow and continuous
       const h = b.hv, a = 0.45 + 0.55 * Math.min(1, adv * 1.5);
       out.x += 0.012 * a * Math.sin(2 * Math.PI * (tm / h[0][0] + h[0][1]));
@@ -253,9 +259,156 @@ export default {
       return R;
     }
 
-    // ---- Tongues: each a bulb and a trail, running out of the lip, catching on the edge of the sill and
-    // swelling there, then breaking over and running down the front under gravity, quickly and then
-    // slower. Two of them neck under the bulb's weight and pinch off: the drop falls, the thread snaps back.
+    // ---- The sheet: past the sill the mass runs down the face below as a thin film. It is a height field
+    // over the panel (z = 0 is the face; it only ever lies on it), cut out by a signed distance: a band
+    // under the roll with a lumpy lower edge, and fingers. The film is thicker near the roll, and its rim
+    // thickens, most where a finger's tip gathers. In this door's units the frames of doors 18 and 11
+    // start FRAME below the sill, and the strip of panel between them (|x| < STRIP) has no edge.
+    const FRAME = 0.154, STRIP = 0.077;
+    const NX = 88, NY = 52, SX0 = -1.1, SX1 = 1.1, SY0 = -hh, SY1 = -1.82;
+    const sheetGeo = new THREE.BufferGeometry();
+    const nv = (NX + 1) * (NY + 1);
+    const sPos = new Float32Array(nv * 3), sNor = new Float32Array(nv * 3), sCov = new Float32Array(nv), sH = new Float32Array(nv);
+    const sIdx = new Uint32Array(NX * NY * 6);
+    for (let j = 0; j <= NY; j++) for (let i = 0; i <= NX; i++) {
+      const v = j * (NX + 1) + i;
+      sPos[v * 3] = lerp(SX0, SX1, i / NX); sPos[v * 3 + 1] = lerp(SY0, SY1, j / NY); sPos[v * 3 + 2] = 0.0008; sNor[v * 3 + 2] = 1;
+    }
+    sheetGeo.setAttribute('position', new THREE.BufferAttribute(sPos, 3).setUsage(THREE.DynamicDrawUsage));
+    sheetGeo.setAttribute('normal', new THREE.BufferAttribute(sNor, 3).setUsage(THREE.DynamicDrawUsage));
+    sheetGeo.setAttribute('cover', new THREE.BufferAttribute(sCov, 1).setUsage(THREE.DynamicDrawUsage));
+    sheetGeo.setIndex(new THREE.BufferAttribute(sIdx, 1).setUsage(THREE.DynamicDrawUsage));
+    sheetGeo.setDrawRange(0, 0);
+    const sheetMat = kit.mat(dark, { rough: 0.6 });
+    {
+      const pl = positionLocal.sub(vec3(C.x, C.y, C.z)).div(S);   // the mass's own texture space
+      const n = mx_noise_float(pl.mul(2.6).add(vec3(0, kit.uniforms.time.mul(-0.06), 0))).mul(0.5).add(0.5);
+      sheetMat.colorNode = greyOf(mix(color(dark), color(mid), smoothstep(0.5, 0.62, n).mul(0.6)));
+      sheetMat.roughnessNode = float(0.42);
+      sheetMat.maskNode = attribute('cover', 'float').greaterThan(0);
+    }
+    const sheet = kit.mesh(sheetGeo, sheetMat);
+    sheet.frustumCulled = false;
+    root.add(sheet);
+
+    // Fingers: [x at the root, the board seam its tip is drawn into, half-width, appears, breaks over the
+    // frame (0: never; a wide lobe seeps over it instead), run on breaking, creep after]. Each creeps out
+    // from under the roll, slowing as it nears the frame's edge, and is caught there, its rim swelling;
+    // then it breaks over and runs, quickly and then slower, its tip drawn into the seam between boards.
+    const TAU_RUN = 0.05, L_UNDER = 0.11, L_EDGE = FRAME + 0.014;
+    const fingers = [
+      [-0.6, -0.577, 0.05, 1.42, 2.06, 0.36, 0.05], [0.0, 0.0, 0.042, 1.36, 1.56, 0.24, 0.06],
+      [-0.3, -0.327, 0.038, 1.72, 3.0, 0.2, 0.03], [0.36, 0.327, 0.06, 1.5, 3.86, 0.3, 0.04],
+      [0.64, 0.577, 0.032, 2.3, 4.12, 0.16, 0.03], [-0.87, -0.827, 0.03, 3.5, 0, 0, 0.012],
+      [-0.45, -0.45, 0.1, 1.62, 0, 0, 0.045], [0.84, 0.84, 0.085, 2.0, 0, 0, 0.035],
+    ].map(([x, seam, w, t0, tb, D, creep], i) => ({ x, seam, w, t0, tb, D, creep, seep: !tb && w > 0.07,
+      hr: 0.03 + 0.012 * M.hash(i, 151), sway: [1.9 + M.hash(i, 152), M.hash(i, 153)],
+      tip: { x: 0, y: 0, r: 0, a: 0, amp: 0, L: 0 } }));
+    const NF = fingers.length;
+    function fingerLen(f, tm) {
+      const x = Math.max(0, tm - f.t0);
+      if (f.seep) return L_UNDER + 0.06 * (1 - Math.exp(-x / 0.4)) + f.creep * x;
+      const tc = f.tb > 0 ? Math.max(0, Math.min(tm, f.tb) - f.t0) : x;
+      let L = L_UNDER + (L_EDGE - L_UNDER) * (1 - Math.exp(-tc / 0.3)) + 0.02 * tc;
+      if (f.tb > 0 && tm > f.tb) {
+        // it gives way all at once (a lurch of about a third of the run in a frame), then runs on
+        const J = f.D * (f.D >= 0.24 ? 0.36 : 0.2), u = (tm - f.tb) / TAU_RUN;
+        L += J * sm((tm - f.tb) / 0.02) + (f.D - J) * (1 - (1 + u) * Math.exp(-u)) + f.creep * (tm - f.tb);
+      }
+      return L;
+    }
+    /** Pose finger f at mass time tm (retracting by `back`, 1 = fully out): writes f.tip. */
+    function poseFinger(f, tm, out, fade) {
+      const t = f.tip;
+      t.a = sm((tm - f.t0) / 0.3) * fade;
+      t.L = L_UNDER + (fingerLen(f, tm) - L_UNDER) * out;
+      const run = f.tb > 0 ? sm((tm - f.tb) / 0.5) : 0;
+      t.x = lerp(f.x, f.seam, run) + 0.008 * Math.sin(2 * Math.PI * (tm / f.sway[0] + f.sway[1])) + 0.004 * Math.sin(2 * Math.PI * (tm / (0.61 * f.sway[0]) + 0.3));
+      // caught at the edge it swells; breaking over it thins, then gathers again as it slows
+      const caught = f.tb > 0 ? sm((tm - f.t0 - 0.15) / Math.max(0.3, f.tb - f.t0 - 0.15)) * (1 - 0.7 * sm((tm - f.tb) / 0.15)) : sm((tm - f.t0) / 1.2) * 0.5;
+      const regather = f.tb > 0 ? 0.5 * sm((tm - f.tb - 0.25) / 1.0) : 0;
+      t.r = f.w * (0.8 + 0.3 * caught + 0.15 * regather);
+      t.amp = f.hr * (1 + 0.8 * caught + 0.4 * regather) * t.a;
+      t.y = -hh - t.L;
+    }
+    const smin = (a, b, k) => { const h = Math.max(k - Math.abs(a - b), 0) / k; return Math.min(a, b) - h * h * k * 0.25; };
+    const SK = new THREE.Vector3();
+    /** The film's height over the face at each grid vertex, and its outline; rebuilds the index. */
+    function updateSheet(tm, out, fade) {
+      if (fade <= 0) { sheetGeo.setDrawRange(0, 0); sheet.visible = false; return; }
+      const aB = sm((tm - 1.3) / 0.4) * fade;
+      const LB = L_UNDER - 0.01 + out * (0.055 * (1 - Math.exp(-Math.max(0, tm - 1.3) / 0.4))
+        + (tm > HOLD_AT ? 0.06 * sm((tm - HOLD_AT) / 0.3) + 0.035 * (tm - HOLD_AT) : 0));
+      const dx = (SX1 - SX0) / NX, dy = (SY1 - SY0) / NY;
+      // each finger's reach on the grid, so the rest of it is skipped
+      let low = -hh - aB * (LB + 0.06) - 0.06;
+      for (const f of fingers) {
+        const t = f.tip, m = Math.max(0.07, 3.5 * t.r);
+        f.bx0 = Math.min(f.x, t.x) - f.w * 1.35 - m; f.bx1 = Math.max(f.x, t.x) + f.w * 1.35 + m; f.by0 = t.y - m;
+        if (tm > f.t0 && t.a > 0.001) low = Math.min(low, f.by0);
+      }
+      for (let j = 0; j <= NY; j++) {
+        const y = SY0 + dy * j, s = -hh - y;
+        if (y < low) { for (let i = 0, v = j * (NX + 1); i <= NX; i++, v++) { sCov[v] = -1; sH[v] = 0; } continue; }
+        const film = 0.012 + 0.02 * Math.exp(-s / 0.16);
+        for (let i = 0; i <= NX; i++) {
+          const x = SX0 + dx * i, v = j * (NX + 1) + i;
+          // the band under the roll, its lower edge lumpy
+          const yb = -hh - aB * (LB + (0.02 + 0.12 * (LB - 0.1)) * Math.sin(6.3 * x + 1.1) + (0.012 + 0.08 * (LB - 0.1)) * Math.sin(13.7 * x + 0.4));
+          let d = aB > 0.01 ? Math.max(yb - y, -0.84 - x, x - 0.8) : 1;
+          let gather = 0;
+          for (let k = 0; k < NF; k++) {
+            const f = fingers[k], t = f.tip;
+            if (tm <= f.t0 || t.a <= 0.001 || x < f.bx0 || x > f.bx1 || y < f.by0) continue;
+            // a tapered capsule from under the roll to the tip
+            const ax = f.x, ay = -hh + 0.02, bx = t.x, by = t.y + t.r;
+            const bax = bx - ax, bay = by - ay, pax = x - ax, pay = y - ay;
+            const hq = Math.max(0, Math.min(1, (pax * bax + pay * bay) / (bax * bax + bay * bay)));
+            const rr = lerp(f.w * 1.35, t.r, hq) * (0.4 + 0.6 * t.a);
+            const df = Math.hypot(pax - bax * hq, pay - bay * hq) - rr;
+            d = smin(d, df, 0.045);
+            // the rim gathers just behind the tip
+            const gx = (x - t.x) / t.r, gy = (y - (t.y + t.r * 0.9)) / (t.r * 1.15);
+            const e = gx * gx + gy * gy;
+            if (e < 9) gather += t.amp * Math.exp(-e);
+          }
+          const u = -d;
+          sCov[v] = u;
+          let h = 0;
+          if (u > 0) {
+            const rim = 0.012 * Math.exp(-(((u - 0.03) / 0.028) ** 2));
+            h = Math.sqrt(Math.min(1, u / 0.022)) * (film * Math.max(aB, 0.6 * fade) + rim * fade + gather);
+          }
+          sH[v] = h;
+        }
+      }
+      // positions on the face (kept on it), normals across the height field, and the triangles that show
+      let n = 0;
+      for (let j = 0; j <= NY; j++) for (let i = 0; i <= NX; i++) {
+        const v = j * (NX + 1) + i, o = v * 3;
+        kit.keepOut(SK.set(sPos[o], sPos[o + 1], 0.0008 + sH[v]), 0.0008);
+        sPos[o + 2] = SK.z;
+        const hl = sH[j * (NX + 1) + Math.max(0, i - 1)], hr = sH[j * (NX + 1) + Math.min(NX, i + 1)];
+        const hu = sH[Math.max(0, j - 1) * (NX + 1) + i], hd = sH[Math.min(NY, j + 1) * (NX + 1) + i];
+        const gx = -(hr - hl) / (2 * dx), gy = (hd - hu) / (2 * dy), il = 1 / Math.hypot(gx, gy, 1);
+        sNor[o] = gx * il; sNor[o + 1] = gy * il; sNor[o + 2] = il;
+        if (i < NX && j < NY) {
+          const a = v, b = v + 1, c = v + NX + 1, e = v + NX + 2;
+          if (Math.max(sCov[a], sCov[b], sCov[c], sCov[e]) > -0.002) {
+            sIdx[n++] = a; sIdx[n++] = c; sIdx[n++] = b; sIdx[n++] = b; sIdx[n++] = c; sIdx[n++] = e;
+          }
+        }
+      }
+      sheetGeo.setDrawRange(0, n); sheet.visible = n > 0;
+      const g = sheetGeo.attributes;
+      g.position.needsUpdate = g.normal.needsUpdate = g.cover.needsUpdate = true;
+      sheetGeo.index.clearUpdateRanges(); sheetGeo.index.addUpdateRange(0, Math.max(1, n)); sheetGeo.index.needsUpdate = true;
+    }
+
+    // ---- Beads: where a finger's rim gathers, a bead swells at its tip. Some just hang there, swollen,
+    // and never fall; two slide ahead of their finger on a lengthening string that necks, slowly and then
+    // fast, and snaps: the bead runs away down the door and the string springs back up into the tip.
+    // Placed along the path a tongue takes from the floor of the cavity round the sill and down the face.
     const corner = 0.065;               // ball centre offset from the sill surfaces
     const inLen = 0.32, arcLen = Math.PI / 2 * corner;
     function pathAt(x, s, out) {
@@ -263,40 +416,44 @@ export default {
       if (s <= inLen + arcLen) { const a = (s - inLen) / corner; return out.set(x, -hh + Math.cos(a) * corner, Math.sin(a) * corner); }
       return out.set(x, -hh - (s - inLen - arcLen), corner);
     }
-    const S0 = inLen - 0.1, EDGE = inLen + 0.6 * arcLen, ROOT = inLen - 0.1, SAG = 0.05;
-    // [x, appears, creep to the edge, caught for, run, pinches after breaking (0: never)]
+    const ROOT = inLen - 0.1, DOWN0 = inLen + arcLen;
+    // [finger, appears, size, string to (0: it hangs), pinches at]; the static puddle keeps a ball for each
     const drips = [
-      [-0.06, 1.42, 0.34, 0.2, 0.5, 0.92], [0.34, 1.62, 0.36, 0.3, 0.44, 1.12], [-0.45, 1.8, 0.4, 0.5, 0.48, 0],
-      [0.74, 2.75, 0.34, 0.28, 0.46, 0.75], [-0.8, 3.1, 0.42, 0.42, 0.4, 0],
-    ].map(([x, t0, Ta, c, D, pin], i) => ({ x, t0, Ta, tr: t0 + Ta + c, D, tp: pin ? t0 + Ta + c + pin : 1e9,
-      R: 0.1 + 0.02 * M.hash(i, 71), tau: 0.024 + 0.005 * M.hash(i, 72), sway: [1.7 + M.hash(i, 73), M.hash(i, 74)],
-      stat: new THREE.Vector3(x * 0.85, -hh - 0.02, r.range(-0.75, -0.35)),
+      [1, 1.8, 0.085, 0, 0], [3, 3.95, 0.068, 0.17, 4.45], [0, 2.14, 0.075, 0.36, 3.18], [4, 4.2, 0.044, 0, 0], [2, 3.1, 0.054, 0, 0],
+    ].map(([fi, t0, R, str, tp], i) => ({ f: fingers[fi], t0, R, str, tp: tp || 1e9, ts: tp ? tp - 1.0 : 1e9,
+      wob: [0.9 + 0.5 * M.hash(i, 161), M.hash(i, 162)],
+      stat: new THREE.Vector3([-0.06, 0.34, -0.45, 0.74, -0.8][i] * 0.85, -hh - 0.02, r.range(-0.75, -0.35)),
     }));
-    const G_DROP = 5.5;
-    // where the lead is along the path at a mass time (before any pinch)
-    function leadS(d, tm) {
-      if (tm < d.tr) {
-        const x = Math.max(0, tm - d.t0);
-        return S0 + (EDGE - S0) * (1 - Math.exp(-3 * x / d.Ta)) + SAG * x;
-      }
-      const tau = tm - d.tr, x = tau / d.tau;
-      return S0 + (EDGE - S0) * (1 - Math.exp(-3 * (d.tr - d.t0) / d.Ta)) + SAG * (d.tr - d.t0) + d.D * (1 - (1 + x) * Math.exp(-x)) + 0.035 * tau;
-    }
-    const dripOut = { s: 0, Rl: 0, neck: 0, tip: 0, a: 0 };
+    const G_RUN = 3.2;
+    const dripOut = { down: 0, Rb: 0, tip: 0, neck: 0, rth: 0, a: 0, x: 0 };
+    /** Bead d at mass time tm: how far down the face the bead and the string's end are (from the sill). */
     function dripAt(d, tm) {
-      const a = sm((tm - d.t0) / 0.35);
-      dripOut.a = a;
-      // the bulb swells while it is caught on the edge, and stays heavy as it runs
-      const caught = sm((tm - d.t0 - d.Ta * 0.5) / (d.tr - d.t0 - d.Ta * 0.5));
-      dripOut.Rl = d.R * (0.72 + 0.38 * caught) * a;
-      // necking: slowly, then fast, in the 0.7 s before it pinches
-      dripOut.neck = d.tp < 1e8 ? clamp01((tm - (d.tp - 0.7)) / 0.7) ** 3 : 0;
-      if (tm < d.tp) { dripOut.s = leadS(d, tm); dripOut.tip = dripOut.s; return dripOut; }
-      // pinched: the thread's end springs back up, overshoots a little, then hangs and creeps on
-      const tp = tm - d.tp, sp = leadS(d, d.tp) - 0.1;
-      const back = 0.17 * (1 - Math.exp(-tp / 0.022) * Math.cos(tp * 22)) - 0.025 * tp;
-      dripOut.s = sp; dripOut.tip = Math.max(ROOT + 0.12, sp - back);
-      return dripOut;
+      const f = d.f, t = f.tip, o = dripOut;
+      o.a = sm((tm - d.t0) / 0.4);
+      o.Rb = d.R * (0.45 + 0.55 * sm((tm - d.t0) / 1.0)) * o.a;
+      o.x = t.x;
+      const at = t.L - t.r * 0.2;                         // the finger's tip, where the string starts
+      o.neck = d.tp < 1e8 ? clamp01((tm - (d.tp - 0.6)) / 0.6) ** 3 : 0;
+      o.rth = 0.035 * o.a;
+      if (tm < d.tp) {
+        // hanging: a slow sag and a slight wobble; a string slides ahead slowly and then faster
+        const sag = 0.02 + 0.03 * sm((tm - d.t0) / 1.5) + 0.006 * Math.sin(2 * Math.PI * (tm / d.wob[0] + d.wob[1]));
+        const str = d.ts < 1e8 ? d.str * clamp01((tm - d.ts) / (d.tp - d.ts)) ** 2.2 : 0;
+        o.down = at + o.Rb * 0.5 + sag + str; o.tip = at;
+        return o;
+      }
+      // snapped: the string's end springs back up into the tip; the bead is gone (see the falling drops)
+      const tq = tm - d.tp;
+      o.tip = at; o.down = lerp(d.endP, at, 1 - Math.exp(-tq / 0.03) * Math.cos(20 * tq));
+      o.rth = 0.035 * o.a * (1 - 0.5 * sm(tq / 0.6));
+      return o;
+    }
+    // where the string's end and the bead were when it snapped (from the clock, once)
+    for (const d of drips) {
+      if (d.tp > 1e8) continue;
+      poseFinger(d.f, d.tp - 1e-6, 1, 1);
+      const o = dripAt(d, d.tp - 1e-6);
+      d.beadP = o.down; d.endP = o.down - o.Rb * 0.8; d.px = o.x;
     }
 
     // ---- Bubbles: they rise under the skin as a swelling, break the surface as a thin dome that swells,
@@ -305,7 +462,7 @@ export default {
     // and rare, on no beat. [bursts at (mass time), big, body ball, angle round it, lift]
     const BUBBLES = [
       [0.98, 0, 6, 0.4, 0.75], [1.36, 0, 4, 0.2, 0.6], [1.9, 1, 2, 0.9, 0.5], [2.08, 0, 6, -0.4, 0.6],
-      [2.41, 0, 12, 0.3, 0.65], [3.22, 1, 2, -0.3, 0.7], [3.5, 0, 6, -0.2, 0.8], [3.86, 0, 0, 0.9, 0.4],
+      [2.41, 0, 12, 0.3, 1.3], [3.22, 1, 2, -0.3, 0.7], [3.5, 0, 6, -0.2, 0.8], [3.86, 0, 0, 0.9, 0.4],
       [4.32, 1, 1, 0.3, 0.6], [4.6, 0, 5, 0.5, 0.7], [4.72, 0, 4, -0.3, 0.6],
     ].map(([tb, big, ball, ang, lift], i) => {
       const rise = big ? 0.55 : 0.26, swell = big ? 0.95 : 0.36;
@@ -378,14 +535,18 @@ export default {
     const slit = kit.instanced(new THREE.SphereGeometry(1, 16, 10), kit.mat(PALETTE.ink, { rough: 0.6 }), EYES);
     const rim = kit.instanced(new THREE.TorusGeometry(1, 0.26, 10, 32), kit.mat(kit.blend(dark, PALETTE.green, 0.2), { rough: 0.7 }), EYES);
     for (const m of [iris, slit, rim]) { m.frustumCulled = false; root.add(m); }
-    // where each surfaces: a body ball and a direction out of it
+    // where each surfaces: a body ball, a direction out of it, and how deep it sits (in eye radii) once
+    // open. They come up bunched on the front of the heap, most of them half sunk in the skin.
     const eyes = [
-      { b: 0, dir: [0.05, 0.6, 0.8], open: 1.56 }, { b: 2, dir: [0.1, 0.4, 0.9], open: 0.68 },
-      { b: 1, dir: [-0.3, 0.45, 0.85], open: 3.02 }, { b: 6, dir: [0.2, 0.8, 0.5], open: 1.6 },
-      { b: 5, dir: [-0.25, 0.8, 0.5], open: 2.04 }, { b: 3, dir: [0.35, 0.55, 0.75], open: 3.2 },
-      { b: 4, dir: [0.55, 0.3, 0.8], open: 3.84 }, { b: 10, dir: [0.15, 0.35, 1], open: 3.08 },
-      { b: 11, dir: [-0.1, 0.4, 1], open: 3.94 },
+      { b: 0, dir: [0.05, 0.6, 0.8], open: 1.56, sink: 0.35, sz: 1 }, { b: 2, dir: [0.1, 0.4, 0.9], open: 0.68, sink: 0.62, sz: 0.82 },
+      { b: 0, dir: [-0.3, 0.88, 0.36], open: 3.02, sink: 0.74, sz: 0.68 }, { b: 0, dir: [0.42, 0.3, 0.86], open: 1.6, sink: 0.5, sz: 1.14 },
+      { b: 2, dir: [-0.38, 0.8, 0.46], open: 2.04, sink: 0.8, sz: 0.74 }, { b: 0, dir: [0.18, 0.95, 0.25], open: 3.2, sink: 0.6, sz: 0.9 },
+      { b: 2, dir: [0.42, 0.62, 0.66], open: 3.84, sink: 0.7, sz: 0.62 },
     ].map((e, i) => ({ ...e, dir: new THREE.Vector3(...e.dir).normalize(), drift: [1.7 + 0.9 * M.hash(i, 140), M.hash(i, 141), 2.1 + 0.9 * M.hash(i, 142), M.hash(i, 143)] }));
+    // and two that never surface: a ball under the skin, rolling slowly about
+    const bulges = [{ b: 1, dir: [-0.25, 0.7, 0.6], open: 1.2 }, { b: 6, dir: [0.15, 0.85, 0.45], open: 2.4 }]
+      .map((e, i) => ({ ...e, dir: new THREE.Vector3(...e.dir).normalize(), drift: [2.6 + 0.8 * M.hash(i, 170), M.hash(i, 171), 3.1 + 0.7 * M.hash(i, 172), M.hash(i, 173)] }));
+    const bulgeAt = bulges.map(() => [new THREE.Vector3(), 0]);
 
     // scratch
     const P = new THREE.Vector3(), Q = new THREE.Vector3(), D = new THREE.Vector3(), N = new THREE.Vector3();
@@ -423,14 +584,19 @@ export default {
     const byBulk = body.map((b, i) => i).sort((a, b) => body[b].R - body[a].R);
     const dripTip = drips.map(() => new THREE.Vector3()), dripMid = drips.map(() => new THREE.Vector3()), dripRoot = drips.map(() => new THREE.Vector3());
     const dripRs = drips.map(() => [0, 0, 0]), dropAt = drips.map(() => new THREE.Vector3());
+    const fingerProbe = (f) => { const t = f.tip, a = t.a > 0 && t.L > 0 ? 1 : 0;
+      return [[t.x, t.y + t.r * 0.3, t.amp * 0.5, t.amp * a], [(f.x + t.x) / 2, (-hh + t.y) / 2, 0.02, f.w * 0.3 * t.a * a]]; };
     root.userData.parts = [
       { name: 'mass', objects: [mc], probe: () => byBulk.map((i) => [bodyPos[i].x, bodyPos[i].y, bodyPos[i].z, bodyR[i]]) },
-      ...drips.map((d, i) => ({ name: `tongue ${i + 1}`, group: 'drips', objects: [mc], probe: () => [
+      ...fingers.map((f, i) => ({ name: `finger ${i + 1}`, group: 'sheet', objects: [sheet], probe: () => fingerProbe(f) })),
+      ...drips.map((d, i) => ({ name: `bead ${i + 1}`, group: 'drips', objects: [mc], probe: () => [
         [dripTip[i].x, dripTip[i].y, dripTip[i].z, dripRs[i][0]], [dripMid[i].x, dripMid[i].y, dripMid[i].z, dripRs[i][1]], [dripRoot[i].x, dripRoot[i].y, dripRoot[i].z, dripRs[i][2]]] })),
       ...slots.map((sl, i) => ({ name: `bubble ${i + 1}`, group: 'bubbles', objects: [sl.mesh], probe: () => [
         [sl.probe[0].x, sl.probe[0].y, sl.probe[0].z, sl.probe[2]], [sl.probe[1].x, sl.probe[1].y, sl.probe[1].z, sl.probe[2] * 0.5]] })),
       ...eyes.map((e, i) => ({ name: `eye ${i + 1}`, group: 'eyes', objects: [iris, slit, rim], probe: () => [
         [eyeAt[i][0].x, eyeAt[i][0].y, eyeAt[i][0].z, eyeAt[i][2]], [eyeAt[i][1].x, eyeAt[i][1].y, eyeAt[i][1].z, eyeAt[i][2] * 0.3]] })),
+      ...bulges.map((e, i) => ({ name: `eye ${EYES + i + 1} (under the skin)`, group: 'eyes', objects: [mc], probe: () => [
+        [bulgeAt[i][0].x, bulgeAt[i][0].y, bulgeAt[i][0].z, bulgeAt[i][1]]] })),
     ];
     return {
       root,
@@ -463,6 +629,18 @@ export default {
           // shouldering past the room's props (kit.interior): jars rattle as it wells up beside them
           if (!staticPose && kit.interior) kit.interior.touch(bodyPos[i], 0.6 * live, bodyR[i]);
         }
+        // the roll: between each pair of lip balls one more, lower and a little forward, of uneven size, so
+        // the edge is one heavy sagging roll and never a row of lumps (gone in the static puddle)
+        if (live > 0) for (let i = 8; i < 12; i++) {
+          P.lerpVectors(bodyPos[i], bodyPos[i + 1], 0.5); P.y -= 0.014; P.z += 0.006;
+          push(P, 0.5 * (bodyR[i] + bodyR[i + 1]) * ROLL[i - 8] * live);
+        }
+        // and the mass runs into it over the sill, one body (no gutter between the heap and the roll)
+        if (live > 0) for (let i = 8; i < 13; i++) {
+          const j = BRIDGE[i - 8];
+          P.lerpVectors(bodyPos[j], bodyPos[i], 0.55); P.y = Math.min(P.y, -hh + 0.08);
+          push(P, lerp(bodyR[j], bodyR[i], 0.6) * 1.05 * live);
+        }
         // pressing on the boards: the further a body ball's skin reaches into them, the harder (they
         // give; the field is cut flat against them, so the mass shows the contact too)
         if (!staticPose && !woke && kit.fold && kit.fold.x1 > kit.fold.x0) {
@@ -477,44 +655,50 @@ export default {
           if (best > 0) kit.touch(D, Math.min(1, best * (0.25 + 0.7 * st)) * live);
         }
 
-        // tongues
-        const slurp = 1 - sm(k / 0.6), sink = sm((k - 0.45) / 0.55);
+        // the sheet down the face, its fingers, and the beads gathering at their tips
+        const slurp = 1 - sm(k / 0.6), sink = sm((k - 0.45) / 0.55), fade = 1 - sm(k / 0.5);
+        for (const f of fingers) poseFinger(f, mt, slurp, fade);
         for (let di = 0; di < DRIPS; di++) {
-          const d = drips[di], o = dripAt(d, mt);
-          const sway = 0.008 * Math.sin(2 * Math.PI * (mt / d.sway[0] + d.sway[1]));
-          const sTip = ROOT + (o.tip - ROOT) * slurp, Rl = o.Rl;
-          const pinched = mt >= d.tp;
-          // the bulb (before the pinch), or the thread's end (after)
-          pathAt(d.x + sway, sTip, P); P.lerp(d.stat, sink);
-          const Rt = pinched ? 0.055 * o.a : Rl;
+          const d = drips[di], o = dripAt(d, mt), pinched = mt >= d.tp;
+          // the bead (before the pinch), or the string's end springing back (after)
+          pathAt(o.x, ROOT + (DOWN0 + o.down - ROOT) * slurp, P); P.lerp(d.stat, sink);
+          const Rt = pinched ? o.rth * 1.1 : o.Rb;
           dripTip[di].copy(P); dripRs[di][0] = lerp(Rt, 0.1, k);
           push(P, dripRs[di][0]);
-          // the trail from the root under the lip to the bulb, thinning as it stretches and necking
-          // just above the bulb before a pinch
-          const len = sTip - ROOT;
+          // the string from the finger's tip to the bead, necking just above the bead before it snaps
+          const s0 = DOWN0 + o.tip - 0.02, len = o.down - o.tip + 0.02;
+          const show = sm((len - o.Rb * 0.5) / 0.05) * live;
           for (let j = 0; j < TRAIL; j++) {
-            const u = j / TRAIL;
-            pathAt(d.x + sway * u, ROOT + len * u, P); P.lerp(d.stat, sink);
-            const thin = clamp01((len - 0.2) / 0.5);
-            let Rj = lerp(d.R * 0.8, lerp(0.075, 0.05, u), thin) * o.a;
-            if (!pinched && j >= TRAIL - 2) Rj *= 1 - 0.8 * o.neck * (j === TRAIL - 1 ? 1 : 0.4);
-            Rj *= live;
+            const u = (j + 0.5) / TRAIL;
+            pathAt(o.x, ROOT + (s0 + len * u - ROOT) * slurp, P); P.lerp(d.stat, sink);
+            let Rj = o.rth * lerp(1, 0.78, u);
+            if (!pinched) Rj *= 1 - 0.8 * o.neck * sm((u - 0.35) / 0.55);
+            Rj *= show;
             push(P, Rj);
             if (j === TRAIL >> 1) { dripMid[di].copy(P); dripRs[di][1] = Rj; }
             if (j === 0) { dripRoot[di].copy(P); dripRs[di][2] = Rj; }
           }
         }
         nSolid = nb;
-        // the drops that pinched off, falling away (field only)
+        // the beads that snapped off, running away down the door (field only)
         for (let di = 0; di < DRIPS; di++) {
           const d = drips[di];
           if (mt < d.tp || live <= 0) continue;
-          const tp = mt - d.tp;
-          pathAt(d.x, leadS(d, d.tp), P);
-          P.y -= 0.5 * G_DROP * tp * tp + 0.12 * tp;
+          const tq = mt - d.tp;
+          pathAt(d.px, DOWN0 + d.beadP + 0.5 * G_RUN * tq * tq + 0.2 * tq, P);
           dropAt[di].copy(P);
-          const R = d.R * 1.08 * (1 - sm((-1.12 - P.y) / 0.26)) * live;
-          push(P, R);
+          push(P, d.R * (1 - sm((-1.6 - P.y) / 0.16)) * live);
+        }
+        // two eyes still under the skin, showing only as bulges that roll slowly about
+        for (let i = 0; i < BULGES; i++) {
+          const e = bulges[i], up = sm((mt - e.open) / 0.6) * (1 - sm(k / 0.35));
+          D.copy(e.dir);
+          D.x += 0.2 * Math.sin(2 * Math.PI * (mt / e.drift[0] + e.drift[1])); D.z += 0.12 * Math.sin(2 * Math.PI * (mt / e.drift[2] + e.drift[3])); D.normalize();
+          surface(bodyPos[e.b], D, Q);
+          bulgeAt[i][0].copy(Q); bulgeAt[i][1] = ER * up;
+          if (up < 0.01 || woke) continue;
+          P.copy(Q).addScaledVector(D, -ER * 0.75);
+          push(P, ER * 1.4 * up);
         }
 
         // bubbles: rise as a swelling, break the skin as a dome, swell, burst, leave a crater
@@ -578,6 +762,7 @@ export default {
         }
 
         polygonize(staticPose);
+        updateSheet(mt, slurp, fade);
 
         // eyes: surface, open, then stay on the viewer
         // the first eye never closes: it stays open in the puddle, grey, still looking out
@@ -590,7 +775,8 @@ export default {
           D.copy(e.dir);
           if (!woke) {
             const dr = keep ? 1 - k : 1, f = e.drift;
-            D.x += 0.1 * dr * Math.sin(2 * Math.PI * (mt / f[0] + f[1])); D.y += 0.07 * dr * Math.sin(2 * Math.PI * (mt / f[2] + f[3])); D.normalize();
+            D.x += 0.1 * dr * Math.sin(2 * Math.PI * (mt / f[0] + f[1])); D.y += 0.07 * dr * Math.sin(2 * Math.PI * (mt / f[2] + f[3]));
+            D.z += 0.05 * dr * Math.sin(2 * Math.PI * (mt / 1.27 + 0.37 * i)); D.normalize();
           }
           surface(bodyPos[e.b], D, Q);
           if (up < 0.01) { iris.setMatrixAt(i, ZERO); slit.setMatrixAt(i, ZERO); rim.setMatrixAt(i, ZERO); eyeAt[i][0].copy(Q); eyeAt[i][1].copy(Q); eyeAt[i][2] = 0; continue; }
@@ -605,12 +791,12 @@ export default {
           // three of them push out through the skin as they open, over four frames, and settle back a little
           const pt = mt - e.open;
           const pop = POP.has(i) && !woke ? ER * (0.55 * sm(pt / (4 * FR)) - 0.25 * sm((pt - 0.1) / 0.4) - 0.3) * (1 - k) : 0;
-          P.copy(Q).addScaledVector(D, lerp(-ER * 1.6, -ER * 0.35, up) + pop + (keep ? k * ER * 0.25 : 0));
+          P.copy(Q).addScaledVector(D, lerp(-ER * 1.6, -ER * e.sink, up) + pop + (keep ? k * ER * 0.25 : 0));
           if (!woke && live > 0) P.addScaledVector(dragOf(body[e.b], mt, D, DRAG), -0.9 * live);
           // the lid parts to a slit, then opens the rest more slowly
           const opened = 0.35 * sm(pt / 0.12) + 0.65 * sm((pt - 0.2) / 0.6);
           let lid = keep ? lerp(opened, 0.7, k) : opened * (1 - sm(k / 0.3));
-          let es = keep ? lerp(1, 1.35, k) : 1;
+          let es = keep ? lerp(1, 1.35, k) : e.sz;
           if (woke && keep) { lid += 0.22 * woke.wake; es *= 1 + 0.04 * woke.wake; }
           if (second) { lid = 0.3 * kit.smooth(0.6, 1, woke.wake); es = 1.1; }
           // never into the folded door
@@ -620,7 +806,7 @@ export default {
           m4.compose(P, q, sc.set(ER * es, ER * es * lerp(0.08, 0.92, lid * lid * (3 - 2 * lid)), ER * 0.42)); iris.setMatrixAt(i, m4);
           P.addScaledVector(N, ER * 0.3); m4.compose(P, q, sc.set(ER * es * 0.16, ER * es * 0.7 * lid, ER * es * 0.2)); slit.setMatrixAt(i, m4);
           P.addScaledVector(N, -ER * 0.3);
-          m4.compose(P, q, sc.set(ER * es * 1.12, ER * es * 1.12, ER * es * 0.9)); rim.setMatrixAt(i, m4);
+          const rs = keep ? 1.12 : 1.12 + 0.25 * (e.sink - 0.35); m4.compose(P, q, sc.set(ER * es * rs, ER * es * rs, ER * es * 0.9)); rim.setMatrixAt(i, m4);
         }
         iris.instanceMatrix.needsUpdate = slit.instanceMatrix.needsUpdate = rim.instanceMatrix.needsUpdate = true;
 
@@ -644,11 +830,8 @@ export default {
             surface(bodyPos[b.ball], b.dir, Q);
             cue('wet', { p: Q, strength: b.big ? 0.42 : 0.16 + b.rm, bulk: b.big ? 0.35 : 0.1 }, !b.big);
           }
-          for (let di = 0; di < DRIPS; di++) {
-            const d = drips[di];
-            if (crossed(d.tr + d.tau)) cue('wet', { p: dripTip[di], strength: 0.36, bulk: 0.2 });
-            if (crossed(d.tp)) cue('snap', { p: dripTip[di], strength: 0.45, bulk: 0.15 });
-          }
+          for (const f of fingers) if (f.tb > 0 && crossed(f.tb + 0.01)) cue('wet', { p: SK.set(f.tip.x, f.tip.y, 0.04), strength: 0.3 + f.w * 2, bulk: 0.15 });
+          for (let di = 0; di < DRIPS; di++) if (crossed(drips[di].tp)) cue('snap', { p: dripTip[di], strength: 0.45, bulk: 0.15 });
           if (crossed(HOLD_AT - 1e-6)) cue('thud', { p: bodyPos[0], strength: 0.85, bulk: 1 });
         }
         if (!woke) {
@@ -656,7 +839,7 @@ export default {
           heard.t = s.phase === 'static' || s.settle >= 1 ? -1e9 : t;
         }
         if (!woke) probe = { bt: mt, grown: grown(mt), front: front(mt), stretch: st, slump: slump(mt), k,
-          b0z: bodyPos[0].z, lipz: bodyPos[10].z, tip0: dripTip[0].y, tip1: dripTip[1].y };
+          b0z: bodyPos[0].z, lipz: bodyPos[10].z, finger1: fingers[0].tip.y, bead3: dripTip[2].y };
       },
 
       // The static form re-posed every frame with the pointer's pull added, so it ends exactly there.
