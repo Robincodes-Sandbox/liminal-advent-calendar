@@ -16,7 +16,7 @@ const args = process.argv.slice(2);
 const day = +args[0];
 if (!(day >= 1 && day <= 24)) { console.error('usage: node tools/clip.mjs N [--wake] [--dt s] [--verbose]'); process.exit(2); }
 const opt = (k, d) => { const i = args.indexOf(k); return i < 0 ? d : args[i + 1]; };
-const wake = args.includes('--wake'), verbose = args.includes('--verbose');
+const wake = args.includes('--wake'), verbose = args.includes('--verbose'), surface = !args.includes('--no-surface');
 const dt = +opt('--dt', 1 / 60);
 const base = opt('--url', 'https://liminal-advent-calendar.projects.localhost/');
 
@@ -28,7 +28,7 @@ page.on('console', (m) => { if (m.type() === 'error' && /day \d+/.test(m.text())
 await page.goto(`${base}?reset&all&still`, { waitUntil: 'load' });
 await page.waitForFunction(() => document.body.classList.contains('ready'), null, { timeout: 30000 });
 
-const out = await page.evaluate(async ({ day, dt, wake }) => {
+const out = await page.evaluate(async ({ day, dt, wake, surface }) => {
   const A = window.__advent, dir = A.director, d = A.doors.get(day);
   const V3 = A.camera.position.constructor, M4 = A.camera.matrixWorld.constructor;
   // take the clock away from the frame loop: the checker steps the director itself
@@ -40,12 +40,52 @@ const out = await page.evaluate(async ({ day, dt, wake }) => {
 
   const TOL_B = 0.002;        // world units the boards' boxes are shrunk by (their edges are rounded)
   const TOL_W = 0.004;        // horror units of give at the walls and face
-  const boards = d.door.boards.map((b) => {
+  // this door's boards, and every other door's: a closed neighbour stands proud of the face, and an arm
+  // lying over the face has to ride over it, not through it
+  const boardBox = (b, who) => {
     const body = b.children[0];
     body.geometry.computeBoundingBox();
     const bb = body.geometry.boundingBox;
-    return { body, inv: new M4(), lo: [bb.min.x + TOL_B, bb.min.y + TOL_B, bb.min.z + TOL_B], hi: [bb.max.x - TOL_B, bb.max.y - TOL_B, bb.max.z - TOL_B] };
-  });
+    return { body, who, inv: new M4(), lo: [bb.min.x + TOL_B, bb.min.y + TOL_B, bb.min.z + TOL_B], hi: [bb.max.x - TOL_B, bb.max.y - TOL_B, bb.max.z - TOL_B] };
+  };
+  const boards = d.door.boards.map((b, i) => boardBox(b, `board ${i}`));
+  for (const [n, o] of A.doors) if (n !== day && o.door?.boards) o.door.boards.forEach((b, i) => boards.push(boardBox(b, `door ${n} board ${i}`)));
+
+  // Everything solid on the calendar's face round the door (frame, dividers, rivets, hinges), for points
+  // lying over the face: a ray from in front, along the door's axis, must reach the point before any of it.
+  const THREE = surface ? await import('three') : null;
+  const solids = [];
+  if (surface) {
+    const skip = new Set();
+    r.horror.root.traverse((o) => skip.add(o));
+    d.door.boards.forEach((b) => b.traverse((o) => skip.add(o)));
+    calendar.traverse((o) => {
+      if (!o.isMesh || skip.has(o) || !o.visible || o.isInstancedMesh && !o.count) return;
+      const m = Array.isArray(o.material) ? o.material[0] : o.material;
+      if (!m || m.transparent || m.depthWrite === false || m.colorWrite === false) return;
+      solids.push(o);
+    });
+    // only what is near the door: its own box in world, grown by a door's width all round
+    const near = new THREE.Box3(), bb = new THREE.Box3(), c = new V3();
+    d.anchor.updateMatrixWorld(true);
+    for (const [x, y, z] of [[-1.6, -1.6, -0.2], [1.6, 1.6, 0.5], [-1.6, 1.6, 0.5], [1.6, -1.6, -0.2]]) near.expandByPoint(c.set(x * cav.w, y * cav.h, z).applyMatrix4(d.anchor.matrixWorld));
+    for (let i = solids.length - 1; i >= 0; i--) { bb.setFromObject(solids[i]); if (!bb.intersectsBox(near)) solids.splice(i, 1); }
+  }
+  let surfaceFrame = 0;
+  const ray = surface ? new THREE.Raycaster() : null, RAY_L = 1.5;
+  const oW = new V3(), dW = new V3(), vW = new V3();
+  /** depth (horror units) a point over the face sits under the calendar's surface, or 0 */
+  function under(x, y, z) {
+    oW.set(x, y, z + RAY_L).applyMatrix4(d.anchor.matrixWorld);
+    vW.set(x, y, z).applyMatrix4(d.anchor.matrixWorld);
+    const L = oW.distanceTo(vW);
+    dW.copy(vW).sub(oW).normalize();
+    ray.set(oW, dW); ray.far = L;
+    const h = ray.intersectObjects(solids, false)[0];
+    if (!h) return null;
+    const depth = (L - h.distance) * (RAY_L / L);
+    return depth > TOL_W ? { what: `surface ${h.object.name || h.object.geometry?.type || 'mesh'}`, depth } : null;
+  }
 
   // name the horror's parts once, in traversal order
   const parts = [];
@@ -122,6 +162,14 @@ const out = await page.evaluate(async ({ day, dt, wake }) => {
       if (!h) hits.set(name + what, { part: name, what, depth, n: 1 }); else { h.n++; if (depth > h.depth) h.depth = depth; }
     };
     for (let i = 0; i < nv; i++) { const w = wallDepth(hz[i * 3], hz[i * 3 + 1], hz[i * 3 + 2]); if (w) note(w.what, w.depth); }
+    // over the face, outside the opening and any open neighbour's: under the frame, a divider, a rivet?
+    if (surface && surfaceFrame % 3 === 0) for (let i = 0; i < nv; i += 2) {
+      const x = hz[i * 3], y = hz[i * 3 + 1], z = hz[i * 3 + 2];
+      if (z < -TOL_W || z > 0.35) continue;
+      if (Math.abs(x) < cav.w / 2 && Math.abs(y) < cav.h / 2) continue;
+      if (openNow.some((n) => Math.abs(x - n.x) <= n.w / 2 && Math.abs(y - n.y) <= n.h / 2)) continue;
+      const u = under(x, y, z); if (u) note(u.what, u.depth);
+    }
     for (let t = 0; t < nTri; t++) {
       for (let e = 0; e < 3; e++) {
         const ia = idx ? idx.getX(t * 3 + e) : t * 3 + e, ib = idx ? idx.getX(t * 3 + (e + 1) % 3) : t * 3 + (e + 1) % 3;
@@ -133,7 +181,7 @@ const out = await page.evaluate(async ({ day, dt, wake }) => {
           if (segBox(L[ia * 3], L[ia * 3 + 1], L[ia * 3 + 2], L[ib * 3], L[ib * 3 + 1], L[ib * 3 + 2], B.lo, B.hi) >= 0) {
             // depth: how far the edge's midpoint is inside the board, through its thickness
             const mz = (L[ia * 3 + 2] + L[ib * 3 + 2]) / 2;
-            note(`board ${b}`, Math.max(0, Math.min(mz - B.lo[2], B.hi[2] - mz)));
+            note(B.who, Math.max(0, Math.min(mz - B.lo[2], B.hi[2] - mz)));
           }
         }
       }
@@ -141,6 +189,7 @@ const out = await page.evaluate(async ({ day, dt, wake }) => {
   }
 
   function check() {
+    surfaceFrame++;
     holesNow = r.horror.root.userData.through?.() || [];
     openNow = (r.kit.neighbours?.() || []).filter((n) => n.open);
     calendar.updateMatrixWorld(true);
@@ -175,7 +224,7 @@ const out = await page.evaluate(async ({ day, dt, wake }) => {
   };
   // the performance: from the first frame of the fold to the static form
   while (!r.frozen && n < 4000) { step(dt); n++; record(r.t < 0 ? 'fold' : r.phase); }
-  const result = { frames, cavity: cav, boards: boards.length, parts: parts.map((o) => label(o, -1)) };
+  const result = { frames, cavity: cav, boards: boards.length, solids: solids.length, parts: parts.map((o) => label(o, -1)) };
 
   if (wake) {
     const before = snapshot();
@@ -197,7 +246,7 @@ const out = await page.evaluate(async ({ day, dt, wake }) => {
     result.restore = { maxDiff, wake: r.wake, grey: r.kit.uniforms.grey.value, frozen: r.frozen };
   }
   return result;
-}, { day, dt, wake });
+}, { day, dt, wake, surface });
 
 let total = 0, framesHit = 0;
 const worst = new Map();
@@ -215,7 +264,7 @@ for (const f of out.frames) {
   }
 }
 if (framesHit > 40 && !verbose) console.log(`... ${framesHit - 40} more frames with hits (--verbose for all)`);
-console.log(`\nday ${day}: ${out.frames.length} frames checked, cavity ${JSON.stringify(out.cavity)}, ${out.boards} boards, ${out.parts.length} parts`);
+console.log(`\nday ${day}: ${out.frames.length} frames checked, cavity ${JSON.stringify(out.cavity)}, ${out.boards} boards, ${out.solids} solids near, ${out.parts.length} parts`);
 if (worst.size) {
   console.log('worst per part:');
   for (const w of worst.values()) console.log(`  ${w.part} through ${w.what}: ${w.frames} frames, deepest ${w.depth.toFixed(4)} at t=${w.t.toFixed(3)} (${w.tag})`);

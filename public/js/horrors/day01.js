@@ -10,6 +10,7 @@
  * Static form: seven short coiled stubs round an eye that stays half open.
  * Woken by the pointer: the eye turns to it and opens a little further, and the stubs lean after it. */
 import { makeEye } from './eye.js';
+import { Fn, attribute, positionLocal, positionPrevious } from 'three/tsl';
 
 const COUNT = 7;
 const POINTS = 14;       // control points per tentacle
@@ -50,6 +51,25 @@ export default {
     const tank = kit.interior?.tank ?? null;
     // two flat colours: dark on top, paler beneath where the suckers are (kit.tube's `under`)
     const body = kit.mat(kit.blend(PALETTE.purple, PALETTE.slate, 0.3), { rough: 0.55, print: 'dots', printScale: 26, under: kit.tint(PALETTE.purple, 0.42) });
+    // Motion vectors for skin that is rewritten on the CPU every frame. three's velocity pass only knows
+    // an object's matrix, so the arms read as standing still and TRAA blended last frame's background
+    // into them: a moving arm went see-through over the doors it crossed, which read as it sinking into
+    // them (Robin, 2026-12-05: "you still see it clipping through the wall"). Each such geometry keeps
+    // last frame's vertices in `prevPos` (keepPrev, before it is rewritten) and its material hands those
+    // to the velocity pass.
+    const withPrev = (m) => { m.positionNode = Fn(() => { positionPrevious.assign(attribute('prevPos', 'vec3')); return positionLocal; })(); return m; };
+    const trackPrev = (mesh) => {
+      const pos = mesh.geometry.attributes.position;
+      mesh.geometry.setAttribute('prevPos', new THREE.BufferAttribute(new Float32Array(pos.array.length), 3).setUsage(THREE.DynamicDrawUsage));
+      mesh.userData.prevFresh = false;
+    };
+    const keepPrev = (mesh) => {
+      const g = mesh.geometry, prev = g.attributes.prevPos;
+      prev.array.set(g.attributes.position.array); prev.needsUpdate = true;
+    };
+    // after the first write, last frame is this frame: no streak from the origin
+    const firstPrev = (mesh) => { if (!mesh.userData.prevFresh) { keepPrev(mesh); mesh.userData.prevFresh = true; } };
+    withPrev(body);
     const sucker = kit.mat(kit.tint(PALETTE.bone, 0.1), { rough: 0.7 });
     // a sucker: a raised rim round a cup (a lathe profile, opening along +y)
     const cupGeo = new THREE.LatheGeometry([[0, 0.02], [0.32, 0.05], [0.6, 0.2], [0.86, 0.5], [1, 0.42], [1.02, 0.12], [0.9, -0.2], [0.6, -0.3]]
@@ -70,6 +90,7 @@ export default {
       const thick = r.range(0.042, 0.056);
       const radius = (s) => thick * Math.pow(1 - s, 1.1) + 0.004;
       const m = kit.tube(body, { segments: 64, radial: 12, radius, crease: 0.35, under: true });
+      trackPrev(m);
       const suckers = kit.instanced(cupGeo, sucker, SUCKERS);
       root.add(m, suckers);
       const c = Math.cos(a), sn = Math.sin(a);
@@ -122,7 +143,7 @@ export default {
     // between them, deepest at the arms and shallowest halfway. It only shows while they are out, so the
     // static stub is untouched; it stretches as they spread and slackens, sagging back, as they close.
     const WR = 6, WC = 10;
-    const webMat = kit.mat(kit.blend(PALETTE.purple, PALETTE.slate, 0.3), { rough: 0.62, print: 'dots', printScale: 26, side: 'double' });
+    const webMat = withPrev(kit.mat(kit.blend(PALETTE.purple, PALETTE.slate, 0.3), { rough: 0.62, print: 'dots', printScale: 26, side: 'double' }));
     const webs = [];
     for (let i = 0; i < COUNT - 1; i++) {
       const geo = new THREE.BufferGeometry(), idx = [];
@@ -135,6 +156,7 @@ export default {
       geo.setIndex(idx);
       const mesh = new THREE.Mesh(geo, webMat);
       mesh.frustumCulled = false; mesh.visible = false;
+      trackPrev(mesh);
       root.add(mesh);
       webs.push({ a: arms[i], b: arms[i + 1], mesh, depth: 0.2 + 0.08 * M.hash(i, 93), slack: M.hash(i, 95) });
     }
@@ -146,8 +168,9 @@ export default {
     function setWebs(live) {
       for (const w of webs) {
         w.mesh.visible = live > 0.001;
-        if (!w.mesh.visible) continue;
+        if (!w.mesh.visible) { w.mesh.userData.prevFresh = false; continue; }
         const pos = w.mesh.geometry.attributes.position;
+        keepPrev(w.mesh);
         // how far apart the two roots' runs have spread, against how far apart they start: a taut web
         // sags less
         const spread = alongArm(w.a, w.depth, wA).distanceTo(alongArm(w.b, w.depth, wB));
@@ -161,6 +184,7 @@ export default {
           pos.setXYZ(rr * (WC + 1) + cc, wA.x * (1 - 0.06 * bow * d), wA.y * (1 - 0.06 * bow * d), wA.z);
         }
         pos.needsUpdate = true;
+        firstPrev(w.mesh);
         w.mesh.geometry.computeVertexNormals();
       }
     }
@@ -417,7 +441,9 @@ export default {
     function setArm(arm, live, tau) {
       const g = arm.gir;
       arm.m.setRadius((s) => arm.radius(s) * lerp(1, g, smooth(0.15, 0.45, s)));
+      keepPrev(arm.m);
       arm.m.setPoints(arm.pts);
+      firstPrev(arm.m);
       placeSuckers(arm, tau, live);
     }
     // The underside: towards the side the arm curls to, and down towards the face.
