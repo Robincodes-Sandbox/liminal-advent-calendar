@@ -753,7 +753,7 @@ export const INTERIORS = {
   3: { kind: 'dressed', surface: ['wallpaper', {}], props: [['picture', { x: -0.12, y: 0.06 }], ['chair', { x: 0.21, z: 0.42, size: 0.34, turn: -0.6 }]] },
   4: { kind: 'beyond', space: ['corridor', {}] },
   5: { kind: 'dressed', surface: ['planks', { woodHex: '#4A3F33', seed: 5 }], props: [] },
-  6: { kind: 'plain', spec: 'sky below' },
+  6: { kind: 'dressed', surface: ['paint', { lowHex: '#1E1F25', highHex: '#2E2F36', stripeHex: '#3A1E1A', seed: 6 }], props: [] },
   7: { kind: 'dressed', surface: ['paint', { lowHex: '#5A4A3C', highHex: '#B2AA93', seed: 7 }], props: [] },
   8: { kind: 'beyond', space: ['cavern', {}] },
   9: { kind: 'dressed', surface: ['planks', { woodHex: '#3F3830', seed: 9, board: 0.14 }], props: [['ring', { x: -0.2, z: 0.9 }]] },
