@@ -200,3 +200,47 @@ export function caught(s, at, hold) {
   if (s <= at + hold) return at;
   return s - hold * (1 - steps((s - at - hold) / (hold * 0.25 + 1e-6), 3));
 }
+
+/* ---- Stop-motion in CG: mass, grids, boil, fixation (docs/MOTION.md, "Stop-motion in CG") ---------- */
+
+/** Time on a pose grid at 60 fps: held for `n` frames, then the next pose. `phase` shifts the grid by
+ *  whole frames so two parts on the same n do not step together. n = 1 is smooth (ones). */
+export const onGrid = (t, n = 2, phase = 0, fps = 60) =>
+  (n <= 1 ? t : (Math.floor((t * fps - phase) / n + 1e-6) * n + phase) / fps);
+
+/** Which pose a part on a grid is showing: an integer that changes once per pose. Seed boil with it. */
+export const poseIndex = (t, n = 2, phase = 0, fps = 60) => Math.floor((t * fps - phase) / Math.max(1, n) + 1e-6);
+
+/**
+ * Mass along a limb. `w` is how thick the point is, 1 at the thickest (the root) to 0 at the thinnest
+ * (the tip). Returns how to time that point:
+ *  lag     seconds to subtract from t: the thick end is late, the tip leads;
+ *  smooth  0..1, how much of its pose comes from smooth time (1 at the root, 0 out along the limb);
+ *  twitch  0..1, how much small, quick, stepped correction it takes (most at the tip).
+ * Pose the point at smooth time and at grid time and mix by `smooth`; add twitch on top.
+ */
+export function mass(w, { lag = 0.1, from = 0.55, to = 0.9 } = {}) {
+  const k = clamp01((w - from) / (to - from));
+  return { lag: lag * w, smooth: k * k * (3 - 2 * k), twitch: (1 - w) * (1 - w) };
+}
+
+/** Boil: the small pose-to-pose wobble of a hand-moved puppet, -1..1, a new value on each pose of the
+ *  grid and held between. Scale it to a few thousandths of a unit; keep it off smooth parts. */
+export const boil = (t, seed = 0, n = 2, phase = 0) => hash(poseIndex(t, n, phase), seed) * 2 - 1;
+
+/** A smooth, slow heave from 0 to 1 and back, for the body's weight and breath on the smooth layer.
+ *  Its own period per seed, within 20% of `period`. */
+export function heave(t, seed = 0, period = 2.4) {
+  const P = period * (0.8 + 0.4 * hash(seed, 7));
+  return 0.5 - 0.5 * Math.cos(2 * Math.PI * (t / P + hash(seed, 8)));
+}
+
+/**
+ * A staring eye that is alive: slow drift on the smooth layer plus microsaccades, tiny jumps of a frame
+ * at seeded moments, about two a second. -1..1; scale it to a few hundredths of a radian, and use the
+ * big `glance` only where the eye means to look somewhere else. Two seeds for yaw and pitch.
+ */
+export function fixate(t, seed = 0, { every = 0.5 } = {}) {
+  const drift = 0.5 * Math.sin(t * 1.3 + hash(seed, 9) * 6.28) + 0.3 * Math.sin(t * 2.9 + hash(seed, 10) * 6.28);
+  return 0.6 * drift + 0.5 * glance(t, seed + 31, { every, jitter: 0.7, hit: 1 / 60 });
+}

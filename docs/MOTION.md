@@ -163,11 +163,145 @@ All pure functions of time and a seed: no state, the same answer for the same `t
 | `breath(t, seed, period)` | 0..1 | in evenly, hold, out in two cuts, hold empty; own period per seed |
 | `decide(t, at, dur, how = 'strike')` | 0..1 | stillness, then one move |
 | `caught(s, at, hold)` | path distance | a part meets something, stops there, then slips past in a snap |
+| `onGrid(t, n, phase)` | t held to a grid of n frames at 60 fps | a part on twos or threes; phase keeps two parts on the same n apart |
+| `poseIndex(t, n, phase)` | an integer per pose | seed anything that should change once per pose |
+| `mass(w, {lag, from, to})` | `{lag, smooth, twitch}` | weight by thickness: w 1 at the root, 0 at the tip; pose at `t - lag`, mix smooth and grid time by `smooth`, add `twitch` on top |
+| `boil(t, seed, n, phase)` | -1..1, held per pose | the hand-moved wobble; a few thousandths, off the smooth layer |
+| `heave(t, seed, period)` | 0..1 | the body's slow weight and breath on the smooth layer |
+| `fixate(t, seed, {every})` | -1..1 | a staring eye: drift plus a microsaccade about twice a second |
 | `hash(a, b)` | 0..1 | the seeded hash behind them |
+
+## Stop-motion in CG
+
+Robin, 2026-12-05: *"Think "simulating stop motion but with computer gfx" in terms of e.g. some mix or
+jerkiness, some smoothness, done in a way that looks aesthetically pleasing, still unnerving (exceedingly)
+but a sort of mix of natural, animated, horiffic, jarring"*, and *"how to embed movements in a way that
+matches e.g. bulk of a specific arm or element, also e.g. if elements are in front of another how does
+the movement complement"*.
+
+The films that faked stop-motion in CG did it with frame rates chosen per part and per moment, not one
+setting for everything. Each quote below was checked word for word on the page.
+
+- **Spider-Verse, rates per part.** Alan Hawkins on Hobie in *Across the Spider-Verse*: "his jacket is on
+  4s, his body's on 3s, sometimes other parts of his body are on 2s", and "his guitar has the lowest frame
+  rate" ([befores & afters](https://beforesandafters.com/2023/06/17/the-across-the-spider-verse-spider-punk-character-hobie-was-animated-with-different-frame-rates-for-different-parts-of-his-own-body-and-accessories/)).
+  In our terms: the heavy thing on the longest hold, the parts on top of it on shorter ones.
+- **Spider-Verse, rates per moment.** Josh Beveridge: "Animating on 2s doesn't mean mathematically every
+  other frame. More often than not, it's 12 frames per second, but it's a fluid scale." He names the
+  limits: "Our boundaries are to stay away from strobe and mush." Danny Dimian: "If you stop on any frame
+  in the movie, it's solid, sharp." ([VFX Voice](https://vfxvoice.com/?p=5908138)). So no motion blur, and
+  holds that are short enough not to strobe.
+- **The Lego Movie.** Alfie Olivier, Animal Logic: "We would also animate 'on twos and threes,' so it
+  wasn't so smooth." "We would hold the same pose for two or three frames, instead of just one." "We only
+  moved the CG characters the way a kid would be able to move a little mini-figure in his basement."
+  ([MPA](https://www.motionpictures.org/2014/02/how-the-lego-movie-got-its-stop-motion-look/)). Two or
+  three frames, not twenty: that is the size of a hold.
+- **Tippett.** "with stop-motion animation, you know, it's more organic." Phil Tippett, comparing it with
+  go-motion ([Film Freak Central](https://filmfreakcentral.net/2022/06/phil-tippett-interview/)).
+- **Robert Morgan, horror.** "The way everything moves has an unnatural, uncanny feeling, a weird
+  jerkiness." "Everything is somehow alive and dead at the same time." ([Cartoon Brew](https://www.cartoonbrew.com/interviews/art-animating-horror-interview-robert-morgan-129043.html)).
+  And on the puppet as a body with its own mass: "It's like the inertia of the puppets pushing me in a
+  slightly different direction." ([Fangoria](https://www.fangoria.com/original/phil-tippett-stopmotion-robert-morgan-interview/)).
+
+What this gives the horrors, beyond the earlier sections:
+
+- **Smooth under stepped.** The body's weight and breath run on ones (smooth); limbs on twos and threes;
+  the thinnest tips twitch in small steps on top. The mix is what reads as handled rather than
+  simulated: alive and dead at once.
+- **Bulk sets the rate.** Thick roots slow, smooth, late; thin tips quick, stepped, early (the tip still
+  leads). A heavy part corrects seldom; a thin one often and by a little.
+- **Uneven but intentional spacing.** Step sizes vary (a real animator's increments do), but the path
+  underneath is one designed curve, so it never reads as noise.
+- **Boil.** The tiny pose-to-pose wobble of a hand-moved puppet. No quote from Laika or Aardman on boil was
+  found at a source, so this rests on the look, not on a citation: a few thousandths of a unit on step
+  frames only, smaller at the root, never on the smooth layer.
+- **No motion blur, no long holds.** Every frame solid; a hold is 2 to 6 frames. Robin's note on day 1
+  (98% held, a 0.75 s dead stop and 2 s stares) is the failure this replaces.
+- **Fixational eye movement.** A staring eye that is perfectly still reads as a glass eye. Real fixation
+  drifts slowly and makes tiny jumps (microsaccades). Our eyes drift on the smooth layer and make
+  microsaccades on the stepped one, with the big saccades kept for the moments that matter. (This one is
+  physiology, not a film quote.)
+
+## Standards
+
+Measured, not judged by eye. `tools/motion/analyse.mjs` reads every part's probes on every frame (the
+motion lab's sweep at 60 fps), projects them through the scene's own camera for that door, and scores
+these. Distances are pixels at the scene's framing (a 1280 x 800 window). A point "holds" on a frame
+when it moves under 0.02 px, or under a quarter of its mean speed over the 9 frames round it (a tip on
+twos riding a slowly heaving body still reads as held between its steps). The present phase is scored;
+the settle is reported only.
+
+| | Standard | Pass when |
+|---|---|---|
+| S1 | Held share over every point | 25% to 60% |
+| S2 | Smooth points (hold under 10% of frames) | 20% to 60% of points |
+| S3 | Stepped points (hold 30% to 80%) | at least 30% |
+| S4 | Points that hold over 80% of frames | at most 10% |
+| S5 | Dead stops: every part still 6+ frames | at most one, 12 to 36 frames |
+| S6 | Any other moment with everything still | none longer than 3 frames |
+| S7 | Lulls: the whole creature under 10% of its median motion for 0.2 s+ | none outside the dead stop |
+| S8 | Longest a whole part holds, dead stop aside | 10 frames |
+| S9 | 95th percentile of those holds | 6 frames |
+| S10 | Mass: Spearman rho of radius against step onsets a second | -0.5 or lower (thin steps more often) |
+| S11 | Mass: rho of radius against roughness (frame-to-frame change in velocity over speed) | -0.5 or lower |
+| S12 | Mass: the thick end lags the tip (screen velocity cross-correlated) | 2+ frames on 5 of 7 limbs |
+| S13 | Stagger: mean pairwise overlap of parts' step onsets (Jaccard) | 0.3 or lower |
+| S14 | Frames where most parts step together | 3 or fewer |
+| S15 | Counterpoint: parts overlapping on screen accent one at a time | 75% of accent frames |
+| S16 | The front part accents first | in half the overlapping pairs or more |
+| S17 | Limbs crossing on screen | 2% of frames or fewer |
+| S18 | Limbs kissing edge to edge (within 3 px) | 8% of frames or fewer |
+| S19 | Snaps: a part jumps 6x its usual step and 8 px or more | 3 to 10 in the performance |
+| S20 | Uneven spacing: coefficient of variation of step size on stepped points | 0.35 or more |
+| S21 | Contact: the boards and the room are touched | both above 0 |
+| S22 | Sound: the horror cues, and snaps are cued within 2 frames | 80% of snaps |
+| S23 | Sound: cues in any one second | 8 or fewer |
+
+How some of these are measured, since the numbers depend on it:
+
+- **Parts and groups.** A part may name a `group` (day 1's eye and lids are one group, `eye`). Parts in
+  one group are one organ, so they are never scored as an overlapping pair.
+- **Overlap and who leads (S15, S16).** Two parts overlap on a frame when their closest segments come
+  within their radii on screen; front and back come from the depth of those closest segments, not the
+  parts' mean depth. Only accents on overlap frames count, and a pair counts for S16 only after three
+  or more exchanges, since one or two are a coincidence rather than an order. With no such pair, S16
+  reads n/a and passes.
+- **Lag (S12).** The tip's and the second probe's screen velocities, each smoothed over 9 frames, are
+  cross-correlated as vectors over -12 to 12 frames; the best offset is the lag.
+- **Layers (S2 to S4)** leave out the dead stop and 9 frames either side of it, so the cascade into and
+  out of the one stop does not count against the smooth layer.
+- **Cues (S22, S23)** leave out `scrape`, which runs every frame a part drags. A snap is cued when a cue
+  falls within 2 frames of it.
+
+And, outside the analyser: `node tools/clip.mjs N` and `--wake` at 0 hits, the static form unchanged
+(`tools/clip.mjs` compares it), and the look, forms, colours and composition kept.
+
+## The motion lab
+
+https://liminal-advent-calendar.projects.localhost/lab/motion.html?day=1 plays one door's horror on its
+own: flat light, a fixed camera at the scene's angle, no post, grain or fog. A frame scrubber, play and
+pause, 0.25x to 1x, a frame at a time (comma and full stop), onion skin of 2 or 3 frames, per-part show
+and solo, the opening and folded door as guides, and a strip of every part's motion frame by frame (bright
+moving, grey held, black everything held, ticks for sound cues). "Watch it in the scene" opens the
+calendar on that door.
+
+- `node tools/motion/measure.mjs 1 2 3` takes the cavity, the folded door over the clock and the camera
+  from the real scene into `public/lab/days.json`. Run it again if a door's size or the camera changes.
+- `node tools/motion/run.mjs DAY NAME` records an iteration in `tools/motion/out/dayNN/NAME/`: the sweep,
+  the report against the standards, videos on its own and in the scene at real time and half speed, and
+  a frame sheet. `tools/motion/out/dayNN/index.html` shows every iteration side by side. `out/` stays on
+  this machine.
+- `node tools/motion/analyse.mjs data.json` scores a saved sweep again (after changing a standard).
+- A horror shows its parts to the lab with `root.userData.parts`: `[{ name, group, objects, probe() }]`,
+  where `probe()` returns `[x, y, z, radius]` points in horror units for that frame and `group` is
+  optional.
 
 ## Rules for a horror
 
-1. **Hold more than you move.** At any moment most parts are dead still or creeping. A move is an event.
+1. **Something is always moving.** Robin, 2026-12-05: *"At the moment too many larger pauses."* The thick
+   body drifts and heaves on smooth time while the thin parts step and hold on twos and threes, so a
+   hold is a few frames, not a second. One dead stop per performance, everything frozen together, is
+   the exception, and it is short (0.2 to 0.6 s). See "Standards".
 2. **No ease on both ends.** Start at speed or end at speed (`strike`, `lunge`, `snap`, `creep`). One
    part per creature may be smooth, as the contrast.
 3. **No anticipation, no overshoot, no moving hold** on the creature. (`kit.ease.outBack` and
@@ -176,6 +310,8 @@ All pure functions of time and a seed: no state, the same answer for the same `t
    `freeze` clock. Seed per part, so no two limbs yank or breathe together.
 5. **Limbs lead from the tip** (`lead`), or yank from outside. Never the natural root-first drag on
    every limb.
+   And weight by thickness (`mass`): the thick end is slow, smooth and late; the thin end quick, stepped
+   and twitchy, in small increments.
 6. **Eyes saccade** (`glance`, or `kit.follow`'s stepped re-aim). No smooth eye glides.
 7. **One jo-ha-kyū per performance**: the big move gathers slowly and ends at once.
 8. **Make contact.** When a part reaches a wall, the lip, the lamp or the boards it catches (`caught`):
@@ -198,3 +334,14 @@ All pure functions of time and a seed: no state, the same answer for the same `t
 - Open: contact with the lamp (a part passing the top lip dipping or swinging it) is not in the
   contract; it would be a director-side reaction like the boards. The director should copy `p` in
   its touch handler, since horrors pass scratch vectors.
+- 2026-12-05: the motion lab, the standards and the analyser (above). Day 1 from 12 to 24 of 24 (iterations
+  in `tools/motion/out/day01/`). What changed: every point of a tentacle is timed by its thickness
+  (`mass`, LAG 0.08 s), so the root runs smooth and late and the tip on twos with boil; the crawl is on
+  twos for every arm until the dead stop, then each arm on its own grid; the one dead stop (0.3 s at
+  2.25 s) cascades tip first and the eye joins it on the body's clock; the eye fixates (drift and
+  microsaccades) and its big cuts make the tentacle tips behind it flinch 3 frames later (counterpoint,
+  the front part leading); the bulk never flinches. Sound: wet on the reach and the release, a thud on
+  board contact, a snap on each yank (0.3 s apart at least), a tick on any jump four times an arm's
+  usual step, a creak on the dead stop; small ticks share a budget of one per 10 frames. Each tentacle
+  touches the room with its thickness, so a tip brushing the hanging bulb sets it swinging (9 touches
+  in `node tools/interiors/contact.mjs 1`, from 0).
