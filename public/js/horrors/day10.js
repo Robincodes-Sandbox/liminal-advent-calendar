@@ -63,6 +63,7 @@ export default {
 
   build(kit) {
     const { THREE, PALETTE, ease, smooth, clamp01, lerp, cavity } = kit;
+    const M = kit.motion;
     const V = (x, y, z) => new THREE.Vector3(x, y, z);
     const r = kit.rng(1010);
     const root = new THREE.Group();
@@ -162,14 +163,21 @@ export default {
     }
 
     // Live timing.
-    const levelAt = (t) => floorY + 0.015 + 0.075 * ease.outCubic(clamp01(t / 0.35)) - 0.05 * smooth(3.7, 4.6, t);
-    const fallAt = (t) => 0.84 * ease.outCubic(clamp01((t - 0.1) / 1.4)) * (1 - ease.inOutCubic(clamp01((t - 3.35) / 1.2)));
-    const swellAt = (t) => 0.26 * Math.sin(Math.PI * clamp01(t / 0.95)) + 0.05 * Math.sin(Math.PI * clamp01((t - 2.95) / 0.6));
-    const tailOut = (t) => smooth(1.95, 2.35, t) * (1 - smooth(3.3, 3.7, t));
-    const tailAngle = (t) => {
-      if (t < 2.85) return lerp(0.1, 1.35, ease.inOutCubic(clamp01((t - 1.95) / 0.9)));
-      return lerp(1.35, -0.55, ease.inCubic(clamp01((t - 2.85) / 0.28)));
-    };
+    // The water is the bulk: it moves on smooth time, but in surges (a lunge, a short hold, a creep),
+    // never an even ease. The fall's front comes down the face in three pushes and goes back up in jerks.
+    const LEVEL = M.track([[0, 0.015], [0.18, 0.07, 'lunge'], [0.3, 0.075], [0.55, 0.09, 'lunge'], [3.7, 0.088, 'creep'], [4.6, 0.04, 'creep']]);
+    const levelAt = (t) => floorY + LEVEL(t);
+    const FALL = M.track([[0.1, 0], [0.32, 0.34, 'lunge'], [0.48, 0.36], [0.68, 0.62, 'lunge'], [0.86, 0.64], [1.1, 0.84, 'lunge'],
+      [3.35, 0.86, 'creep'], [3.42, 0.6, 'snap'], [3.7, 0.56, 'creep'], [3.78, 0.3, 'snap'], [4.1, 0.26, 'creep'], [4.5, 0, 'lunge']]);
+    const fallAt = (t) => FALL(t);
+    const PUSHES = [0.1, 0.48, 0.86];                 // where each push of the fall starts (a wet cue)
+    const SWELL = M.track([[0, 0], [0.2, 0.26, 'lunge'], [0.5, 0.2, 'creep'], [0.95, 0, 'smooth'], [2.95, 0], [3.1, 0.06, 'lunge'], [3.55, 0, 'creep']]);
+    const swellAt = (t) => SWELL(t);
+    const TAIL_UP = 1.95, SLAP = 2.92, SLAP_DUR = 0.11;
+    const tailOut = (t) => M.steps((t - TAIL_UP) / 0.4, 5) * (1 - M.steps((t - 3.3) / 0.36, 4));
+    // the tail lifts in held steps (heavy, late), hangs, then slaps down in one strike
+    const LIFT = M.track([[TAIL_UP, 0.1], [TAIL_UP + 0.5, 0.9, 'creep'], [TAIL_UP + 0.62, 0.95], [SLAP - 0.12, 1.35, 'lunge'], [SLAP, 1.38]]);
+    const tailAngle = (t) => (t < SLAP ? LIFT(M.onGrid(t, 3, 1)) : lerp(1.38, -0.55, M.ease.strike((t - SLAP) / SLAP_DUR)));
 
     // Static state.
     const S_LEVEL = floorY + 0.1, S_ZEND = -0.11;
@@ -181,7 +189,10 @@ export default {
     const m4 = new THREE.Matrix4(), m5 = new THREE.Matrix4(), sc = V(1, 1, 1), qq = new THREE.Quaternion();
     const Lcol = new Float32Array(cols);
 
+    const FM = 0.05;
+    let fb = null;
     function rebuildWater(t, live) {
+      fb = kit.fold || null;
       for (let j = 0; j < cols; j++) {
         const u = j / NU, xn = u * 2 - 1;
         Lcol[j] = pf.L * (1 - 0.22 * xn * xn) * (1 + 0.07 * Math.sin(u * Math.PI * 7 + t * 1.3) + 0.04 * Math.sin(u * 19 - t * 2));
@@ -208,7 +219,13 @@ export default {
             h *= live;
           }
           const k = (i * cols + j) * 3;
-          wPos[k] = x + n.x * h; wPos[k + 1] = p.y + n.y * h; wPos[k + 2] = p.z + n.z * h;
+          let wx = x + n.x * h, wz = p.z + n.z * h;
+          // the folded boards stand in the front corner: the water runs round them, not through; while
+          // they still span the opening (the first frames of the fold) it stays behind them
+          let wy = p.y + n.y * h;
+          if (fb && fb.x1 + FM >= halfW - 0.02) { if (wz > fb.z0 - FM) { wz = fb.z0 - FM; wy = Math.max(wy, floorY + 0.03); } }
+          else if (fb && wz > fb.z0 - FM && wz < fb.z1 + FM && wx < fb.x1 + FM) wx = fb.x1 + FM;
+          wPos[k] = wx; wPos[k + 1] = wy; wPos[k + 2] = wz;
           const ku = (i * cols + j) * 2;
           wUv[ku] = u; wUv[ku + 1] = (s - t * 0.55) * 7;
         }
@@ -242,22 +259,51 @@ export default {
       X.crossVectors(n, tg).normalize();
     }
 
-    return {
+    // the pool fin circles on twos and stops dead twice, then is further round
+    const FIN_CLOCK = M.freeze([[1.1, 0.1, 0.35], [2.6, 0.08, 0.3]]);
+
+    // Sound, at the moments that carry weight.
+    const cp = V(0, 0, 0);
+    let prevT = -1;
+    function cues(t, live) {
+      const prev = prevT; prevT = t;
+      if (live <= 0 || !(t > prev)) return;
+      const passed = (at) => prev < at && t >= at;
+      if (passed(0.02)) kit.cue('wet', { p: cp.set(0, levelAt(0.2), -0.35), strength: 0.6, bulk: 0.9 });
+      for (const at of PUSHES) if (passed(at + 0.05)) kit.cue('wet', { p: cp.set(0, levelAt(at), 0.06), strength: 0.45, bulk: 0.7 });
+      for (const B of backs) if (passed(B.t0 + 0.08)) kit.cue('tick', { p: cp.set(B.x, levelAt(B.t0), -0.3), strength: 0.2, bulk: 0.25 });
+      if (passed(TAIL_UP + 0.05)) kit.cue('creak', { p: cp.set(TAIL_X, levelAt(2) - 0.4, 0.1), strength: 0.4, bulk: 0.7 });
+      if (passed(SLAP + SLAP_DUR)) {
+        kit.cue('snap', { p: cp.set(TAIL_X, levelAt(3) - 0.2, 0.3), strength: 0.9, bulk: 0.8 });
+        kit.cue('wet', { p: cp, strength: 0.8, bulk: 0.9 });
+      }
+      if (passed(3.42) || passed(3.78)) kit.cue('wet', { p: cp.set(0, levelAt(3.5) - 0.3, 0.07), strength: 0.3, bulk: 0.6 });
+    }
+
+    // woken: the fin turns on the spot to face the pointer and the pool lifts a little round it
+    const finAim = kit.follow({ hold: 0.4, cut: 0.8, rate: 1.2 });
+    const woke = { on: false, wake: 0, yaw: 0 };
+
+    const self = {
       root,
       update(s) {
         const t = s.phase === 'static' ? 0 : s.t;
-        const live = 1 - ease.inOutCubic(s.settle), k = 1 - live;
+        // the settle goes in held steps: the water drains back to the still pool a pose at a time
+        const live = 1 - M.steps(s.settle, 7), k = 1 - live;
 
-        pf.level = lerp(S_LEVEL, levelAt(t), live);
+        pf.level = lerp(S_LEVEL, levelAt(t), live) + (woke.on ? 0.008 * woke.wake : 0);
         pf.zEnd = lerp(S_ZEND, 0, live);
         pf.rl = 0.07 * live * (1 - 0.6 * smooth(3.8, 4.6, t));
         pf.L = fallAt(t) * live;
-        rebuildWater(t, live);
+        // the bulk (level, fall) on smooth time; the surface's ripples on twos
+        rebuildWater(M.onGrid(t, 2), live);
+        cues(t, live);
 
         // backs
         for (let b = 0; b < BACKS; b++) {
           const B = backs[b];
-          const age = t - B.t0, dur = 1.9;
+          const tb = M.onGrid(t, 2 + (b % 2), b * 2 + 1);       // each back on its own grid, out of step
+          const age = tb - B.t0, dur = 1.9;
           const e = live > 0 ? Math.sin(Math.PI * clamp01(age / dur)) : 0;
           if (e <= 0.001) {
             m4.compose(HIDE, qq.identity(), sc.set(1e-5, 1e-5, 1e-5));
@@ -267,7 +313,7 @@ export default {
           }
           const sAlong = B.s0 + Math.max(0, age) * B.speed;
           const Lx = pf.L * (1 - 0.22 * (B.x / halfW) ** 2);
-          rideAt(B.x + Math.sin(age * 2.2 + B.wob) * 0.05, Math.min(sAlong, segA() + segB() + Lx - 0.2), Lx);
+          rideAt(B.x + Math.sin(age * 2.2 + B.wob) * 0.05 + M.boil(t, 40 + b, 3, b) * 0.003, Math.min(sAlong, segA() + segB() + Lx - 0.2), Lx);
           const hgt = 0.11 * e, rise = lerp(-0.05, 0.0, e);
           p.addScaledVector(n, rise);
           m4.makeBasis(X, n, tg); m4.scale(sc.set(0.12 * (0.6 + 0.4 * e), hgt, B.len)); m4.setPosition(p);
@@ -281,7 +327,7 @@ export default {
           fins.setMatrixAt(b, m5);
           for (let l = 0; l < LIGHTS; l++) {
             const side = l % 2 ? 1 : -1, along = (Math.floor(l / 2) - 1) * 0.42;
-            const ls = 0.016 * e * (0.8 + 0.3 * Math.sin(t * 6 + l + b));
+            const ls = 0.016 * e * (0.8 + 0.3 * (M.boil(t, 60 + l + b * 7, 3, l) * 0.5 + 0.5));
             tmp.copy(p).addScaledVector(X, side * 0.12 * 0.72 * (0.6 + 0.4 * e)).addScaledVector(n, hgt * 0.62).addScaledVector(tg, along * B.len);
             m4.compose(tmp, qq.identity(), sc.set(ls, ls, ls));
             lights.setMatrixAt(b * LIGHTS + l, m4);
@@ -290,10 +336,10 @@ export default {
 
         // the pool fin: circles the pool while live, stands still in the static
         {
-          const ang = t * 1.6;
+          const ang = FIN_CLOCK(M.onGrid(t, 2, 1)) * 1.6;
           const lx = lerp(poolFinStatic.x, Math.cos(ang) * 0.55, live);
           const lz = lerp(poolFinStatic.z, -cavity.d * 0.55 + Math.sin(ang) * 0.25, live);
-          const yaw = lerp(poolFinStatic.yaw, -ang, live);
+          const yaw = lerp(poolFinStatic.yaw + (woke.on ? woke.yaw : 0), -ang, live);
           const vis = lerp(1, smooth(0.0, 0.3, t) * (1 - smooth(1.0, 1.4, t)) + smooth(3.4, 4.2, t), live);
           tg.set(Math.sin(yaw), 0, Math.cos(yaw)); n.set(0, 1, 0);
           tmp.copy(tg).negate();
@@ -315,11 +361,12 @@ export default {
           stock.set(0, SP, SR, up);
           fluke.position.copy(HIDE); fluke.scale.setScalar(1e-5);
         } else {
-          const th = tailAngle(t), base = V(TAIL_X, pf.level - pf.rl - 0.42, pf.zEnd + pf.rl - 0.02);
+          const base = V(TAIL_X, pf.level - pf.rl - 0.42, pf.zEnd + pf.rl - 0.02);
           const len = 0.62 * out;
           tmp.copy(base);
           for (let i = 0; i < 18; i++) {
-            const f = i / 17, a = th * f * f * 1.1;
+            // the thick root is late; the fluke end leads (motion.mass)
+            const f = i / 17, ms = M.mass(1 - f, { lag: 0.06 }), a = tailAngle(t - ms.lag) * f * f * 1.1;
             if (i > 0) tmp.add(e3.set(Math.sin(t * 3 + f * 2) * 0.004, Math.sin(a), Math.cos(a)).multiplyScalar(len / 17));
             SP[i].copy(tmp);
             SR[i] = (0.055 - 0.03 * f) * (0.4 + 0.6 * out);
@@ -348,6 +395,12 @@ export default {
         }
         drops.instanceMatrix.needsUpdate = true;
       },
+      look(s) {
+        const g = finAim.update(Math.max(-0.9, Math.min(0.9, (s.pointer.x - poolFinStatic.x) * 0.9)), 0, s);
+        woke.on = true; woke.wake = s.wake; woke.yaw = -g.yaw;
+        try { self.update({ phase: 'static', settle: 1, t: 0 }); } finally { woke.on = false; }
+      },
     };
+    return self;
   },
 };

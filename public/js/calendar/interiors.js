@@ -740,6 +740,63 @@ const BEYOND = {
     });
   },
 
+  /** Day 10, the tide's sea: open water at night from just above it, the horizon low, cloud over all
+   * of it. Swells roll in towards the window on held frames; far out, lightning goes off inside the
+   * cloud and now and then a bolt comes down to the water, and the sea answers it with a long glint.
+   * Between flashes it is almost black. A row of fins crosses far out, slower than the swell. */
+  sea(ctx) {
+    return portalCard(ctx, ({ C, R, F, C0 }) => {
+      const Rt = normalize(cross(F, vec3(0, 1, 0))), Up = cross(Rt, F);
+      const zf = dot(R, F).max(0.05);
+      const X = dot(R, Rt).div(zf).div(0.03), Y = dot(R, Up).div(zf).div(0.03);
+      const dC = C.sub(C0), sh = vec2(dot(dC, Rt), dot(dC, Up));
+      const st = floor(time.mul(6)).div(6);
+      const ph = fract(time.div(9)), ph2 = fract(time.div(23).add(0.4));
+      const flash = smoothstep(0.0, 0.003, ph).mul(smoothstep(0.02, 0.008, ph))
+        .add(smoothstep(0.032, 0.035, ph).mul(smoothstep(0.06, 0.04, ph)).mul(0.7));
+      const bolt = smoothstep(0.0, 0.002, ph2).mul(smoothstep(0.03, 0.012, ph2));
+      const HZ = -0.12, EYE = 0.06;                      // the horizon in window units; eye height over the swell
+      const SKY = color('#06080B'), CLOUD = color('#20262C'), COLD = color('#C4D4DC'), SEA = color('#04070A');
+      const q = vec2(X, Y).add(sh.mul(0.02));
+      // the sky: two layers of cloud, lit from inside by the flash, brightest over where it struck
+      const LX = float(0.55);
+      const c1 = noise(vec3(q.x.mul(1.6).add(st.mul(0.01)), q.y.mul(3.2), 3.0)).mul(0.5).add(0.5);
+      const c2 = noise(vec3(q.x.mul(4.0).sub(st.mul(0.02)), q.y.mul(7.0), 7.0)).mul(0.5).add(0.5);
+      const cl = smoothstep(0.35, 0.75, c1.mul(0.7).add(c2.mul(0.3)));
+      const near = exp(abs(q.x.sub(LX)).div(0.6).negate());
+      const skyLit = flash.mul(near.mul(1.6).add(0.25)).add(bolt.mul(near).mul(2.2));
+      let sky = mix(SKY, CLOUD.mul(skyLit.mul(2.2).add(0.06)), cl).add(COLD.mul(skyLit).mul(0.05));
+      // the bolt: a jagged line from the cloud base to the water, its kinks held for its whole life
+      const by = clamp(q.y.sub(HZ).div(0.9), 0, 1);
+      const kink = noise(vec3(by.mul(9), floor(time.div(23)), 2.0)).mul(0.06).add(noise(vec3(by.mul(31), floor(time.div(23)), 5.0)).mul(0.015));
+      const onBolt = smoothstep(0.012, 0.0, abs(q.x.sub(LX).sub(kink))).mul(step(HZ, q.y)).mul(step(q.y, HZ + 0.55));
+      sky = sky.add(COLD.mul(onBolt.mul(bolt).mul(6)));
+      // the sea: a plane below the eye; its swells come in towards the window on held frames
+      const dy = float(HZ).sub(q.y).max(1e-3);
+      const depth = float(EYE).div(dy);                  // how far out, in eye heights
+      const wx = q.x.mul(depth), wz = depth;
+      const sw = noise(vec3(wx.mul(0.35), wz.mul(0.5).add(st.mul(0.6)), 1.0)).mul(0.6)
+        .add(noise(vec3(wx.mul(1.1), wz.mul(1.4).add(st.mul(1.1)), 4.0)).mul(0.3));
+      const slope = fwidth(sw).div(fwidth(q.y).max(1e-5)).mul(0.002);
+      const crest = smoothstep(0.35, 0.6, sw);
+      // the flash and the bolt lie on the water as a long glint under where they are
+      const glint = exp(abs(q.x.sub(LX)).div(depth.mul(0.004).add(0.08)).negate()).mul(crest.mul(0.6).add(0.2));
+      const seaLit = flash.mul(0.35).add(bolt.mul(1.2)).mul(glint).add(flash.mul(0.04).mul(crest));
+      let sea = SEA.add(CLOUD.mul(crest.mul(0.16).add(slope.clamp(0, 0.05))).mul(exp(depth.div(25).negate()))).add(COLD.mul(seaLit));
+      sea = mix(sea, sky.mul(0.35).add(SEA), exp(depth.div(40).negate()).oneMinus().mul(0.7));
+      const isSea = q.y.lessThan(HZ);
+      let col = select(isSea, sea, sky);
+      // the fins: a row of four crossing far out, slower than the swell, on their own held frames
+      const fx = q.x.sub(fract(floor(time.mul(4)).div(4).div(70)).mul(5).sub(2.5));
+      const fcell = fx.div(0.11).floor(), fu = fract(fx.div(0.11));
+      const fh = smoothstep(0.0, 0.35, fu).mul(smoothstep(0.75, 0.5, fu)).mul(0.035).mul(step(fcell, 3)).mul(step(0, fcell));
+      const onFin = step(HZ + 0.005, q.y).mul(step(q.y, fh.add(HZ + 0.005)));
+      col = mix(col, SEA.add(COLD.mul(flash.mul(0.12))), onFin);
+      col = col.add(COLD.mul(exp(abs(q.y.sub(HZ)).div(0.006).negate())).mul(flash.mul(0.3).add(0.015)));
+      return { col: col.mul(ctx.lamp.mul(0.3).add(0.7)), far: float(1) };
+    });
+  },
+
   /** Day 14, the neck's shaft: the window opens high in the side of a square brick shaft, looking a
    * little down across it. It drops out of sight and climbs out of sight, banded with iron rings. Light
    * comes only from far below, a dull amber, and from the open top when the lightning goes. A chain
@@ -837,7 +894,7 @@ export const INTERIORS = {
   7: { kind: 'dressed', surface: ['paint', { lowHex: '#2C2723', highHex: '#5E584C', stripeHex: '#3B2420', seed: 7 }], props: [['chair', { x: 0.03, z: 0.6, size: 0.4, turn: -0.12 }], ['picture', { x: -0.22, y: 0.12, tilt: -0.09 }]] },
   8: { kind: 'beyond', space: ['cavern', {}] },
   9: { kind: 'dressed', surface: ['planks', { woodHex: '#3F3830', seed: 9, board: 0.14 }], props: [['ring', { x: -0.2, z: 0.9 }]] },
-  10: { kind: 'plain', spec: 'open sea' },
+  10: { kind: 'beyond', space: ['sea', {}] },
   11: { kind: 'dressed', surface: ['plaster', { baseHex: '#8F8A7A', dampHex: '#4C5048', seed: 11 }], props: [] },
   12: { kind: 'dressed', surface: ['wallpaper', { paperHex: '#6E5F58', motifHex: '#94857A', seed: 12, pitch: 0.08 }], props: [] },
   13: { kind: 'dressed', surface: ['paint', { lowHex: '#33474F', highHex: '#A9A48F', seed: 13 }], props: [] },
