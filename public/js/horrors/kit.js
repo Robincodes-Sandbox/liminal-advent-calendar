@@ -82,8 +82,9 @@ function printMask(kind, scale) {
  * @param {{x0:number,x1:number,z0:number,z1:number}} [o.fold]  the door's boards, live (doors.js)
  * @param {(p:{x:number,y:number,z:number}, pressure:number) => void} [o.touch]  the director's handler for
  *        a horror pressing on the boards (docs/HORROR-CONTRACT.md, "Touching the door")
+ * @param {(name:string, o:object) => void} [o.cue]  the director's handler for a sound cue (contract, "Sound")
  */
-export function makeKit({ day, cavity, fold = null, touch = null }) {
+export function makeKit({ day, cavity, fold = null, touch = null, cue = null }) {
   const u = {
     grey: uniform(0),      // 0 alive, 1 greyed static form; the lifecycle drives it
     dissolve: uniform(0),  // 0 to 1: transient parts are eaten away; the lifecycle drives it
@@ -303,6 +304,10 @@ export function makeKit({ day, cavity, fold = null, touch = null }) {
     day, cavity, fold, uniforms: u, mat, mesh, instanced, tube, keepOut, follow, dispose,
     touch: (p, pressure) => { if (kitApi.onTouch && pressure > 0) kitApi.onTouch(p, Math.min(1, pressure)); },
     onTouch: touch,
+    /* A sound cue at a moment of motion (docs/HORROR-CONTRACT.md, "Sound"): kit.cue('tick', {p, strength, bulk}).
+     * A no-op while sound is off; o.p is read at once and never kept. */
+    cue: (name, o) => { if (kitApi.onCue) kitApi.onCue(name, o || {}); },
+    onCue: cue,
   };
   return kitApi;
 }

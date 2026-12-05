@@ -165,6 +165,40 @@ is pressing on the door's boards this frame:
 
 The pointer does the same, gently, when it is dragged across an open door's folded boards.
 
+## Sound
+
+Robin, 2026-12-05: *"sound effects, light, not cliche, not excessive, complementing movement, think more
+dreadful menacing ticking scratching, almost like exaggerated siubliminal motion, bassier sounds"*.
+`docs/SOUND.md` has the research and the mix.
+
+`kit.cue(name, o)` (also handed as `s.cue` in `update` and `look`) marks a moment of motion that should
+be heard. It is a no-op while sound is off or not yet started, so call it freely.
+
+| name | when | what it sounds like |
+|---|---|---|
+| `'tick'` | a small part jumps to a new pose: a held-frame step, a saccade, a snap of a tip | a dry, tiny click with a little low body |
+| `'snap'` | a bigger cut: a limb yanked, a stretch glitch, a part suddenly elsewhere | a crack with a short sub thump under it |
+| `'thud'` | a heavy part stops dead or lands (the end of a `strike` or `lunge`) | low and felt more than heard |
+| `'scrape'` | a part dragged along a surface; call every frame it drags | a rasp that lasts while the calls do |
+| `'wet'` | a mouth, a membrane, a sucker letting go, an eye opening | a short wet click |
+| `'creak'` | strain: a part pressing and holding | a low groan, slow to start |
+
+- `o.p`: where, in horror units (a Vector3 or `{x, y, z}`); it places the sound left to right and
+  front to back. Read at once and never kept, so scratch vectors are fine.
+- `o.strength`: 0 to 1 (0.5 by default). 1 is the loudest move of the performance; most cues sit at
+  0.2 to 0.5.
+- `o.bulk`: 0 to 1 (0.3 by default), how heavy the part is: 0 a fingertip or an eyelid, 1 the whole
+  body. Pitch drops and the low body grows with it, so a limb's jump ticks and a mass's move thuds.
+- Cue the moment the pose changes, on the same frame: a `snap(t, at)` cues when `t` first passes
+  `at`, a `yank` when its value jumps. Compare with last frame's value (keep it in a closure) and
+  cue once per change, not every frame of a hold. `scrape` is the exception: call it every frame.
+- Hold more than you cue. A few cues a second at the busiest, most of them ticks. Silence between
+  moves is part of the sound.
+- Never cue from the static call (`settle === 1`) or a replayed static pose.
+- Horrors that never call `kit.cue` are heard anyway: the director samples a few parts of every live
+  horror each frame and turns their jumps into ticks and thuds by size (`public/js/audio/sonify.js`).
+  The first `kit.cue` a horror makes switches that off for its door, so cue every move you want heard.
+
 ## The kit
 
 `build(kit)` gets a kit for its door. Everything it makes through the kit is greyed and dissolved
@@ -191,6 +225,7 @@ automatically.
   each other are still yours to prevent.
 - `kit.motion`: the motion vocabulary (see Motion, and `docs/MOTION.md`).
 - `kit.touch(p, pressure)`: a part pressing on the door's boards this frame (see Touching the door).
+- `kit.cue(name, {p, strength, bulk})`: a moment of motion to be heard (see Sound).
 - `kit.interior`: the door's interior and its props, null for a bare tray (see Interior).
 - `kit.rng(seed)` (seeded: `()`, `.range(a, b)`, `.pick(arr)`, `.sign()`), `kit.noise1(x, seed)`,
   `kit.ease` (inOutCubic, outCubic, inCubic, outBack, outElastic, outQuint), `kit.smooth`,

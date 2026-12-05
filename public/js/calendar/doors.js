@@ -98,7 +98,7 @@ function spring(x, v, target, dt) {
   return [x, v];
 }
 
-export function makeDirector({ doors, onEvent = () => {}, compile = null, allowed = () => true }) {
+export function makeDirector({ doors, onEvent = () => {}, compile = null, allowed = () => true, onCue = null }) {
   const opened = loadOpened();
   const live = new Map(); // day -> runtime
   const first = doors.values().next().value;
@@ -169,7 +169,8 @@ export function makeDirector({ doors, onEvent = () => {}, compile = null, allowe
       r.prepP = r.modP.then(async (mod) => {
         const d = doors.get(r.day);
         // every contact also reaches the interior's props (interiors.js)
-        const kit = makeKit({ day: r.day, cavity: d.cavity, fold: r.foldBox, touch: (p, pressure) => { touch(r, p, pressure); kit.interior?.touch(p, pressure); } });
+        const kit = makeKit({ day: r.day, cavity: d.cavity, fold: r.foldBox, touch: (p, pressure) => { touch(r, p, pressure); kit.interior?.touch(p, pressure); },
+          cue: onCue && ((name, o) => onCue(r.day, name, o)) });
         let inter = null;
         try { inter = buildInterior(r.day, d); } catch (e) { console.error(`day ${r.day} interior:`, e); }
         kit.interior = inter ? inter.api : null;
@@ -208,7 +209,7 @@ export function makeDirector({ doors, onEvent = () => {}, compile = null, allowe
     r.kit.uniforms.time.value = t;
     r.kit.uniforms.grey.value = smooth(0.12, 1, settle);
     r.kit.uniforms.dissolve.value = smooth(0, 0.85, settle);
-    const s = { t, dt, phase, settle, presentFor: r.presentFor, cavity: r.kit.cavity, touch: r.kit.touch };
+    const s = { t, dt, phase, settle, presentFor: r.presentFor, cavity: r.kit.cavity, touch: r.kit.touch, cue: r.kit.cue };
     try { r.horror.update(s); } catch (e) {
       if (!r.errored) { console.error(`day ${r.day} update:`, e); r.errored = true; }
     }
@@ -327,7 +328,7 @@ export function makeDirector({ doors, onEvent = () => {}, compile = null, allowe
       if (was === 0) { r.wakeT = 0; r.aim.set(0, 0, 0); }
       r.wakeT += dt;
       r.kit.uniforms.grey.value = 1 - WAKE_COLOUR * r.wake;
-      const s = { wake: r.wake, pointer: r.pointer, dt, t: r.wakeT, cavity: r.kit.cavity, presentFor: r.presentFor, touch: r.kit.touch };
+      const s = { wake: r.wake, pointer: r.pointer, dt, t: r.wakeT, cavity: r.kit.cavity, presentFor: r.presentFor, touch: r.kit.touch, cue: r.kit.cue };
       try { if (r.horror.look) r.horror.look(s); else fallbackLook(r, s); } catch (e) {
         if (!r.lookErrored) { console.error(`day ${r.day} look:`, e); r.lookErrored = true; }
       }
