@@ -74,7 +74,7 @@ export default {
     const ordIn = [...Array(NF).keys()].sort((a, b2) => fing[b2].b - fing[a].b);
     const A0 = 0.5;                    // how far a finger shows when it is in
     fing.forEach((f, i) => {
-      f.out = 0.2 + ordOut.indexOf(i) * 0.1;
+      f.out = 0.2 + ordOut.indexOf(i) * 0.13;
       f.dOut = 0.82 * f.b;
       f.held = i % 2 === 0;
       f.ret = 3.95 + ordIn.indexOf(i) * 0.05;
@@ -84,6 +84,22 @@ export default {
     const AIM = 3.45, DROP = 3.88;
     // drum order: outer finger to inner, on each side
     fing.forEach((f) => { f.rank = f.sd === SIDES[0] ? SIDES[0].cs.length - 1 - SIDES[0].cs.indexOf(f.c) : SIDES[1].cs.length - 1 - SIDES[1].cs.indexOf(f.c); });
+    // laid out, each finger keeps its own clocks (its own seed, so the form above is unchanged): the body
+    // creeps through the opening, the tip sweeps across the door and every so often drags back and hooks
+    // its knuckle up, then pushes out flat again, neighbours half a cycle apart. On the first two rolls
+    // only every other finger drums; the others scratch through it. The one in the corner leans off its
+    // neighbour round the corner.
+    const r2 = kit.rng(7077);
+    fing.forEach((f, i) => {
+      const s1 = f.sd === SIDES[1];
+      f.cr = r2.range(0.55, 0.95) / f.b; f.cp = r2.range(0, 10);
+      f.sw = r2.range(0.7, 1.2) / Math.sqrt(f.b); f.swp = r2.range(0, 10); f.swA = r2.range(0.022, 0.034);
+      f.scr = r2.range(0.5, 0.72) / Math.sqrt(f.b); f.scp = (f.rank * 0.5 + (s1 ? 0.25 : 0) + r2.range(-0.08, 0.08)) % 1;
+      f.drums = ROLLS.map((R, ri) => (ri < 2 ? (f.rank + ri + (s1 ? 1 : 0)) % 2 === 0 : s1));
+      const cs = f.sd.cs;
+      f.lean = !s1 && f.c === cs[0] ? 0.12 : 0;
+      f.br = r2.range(0.8, 1.2) / f.b; f.bp = r2.range(0, 10);
+    });
 
     // ---- Geometry: tapered open tubes for the bones, balls for the knuckles, dark tips.
     const segGeo = new THREE.CylinderGeometry(0.82, 1, 1, 10, 1, true);
@@ -99,7 +115,7 @@ export default {
     // scratch
     const P = [...Array(NS + 1)].map(() => new THREE.Vector3());
     const Q = [...Array(NS + 1)].map(() => new THREE.Vector3());
-    const v = new THREE.Vector3(), d = new THREE.Vector3(), n = new THREE.Vector3(), qq = new THREE.Quaternion();
+    const v = new THREE.Vector3(), d = new THREE.Vector3(), n = new THREE.Vector3(), qq = new THREE.Quaternion(), pd = new THREE.Vector3();
     const m4 = new THREE.Matrix4(), sc = new THREE.Vector3(), ZERO = new THREE.Matrix4().makeScale(0, 0, 0);
 
     /** A point at arc length a along finger f's path. */
@@ -200,17 +216,18 @@ export default {
         let hop = 0, pressing = false;
         if (!staticPose) {
           hop = (M.snap(t, 0.05, 0.05, 2) - M.snap(t, 0.16, 0.05, 2)) * 0.02;
-          for (const R of ROLLS) if (t >= R - 0.02 && t < R + 0.12) { hop = -0.008; pressing = true; }
+          for (const R of ROLLS) if (t >= R - 0.02 && t < R + 0.12) { hop = -0.008 * (1 - 0.6 * (t - R + 0.02) / 0.14); pressing = true; }
         }
         const turn = woke ? woke.yaw * 0.35 : 0;
         if (staticPose) heldTurn = turn;
         // and the palm heaves on the seat while the fingers are out
-        const heave = staticPose || (t >= AIM && t < DROP) ? 0 : kit.smooth(0.3, 0.8, t) * (1 - kit.smooth(4, 4.6, t)) * (pressing ? 0 : 1);
-        palm.position.set(palmC.x + 0.006 * heave * Math.sin(t * 2.1), palmC.y + hop + 0.006 * heave * Math.sin(t * 3.4), palmC.z);
+        const heave = staticPose || (t >= AIM && t < DROP) ? 0 : kit.smooth(0.12, 0.45, t) * kit.smooth(DROP, DROP + 0.25, t < AIM ? DROP + 1 : t) * (1 - kit.smooth(0, 0.7, s.settle || 0)) * (pressing ? 0.4 : 1);
+        palm.position.set(palmC.x + 0.012 * heave * Math.sin(t * 2.1), palmC.y + hop + 0.01 * heave * Math.sin(t * 3.4 + 1), palmC.z + 0.008 * heave * Math.sin(t * 1.3 + 2));
         palm.rotation.set(staticPose ? -0.06 : -0.06 * fs, staticPose ? turn : heldTurn * fs, staticPose ? 0.08 : lerp((M.snap(t, 0.05, 0.05, 2) - M.snap(t, 0.16, 0.05, 2)) * 0.12, 0.08, fs));
         if (pressing && present && kit.interior && kit.interior.touch) kit.interior.touch(palm.position, 0.55, PR.x);
 
         let outN = 0;
+        pd.subVectors(palm.position, palmC); pd.y -= hop;
         fing.forEach((f, i) => {
           if (staticPose) { curl(f, woke ? woke.wake : 0, turn, P); write(i, f, P, 0); for (let j = 0; j <= NS; j++) held[i][j].copy(P[j]); return; }
           // the slide: out, then back
@@ -220,29 +237,63 @@ export default {
           let a = lerp(A0 + twitch, f.S[NS], eo);
           // waiting its turn in the palm, it stirs
           a += 0.03 * kit.smooth(0.12, 0.3, t) * (1 - kit.smooth(f.out - 0.08, f.out, t)) * kit.noise1(t * 2.3 + 2.9 * i, 23 + i);
-          // laid out, the whole finger still creeps a little in and out through the opening
-          a -= kit.smooth(0, 0.3, t - f.out - f.dOut) * (1 - kit.smooth(AIM - 0.1, AIM, t)) * 0.018 * (0.5 + 0.5 * kit.noise1(t * 0.9 + 3.7 * i, 41 + i));
+          // laid out, the whole finger creeps in and out through the opening, the thick ones slower; after
+          // the drop it starts gathering before it is pulled
+          const lay = kit.smooth(0, 0.3, t - f.out - f.dOut) * (1 - kit.smooth(AIM - 0.12, AIM, t));
+          a -= lay * 0.04 * (0.5 + 0.5 * kit.noise1(t * f.cr + f.cp, 41 + i));
+          a -= 0.035 * kit.smooth(DROP + 0.06, f.ret + 0.15, t);
           a = lerp(a, A0, er);
           slide(f, a, P);
           // over the frame: a knuckle catches on the lip as the tip passes the top of the arch
-          if (cue && ordOut.indexOf(i) % 2 === 0 && f.prevA !== undefined && f.prevA < f.S[3] && a >= f.S[3] && eo < 1) cue('tick', { p: P[3], strength: 0.18, bulk: 0.2 * f.b });
+          if (cue && ordOut.indexOf(i) % 3 === 1 && f.prevA !== undefined && f.prevA < f.S[3] && a >= f.S[3] && eo < 1) cue('tick', { p: P[3], strength: 0.18, bulk: 0.2 * f.b });
           f.prevA = a;
           if (a > A0 + 0.06) outN++;
 
           // drumming: the tip (and a little the last knuckle) lifts, then comes down on the next door
           // between rolls the tip never quite rests: it feels at the door, each finger at its own pace
-          const outK = kit.smooth(0, 0.25, t - f.out - f.dOut) * (1 - kit.smooth(AIM - 0.1, AIM, t));
-          let up = outK * 0.22 * (0.5 + 0.5 * kit.noise1(t * (1.1 + 0.5 / f.b) + 5.3 * i, 17 + i));
-          if (eo >= 1 && t < AIM) for (const R of ROLLS) {
+          let up = lay * 0.1 * (0.5 + 0.5 * kit.noise1(t * (1.1 + 0.5 / f.b) + 5.3 * i, 17 + i)), drum = 0;
+          if (eo >= 1 && t < AIM) ROLLS.forEach((R, ri) => {
+            if (!f.drums[ri]) return;
             const at = R + f.rank * TAP + (f.sd === SIDES[1] ? 0.03 : 0);
+            drum = Math.max(drum, kit.smooth(at - 0.3, at - 0.2, t) * (1 - kit.smooth(at + 0.07, at + 0.2, t)));
             // a slow rise, then down on the door: quickly on the first two rolls, and on the last the
             // bottom four slam down in a frame each
             const slam = R === ROLLS[2] && f.sd === SIDES[1];
             up = Math.max(up, kit.smooth(at - 0.2, at - 0.03, t) * (t < at ? 1 : 1 - (slam ? M.snap(t, at, 0.03, 1) : kit.smooth(at, at + 0.07, t))));
-            if (cue && crossed(at) && (slam || (R !== ROLLS[2] && f.sd === SIDES[0] && f.rank % 2 === 0 && f.rank < (R === ROLLS[0] ? 4 : 1)))) cue('tick', { p: P[NS], strength: (slam ? 0.3 : 0.22) + 0.06 * f.b, bulk: 0.12 });
+            if (cue && crossed(at) && (slam || (f.sd === SIDES[0] && f.rank <= 2))) cue('tick', { p: P[NS], strength: (slam ? 0.3 : 0.22) + 0.06 * f.b, bulk: 0.12 });
+          });
+          if (lay > 0) {
+            // the scratch: the tip drags back along the door and the knuckle behind it rises, then it
+            // pushes out flat again; not while this finger drums
+            const u = (t * f.scr + f.scp) % 1;
+            const pull = lay * (1 - drum) * (u < 0.7 ? u / 0.7 : 1 - M.ease.lunge((u - 0.7) / 0.3));
+            if (pull > 0) {
+              v.subVectors(P[3], P[5]); v.z = 0;
+              const T = Q[5].copy(P[5]).addScaledVector(v.normalize(), 0.055 * pull * f.b);
+              const la = P[3].distanceTo(P[4]), lb = P[4].distanceTo(P[5]);
+              d.subVectors(T, P[3]); const c = Math.min(d.length(), la + lb - 1e-4); d.normalize();
+              const x = (la * la - lb * lb + c * c) / (2 * c), h = Math.sqrt(Math.max(0, la * la - x * x));
+              n.subVectors(P[4], P[3]); n.addScaledVector(d, -n.dot(d)).normalize();
+              P[4].copy(P[3]).addScaledVector(d, x).addScaledVector(n, h);
+              P[5].copy(T);
+            }
           }
-          // attention: the tips rear up and point at the viewer, all at once, then drop for the pull back
-          const aim = (M.snap(t, AIM, 0.08, 3) - M.snap(t, DROP, 0.06, 2)) * (er > 0 ? 0 : 1);
+          // the sweep across the door, the tip leading the knuckle behind it; the whole finger drifting
+          // along the opening once it is laid out, slow and late towards the root, and riding the palm's
+          // heave while it is still in it, all together so the stubs never roll over each other; the
+          // corner finger leaning off. All of it stops dead while the tips point.
+          const lean = f.lean * eo * (1 - er);
+          const laid = kit.smooth(0, 0.4, t - f.out - f.dOut);
+          const drift = kit.smooth(0.05, 0.3, t) * (1 - kit.smooth(AIM - 0.1, AIM, t) * (1 - kit.smooth(DROP, DROP + 0.2, t))) * (1 - kit.smooth(f.ret - 0.3, f.ret, t));
+          for (let k = 1; k <= NS; k++) {
+            const wk = [0, 0, 0, 0.25, 0.65, 1][k], wb = [0, 0.45, 0.7, 0.85, 0.95, 1][k], wl = [0, 0, 0.3, 0.6, 0.85, 1][k];
+            const sw = lay * f.swA * Math.sin((t - 0.09 * (NS - k)) * f.sw * 4 + f.swp);
+            const tb = t - 0.14 * (NS - k);
+            const body = drift * 0.024 * (Math.sin(tb * f.br * 4 + f.bp) + 0.6 * Math.sin(tb * f.br * 6.9 + 2 * f.bp));
+            P[k].addScaledVector(f.sd.e, wk * sw + wb * body * laid + wl * lean).addScaledVector(pd, wb * (1 - laid));
+          }
+          // attention: the tips rear up and point at the viewer, all within two frames, then drop for the pull back
+          const aim = (M.snap(t, AIM + (i % 3) / 60, 0.08, 3) - M.snap(t, DROP + ((i + 1) % 3) / 60, 0.06, 2)) * (er > 0 ? 0 : 1);
           const tgt = aim > 0 ? aimAt : cam;
           if (up > 0 || aim > 0) {
             Q[3].copy(P[3]);
@@ -273,8 +324,8 @@ export default {
           write(i, f, P, 0);
 
           if (cue) {
-            if (crossed(f.out + 0.001) && ordOut.indexOf(i) % 3 === 0) cue('tick', { p: P[NS], strength: 0.2, bulk: 0.1 * f.b });
-            if (crossed(f.out + f.dOut)) cue('tick', { p: P[NS], strength: 0.3, bulk: 0.15 * f.b });
+            if (crossed(f.out + 0.001) && ordOut.indexOf(i) === 0) cue('tick', { p: P[NS], strength: 0.2, bulk: 0.1 * f.b });
+            if (crossed(f.out + f.dOut) && ordOut.indexOf(i) % 3 !== 2) cue('tick', { p: P[NS], strength: 0.3, bulk: 0.15 * f.b });
             if (crossed(f.ret + f.dRet) && ordIn.indexOf(i) === NF - 1) cue('wet', { p: palm.position, strength: 0.35, bulk: 0.3 });
           }
         });
