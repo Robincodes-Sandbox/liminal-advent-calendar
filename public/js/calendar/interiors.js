@@ -1254,6 +1254,44 @@ const BEYOND = {
     });
   },
 
+  /** Day 3, the bouquet's: no room, a green fog going back further than the box, and somewhere in it,
+   * up and to the left behind the bouquet, a light, green and strong enough to shine out of the door (Robin,
+   * 2026-12-05: "a strange green foggy space with a sort of internal light ... like there's a sort of
+   * green light shining out"). The fog is marched along each ray in a few growing steps: two layers of
+   * noise drifting slowly, lit by how near each step is to the light; the light itself shows as a core
+   * and a halo, dimmed by the fog in front of it. Traced, so it moves as you lean. */
+  greenfog(ctx, { at = [-0.18, 0.16, 0.55], steps = 10 } = {}) {
+    const S = Math.min(ctx.W, ctx.H);
+    // the light, in metres: a fraction of the opening across and up, `at[2]` openings back from the tray's back
+    const L = vec3(at[0] * ctx.W, at[1] * ctx.H, ctx.zb - at[2] * S);
+    const DEEP = color('#020805'), MOSS = color('#0E2A16'), GLOW = color('#7DFF8E'), CORE = color('#D8FFD0');
+    return portalCard(ctx, ({ C, D, R }) => {
+      const P0 = C.add(D);                            // the fragment, where the ray enters the space
+      const drift = vec3(time.mul(0.011), time.mul(0.017), time.mul(-0.009));
+      let col = vec3(0), T = float(1), t = float(0);
+      for (let i = 0; i < steps; i++) {
+        const ds = 0.05 * S * 1.32 ** i;
+        t = t.add(ds);
+        const p = P0.add(R.mul(t)).div(S);
+        const n = noise(p.mul(1.7).add(drift)).mul(0.65).add(noise(p.mul(4.3).sub(drift.mul(2.2))).mul(0.35));
+        // (wisps: thin where the noise is low, thick in its folds, never quite clear)
+        const dens = smoothstep(0.05, 0.6, n).pow(1.6).mul(1.4).add(0.04);
+        const q = P0.add(R.mul(t)).sub(L).div(S);
+        const lit = float(1).div(float(1).add(dot(q, q).mul(5)));
+        const a = dens.mul(ds / S).mul(1.9);
+        col = col.add(mix(MOSS, GLOW, lit).mul(lit.mul(5).add(0.1)).mul(a).mul(T));
+        T = T.mul(exp(a.negate()));
+      }
+      // the light seen straight on: how close the ray passes to it, and how much fog lies in front
+      const toL = L.sub(P0), along = dot(toL, R).max(0), miss = length(toL.sub(R.mul(along))).div(S);
+      const core = exp(miss.div(0.05).negate()).mul(5), halo = exp(miss.div(0.18).negate()).mul(1.4).add(exp(miss.div(0.7).negate()).mul(0.35));
+      const shine = smoothstep(0, 0.2 * S, along);
+      col = col.add(CORE.mul(core).add(GLOW.mul(halo)).mul(T.mul(0.6).add(0.4)).mul(shine));
+      col = col.add(DEEP.mul(T));
+      return { col: col.mul(ctx.lamp.mul(0.3).add(0.7)), far: float(1) };
+    });
+  },
+
   /** Day 24, the last door: a small room, and across it a wall with a doorway in it (the horror hangs
    * its door there), and beyond the doorway nothing but black space. Far off in it, centred behind
    * the doorway, thin rings of light turn on held frames, each its own way, their notches ticking
@@ -1413,7 +1451,7 @@ const pow09 = (seg) => float(0.9).pow(seg);
 export const INTERIORS = {
   1: { kind: 'dressed', surface: ['tiles', { waterY: 0.36, tileHex: '#9C9886' }], props: [['water', { level: 0.36, glass: true, inset: 0.3 }], ['pipe', { side: 1, high: 0.16, r: 0.045, down: 0.75 }], ['bulb', { x: 0.62, z: 0.55, cord: 0.55 }]] },
   2: { kind: 'dressed', surface: ['plaster', {}], props: [['jars', { x: 0.5, y: -0.24, count: 6, width: 0.62 }], ['pipe', { side: -1, high: 0.08, r: 0.028, down: 0.6 }]] },
-  3: { kind: 'dressed', surface: ['wallpaper', {}], props: [['picture', { x: -0.12, y: 0.06 }], ['chair', { x: 0.21, z: 0.42, size: 0.34, turn: -0.6 }]] },
+  3: { kind: 'beyond', space: ['greenfog', {}] },
   4: { kind: 'dressed', surface: ['wallpaper', { paperHex: '#5D3A36', motifHex: '#7F6A55', seed: 4 }], damage: { holes: 1 }, props: [['picture', { x: 0.24, y: 0.14, tilt: 0.06 }]] },
   5: { kind: 'dressed', surface: ['paint', { lowHex: '#24443A', highHex: '#B3A684', stripeHex: '#7A2620', dado: 0.42, seed: 5 }], props: [['bulb', { x: -0.12, z: 0.4, cord: 0.42 }], ['picture', { x: -0.24, y: 0.17, w: 0.2, h: 0.24, tilt: 0.07 }], ['jars', { x: 0.27, y: 0.1, count: 4, width: 0.3 }], ['chair', { x: -0.3, z: 0.86, size: 0.3, turn: 0.65 }]] },
   6: { kind: 'beyond', space: ['sky', {}] },

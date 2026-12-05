@@ -10,23 +10,34 @@
  * everything stops dead; every head tilts to the same wrong angle in one quick cut, the bud's eye
  * draws its third lid across once, and it holds. Curious, then territorial. As it settles, the stalks
  * coil and draw back in, the petals close and the bud withdraws. Motion: docs/MOTION.md, round 3.
- * Static form: a closed bud on a short stem with one half-lidded eye peering out of its tip.
+ * Round 6 (Robin, 2026-12-05): "it needs to kind of be looking around more", "The flower itself needs to be
+ * jerking left and right a bit", "a little puff of pollen comes out as it opens, and it needs to be a bit more
+ * forceful as it opens ... it shoots out more", "a few little branchlets", and at rest "a few more petals and
+ * kind of rotating". So: eight outer petals and six inner that spring open hard, a puff of pollen as they
+ * go and another shaken off at the dead stop, a lunge that overshoots and snaps back, then the whole flower
+ * snapping left and right on held beats while every eye scans the room together, a beat apart, before the
+ * dead stop and again after the tilt; short branchlets off six stalks.
+ * Static form: a bud on a short stem, its outer petals parted into a loose rosette that turns slowly (in the
+ * shader, so nothing is posed while it rests), with one half-lidded eye peering out of its tip.
  * Woken by the pointer: the bud leans after it and the outer petals part a crack; the eye holds its
  * stare, then in one cut turns to the pointer at the same wrong angle, lid a little wider. */
 import { makeEye } from './eye.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { Fn, uniform, positionLocal, normalLocal, positionPrevious, normalView, positionView, vec3, color, float, cos, sin, abs, dot, normalize } from 'three/tsl';
 
 const STALKS = 11;
-const OUTER = 6, INNER = 5;
+const OUTER = 8, INNER = 6;
 const CP = 12;             // control points per stalk
 const SEG = 40, RAD = 8;   // each stalk's tube
 const SU = 26, SV = 20;    // a petal's grid, base to tip and edge to edge
 const THORNS = 7;
 const LAG = 0.08;          // how late a stalk's thick end is behind its tip, in seconds
+const POLLEN = 56;         // grains in the puffs
+const SPIN = 0.2;          // how fast the resting rosette turns, radians a second
 
 export default {
   name: 'The bouquet',
-  presentFor: 4.4,
+  presentFor: 6.0,
   // a replay starts where the crawling bud passes the static form's place, so it carries on from there
   replayFrom: 0.55,
 
@@ -45,6 +56,13 @@ export default {
     const stalkMat = kit.mat(PALETTE.green, { rough: 0.6, print: 'dots', printScale: 26, under: kit.blend(PALETTE.green, PALETTE.bone, 0.3) });
     const stemMat = kit.mat(PALETTE.greenDark, { rough: 0.66, print: 'rows', printScale: 30, under: kit.blend(PALETTE.greenDark, PALETTE.green, 0.55) });
     const budMat = kit.mat(kit.blend(PALETTE.greenDark, PALETTE.redDark, 0.3), { rough: 0.62, print: 'dots', printScale: 34, side: 'double' });
+    // The green light in the fog behind it (calendar/interiors.js, greenfog) catches every edge: a rim that
+    // stays, dimmer, once the bouquet greys, since the light is the room's, not the creature's.
+    const rimGlow = (k) => {
+      const f = float(1).sub(abs(dot(normalView, normalize(positionView.negate())))).pow(3);
+      return color('#6CF08A').mul(f.mul(k).mul(float(1).sub(kit.uniforms.grey.mul(0.55))));
+    };
+    for (const [m, k] of [[petalOut, 0.55], [petalIn, 0.4], [stalkMat, 0.6], [stemMat, 0.7], [budMat, 0.6]]) m.emissiveNode = m.emissiveNode ? m.emissiveNode.add(rimGlow(k)) : rimGlow(k);
 
     // ---- A petal: a cupped, round-ended blade along +y, its inner face towards +z. Its base is fleshy, a
     // swollen keel down the middle; a midrib runs up it and lateral veins branch off towards the tip and
@@ -89,20 +107,50 @@ export default {
     const outerT = petalTemplate(outerLen, 0.15, 0.9, 0.018), innerT = petalTemplate(innerLen, 0.12, 1.1, 0.014);
     const outer = ringMesh(outerT, OUTER, petalOut), inner = ringMesh(innerT, INNER, petalIn);
     root.add(outer, inner);
+    // The resting rosette turns (Robin, 2026-12-05: "In its inactive state, I want to see a few more petals and
+    // kind of rotating"). A static form is posed once and never again, so the turn is the shader's: both rings
+    // rotate about the bud's axis by `spin`, which only runs while the bouquet rests (spinning.on, set by
+    // update). When it plays again the angle it stopped at is handed to the CPU pose (each petal's place round
+    // the bud), so nothing jumps; when it settles the CPU pose goes back to its own and the shader carries on
+    // from there. Last frame's angle goes to positionPrevious, so TRAA sees the motion.
+    const spinning = { on: false, at: 0 };
+    const spinU = uniform(0).onFrameUpdate(function () {
+      const now = performance.now() / 1000, dt = spinning.at ? Math.min(0.1, now - spinning.at) : 0;
+      spinning.at = now;
+      spinPrev.value = this.value;
+      return spinning.on ? (this.value + dt * SPIN) % (2 * Math.PI) : this.value;
+    });
+    // (while it plays the shader's turn is off and the CPU pose carries the angle instead)
+    const spinPrev = uniform(0), spinAt = uniform(new THREE.Vector3()), spinOn = uniform(0);
+    let spinOff = 0;
+    const turned = (p, a) => { const c = cos(a), sn = sin(a), q = p.sub(spinAt); return vec3(q.x.mul(c).sub(q.y.mul(sn)), q.x.mul(sn).add(q.y.mul(c)), q.z).add(spinAt); };
+    for (const m of [petalOut, petalIn]) {
+      m.positionNode = Fn(() => {
+        const a = spinU.mul(spinOn), c = cos(a), sn = sin(a), n = normalLocal;
+        normalLocal.assign(vec3(n.x.mul(c).sub(n.y.mul(sn)), n.x.mul(sn).add(n.y.mul(c)), n.z));
+        positionPrevious.assign(turned(positionLocal, spinPrev.mul(spinOn)));
+        return turned(positionLocal, a);
+      })();
+    }
     // Each petal opens on its own beat, in one move from the closed bud: the wrap round the bud lets go
     // first, the tip peels back, then the petal swings open from its fleshy base.
     // Closed, the petals make a bud with some form: each swells out from its base and turns in towards
     // the tip, wrapped round the bud (its edges follow the bud's curve, so the ring reads as one rounded
     // body, not a star of blades), narrower than open, alternate petals a layer further out so they
     // overlap like scales, the tips leaving a small mouth at the top for the bud's own eye.
-    const order = [0, 3, 1, 4, 2, 5];
+    // (opening on a quick ripple round the ring, every other petal, then the ones between; springing open
+    // harder and further than before, round 6: "a bit more forceful as it opens")
+    const order = [0, 4, 1, 5, 2, 6, 3, 7], orderIn = [0, 3, 1, 4, 2, 5];
     const petals = [
       ...Array.from({ length: OUTER }, (_, i) => ({ mesh: outer, tpl: outerT, k: i, a: (i / OUTER) * Math.PI * 2 + 0.2, ring: 0.075, L: outerLen, bend: 0.44,
-        closedT: 0.34, mouth: 0.04, layer: i % 2 ? 0.016 : 0, wfC: 0.72, Rb: 0.115, fold: 0.04 * order[i],
-        open: r.range(1.3, 1.4), curl: r.range(0.75, 0.95), at: 0.28 + 0.11 * order[i] + r.range(0, 0.05), dur: r.range(0.8, 0.95), seed: 80 + i })),
+        closedT: 0.34, mouth: 0.04, layer: i % 2 ? 0.016 : 0, wfC: 0.72, Rb: 0.115,
+        open: r.range(1.4, 1.5), curl: r.range(0.8, 1.0), at: 0.3 + 0.075 * order[i] + r.range(0, 0.04), dur: r.range(0.6, 0.7), seed: 80 + i,
+        // at rest: parted into a loose rosette, every petal alike so the ring can turn
+        thS: 0.8, cS: 0.5, clS: 0.3 })),
       ...Array.from({ length: INNER }, (_, i) => ({ mesh: inner, tpl: innerT, k: i, a: ((i + 0.5) / INNER) * Math.PI * 2 + 0.2, ring: 0.05, L: innerLen, bend: 0.24,
-        closedT: 0.2, mouth: 0.03, layer: i % 2 ? 0.01 : 0, wfC: 0.75, Rb: 0.085, fold: 0.3 + 0.03 * order[i],
-        open: r.range(0.95, 1.1), curl: r.range(0.5, 0.62), at: 0.7 + 0.12 * order[i] + r.range(0, 0.05), dur: r.range(0.7, 0.85), seed: 90 + i })),
+        closedT: 0.2, mouth: 0.03, layer: i % 2 ? 0.01 : 0, wfC: 0.75, Rb: 0.085,
+        open: r.range(1.0, 1.15), curl: r.range(0.5, 0.62), at: 0.62 + 0.09 * orderIn[i] + r.range(0, 0.04), dur: r.range(0.55, 0.65), seed: 90 + i,
+        thS: 0.42, cS: 0.25, clS: 0.65 })),
     ];
     for (const p of petals) {
       p.base = new THREE.Vector3(); p.tip = new THREE.Vector3();
@@ -206,7 +254,7 @@ export default {
         m, a, thick, radius, girth: (sv) => radius(sv) * lerp(1, k.gir, smooth(0.15, 0.45, sv)),
         len: i === 0 ? 0.95 : r.range(0.8, 1.3), seed: 31 + i * 7,
         catches: i !== 0 && Math.cos(a) < -0.55,       // the hinge side meets the folded boards
-        darts: i % 4 === 2,                           // these eyes look about before the tilt
+        darts: i % 2 === 0,                           // these keep their slit pupils wide
         spread: i === 0 ? 0.62 : r.range(0.55, 1.0),
         delay: DELAY[i] + (i ? 0.12 * M.hash(i, 17) : 0),   // stalks whose eyes end up side by side come out apart
         T: r.range(0.95, 1.3),                         // how long it takes to unroll
@@ -248,7 +296,22 @@ export default {
     const VS = (SEG + 1) * (RAD + 1);
     const thornGeo = new THREE.ConeGeometry(0.011, 0.034, 6, 1); thornGeo.translate(0, 0.017, 0);
     const TV = thornGeo.attributes.position.count;
-    const NV = STALKS * VS + THORNS * TV;
+    // Branchlets (Robin, 2026-12-05: "a few little branchlets"): short twigs off five of the stalks, each
+    // curving towards its stalk's tip and ending in a small knot, in the same mesh. [stalk, along it, round it]
+    const branchGeo = (() => {
+      const H = 0.07, twig = new THREE.ConeGeometry(0.008, H, 6, 5, true);
+      const bend = (y) => 0.2 * H * (y / H) ** 2;
+      twig.translate(0, H / 2, 0);
+      const tp = twig.attributes.position;
+      for (let x = 0; x < tp.count; x++) tp.setX(x, tp.getX(x) * (1 - 0.55 * tp.getY(x) / H) + bend(tp.getY(x)));
+      const nub = new THREE.SphereGeometry(0.0065, 7, 5); nub.translate(bend(H), H, 0);
+      const m = mergeGeometries([twig, nub]); m.computeVertexNormals();
+      return m;
+    })();
+    const BV = branchGeo.attributes.position.count;
+    const branches = [[1, 0.5, 0.8], [3, 0.42, -1.3], [4, 0.58, 2.3], [5, 0.47, -0.5], [8, 0.4, 1.7], [2, 0.62, 3.0]]
+      .map(([i, u, a], j) => ({ i, u, a, sc: r.range(0.85, 1.2), ph: r.range(0, 6.28), w: 1.6 + 0.5 * j % 3, p0: new THREE.Vector3(), p1: new THREE.Vector3(), k: 0 }));
+    const NV = STALKS * VS + THORNS * TV + branches.length * BV;
     const mg = new THREE.BufferGeometry();
     const mpos = new Float32Array(NV * 3), mnor = new Float32Array(NV * 3), muv = new Float32Array(NV * 2), mund = new Float32Array(NV);
     {
@@ -256,6 +319,8 @@ export default {
       for (let s = 0; s < STALKS; s++) { for (const x of tIdx) idx.push(x + s * VS); muv.set(tuv, s * VS * 2); }
       const ci = thornGeo.index.array, cuv = thornGeo.attributes.uv.array;
       for (let s = 0; s < THORNS; s++) { const o = STALKS * VS + s * TV; for (const x of ci) idx.push(x + o); muv.set(cuv, o * 2); }
+      const bi = branchGeo.index.array, buv = branchGeo.attributes.uv.array;
+      for (let s = 0; s < branches.length; s++) { const o = STALKS * VS + THORNS * TV + s * BV; for (const x of bi) idx.push(x + o); muv.set(buv, o * 2); }
       mg.setIndex(idx);
     }
     mg.setAttribute('position', new THREE.BufferAttribute(mpos, 3).setUsage(THREE.DynamicDrawUsage));
@@ -266,6 +331,20 @@ export default {
     stalkMesh.frustumCulled = false;
     root.add(stalkMesh);
     const thorns = Array.from({ length: THORNS }, (_, j) => ({ u: 0.22 + 0.6 * (j / (THORNS - 1)) + r.range(-0.03, 0.03), a: j * 2.4 + r.range(-0.3, 0.3), s: r.range(0.8, 1.2) }));
+
+    // ---- Pollen (Robin, 2026-12-05: "a little puff of pollen comes out as it opens"): a puff blown out of
+    // the bud's mouth as the first petals spring, and a smaller one shaken off at the dead stop. Each grain
+    // flies out fast, slows in the air, sinks a little and shrinks away. Too small to cast a shadow.
+    const PUFF = 0.34;
+    const pollen = kit.instanced(new THREE.IcosahedronGeometry(0.0085, 0), kit.mat('#F0CF58', { rough: 0.9, emissive: 0.9, glow: '#FFE07A' }), POLLEN);
+    pollen.castShadow = false; pollen.receiveShadow = false; pollen.frustumCulled = false; pollen.visible = false;
+    root.add(pollen);
+    const grains = Array.from({ length: POLLEN }, (_, j) => {
+      const late = j >= 40;
+      return { t0: late ? LUNGE + r.range(0, 0.05) : PUFF + r.range(0, 0.14), sp: r.range(0.45, 1.25) * (late ? 0.6 : 1), life: r.range(1.0, 1.8),
+        sz: r.range(0.55, 1.3), ph: r.range(0, 6.28), dir: new THREE.Vector3(r.range(-0.9, 0.9), r.range(-0.45, 0.85), 1).normalize(),
+        o: null, p: new THREE.Vector3() };
+    });
 
     // ---- Eyes (eye.js): the bud's own at full detail with its third lid, the rest lighter. Lids of the
     // stalks' own green skin.
@@ -285,8 +364,9 @@ export default {
     // Pose one petal: its hinge angle at the base (theta) and how far its tip has peeled back (curl, radians
     // at the tip, growing along it), written into its ring's buffers.
     function placePetal(p, theta, curl, at, cl) {
-      rad.set(Math.cos(p.a), Math.sin(p.a), 0);
-      tang.set(Math.sin(p.a), -Math.cos(p.a), 0);           // -t, so (x, y, z) stays right-handed
+      const pa = p.a + spinOff;
+      rad.set(Math.cos(pa), Math.sin(pa), 0);
+      tang.set(Math.sin(pa), -Math.cos(pa), 0);           // -t, so (x, y, z) stays right-handed
       by.copy(Z).multiplyScalar(Math.cos(theta)).addScaledVector(rad, Math.sin(theta));
       bz.copy(Z).multiplyScalar(Math.sin(theta)).addScaledVector(rad, -Math.cos(theta));
       v.copy(at).addScaledVector(rad, p.ring + cl * p.layer);
@@ -405,11 +485,27 @@ export default {
 
     // the bud at time tb: crawl, lunge and dead stop (jo-ha-kyu), with the body's heave on top
     // (jo-ha-kyu with the crawl carried on under the break, so the bud never sags to a halt before it lunges)
-    const jhk = (x) => { x = clamp01(x); if (x < 0.55) return 0.2 * (x / 0.55); const k = (x - 0.55) / 0.45; return 0.2 + 0.1636 * k + 0.6364 * k * k * k; };
+    // (round 6, "it shoots out more": the last stretch on a fifth power, so it arrives far faster)
+    const jhk = (x) => { x = clamp01(x); if (x < 0.55) return 0.2 * (x / 0.55); const k = (x - 0.55) / 0.45; return 0.2 + 0.1636 * k + 0.6364 * k ** 5; };
+    // the lunge carries it past where it stops, and it snaps back: a hard, quickly damped spring
+    const overshoot = (x) => (x <= 0 ? 0 : Math.sin(6.283 * 2.4 * x) * Math.exp(-x / 0.11));
+    // Then the whole flower jerks left and right (Robin, 2026-12-05: "The flower itself needs to be jerking
+    // left and right a bit"): held, then snapped to the next place in about three frames, each a different
+    // distance and wait so it never settles into a rhythm. [seconds after the stop, x]
+    // (and twice more once the heads have tilted, before it settles)
+    const JERK = [[0, 0], [0.35, -0.075], [0.95, 0.065], [2.3, -0.06], [3.0, 0.05], [3.6, 0]];
+    // (each one a flinch, not a cut: there in a few frames, a little past, back, and never quite still
+    // between, so it reads as a muscle and not a stepped animation)
+    const flinch = (x) => { if (x <= 0) return 0; const a = x / 0.05, w = 6.283 * 1.6 * x; return 1 - Math.exp(-a) * ((1 + a) * Math.cos(w) + 0.25 * Math.sin(w)); };
+    const jerkAt = (x) => {
+      let v = 0;
+      for (let j = 1; j < JERK.length; j++) v += (JERK[j][1] - JERK[j - 1][1]) * flinch(x - JERK[j][0]);
+      return v;
+    };
     // (tb is on the performance's own clock, already lagged: the freeze stops every part on the same frame)
     function budAt(tb, live, o) {
       const cb = tb, u = tb <= 0 ? 0 : jhk(cb / LUNGE);
-      o.set(0.05, -0.04, lerp(-0.82, 0.42, u));
+      o.set(0.05 + jerkAt(cb - LUNGE), -0.04, lerp(-0.82, 0.42, u) + 0.075 * overshoot(cb - LUNGE));
       o.x += live * 0.03 * (M.heave(cb, 5, 2.3) - 0.5);
       o.y += live * 0.026 * (M.heave(cb, 6, 3.1) - 0.5);
       o.z += live * 0.024 * (M.heave(cb, 7, 2.7) - 0.5);
@@ -661,7 +757,59 @@ export default {
           mnor[(o + x) * 3] = v.x; mnor[(o + x) * 3 + 1] = v.y; mnor[(o + x) * 3 + 2] = v.z;
         }
       }
+      // the branchlets: out from their stalk a fixed way round it, raked towards its tip, swaying a little,
+      // folding flat against the boards like the thorns; nothing until their stalk is well out
+      for (let j = 0; j < branches.length; j++) {
+        const b = branches[j], k = stalks[b.i], o = STALKS * VS + THORNS * TV + j * BV;
+        const sc = k.hid ? 0 : b.sc * smooth(0.35, 0.75, k.grow);
+        if (sc <= 1e-4) {
+          for (let x = 0; x < BV; x++) { mpos[(o + x) * 3] = bud.x; mpos[(o + x) * 3 + 1] = bud.y; mpos[(o + x) * 3 + 2] = bud.z - 0.02; }
+          continue;
+        }
+        const fr = k.m.frameAt(b.u), sw = b.a + 0.25 * Math.sin(b.ph + b.w * nowT) * clamp01(k.grow);
+        od.copy(fr.n).multiplyScalar(Math.cos(sw)).addScaledVector(fr.b, Math.sin(sw)).normalize();
+        g.copy(od).addScaledVector(fr.t, 0.7).normalize();
+        mid.copy(fr.t).addScaledVector(g, -fr.t.dot(g)); if (mid.lengthSq() < 1e-8) mid.copy(fr.n); mid.normalize();
+        // its own x towards the stalk's tip, so it bends that way
+        tw.crossVectors(g, mid); m4.makeBasis(mid, g, tw.negate()); q.setFromRotationMatrix(m4);
+        v.copy(g).multiplyScalar(0.07 * sc).add(fr.p).addScaledVector(od, fr.r * 0.7);
+        tw.copy(v); kit.keepOut(tw, 0.008, 0);
+        const sf = sc * clamp01(1 - tw.distanceTo(v) / 0.03);
+        for (let x = 0; x < BV; x++) {
+          v.set(BP[x * 3] * sf, BP[x * 3 + 1] * sf, BP[x * 3 + 2] * sf).applyQuaternion(q).add(fr.p).addScaledVector(od, fr.r * 0.7);
+          mpos[(o + x) * 3] = v.x; mpos[(o + x) * 3 + 1] = v.y; mpos[(o + x) * 3 + 2] = v.z;
+          v.set(BN[x * 3], BN[x * 3 + 1], BN[x * 3 + 2]).applyQuaternion(q);
+          mnor[(o + x) * 3] = v.x; mnor[(o + x) * 3 + 1] = v.y; mnor[(o + x) * 3 + 2] = v.z;
+        }
+      }
       mg.attributes.position.needsUpdate = true; mg.attributes.normal.needsUpdate = true; mg.attributes.under.needsUpdate = true;
+    }
+    const BP = branchGeo.attributes.position.array, BN = branchGeo.attributes.normal.array;
+
+    // Each grain from where the bud's mouth was when it left: fast out, slowed by the air, sinking, drifting,
+    // shrinking away. A pure function of the bud's time.
+    const pAt = new THREE.Vector3(), pS = new THREE.Vector3(), pQ = new THREE.Quaternion();
+    function writePollen(tb, live, staticPose) {
+      let any = false;
+      for (let j = 0; j < POLLEN; j++) {
+        const gr = grains[j], age = tb - gr.t0;
+        let sz = 0;
+        if (!staticPose && live > 0 && age > 0 && age < gr.life) {
+          budAt(gr.t0, 1, pAt); pAt.z += 0.06;
+          const fly = gr.sp * 0.24 * (1 - Math.exp(-age * 5));
+          pAt.addScaledVector(gr.dir, fly);
+          pAt.x += 0.02 * Math.sin(gr.ph + age * 2.3) * age;
+          pAt.y += -0.05 * age * age + 0.012 * Math.sin(gr.ph * 1.7 + age * 3.1);
+          kit.keepOut(pAt, 0.01, 0);
+          sz = gr.sz * smooth(0, 0.03, age) * (1 - smooth(gr.life * 0.45, gr.life, age)) * live;
+        }
+        if (sz > 1e-3) any = true; else pAt.copy(bud);
+        pS.setScalar(Math.max(sz, 1e-4));
+        m4.compose(pAt, pQ, pS);
+        pollen.setMatrixAt(j, m4);
+      }
+      pollen.visible = any;
+      pollen.instanceMatrix.needsUpdate = true;
     }
 
     // An eye on its stalk tip: the head (the eye and its lids) turns between the stalk's own direction and
@@ -679,7 +827,20 @@ export default {
     const GZ = [0, 0];
     // a glance smeared over six frames, for the eyes that look about
     const GW = [6, 5, 4, 3, 2, 1];
-    const glanceS = (t, seed) => { let s = 0; for (let j = 0; j < 6; j++) s += GW[j] * M.glance(t - j / 60, seed, { every: 0.8 }); return s / 21; };
+    // Round 6 again (Robin, 2026-12-05, second note: "still not looking around enough", "it looks a bit too
+    // random"): the eyes look about together, the way a flock does, not each on its own dice. One scan of the
+    // room, held on each place and snapped to the next in a few frames; every stalk follows it a beat behind
+    // its neighbour, so the turn ripples through the bouquet. Before the dead stop, and again after the tilt.
+    // [clock seconds, yaw, pitch]
+    const SCAN = [[0, 0, 0], [0.7, 0.55, 0.1], [1.15, -0.6, 0.3], [1.55, 0.3, -0.35], [1.95, -0.5, -0.05], [2.35, 0.65, 0.3], [2.72, 0, 0],
+      [3.45, -0.7, 0.15], [3.95, 0.55, -0.25], [4.5, -0.3, 0.35], [5.05, 0.6, 0.05], [5.6, 0, 0]];
+    const SC = [0, 0];
+    const scanAt = (x) => {
+      SC[0] = 0; SC[1] = 0;
+      for (let j = 1; j < SCAN.length; j++) { const k = smooth(0, 0.07, x - SCAN[j][0]); SC[0] += (SCAN[j][1] - SCAN[j - 1][1]) * k; SC[1] += (SCAN[j][2] - SCAN[j - 1][2]) * k; }
+      return SC;
+    };
+    const glanceS = (t, seed) => { let s = 0; for (let j = 0; j < 6; j++) s += GW[j] * M.glance(t - j / 60, seed, { every: 0.6 }); return s / 21; };
 
     let probe = {};
     const PROBE = {};
@@ -739,6 +900,9 @@ export default {
           P.at.copy(lastPull.at); P.yaw = lastPull.yaw; P.pitch = lastPull.pitch; P.roll = lastPull.roll;
         }
         const t = staticPose ? 0 : s.t, ct = clock(t);
+        nowT = t;
+        // the rosette turns only at rest; while it plays, the CPU pose holds the angle it stopped at
+        spinning.on = staticPose; spinOn.value = staticPose ? 1 : 0; spinOff = staticPose ? 0 : spinU.value;
         // every head tilts to the same wrong angle at once, in a few quick frames
         const tilt = smooth(0, 1, (t - TILT) / 0.035) * live;
 
@@ -746,6 +910,8 @@ export default {
         const tb = ct - LAG, out = budAt(tb, live, bud);
         budAt(tb - 1 / 60, live, budIn);
         budBase.position.copy(bud);
+        spinAt.value.copy(bud);
+        writePollen(tb, live, staticPose);
         // the stem, later still towards its root
         const s3 = tb - 0.03, s2 = tb - 0.06, s1 = tb - 0.09;
         stemPts[0].set(0, -0.12, back + 0.03);
@@ -769,8 +935,8 @@ export default {
         // yanked. In the settle (live going to 0) every one folds back up into the closed bud.
         for (let j = 0; j < petals.length; j++) {
           const p = petals[j], tp = (p.mesh === outer ? tb : tb - 1 / 60), cp = tp;
-          const h = spring(cp - p.at - 0.08, 4.4 / p.dur, 0.62);
-          const c = spring(cp - p.at, 5.6 / p.dur, 0.55);
+          const h = spring(cp - p.at - 0.06, 5.2 / p.dur, 0.42);
+          const c = spring(cp - p.at, 6 / p.dur, 0.48);
           const wx = clamp01((cp - p.at + 0.06) / 0.34), wr = 1 - wx * wx * (3 - 2 * wx);
           const br = 0.035 * (M.heave(cp, p.seed, 2.2) - 0.5) * (0.4 + 0.6 * clamp01(h * 2));
           const near = stalks[p.near];
@@ -778,8 +944,10 @@ export default {
           const wk = pull && p.mesh === outer ? 0.2 * pull.wake : 0;
           // (the settle folds the inner ring a beat behind the outer, so the bud closes from the outside in)
           const lv = p.mesh === outer ? live : Math.min(1, live * 1.25);
-          const th = lerp(p.closedT, p.open, h * lv) + (br + fl) * lv + wk, cu = lerp(p.closedC, p.curl, c * lv) + 0.4 * wk;
-          const at = p.mesh === outer ? bud : budIn, cl = lerp(1, wr, lv) * (1 - wk);
+          // (from the resting rosette, which a replay starts on and the settle ends on)
+          const th = lerp(p.thS, lerp(p.closedT, p.open, h) + br + fl, lv) + wk;
+          const cu = lerp(lerp(p.closedC, p.curl, p.cS), lerp(p.closedC, p.curl, c), lv) + 0.4 * wk;
+          const at = p.mesh === outer ? bud : budIn, cl = lerp(p.clS, wr, lv) * (1 - wk);
           placePetal(p, th, cu, at, cl);
           // (a petal opening against a board, as the bud comes past the open door, opens only as far as it lets it)
           if (live > 0 && petalInto(p) > 1e-4) {
@@ -851,6 +1019,13 @@ export default {
           charGaze(k, i, ct);
           const look = (i === 0 ? smooth(0, 1, (t - 0.12) / 0.14) : 1) * live * (1 - CG[2]);
           d.copy(k.dir).multiplyScalar(1 - 0.7 * look).addScaledVector(g, 0.7 * look);
+          // the ones that look about turn their heads with it, not only their eyes (round 6: "it needs to kind of
+          // be looking around more"), until everything stops dead before the tilt
+          const mt = ct - LAG;
+          const dart = (i === 0 ? 0.5 * smooth(0.3, 0.45, t) : smooth(k.delay + 0.2, k.delay + 0.4, t)) * (1 - smooth(2.8, 2.95, ct) + smooth(TILT + 0.3, TILT + 0.45, t)) * live;
+          const sc = scanAt(mt - 0.035 * ((i * 3) % STALKS));
+          const sy = sc[0] + 0.12 * glanceS(mt, k.seed + 7), sp = sc[1] + 0.08 * glanceS(mt, k.seed + 57);
+          if (dart > 0) d.normalize().addScaledVector(vR, 0.55 * sy * dart).addScaledVector(vU, 0.35 * sp * dart);
           if (d.lengthSq() < 1e-6) d.copy(g);
           let roll = 0.62 * tilt + CG[1] * live;
           if (pull && i === 0) roll = lerp(roll, pull.roll, pull.w);
@@ -859,13 +1034,9 @@ export default {
           // the globe: on the viewer (or the pointer), with a staring eye's drift; a few look about
           gazeOf(e, g, GZ);
           let yaw = Math.max(-0.6, Math.min(0.6, GZ[0])) * look, pitch = Math.max(-0.45, Math.min(0.45, GZ[1])) * look;
-          const mt = ct - LAG;
           yaw += CG[0] * live;
           yaw += 0.02 * M.fixate(mt, k.seed) * live; pitch += 0.015 * M.fixate(mt, k.seed + 3) * live;
-          if (k.darts && t > k.delay + 0.6) {
-            const off = 1 - smooth(2.8, 2.95, ct);
-            yaw += 0.35 * glanceS(mt, k.seed) * off * live; pitch += 0.2 * glanceS(mt, k.seed + 50) * off * live;
-          }
+          if (dart > 0) { yaw += 0.45 * sy * dart; pitch += 0.3 * sp * dart; }
           if (pull && i === 0) { yaw = lerp(yaw, pull.yaw, pull.w); pitch = lerp(pitch, pull.pitch, pull.w); }
           e.setGaze(yaw, pitch);
           // heavy lids, never blinking; the bud's eye opens a little as it wakes
