@@ -477,3 +477,19 @@ calendar on that door.
   in words. Smooth designed curves are the default and held frames are accents; a moving hold is
   allowed as a micro layer of 0.5 to 2% of a limb's length; 3 to 10 snaps a performance, each cued, and
   any other fast move goes as a smear over two or three frames. No check changed.
+- 2026-12-05, round 3, day 2 (`tools/motion/out/day02/r3-07`, video beside it): 26 of 26, from 21 of 26
+  (`r3-00-before`). G1 passes: 5 surges, 4 stalls, sizes x3.65, 92% of the growth in surges, R² 0.91
+  (was 1 surge, 0 stalls, R² 0.94). J1 0.14 (was 0.68), J2 0.28 (was 1.08), S15 82%, S8 8 frames.
+  Growth is five pushes (`PUSH`: start, length, share, lobe ball, front shove) on a Beta(3,2) curve,
+  so each lands late and stops short, with stalls between; the lip rides a separate front that lurches
+  ahead (Beta(2,4)) and the slump after each push lowers and spreads the mass. Tongues creep out of the
+  lip, catch on the sill edge and swell there, then break over and run down (a gamma-shaped run, tau
+  24 to 29 ms, which is what makes the break a snap); three neck and pinch, the drop falls and the
+  thread springs back. Seven snaps, every one cued (wet on the break, snap on the pinch). Bubbles rise
+  under the skin, swell as a dome and burst in ragged holes over 3 to 6 frames, leaving a crater (a
+  negative ball) that relaxes; big ones slow and rare, small ones quick. Counterpoint came from three
+  things: the eyes open in the stalls between pushes, the bubbles that swell during a push sit on the
+  calm right-hand balls (the left side shoulders into the folded door and carries the mass's accents),
+  and each eye lags the skin under it (`dragOf`, a critically damped look back over half a second,
+  so it is still a pure function of the clock). Clip and wake 0 hits, wake max difference 0, contact
+  errors 0. Day 2 alone: about 20k tris and 7 draws at most, update mean 0.9 ms, p95 1.2 ms.

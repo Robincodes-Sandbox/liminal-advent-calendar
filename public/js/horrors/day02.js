@@ -304,8 +304,8 @@ export default {
     // few frames later and the crater left in the skin relaxes. Small ones quick and often, big ones slow
     // and rare, on no beat. [bursts at (mass time), big, body ball, angle round it, lift]
     const BUBBLES = [
-      [0.98, 0, 6, 0.4, 0.75], [1.36, 0, 5, -0.6, 0.6], [1.9, 1, 0, 0.15, 0.55], [2.08, 0, 2, 0.8, 0.5],
-      [2.41, 0, 1, -0.5, 0.65], [3.22, 1, 2, -0.3, 0.7], [3.5, 0, 6, -0.2, 0.8], [3.86, 0, 0, 0.9, 0.4],
+      [0.98, 0, 6, 0.4, 0.75], [1.36, 0, 4, 0.2, 0.6], [1.9, 1, 2, 0.9, 0.5], [2.08, 0, 6, -0.4, 0.6],
+      [2.41, 0, 12, 0.3, 0.65], [3.22, 1, 2, -0.3, 0.7], [3.5, 0, 6, -0.2, 0.8], [3.86, 0, 0, 0.9, 0.4],
       [4.32, 1, 1, 0.3, 0.6], [4.6, 0, 5, 0.5, 0.7], [4.72, 0, 4, -0.3, 0.6],
     ].map(([tb, big, ball, ang, lift], i) => {
       const rise = big ? 0.55 : 0.26, swell = big ? 0.95 : 0.36;
@@ -380,11 +380,11 @@ export default {
     for (const m of [iris, slit, rim]) { m.frustumCulled = false; root.add(m); }
     // where each surfaces: a body ball and a direction out of it
     const eyes = [
-      { b: 0, dir: [0.05, 0.6, 0.8], open: 0.4 }, { b: 2, dir: [0.1, 0.4, 0.9], open: 1.05 },
-      { b: 1, dir: [-0.3, 0.45, 0.85], open: 1.3 }, { b: 6, dir: [0.2, 0.8, 0.5], open: 1.62 },
-      { b: 5, dir: [-0.25, 0.8, 0.5], open: 1.95 }, { b: 3, dir: [0.35, 0.55, 0.75], open: 2.3 },
-      { b: 4, dir: [0.55, 0.3, 0.8], open: 3.1 }, { b: 10, dir: [0.15, 0.35, 1], open: 2.45 },
-      { b: 11, dir: [-0.1, 0.4, 1], open: 3.62 },
+      { b: 0, dir: [0.05, 0.6, 0.8], open: 1.56 }, { b: 2, dir: [0.1, 0.4, 0.9], open: 0.68 },
+      { b: 1, dir: [-0.3, 0.45, 0.85], open: 3.02 }, { b: 6, dir: [0.2, 0.8, 0.5], open: 1.6 },
+      { b: 5, dir: [-0.25, 0.8, 0.5], open: 2.04 }, { b: 3, dir: [0.35, 0.55, 0.75], open: 3.2 },
+      { b: 4, dir: [0.55, 0.3, 0.8], open: 3.84 }, { b: 10, dir: [0.15, 0.35, 1], open: 3.08 },
+      { b: 11, dir: [-0.1, 0.4, 1], open: 3.94 },
     ].map((e, i) => ({ ...e, dir: new THREE.Vector3(...e.dir).normalize(), drift: [1.7 + 0.9 * M.hash(i, 140), M.hash(i, 141), 2.1 + 0.9 * M.hash(i, 142), M.hash(i, 143)] }));
 
     // scratch
@@ -583,7 +583,7 @@ export default {
         // the first eye never closes: it stays open in the puddle, grey, still looking out
         for (let i = 0; i < EYES; i++) {
           const e = eyes[i], keep = i === 0, second = woke && i === 1;
-          const rise = sm((mt - e.open + 0.3) / 0.6);
+          const rise = sm((mt - e.open + 0.12) / 0.42);
           let up = keep ? lerp(rise, 1, k) : rise * (1 - sm(k / 0.35));
           if (second) up = 0.85 * kit.smooth(0.45, 1, woke.wake);
           // each eye drifts slowly over the skin as the mass under it heaves
