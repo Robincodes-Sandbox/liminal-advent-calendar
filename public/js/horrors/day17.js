@@ -102,6 +102,8 @@ function makeStrands(kit, material, count, rings, radial) {
 export default {
   name: 'The diver',
   presentFor: 4.4,
+  // a replay starts from the clicked form: the hose's three pulls run backwards and it is crawling by the reach
+  replayFrom: 1.0,
 
   build(kit) {
     const { THREE, PALETTE, clamp01, lerp, cavity, motion: M } = kit;
@@ -280,14 +282,40 @@ export default {
     // ---- sound: a cue the frame a pose changes, never in the static pose or a wake
     let prevZ = -1, prevT = -1, prevK = -1, now = 0, lastName = '', lastAt = -1, lastTick = -1;
     const prevTap = new Float32Array(LEGS);
+    const said = [];   // cue times in the last second: at most 7, snaps always heard
     function say(name, o) {
       if (name !== 'scrape' && name === lastName && now === lastAt) return;
       if (name === 'tick') { if (now - lastTick < 0.14 && now >= lastTick) return; lastTick = now; }
+      if (name !== 'scrape') {
+        while (said.length && (said[0] > now || now - said[0] >= 1)) said.shift();
+        if (said.length >= (name === 'snap' ? 7 : 6)) return;
+        said.push(now);
+      }
       lastName = name; lastAt = now;
       kit.cue(name, o);
     }
 
-    let woke = null;
+    let woke = null, heldWoke = null;
+    // the pointer while it performs: a held aim point, re-aimed in a three-frame cut once it has moved and the
+    // hold is up (as day 1); the eyes look at it instead of you
+    const aimA = new THREE.Vector3(), aimB = new THREE.Vector3(), aimTo = new THREE.Vector3(), aimNow = new THREE.Vector3();
+    const pAim = { at: -1e9, hold: 0, t: -1e9, n: 0, w0: 0, w1: 0 };
+    function pointerAim(s, t) {
+      if (t < pAim.t) { pAim.at = -1e9; pAim.w0 = pAim.w1 = 0; }
+      pAim.t = t;
+      const p = s.pointerNow;
+      if (p) aimTo.set(p.x, p.y, Math.max(p.z, 0) + 0.3); else aimTo.copy(aimB);
+      const want = p ? 1 : 0;
+      const kk = Math.min(1, Math.floor(Math.max(0, t - pAim.at) * 60 + 1e-6) / 3);
+      const far = (p ? aimTo.distanceTo(aimB) : 0) + Math.abs(want - pAim.w1);
+      if (far > 0.05 && (t - pAim.at > pAim.hold || (!p && pAim.w1 > 0.5))) {
+        aimA.lerpVectors(aimA, aimB, kk); pAim.w0 = lerp(pAim.w0, pAim.w1, kk);
+        aimB.copy(aimTo); pAim.w1 = want; pAim.at = t; pAim.n++; pAim.hold = 0.28 + 0.3 * M.hash(pAim.n, 47);
+      }
+      const k2 = Math.min(1, Math.floor(Math.max(0, t - pAim.at) * 60 + 1e-6) / 3);
+      return { w: lerp(pAim.w0, pAim.w1, k2), p: aimNow.lerpVectors(aimA, aimB, k2) };
+    }
+    const lwS = new THREE.Vector3();
     const aimF = kit.follow({ hold: 0.5, cut: 0.7, rate: 0.9 });
     const g = new THREE.Vector3();
     const ANCHOR = new THREE.Vector3(0.2, 0.2, -D + T_HOSE + 0.006);
@@ -308,11 +336,15 @@ export default {
     function update(s) {
       const staticPose = s.phase === 'static';
       const t = staticPose ? 0 : s.t;
-      const k = staticPose ? 1 : s.settle;
+      // a replay runs the settle backwards out of the clicked form, the woken look fading with it
+      const fs = staticPose ? 0 : (s.fromStatic || 0);
+      const k = staticPose ? 1 : Math.max(s.settle, fs);
+      if (staticPose) heldWoke = woke ? { yaw: woke.yaw, pitch: woke.pitch } : null;
       const hk = 1 - k;
       const perform = !staticPose && !woke;
       const cue = perform && k < 1 ? say : null;
       const tz = fz(t), th = staticPose ? 0 : fz(t - LAG);
+      const aim = perform ? pointerAim(s, tz) : null;
       now = t;
       if (t < prevT) { prevZ = -1; prevT = -1; prevK = -1; prevTap.fill(0); }
       const crossed = (at) => prevZ >= 0 && prevZ < at && tz >= at;
@@ -413,7 +445,7 @@ export default {
         // contact: the feet land, the probe raps, the trailing tip drags
         if (footDown) { cue?.('tick', { p: pts[RINGS - 1], strength: 0.14, bulk: 0.2 }); room?.touch(pts[RINGS - 1], 0.4, st.rad[RINGS - 1]); }
         if (role === 'probe') {
-          if (tapK > 0.92 && prevTap[i] <= 0.92) cue?.('thud', { p: pts[RINGS - 1], strength: 0.3, bulk: 0.1 });
+          if (tapK > 0.5 && prevTap[i] <= 0.5) cue?.('thud', { p: pts[RINGS - 1], strength: 0.3, bulk: 0.1 });
           if (perform) prevTap[i] = tapK;
         }
         if (role === 'flap' && room && pts[RINGS - 1].y < FLOOR + st.rad[RINGS - 1] + 0.004) room.touch(pts[RINGS - 1], 0.25, st.rad[RINGS - 1]);
@@ -477,13 +509,19 @@ export default {
         glass.setMatrixAt(i, m4.compose(lv.copy(dir).multiplyScalar(s0), portQ[i], sc.set(r * 0.96, r * 0.96, open > 0.6 ? 0 : r * 0.22)));
         eyeC[i].copy(ec).multiplyScalar(H.R).applyQuaternion(H.q).add(H.c);
         // where it looks, in the helmet's frame, never further than the glass allows
-        if (staticPose || woke) {
-          lw.copy(LOOK_STATIC);
-          if (woke) lw.applyEuler(eul.set(-woke.pitch, woke.yaw, 0, 'YXZ'));
+        const wk = woke || (fs > 0 ? heldWoke : null);
+        if (staticPose || woke || fs > 0) {
+          lwS.copy(LOOK_STATIC);
+          if (wk) lwS.applyEuler(eul.set(-wk.pitch * (woke ? 1 : fs), wk.yaw * (woke ? 1 : fs), 0, 'YXZ'));
+          lwS.applyQuaternion(qi);
+        }
+        if (staticPose || woke) lw.copy(lwS);
+        else {
+          lw.copy(camLocal).sub(eyeC[i]).normalize();
+          if (aim && aim.w > 0) lw.lerp(lv.copy(aim.p).sub(eyeC[i]).normalize(), aim.w).normalize();
           lw.applyQuaternion(qi);
-        } else {
-          lw.copy(camLocal).sub(eyeC[i]).normalize().applyQuaternion(qi);
           if (i === LATE) { lv.copy(AWAY_L).normalize(); lw.lerp(lv, 1 - M.snap(tz, LATE_TURN, 0.08, 3)).normalize(); }
+          if (fs > 0) lw.lerp(lwS, fs).normalize();
         }
         clampTo(dir, lw, 0.42);
         lookQ(lw, ql);
@@ -508,9 +546,11 @@ export default {
         if (crossed(LATE_IN)) cue('wet', { p: eyeC[LATE], strength: 0.3, bulk: 0.08 });
         if (crossed(LATE_TURN)) cue('tick', { p: eyeC[LATE], strength: 0.28, bulk: 0.05 });
         for (const Y of YANK) if (crossed(Y)) { cue('snap', { p: hose.strands[0].pts[20], strength: 0.5, bulk: 0.35 }); cue('creak', { p: H.c, strength: 0.4, bulk: 0.6 }); }
+        // the yank reaches the near end of the hose a moment later
+        for (const Y of YANK) if (crossed(Y + 0.15)) cue('tick', { p: hose.strands[0].pts[8], strength: 0.3, bulk: 0.3 });
         if (crossedK(0.03)) cue('wet', { p: H.c, strength: 0.3, bulk: 0.15 });
         for (let i = 0; i < 3; i++) if (crossedK(0.12 + 0.8 * i / 3)) cue('creak', { p: hose.strands[0].pts[30], strength: 0.3, bulk: 0.5 });
-        if (k > 0.12 && k < 0.94) cue('scrape', { p: H.c, strength: 0.2, bulk: 0.5 });
+        if (fs === 0 && k > 0.12 && k < 0.94) cue('scrape', { p: H.c, strength: 0.2, bulk: 0.5 });
       }
       if (perform) { prevZ = tz; prevT = t; prevK = k; }
     }
