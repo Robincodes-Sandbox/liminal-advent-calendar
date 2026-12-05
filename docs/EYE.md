@@ -1,6 +1,6 @@
 # The eye
 
-`public/js/horrors/eye.js` exports `makeEye(kit, opts)`, the eye every horror with one shares: day 1's knot now, and later day 6's moth spots, day 13's rings and day 24's void. The lab is `public/lab/eye.html` (https://liminal-advent-calendar.projects.localhost/lab/eye.html). It uses the real pipeline and lights, with sliders for lids, pupil, membrane, eyeshine, grey and aim, a pupil-shape picker, a close-up view and an in-scene-size view. Ticket: liminal-advent-calendar#26.
+`public/js/horrors/eye.js` exports `makeEye(kit, opts)`, the eye every horror with one shares: day 1's knot and day 13's middle eye now, and later day 6's moth spots and day 24's void. The lab is `public/lab/eye.html` (https://liminal-advent-calendar.projects.localhost/lab/eye.html). It uses the real pipeline and lights, with sliders for lids, pupil, membrane, eyeshine, grey and aim, a pupil-shape picker, a close-up view and an in-scene-size view. Ticket: liminal-advent-calendar#26.
 
 ## What it is made of
 
@@ -101,7 +101,8 @@ What it shows:
 - **Iris colour:** still the house amber and fairly saturated. A duller, browner base with the amber only in the inner zone would read more like an animal's eye.
 - **Eyeshine in the lab:** under the torch it reads olive and flat. It could use more depth falloff across the pupil.
 - **Lashes:** none. The lash line is only a darker edge.
-- **Other days:** 6, 13 and 24 have not adopted it. For day 13's rings, use `detail: 0.5`; consider an instanced variant if the count is high.
+- **Day 13:** the middle eye uses it (full detail, round pupil, lids in the rings' lid colour), at +4 draws and +23k triangles. The 56 rim eyes stay instanced: as separate `makeEye`s they would be about 110 more draws and 56 sets of uniforms. They need an instanced variant: one globe and one lid mesh with per-instance gaze, lids and pupil in instance attributes.
+- **Day 6 and day 24:** not adopted. Day 6 was being worked on by the days 2 to 7 agent (liminal-advent-calendar#22, commits within the hour); day 24 belongs to the days 20 to 24 agent (liminal-advent-calendar#25).
 
 ## Research read
 
