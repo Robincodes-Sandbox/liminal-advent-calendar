@@ -20,7 +20,7 @@
 import {
   vec2, vec3, vec4, float, mix, smoothstep, step, max, min, abs, length, normalize, dot, pow, sqrt, clamp,
   fwidth, refract, positionLocal, modelWorldMatrixInverse, cameraPosition, mx_noise_float, uniform, uv, color,
-  luminance, select,
+  luminance, select, attribute, sin, cross, sign, normalView, positionView, faceDirection,
 } from 'three/tsl';
 
 const IOR = 1.336;   // aqueous humour; the cornea's own index barely bends it more
@@ -127,7 +127,8 @@ export function makeEye(kit, o = {}) {
 
     // the pupil as a distance in iris units (negative inside), its edge a little ragged
     const dl = U.pupil;
-    const ragged = n3(vec3(dir.mul(2.6), s)).mul(0.022).add(n3(vec3(dir.mul(7), s.add(3))).mul(0.008));
+    // noise on P, not on the angle: a slit passes close to the centre, where the angle swings wildly
+    const ragged = n3(vec3(P.mul(3.5), s)).mul(0.02).add(n3(vec3(P.mul(11), s.add(3))).mul(0.008));
     let pd;
     if (shape === 'round') pd = rho.sub(mix(0.12, 0.72, dl));
     else {
@@ -147,29 +148,55 @@ export function makeEye(kit, o = {}) {
       }
     }
     pd = pd.add(ragged);
+    // a goat's corpora nigra: dark lumps hanging off the upper edge of the slit, into the pupil
+    let nodK = float(0);
+    if (shape === 'slit') {
+      const nod = smoothstep(0.05, 0.45, n3(vec3(P.x.mul(8), s.add(43), 0.5))).mul(smoothstep(0.0, 0.05, P.y))
+        .mul(down(0.7, 0.4, abs(P.x)));
+      pd = pd.add(nod.mul(0.06));
+      nodK = nod.mul(down(0.07, 0.0, pd));
+    }
     const aaP = fwidth(pd).mul(0.8).add(0.004);
     const inPupil = down(aaP, aaP.negate(), pd);
 
-    // stroma: radial fibres that wave, fading out before they alias; crypts that open onto the layer below
-    const aaF = down(0.07, 0.02, fwidth(rho));
-    const fibre = float(1).sub(abs(n3(vec3(dir.mul(8.5), rho.mul(2.2).add(s))))).mul(aaF);
-    const fibre2 = float(1).sub(abs(n3(vec3(dir.mul(15), rho.mul(3.4).add(s.add(7)))))).mul(aaF);
-    const crypt = smoothstep(0.18, 0.42, n3(vec3(dir.mul(4.2), rho.mul(4.5).add(s.add(11)))))
-      .mul(smoothstep(0.1, 0.22, pd)).mul(down(0.95, 0.75, rho));
+    // stroma. Fibres are noise round a circle of the iris's direction, so they run radially; each set
+    // fades out once a fibre would be thinner than about a pixel. Crypts are small, many and radially
+    // drawn out, in two bands: a heavier one just outside the collarette, a sparse one further out.
+    const aaR = down(0.06, 0.02, fwidth(rho));
+    const angW = length(fwidth(dir));
+    const fib = (F, k, o) => float(1).sub(abs(n3(vec3(dir.mul(F), rho.mul(k).add(s.add(o)))))).mul(down(0.7, 0.3, angW.mul(F)));
+    const fibre = fib(26, 1.3, 0), fibre2 = fib(48, 2.2, 7), fibre3 = fib(90, 3.5, 13);
     // the collarette follows the pupil's shape, not a circle: the zone round the pupil is paler
-    const collar = pd.sub(mix(0.16, 0.1, dl)).add(n3(vec3(dir.mul(5), s.add(5))).mul(0.05));
-    const innerZone = down(0.03, -0.02, collar);
-    const ridge = down(0.035, 0.0, abs(collar)).mul(aaF);
-    let iris = mix(color(pal.iris), color(pal.inner), innerZone);
-    iris = mix(iris.mul(0.72), iris.mul(1.12), fibre.mul(0.7).add(fibre2.mul(0.3)));
-    iris = mix(iris, color(tint(pal.inner, 0.25)), ridge.mul(0.55));
+    const collar = pd.sub(mix(0.17, 0.11, dl)).add(n3(vec3(P.mul(2.5), s.add(5))).mul(0.07)).add(n3(vec3(dir.mul(9), s.add(6))).mul(0.025));
+    const innerZone = down(0.06, -0.05, collar);
+    const ridge = down(0.03, 0.0, abs(collar)).mul(aaR);
+    const cryptN = n3(vec3(dir.mul(17), rho.mul(8).add(s.add(11))));
+    const band1 = smoothstep(-0.01, 0.03, collar).mul(down(0.32, 0.14, collar));
+    const band2 = smoothstep(0.25, 0.4, collar).mul(down(0.92, 0.8, rho)).mul(0.55);
+    const crypt = smoothstep(0.22, 0.5, cryptN).mul(band1.add(band2)).mul(down(0.1, 0.035, fwidth(rho).mul(8)));
+    // contraction furrows: broken rings round the outer iris
+    const furrowPh = rho.mul(26).add(n3(vec3(dir.mul(5), s.add(19))).mul(2.2));
+    const furrow = pow(abs(furrowPh.sin()), 10).mul(smoothstep(0.2, 0.5, n3(vec3(dir.mul(9), s.add(29)))))
+      .mul(smoothstep(0.5, 0.65, rho)).mul(down(0.92, 0.8, rho)).mul(down(0.2, 0.08, fwidth(furrowPh)));
+    // colour: an uneven wash, lighter and warmer inside the collarette, darker towards the rim
+    const wash = n3(vec3(P.mul(2.2), s.add(41)));
+    let iris = mix(color(pal.iris).mul(0.86), color(blend(pal.iris, pal.deep, 0.3)), smoothstep(-0.3, 0.6, wash).mul(0.6));
+    // the pupillary zone: lighter and yellower, but only by a little, and broken up by the same fibres
+    iris = mix(iris, color(blend(pal.inner, pal.iris, 0.4)), innerZone.mul(mix(0.25, 0.45, fibre2)));
+    iris = mix(iris, iris.mul(color(blend(pal.iris, pal.deep, 0.5))).mul(1.4), smoothstep(0.45, 0.95, rho).mul(0.55));
+    iris = mix(iris, vec3(luminance(iris)), 0.12);
+    const fibs = fibre.mul(0.45).add(fibre2.mul(0.35)).add(fibre3.mul(0.2));
+    iris = iris.mul(mix(0.84, 1.1, fibs));
+    iris = mix(iris, color(tint(pal.inner, 0.1)), ridge.mul(0.12));
     // seen into: the dark layer, on its own deeper plane, with its own furrows
-    const deepPat = n3(vec3(P2.mul(5.5), s.add(17))).mul(0.5).add(0.5);
-    const deep = color(pal.deep).mul(mix(0.55, 1.0, deepPat));
-    iris = mix(iris, deep, crypt.mul(0.6));
-    // the ruff at the pupil's edge, and the limbal ring darkening the rim
-    iris = mix(iris, color(pal.deep).mul(0.6), down(0.045, 0.0, pd).mul(0.8));
-    iris = mix(iris, color(pal.limbus), smoothstep(0.74, 0.98, rho).mul(0.85));
+    const deepPat = n3(vec3(P2.mul(9), s.add(17))).mul(0.5).add(0.5);
+    const deep = mix(iris.mul(0.45), color(pal.deep).mul(mix(0.6, 1.0, deepPat)), 0.6);
+    iris = mix(iris, deep, crypt.mul(0.5));
+    iris = iris.mul(float(1).sub(furrow.mul(0.18)));
+    // the ruff at the pupil's edge, and a dark limbal ring at the rim
+    iris = mix(iris, color(pal.deep).mul(0.6), down(0.04, 0.0, pd).mul(0.75));
+    iris = mix(iris, color(pal.deep).mul(0.5), nodK.mul(0.8));
+    iris = mix(iris, color(pal.limbus).mul(0.55), smoothstep(0.82, 0.96, rho).mul(0.9));
     // beyond the iris (only at grazing angles through the cornea): the limbus, then sclera
     iris = mix(iris, color(pal.limbus), smoothstep(0.98, 1.02, rho));
 
@@ -181,7 +208,8 @@ export function makeEye(kit, o = {}) {
     const retro = clamp(dot(Lr, V.negate()), 0, 1);
     const line = pow(along, 3).mul(pow(retro, 20));
     const tap = mix(color(pal.shine), color(tint(PALETTE.green, 0.1)), down(0.995, 0.96, retro));
-    const fundus = down(1.1, 0.2, length(P3)).mul(0.7).add(0.3);
+    // the tapetum is speckled, and seen on the back plane it slides behind the pupil as the eye turns
+    const fundus = down(1.1, 0.2, length(P3)).mul(0.7).add(0.3).mul(mix(0.6, 1.15, smoothstep(-0.4, 0.5, n3(vec3(P3.mul(9), s.add(51))))));
     // deep in the pupil only: its edge stays dark, so the shine sits back inside the eye, not on it
     const shineK = line.mul(U.shine).mul(fundus).mul(down(-0.01, -0.09, pd));
     const pupilCol = mix(color(PALETTE.ink).mul(0.25), tap.mul(0.1), shineK);
@@ -190,7 +218,7 @@ export function makeEye(kit, o = {}) {
     // with the light; broad enough (a few pixels at the size the eye is seen) to flash, not crawl
     const cellP = P.mul(7.5);
     const fleckMask = smoothstep(0.42, 0.62, n3(vec3(cellP, s.add(23)))).mul(float(1).sub(inPupil))
-      .mul(down(1.0, 0.8, rho)).mul(aaF);
+      .mul(down(1.0, 0.8, rho)).mul(aaR);
     const nF = normalize(vec3(n3(vec3(cellP, s.add(31))), n3(vec3(cellP, s.add(37))), 0.9));
     const L = normalize(modelWorldMatrixInverse.mul(vec4(U.light, 0)).xyz);
     const H = normalize(L.sub(V));
@@ -223,51 +251,109 @@ export function makeEye(kit, o = {}) {
    * Built in angle space round the globe's axis: a point q = (qx, qy) is the direction at polar angle
    * |q| from +z, turned by atan(qy, qx), so the skin can wrap past the sides without a pole. Each column
    * is a cross-section from under the lid, round the wet rim, over the skin and back into the body. */
-  const COLS = Math.round(64 * detail);
-  const prof = [];   // {s: distance from the margin (angle units), r: radius above the globe, wet, crease}
-  const rr = TH / 2;
-  prof.push({ s: 0.5, r: 0.006 * R, wet: 0.6, crease: 0 });
-  prof.push({ s: 0.2, r: 0.006 * R, wet: 1, crease: 0 });
-  prof.push({ s: 0.1, r: 0.002 * R, wet: 1, crease: 0 });                // the tear line, against the globe
-  for (let k = 0; k <= 6; k++) {                                         // the rim, rounded
-    const b = -Math.PI / 2 + (k / 6) * Math.PI;
-    prof.push({ s: (rr - rr * Math.cos(b)) / R + 0.004, r: 0.01 * R + rr + rr * Math.sin(b), wet: k < 3 ? 1 : k < 5 ? 0.45 : 0.15, crease: 0 });
-  }
-  const fold = (s) => 0.55 * Math.exp(-(((s - 0.34) / 0.09) ** 2)) - 0.35 * Math.exp(-(((s - 0.5) / 0.05) ** 2));
-  for (const s of [0.1, 0.2, 0.28, 0.34, 0.41, 0.5, 0.58, 0.72, 0.95, 1.2, 1.45]) {
-    prof.push({ s, r: 0.01 * R + TH * (1 + fold(s) + Math.max(0, s - 0.6) * 0.9), wet: 0, crease: Math.max(0, -fold(s)) * 2.4, fold: true });
-  }
+  const COLS = Math.round(72 * detail);
+  /* The cross-section, from under the lid out to the body. Each row: s, the distance outward from the
+   * margin (angle units), and r, the height above the globe (R units), for the upper lid and the lower;
+   * wet 0..1; crease darkens; kind says how a row moves. The margin is squared off: a wet back edge on
+   * the globe, a flat face, then the lash line. The lid itself is thin and lies on the globe up to the
+   * crease; above it the fold overhangs, then the skin rises into the body. */
+  const K = TH / (0.17 * R);
+  const P_ = (kind, sU, rU, sL, rL_, wet, cU, cL = cU) => ({ kind, s: [sU, sL], r: [rU, rL_], wet, crease: [cU, cL] });
+  const prof = [
+    P_('under', 0.5, 0.006, 0.5, 0.006, 0.6, 0),
+    P_('under', 0.2, 0.006, 0.2, 0.006, 1, 0),
+    P_('under', 0.07, 0.004, 0.07, 0.004, 1, 0),
+    P_('rim', 0.022, 0.006, 0.02, 0.005, 1, 0),           // the tear line, tucked against the globe
+    P_('rim', 0.006, 0.02, 0.005, 0.016, 1, 0),           // the back edge of the margin, sharp and wet
+    P_('rim', -0.002, 0.04, -0.002, 0.034, 0.85, 0),
+    P_('rim', -0.004, 0.068, -0.004, 0.056, 0.6, 0.15),   // the margin's flat face
+    P_('rim', 0.0, 0.094, 0.0, 0.076, 0.25, 1.7, 1.2),     // the lash line
+    P_('rim', 0.014, 0.106, 0.012, 0.084, 0.08, 0.9, 0.6),
+    P_('lid', 0.05, 0.108, 0.04, 0.086, 0.06, 0.2),
+    P_('lid', 0.1, 0.108, 0.08, 0.088, 0.03, 0),
+    P_('lid', 0.16, 0.106, 0.12, 0.09, 0, 0),
+    P_('lid', 0.22, 0.104, 0.16, 0.092, 0, 0.1),
+    P_('lid', 0.29, 0.098, 0.2, 0.095, 0, 0.35, 0.1),
+    P_('lid', 0.33, 0.088, 0.24, 0.098, 0, 1.2, 0.35),    // the crease
+    P_('fold', 0.345, 0.11, 0.28, 0.1, 0, 1.0, 0.3),
+    P_('fold', 0.34, 0.15, 0.32, 0.105, 0, 0.45, 0.1),    // the fold hangs back a little over the crease
+    P_('fold', 0.37, 0.2, 0.37, 0.115, 0, 0.1, 0),
+    P_('fold', 0.43, 0.25, 0.43, 0.135, 0, 0),
+    P_('fold', 0.52, 0.29, 0.52, 0.16, 0, 0),
+    P_('body', 0.65, 0.31, 0.65, 0.19, 0, 0),
+    P_('body', 0.82, 0.29, 0.82, 0.205, 0, 0),
+    P_('body', 1.0, 0.25, 1.0, 0.2, 0, 0),
+    P_('body', 1.22, 0.19, 1.22, 0.17, 0, 0),
+    P_('body', 1.45, 0.12, 1.45, 0.11, 0, 0),
+  ];
   const ROWS = prof.length;
-  // the caruncle: a small lump in the inner corner, its own few vertices at the end of the buffer
+  // the caruncle in the inner corner, and the plica beside it: their own vertices after the ring's
   const carGeo = new THREE.SphereGeometry(1, 10, 8);
   const CAR = carGeo.attributes.position.count;
+  const PL_N = 12, PL_W = 6, PLI = PL_N * PL_W;
   const nLid = COLS * ROWS;
-  const lpos = new Float32Array((nLid + CAR) * 3), luv = new Float32Array((nLid + CAR) * 2);
+  const nAll = nLid + CAR + PLI;
+  const lpos = new Float32Array(nAll * 3), luv = new Float32Array(nAll * 2);
   const lidx = [];
   for (let c = 0; c < COLS; c++) for (let r = 0; r < ROWS - 1; r++) {
     const a = c * ROWS + r, b = ((c + 1) % COLS) * ROWS + r;
     lidx.push(a, a + 1, b, b, a + 1, b + 1);
   }
-  for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) { const i = c * ROWS + r; luv[i * 2] = prof[r].wet; luv[i * 2 + 1] = prof[r].crease; }
+  // uv.y carries the crease; it is set per column in poseLids, since upper and lower differ
+  for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) luv[(c * ROWS + r) * 2] = prof[r].wet;
   const ci = carGeo.index.array;
   for (let k = 0; k < ci.length; k++) lidx.push(ci[k] + nLid);
   for (let k = 0; k < CAR; k++) { luv[(nLid + k) * 2] = 2; luv[(nLid + k) * 2 + 1] = 0; }
+  const pl0 = nLid + CAR;
+  for (let j = 0; j < PL_N - 1; j++) for (let k = 0; k < PL_W - 1; k++) {
+    const a = pl0 + j * PL_W + k, b = a + PL_W;
+    lidx.push(a, b, a + 1, a + 1, b, b + 1);
+  }
+  for (let k = 0; k < PLI; k++) { luv[(pl0 + k) * 2] = 3; luv[(pl0 + k) * 2 + 1] = k % PL_W === 0 ? 0.8 : 0; }
   const lGeo = new THREE.BufferGeometry();
   lGeo.setAttribute('position', new THREE.BufferAttribute(lpos, 3).setUsage(THREE.DynamicDrawUsage));
   lGeo.setAttribute('uv', new THREE.BufferAttribute(luv, 2));
+  // where each vertex is on the lids: (s from the margin, signed + upper / - lower; cos and sin round)
+  const lc = new Float32Array(nAll * 3);
+  lGeo.setAttribute('lc', new THREE.BufferAttribute(lc, 3).setUsage(THREE.DynamicDrawUsage));
   lGeo.setIndex(lidx);
   // per-column irregularity, fixed at build: the creature's lids are not quite even
   const rn = kit.rng(seed * 31 + 5);
-  const bumps = Array.from({ length: COLS }, (_, c) => 1 + 0.18 * kit.noise1(c / COLS * 9, seed) + 0.06 * (rn() - 0.5));
+  const bumps = Array.from({ length: COLS }, (_, c) => 1 + 0.16 * kit.noise1(c / COLS * 9, seed) + 0.05 * (rn() - 0.5));
   const lidMat = kit.mat(pal.skin, { rough: 0.6 });
   {
     const wet = clamp(uv().x, 0, 1), car = step(1.5, uv().x), crease = uv().y;
+    // the skin is mottled and a little blotchy; thin and flushed towards the margin
     const mottle = mx_noise_float(positionLocal.mul(5.3 / R)).mul(0.035);
-    let c = mix(color(pal.skin), color(pal.wet), wet.mul(0.85));
-    c = c.mul(float(1).sub(crease.mul(0.35))).add(mottle.mul(float(1).sub(wet)));
+    const blot = smoothstep(-0.2, 0.7, mx_noise_float(positionLocal.mul(3 / R).add(seed))).mul(0.025);
+    const pores = mx_noise_float(positionLocal.mul(45 / R)).mul(0.012);
+    let c = mix(color(pal.skin), color(pal.wet), smoothstep(0.0, 0.7, wet).mul(0.85));
+    c = c.mul(float(1).sub(crease.mul(0.3))).add(mottle.add(pores).mul(float(1).sub(wet))).sub(blot);
     c = mix(c, color(pal.caruncle), car);
+    c = mix(c, color(blend(pal.sclera, pal.caruncle, 0.4)), step(2.5, uv().x));
+    /* Wrinkles, as a height in world units bumped onto the normal (Mikkelsen's surface-gradient bump,
+     * unnormalised so it holds at any size on screen): fine concentric lines on the lid skin, broken
+     * up; deeper ones in the lower lid; crow's feet fanning out of the corners. Each fades before it
+     * would alias. */
+    const L = attribute('lc', 'vec3'), sl = abs(L.x), ac = abs(L.y);
+    const wob = mx_noise_float(vec3(L.y.mul(6), L.z.mul(6), seed)).mul(2.2);
+    const valley = (ph) => float(1).sub(smoothstep(0.0, 0.75, abs(sin(ph.mul(0.5))))).mul(down(1.3, 0.5, fwidth(ph)));
+    const conc = valley(sl.mul(110).add(wob)).mul(smoothstep(0.03, 0.07, sl)).mul(down(0.5, 0.3, sl))
+      .mul(smoothstep(0.0, 0.5, mx_noise_float(vec3(L.y.mul(5), L.z.mul(5), sl.mul(14).add(seed + 3)))));
+    const feetPh = L.z.mul(45).add(mx_noise_float(vec3(sl.mul(12), L.y, seed + 5)).mul(2.5));
+    const feet = valley(feetPh).mul(smoothstep(0.82, 0.97, ac)).mul(smoothstep(0.03, 0.1, sl)).mul(down(0.6, 0.3, sl));
+    const caruncleOnly = car.mul(float(1).sub(step(2.5, uv().x)));
+    const wr = conc.add(feet.mul(0.8)).mul(float(1).sub(wet)).mul(float(1).sub(car));
+    const hgt = wr.mul(-0.0028 * R).add(mx_noise_float(positionLocal.mul(40 / R)).mul(0.0007 * R))
+      .add(mx_noise_float(positionLocal.mul(70 / R)).mul(caruncleOnly).mul(0.0025 * R));
+    const sx = positionView.dFdx(), sy = positionView.dFdy();
+    const nN = normalView, R1 = cross(sy, nN), R2 = cross(nN, sx);
+    const det = dot(sx, R1).mul(faceDirection);
+    const grad = sign(det).mul(hgt.dFdx().mul(R1).add(hgt.dFdy().mul(R2)));
+    lidMat.normalNode = abs(det).mul(nN).sub(grad).normalize();
+    c = c.mul(float(1).sub(wr.mul(0.06)));
     lidMat.colorNode = greyed(c);
-    lidMat.roughnessNode = select(car.greaterThan(0.5), float(0.3), mix(float(0.62), float(0.1), wet));
+    lidMat.roughnessNode = select(car.greaterThan(0.5), float(0.22), mix(float(0.66), float(0.1), wet));
   }
   const lids = kit.mesh(lGeo, lidMat);
   lids.frustumCulled = false;
@@ -280,42 +366,78 @@ export function makeEye(kit, o = {}) {
   };
   // the radius the lid's underside must clear at polar angle g, with the cornea free to turn under it
   const clear = (g) => surfaceAt(Math.max(0, g - 0.45));
+  // the canthal tilt: the outer corner sits higher than the inner
+  const TILT = 0.05;
+  const marginY = (ct, st, H) => {
+    // a lens, not an ellipse: the margins meet at an angle in each corner rather than rounding off
+    const skew = 1 + 0.16 * ct * side * (st > 0 ? 1 : -1);
+    return H * Math.sign(st) * Math.pow(Math.abs(st), 1.35) * skew - TILT * ct * side + (st > 0 ? 0.003 : -0.003);
+  };
   const lidState = { open: 0.5, up: 0, upper: 0, lower: 0 };
   function poseLids() {
     const op = kit.clamp01(lidState.open);
     // the lids follow the eye up and down a little, the upper more than the lower
     const hu = Math.max(0, op * UP + lidState.up * 0.55), hl = Math.max(0, op * DOWN - lidState.up * 0.3);
     lidState.upper = hu; lidState.lower = hl;
+    // as the upper lid opens, its skin folds up under the crease
+    const stretch = 1.25 - 0.45 * op;
     for (let c = 0; c < COLS; c++) {
       const th = (c / COLS) * Math.PI * 2, ct = Math.cos(th), st = Math.sin(th);
-      // the almond: the upper lid's peak sits towards the inner corner, the lower's towards the outer
-      const skew = 1 + 0.16 * ct * side * (st > 0 ? 1 : -1);
       const H = st > 0 ? hu : hl;
-      const mx = W * ct, my = H * st * skew + (st > 0 ? 0.004 : -0.004);
+      const mx = W * ct, my = marginY(ct, st, H);
+      // upper and lower profiles blend across the corners so the ring has no seam
+      const wu = kit.smooth(-0.2, 0.2, st);
       q2.set(ct * 0.75, st * 1.15).normalize();
-      // the rim thins into the corners; the upper lid is the heavier fold and hangs over the iris
-      const taper = 0.55 + 0.45 * Math.abs(st), heavy = st > 0 ? 1.25 : 0.9;
+      const ast = Math.abs(st);
+      const thin = 0.45 + 0.55 * Math.sqrt(ast);             // the margin and lid thin into the corners
+      const conv = 0.35 + 0.65 * ast;                         // the crease closes in on the corners
       for (let r = 0; r < ROWS; r++) {
-        const pr = prof[r], s = pr.s * (pr.fold ? bumps[c] : taper);
+        const pr = prof[r];
+        let s = kit.lerp(pr.s[1], pr.s[0], wu), h = kit.lerp(pr.r[1], pr.r[0], wu) * R;
+        if (pr.kind === 'rim') { s *= thin; h *= thin; }
+        else if (pr.kind === 'lid') { s *= conv * (wu > 0.5 ? kit.lerp(1, stretch, wu) : 1); h *= thin; }
+        else if (pr.kind === 'fold') { s *= kit.lerp(conv, 1, 0.4) * kit.lerp(1, stretch, wu * 0.6) * bumps[c]; h *= K * kit.lerp(0.7, 1, Math.sqrt(ast)) * bumps[c]; }
+        else if (pr.kind === 'body') { s *= bumps[c]; h *= K * bumps[c]; }
         const qx = mx + q2.x * s, qy = my + q2.y * s, g = Math.hypot(qx, qy);
-        const w = pr.fold ? kit.clamp01((pr.s - 0.1) / 0.2) : 0;
-        const lift = (pr.r + (pr.r - 0.01 * R) * ((0.85 + 0.3 * (1 - op)) * bumps[c] - 1) * w) * (pr.fold ? heavy : taper * heavy);
-        toSphere(qx, qy, clear(g) + lift, v3);
+        toSphere(qx, qy, clear(g) + 0.006 * R + h, v3);
         const i = (c * ROWS + r) * 3;
         lpos[i] = v3.x; lpos[i + 1] = v3.y; lpos[i + 2] = v3.z;
+        luv[(c * ROWS + r) * 2 + 1] = kit.lerp(pr.crease[1], pr.crease[0], wu);
+        lc[i] = (wu - 0.5) * 2 * (pr.kind === 'under' ? 0 : s); lc[i + 1] = ct; lc[i + 2] = st;
       }
     }
     lGeo.attributes.position.needsUpdate = true;
+    lGeo.attributes.uv.needsUpdate = true;
+    lGeo.attributes.lc.needsUpdate = true;
     lGeo.computeVertexNormals();
   }
   // the caruncle sits in the inner corner on the globe, tucked under where the lids meet
   {
     const cp = carGeo.attributes.position;
-    const at = toSphere(side * (W - 0.22), -0.025, R + 0.005 * R, new THREE.Vector3());
+    const at = toSphere(side * (W - 0.2), -TILT - 0.01, R + 0.01 * R, new THREE.Vector3());
     for (let k = 0; k < CAR; k++) {
       const i = (nLid + k) * 3;
-      const wob = 1 + 0.15 * Math.sin(cp.getX(k) * 5 + cp.getY(k) * 3);
-      lpos[i] = at.x + cp.getX(k) * 0.1 * R * wob; lpos[i + 1] = at.y + cp.getY(k) * 0.075 * R * wob; lpos[i + 2] = at.z + cp.getZ(k) * 0.04 * R;
+      const wob = 1 + 0.15 * Math.sin(cp.getX(k) * 5 + cp.getY(k) * 3) + 0.1 * Math.sin(cp.getY(k) * 11 + cp.getZ(k) * 7);
+      lpos[i] = at.x + cp.getX(k) * 0.075 * R * wob; lpos[i + 1] = at.y + cp.getY(k) * 0.07 * R * wob; lpos[i + 2] = at.z + cp.getZ(k) * 0.035 * R;
+    }
+  }
+  // the plica: a crescent fold of wet membrane on the globe just outside the caruncle, its concave side
+  // towards the iris. Static; the lids cover its ends.
+  {
+    const x0 = side * (W - 0.36);
+    for (let j = 0; j < PL_N; j++) {
+      const t = j / (PL_N - 1) * 2 - 1;                   // -1 bottom .. 1 top
+      const y = t * 0.34 - TILT;
+      const bow = side * 0.1 * (1 - t * t);              // bulges towards the inner corner
+      for (let k = 0; k < PL_W; k++) {
+        const across = k / (PL_W - 1);                    // 0 at the outer (free) edge .. 1 on the globe
+        const end = Math.sqrt(1 - t * t);
+        const lift = [0.0, 0.008, 0.01, 0.007, 0.003, 0.0][k] * R * end;
+        const xx = x0 + bow + side * across * 0.12 * (0.3 + 0.7 * end);
+        toSphere(xx, y, R + lift, v3);
+        const i = (pl0 + j * PL_W + k) * 3;
+        lpos[i] = v3.x; lpos[i + 1] = v3.y; lpos[i + 2] = v3.z;
+      }
     }
   }
   poseLids();
