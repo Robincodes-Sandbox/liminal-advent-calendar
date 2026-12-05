@@ -69,9 +69,15 @@ export function analyse(data) {
       const a = scr[k][i][j], b = scr[k][i - 1][j];
       disp[j][i] = Math.hypot(a[0] - b[0], a[1] - b[1]);
     }
+    // a part whose probes all have no thickness on a frame is not there (an eye not yet open, a drip
+    // not yet welled up): it neither holds nor moves, and appearing is not a step
+    const hidden = Uint8Array.from({ length: N }, (_, i) => data.probes[k][i].every((q) => q[3] < 0.004) ? 1 : 0);
+    for (let i = 1; i < N; i++) if (hidden[i] || hidden[i - 1]) for (let j = 0; j < probes; j++) disp[j][i] = 0;
     const m = new Float64Array(N);
     for (let i = 1; i < N; i++) for (let j = 0; j < probes; j++) m[i] = Math.max(m[i], disp[j][i]);
-    return { name, k, probes, disp, m, radius: data.probes[k][0].map((q) => q[3]) };
+    // the thickness of each probe where the part is thickest (a part that grows in is measured grown)
+    const radius = data.probes[k].reduce((best, f) => (f.reduce((s, q) => s + q[3], 0) > best.reduce((s, x) => s + x, 0) ? f.map((q) => q[3]) : best), data.probes[k][0].map((q) => q[3]));
+    return { name, k, probes, disp, m, hidden, radius };
   });
   const held = (p, i) => p.m[i] < STILL;
   // A point "holds" on a frame when it is still, or barely drifts against the steps either side of it:
@@ -105,9 +111,10 @@ export function analyse(data) {
 
   /* per part: holds, onsets, snaps */
   for (const p of parts) {
-    const hb = Array.from({ length: N }, (_, i) => i > 0 && held(p, i) && !dead.has(i));
+    const hb = Array.from({ length: N }, (_, i) => i > 0 && held(p, i) && !dead.has(i) && !p.hidden[i]);
     p.holds = runs(hb, P0, P1).map((r) => r[1]);
-    p.heldShare = present.filter((i) => held(p, i)).length / present.length;
+    const shown = present.filter((i) => !p.hidden[i]);
+    p.heldShare = shown.filter((i) => held(p, i)).length / Math.max(1, shown.length);
     p.longest = Math.max(0, ...p.holds);
     const tipRel = p.rel[p.probes - 1];
     p.onsets = present.filter((i) => !tipRel[i] && tipRel[i - 1]);
@@ -128,7 +135,8 @@ export function analyse(data) {
   for (const p of parts) {
     for (let j = 0; j < p.probes; j++) {
       if (p.probes > 3 && j === 0) continue;
-      const d = p.disp[j], R = p.rel[j], h = live.filter((i) => R[i]).length / live.length;
+      const mine = live.filter((i) => !p.hidden[i]), d = p.disp[j], R = p.rel[j];
+      const h = mine.filter((i) => R[i]).length / Math.max(1, mine.length);
       const ons = present.filter((i) => !R[i] && R[i - 1]).length / (present.length / fps);
       // roughness: how much the velocity changes frame to frame against how fast it goes
       let acc = 0, sp = 0;
@@ -185,6 +193,7 @@ export function analyse(data) {
     let crossed = false, tangent = false;
     for (let a = 0; a < parts.length; a++) for (let b = a + 1; b < parts.length; b++) {
       if (groups[a] === groups[b]) continue;   // one organ (an eye and its lids) is not a pair
+      if (parts[a].hidden[i] || parts[b].hidden[i]) continue;
       const A = lines[a], B = lines[b], ja = A.length > 3 ? 1 : 0, jb = B.length > 3 ? 1 : 0;
       let dMin = Infinity, cross = false, rr = 0, za = 0, zb = 0;
       for (let x = ja; x < Math.max(1, A.length - 1) + (A.length === 1 ? 0 : 0); x++) for (let y = jb; y < Math.max(1, B.length - 1); y++) {

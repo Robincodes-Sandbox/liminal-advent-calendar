@@ -27,8 +27,32 @@ export default {
 
   build(kit) {
     const { THREE, PALETTE, ease, smooth, clamp01, lerp, cavity, noise1, motion: M } = kit;
-    // the mass's own clock: welling, dead still, then 0.4 s further on in three frames; and again
-    const bodyTime = M.freeze([[1.05, 0.45, 0.4], [2.05, 0.35, 0.3]]);
+    // One clock for the whole creature with one dead stop in it: the surge lands, everything (mass, drips,
+    // eyes) holds dead for 0.3 s, then is suddenly further on. Elsewhere something is always moving.
+    const HOLD_AT = 2.7, HOLD_FOR = 0.33, JUMP = 0.4;
+    const motionTime = M.freeze([[HOLD_AT, HOLD_FOR, JUMP]]);
+    const LAG = 0.08;          // how late the thickest ball is behind the thinnest
+    // The drips are in front, so they lead: every so often (0.3 to 0.5 s) they all hitch forward a little
+    // further than their usual step, then lose it back slowly; a few frames later the thin edge of the
+    // mass behind them shudders and settles, answering.
+    const BEATS = [];
+    for (let x = 0.45, k = 0; x < 7; k++) { BEATS.push(x); x += 0.3 + 0.2 * M.hash(k, 77); }
+    const HITCH = 0.05;
+    function beatOf(tm) { let k = -1; while (k + 1 < BEATS.length && BEATS[k + 1] <= tm) k++; return k; }
+    function hitch(tm) {
+      const k = beatOf(tm); if (k < 0 || k + 1 >= BEATS.length) return tm;
+      const f = (tm - BEATS[k]) / (BEATS[k + 1] - BEATS[k]);
+      return tm + HITCH * (1 - f) - HITCH * 0.5;
+    }
+    // the shudder: a shove in one frame, 4 frames after the beat, eased back out over 0.2 s
+    // the thin edge grows in answer to the drips: slow between beats, then it catches up a little four
+    // frames after each one
+    function answer(tm) { const k = beatOf(tm - 4 / 60); if (k < 0) return tm; const at = BEATS[k] + 4 / 60; return at + 0.75 * (tm - at); }
+    function shudder(tm) {
+      const k = beatOf(tm - 4 / 60); if (k < 0) return 0;
+      const x = tm - 4 / 60 - BEATS[k];
+      return x < 0.2 ? 1 - x / 0.2 : 0;
+    }
     const r = kit.rng(202);
     const root = new THREE.Group();
     const hw = cavity.w / 2, hh = cavity.h / 2, back = -cavity.d;
@@ -175,8 +199,29 @@ export default {
       Rs: i < 8 ? r.range(0.17, 0.23) : r.range(0.12, 0.16),
       delay: i < 8 ? i * 0.035 : 0.32 + (i - 8) * 0.06,
       seed: r.range(0, 100), lip: i >= 8,
-      held: i % 3 === 1,          // a third of it on stop-motion time, 10 frames a second
     }));
+    // Mass by bulk: the thick core balls heave on smooth time, late; the thinner ones are posed on threes,
+    // the thinnest (the lip over the sill) on twos, with the boil of a hand-moved puppet on their steps.
+    for (const [i, b] of body.entries()) {
+      b.w = clamp01((b.R - 0.16) / 0.2);
+      b.ms = M.mass(b.w, { lag: LAG, from: 0.2, to: 0.45 });
+      b.n = b.w < 0.2 ? 2 : 3; b.ph = i % b.n;
+      // (from a hash, not the build's random stream, so everything built after it is as it was)
+      b.boil = new THREE.Vector3(M.hash(i, 51) * 2 - 1, M.hash(i, 52) * 2 - 1, M.hash(i, 53) * 2 - 1).normalize();
+    }
+    const surgeAt = (tm) => M.ease.jhk((tm - 0.6) / 2.1) * (1 - 0.35 * M.ease.creep((tm - 3.6) / 1.2));
+    // one ball's pose at a time on its own clock; writes the centre to out and returns its size factor
+    function ballAt(b, tm, out, gt = tm) {
+      const g = M.ease.creep((gt - b.delay * 2.2) / 1.5), breath = M.heave(tm, b.seed, 2.4), surge = surgeAt(tm);
+      const sway = M.heave(tm, b.seed + 5, 3.3) - 0.5;   // a second, slower heave across it, so it is never at rest
+      out.set(b.live.x * lerp(0.4, 1, g), lerp(-0.42, b.live.y, g), lerp(-0.98, b.live.z, g));
+      out.z += surge * (b.lip ? 0.04 : 0.13 * (1 - Math.abs(b.live.x) * 0.6)) + breath * 0.02 * g;
+      out.y += b.lip ? 0 : breath * 0.025 * g;
+      out.x += (b.lip ? 0.008 : 0.022) * sway * g;
+      // the side by the hinge shoulders into the folded boards as it surges
+      if (b.live.x < -0.6) out.x -= 0.07 * surge;
+      return lerp(0.3, 1, g) * (1 + 0.03 * breath * g);
+    }
 
     // ---- Drips: each a lead blob and a short trail, running over the sill and down the front.
     const corner = 0.065;               // ball centre offset from the sill surfaces
@@ -187,8 +232,26 @@ export default {
       return out.set(x, -hh - (s - inLen - arcLen), corner);
     }
     const dripX = [-0.84, -0.47, -0.08, 0.33, 0.72];
+    // a drip at a time on its clock: how far its lead has run along the path, its progress, and how much
+    // its trail has piled up behind the lead while the lead is caught on the edge of the sill
+    const dripOut = { lead: 0, prog: 0, pile: 0 };
+    function dripAt(d, di, tm) {
+      let prog = M.ease.creep((tm - d.t0) / d.T);
+      // the middle one sags, then drops a hand's width in one cut, then carries on
+      if (di === 2) prog = 0.5 * M.ease.creep((tm - d.t0) / (2.8 - d.t0)) + 0.03 * M.ease.creep((tm - 2.8) / 0.3) + 0.22 * M.snap(tm, 3.1, 0.02, 1) + 0.25 * M.ease.creep((tm - 3.25) / 1.55);
+      // and none of them ever quite stops: past its run each keeps sagging down the front
+      prog += 0.04 * Math.max(0, tm - d.t0 - (di === 2 ? 4.8 - d.t0 : d.T));
+      // it catches on the edge of the sill for a beat, then slips over in a snap
+      const free = inLen * 0.9 * M.ease.creep((tm - d.t0 + 0.9) / 1.2) + (arcLen + d.D) * prog;
+      const at = inLen + 0.01, hold = 0.05 + 0.02 * (di % 2);
+      // held on the edge, then over it all at once
+      dripOut.lead = 0.06 + (free <= at ? free : free <= at + hold ? at : free - hold * (1 - M.snap(free, at + hold + 0.02, 0.01, 1)));
+      dripOut.pile = free > at && free < at + hold ? (free - at) / hold : 0;
+      dripOut.prog = prog;
+      return dripOut;
+    }
     const order = [2, 0, 4, 1, 3];
-    const drips = dripX.map((x, i) => ({
+    const drips = dripX.map((x, i) => ({ n: 3, ph: (i * 7) % 3,
       x, t0: 0.55 + order[i] * 0.2 + r.range(0, 0.08), T: r.range(2.6, 3.4), D: r.range(0.55, 0.95),
       R: r.range(0.115, 0.14), seed: r.range(0, 100), sway: r.range(-0.05, 0.05),
       stat: new THREE.Vector3(x * 0.85, -hh - 0.02, r.range(-0.75, -0.35)),
@@ -201,6 +264,7 @@ export default {
     // ---- Eyes: too many, small, flat amber with an ink slit, set in a rim of the mass's own skin.
     // They open where they surface and stay fixed on the viewer. None of them blink.
     const ER = 0.054;
+    const POP = new Set([1, 4, 6]);
     const irisMat = kit.mat(PALETTE.amber, { rough: 0.6, emissive: 0.35 });
     const iris = kit.instanced(new THREE.SphereGeometry(1, 24, 14), irisMat, EYES);
     const slit = kit.instanced(new THREE.SphereGeometry(1, 16, 10), kit.mat(PALETTE.ink, { rough: 0.6 }), EYES);
@@ -244,6 +308,20 @@ export default {
 
     let probe = {};
     root.userData.probe = () => probe;
+    const heard = { t: -1e9, minor: -1e9, pos: body.map(() => new THREE.Vector3()), usual: [], recent: [], lead: [], end: drips.map(() => new THREE.Vector3()) };
+    // the parts, for the motion lab and tools/motion/: the mass as its balls from the thickest to the
+    // thinnest (so the thick core is the root and the thin lip the tip), each drip as its lead, the middle
+    // of its trail and the trail's end (a drip is not a limb), and each eye as where it sits and where it looks
+    const eyeAt = eyes.map(() => [new THREE.Vector3(), new THREE.Vector3(), 0]);
+    const byBulk = body.map((b, i) => i).sort((a, b) => body[b].R - body[a].R);
+    const dripMid = drips.map(() => new THREE.Vector3()), dripEnd = drips.map(() => new THREE.Vector3()), dripRs = drips.map(() => [0, 0]);
+    root.userData.parts = [
+      { name: 'mass', objects: [mc], probe: () => byBulk.map((i) => [bodyPos[i].x, bodyPos[i].y, bodyPos[i].z, bodyR[i]]) },
+      ...drips.map((d, i) => ({ name: `drip ${i + 1}`, group: 'drips', objects: [mc], probe: () => [
+        [dripLead[i].x, dripLead[i].y, dripLead[i].z, dripR[i]], [dripMid[i].x, dripMid[i].y, dripMid[i].z, dripRs[i][0]], [dripEnd[i].x, dripEnd[i].y, dripEnd[i].z, dripRs[i][1]]] })),
+      ...eyes.map((e, i) => ({ name: `eye ${i + 1}`, group: 'eyes', objects: [iris, slit, rim], probe: () => [
+        [eyeAt[i][0].x, eyeAt[i][0].y, eyeAt[i][0].z, eyeAt[i][2]], [eyeAt[i][1].x, eyeAt[i][1].y, eyeAt[i][1].z, eyeAt[i][2] * 0.3]] })),
+    ];
     return {
       root,
       update(s) {
@@ -255,21 +333,20 @@ export default {
         nb = 0;
         camLocal.copy(camWorld); root.worldToLocal(camLocal);
 
-        // it wells up from the back of the cavity at an even speed, on a clock that stops and jumps;
-        // it gathers, then surges at the opening (jo-ha-kyu) and stops dead; it breathes unevenly
-        const bt = bodyTime(t);
-        const surge = M.ease.jhk((t - 0.6) / 2.1) * (1 - 0.35 * M.ease.creep((t - 3.6) / 1.2));
+        // it wells up from the back of the cavity at an even speed; it gathers, then surges at the opening
+        // (jo-ha-kyu), lands and stops dead with everything else; it heaves, the core smooth and late, the
+        // thin edge in quick held steps
+        const mt = motionTime(t);
+        const surge = surgeAt(mt);
 
         for (let i = 0; i < body.length; i++) {
-          const b = body[i], bti = b.held ? M.frames(bt, 10) : bt;
-          const g = M.ease.creep((bti - b.delay * 2.2) / 1.5);
-          const breath = M.breath(t, b.seed, 2.4);
-          P.set(b.live.x * lerp(0.4, 1, g), lerp(-0.42, b.live.y, g), lerp(-0.98, b.live.z, g));
-          P.z += surge * (b.lip ? 0.04 : 0.13 * (1 - Math.abs(b.live.x) * 0.6)) + breath * 0.02 * g;
-          P.y += b.lip ? 0 : breath * 0.015 * g;
-          // the side by the hinge shoulders into the folded boards as it surges
-          if (b.live.x < -0.6) P.x -= 0.07 * surge;
-          let R = b.R * lerp(0.3, 1, g) * (1 + 0.03 * breath * g);
+          const b = body[i], ms = b.ms;
+          const mts = live < 1 ? mt - ms.lag : motionTime(t - ms.lag), tq = M.onGrid(mts, b.n, b.ph);
+          const fs = ballAt(b, mts, Q), fq = ballAt(b, tq, P, answer(mts));
+          P.lerp(Q, ms.smooth);
+          const bo = (M.boil(tq, b.seed, b.n, b.ph) * 0.006 + 0.025 * shudder(tq)) * (1 - ms.smooth) * live;
+          P.addScaledVector(b.boil, bo);
+          let R = b.R * lerp(fq, fs, ms.smooth);
           if (s.phase === 'static') R = b.R;
           bodyPos[i].copy(P).lerp(b.stat, k);
           bodyR[i] = lerp(R, b.Rs, k);
@@ -303,32 +380,35 @@ export default {
         const slurp = 1 - slow(0, 0.6, k), sink = slow(0.45, 1, k);
         for (let di = 0; di < DRIPS; di++) {
           const d = drips[di];
-          // even, dead speed; the middle one on held frames, holding, then dropping in one cut
-          let prog = M.ease.creep((t - d.t0) / d.T);
-          if (di === 2) prog = 0.5 * M.ease.creep((M.frames(t, 8) - d.t0) / (2.8 - d.t0)) + 0.25 * M.snap(t, 3.1, 0.1) + 0.25 * M.ease.creep((M.frames(t, 8) - 3.25) / 1.55);
-          // it catches on the edge of the sill for a beat, then slips over in a snap
-          const free = inLen * 0.9 * M.ease.creep((t - d.t0 + 0.6) / 0.9) + (arcLen + d.D) * prog;
-          const lead = (0.06 + M.caught(free, inLen + 0.01, 0.07 + 0.03 * (di % 2))) * slurp;
-          const Rl = (d.R + 0.025 * prog) * slow(d.t0 - 0.9, d.t0, t);
+          // the lead on threes; the trail follows it late, on its own threes,
+          // so the neck stretches when the lead steps and slackens after; while the lead is caught on the
+          // edge the trail keeps coming and piles up behind it
+          const tg = M.onGrid(mt, d.n, d.ph), tl = live < 1 ? tg : hitch(tg);
+          const { prog } = dripAt(d, di, tl), lead = dripOut.lead * slurp;
+          d.leadNow = lead;
+          const Rl = (d.R + 0.025 * prog) * slow(d.t0 - 0.9, d.t0, tl);
           pathAt(d.x, lead, P);
           Q.copy(P).lerp(d.stat, sink);
           dripLead[di].copy(Q); dripR[di] = lerp(Rl, 0.1, k);
           push(Q, dripR[di]);
           // the trail necks as it stretches
-          const stretch = clamp01((lead - inLen) / 0.9);
           for (let j = 1; j <= TRAIL; j++) {
-            const sj = Math.max(0, lead - j * lerp(0.07, 0.12, stretch));
+            const tj = tl - j * 0.022;
+            const dj = dripAt(d, di, tj), lj = dj.lead * slurp, sj0 = clamp01((lj - inLen) / 0.9);
+            const sj = Math.max(0, lj - j * lerp(0.07, 0.12, sj0) * (1 - 0.35 * dj.pile));
             pathAt(d.x, sj, P);
             Q.copy(P).lerp(d.stat, sink);
-            const Rj = lerp(d.R * 0.85, lerp(0.088, 0.07, j / TRAIL), stretch) * slow(d.t0 - 0.9, d.t0, t);
+            const Rj = lerp(d.R * 0.85, lerp(0.088, 0.07, j / TRAIL), sj0) * slow(d.t0 - 0.9, d.t0, tj);
             push(Q, Rj * live);
+            if (j === TRAIL >> 1) { dripMid[di].copy(Q); dripRs[di][0] = Rj * live; }
+            if (j === TRAIL) { dripEnd[di].copy(Q); dripRs[di][1] = Rj * live; }
           }
         }
         nSolid = nb;
 
         // swellings under the skin: rise, hold, subside
         for (let i = 0; i < BUB; i++) {
-          const b = bub[i], tt = t - b.on;
+          const b = bub[i], tt = mt - b.on;
           if (tt < 0 || live <= 0) continue;
           const c = Math.floor(tt / b.P + b.ph), f = tt / b.P + b.ph - c;
           const bi = Math.floor(hash(i, c) * 8);
@@ -347,21 +427,29 @@ export default {
         // the first eye never closes: it stays open in the puddle, grey, still looking out
         for (let i = 0; i < EYES; i++) {
           const e = eyes[i], keep = i === 0, second = woke && i === 1;
-          const rise = M.ease.creep((t - e.open + 0.3) / 0.7);
+          const rise = M.ease.creep((mt - e.open + 0.3) / 0.7);
           let up = keep ? lerp(rise, 1, k) : rise * (1 - M.steps(k / 0.35, 4));
           if (second) up = 0.85 * smooth(0.45, 1, woke.wake);
-          if (up < 0.01) { iris.setMatrixAt(i, ZERO); slit.setMatrixAt(i, ZERO); rim.setMatrixAt(i, ZERO); continue; }
           if (e.d !== undefined) { D.copy(e.dir); Q.copy(dripLead[e.d]).addScaledVector(D, dripR[e.d] * 0.92); }
-          else { D.copy(e.dir); surface(bodyPos[e.b], D, Q); }
+          else {
+            // each eye drifts slowly over the skin as the mass under it heaves
+            D.copy(e.dir); if (!woke) { const dr = keep ? 1 - k : 1; D.x += 0.12 * dr * (M.heave(mt, 70 + i, 1.9) - 0.5); D.y += 0.08 * dr * (M.heave(mt, 90 + i, 2.3) - 0.5); D.normalize(); }
+            surface(bodyPos[e.b], D, Q);
+          }
+          if (up < 0.01) { iris.setMatrixAt(i, ZERO); slit.setMatrixAt(i, ZERO); rim.setMatrixAt(i, ZERO); eyeAt[i][0].copy(Q); eyeAt[i][1].copy(Q); eyeAt[i][2] = 0; continue; }
           // look at the viewer, but never back into its own body
           N.copy(camLocal).sub(Q).normalize();
           const fd = N.dot(D); if (fd < 0.35) N.addScaledVector(D, 0.35 - fd).normalize();
+          // fixed on the viewer, but alive: a slow drift and microsaccades
+          if (!woke) { N.x += 0.035 * M.fixate(mt, 40 + i) * live; N.y += 0.03 * M.fixate(mt, 60 + i) * live; N.normalize(); }
           if (keep) N.lerp(STARE, k).normalize();
           if (woke && (keep || second)) fromAngles(yawOf(STARE) + woke.yaw, pitchOf(STARE) + woke.pitch, N);
           faceQuat(N, q);
-          P.copy(Q).addScaledVector(D, lerp(-ER * 1.6, -ER * 0.35, up) + (keep ? k * ER * 0.25 : 0));
+          // three of them are pushed out through the skin in one frame as they cut open
+          const pop = POP.has(i) && !woke ? 0.8 * ER * (M.snap(mt, e.open, 0.02, 1) - 1) * (1 - k) : 0;
+          P.copy(Q).addScaledVector(D, lerp(-ER * 1.6, -ER * 0.35, up) + pop + (keep ? k * ER * 0.25 : 0));
           // a lid cuts open to a slit, holds, then opens the rest in held steps
-          const opened = 0.35 * M.snap(t, e.open, 0.06, 2) + 0.65 * M.ease.step6((t - e.open - 0.3) / 0.5);
+          const opened = 0.35 * M.snap(mt, e.open, 0.06, 2) + 0.65 * M.ease.step6((mt - e.open - 0.3) / 0.5);
           let lid = keep ? lerp(opened, 0.7, k) : opened * (1 - M.steps(k / 0.3, 4));
           let es = keep ? lerp(1, 1.35, k) : 1;
           if (woke && keep) { lid += 0.22 * woke.wake; es *= 1 + 0.04 * woke.wake; }
@@ -369,13 +457,57 @@ export default {
           // never into the folded door
           kit.keepOut(Q.copy(P), ER * es * 1.42 + 0.006); P.copy(Q);
           if (keep) keptAt.copy(P);
+          eyeAt[i][0].copy(P); eyeAt[i][1].copy(P).addScaledVector(N, 0.12); eyeAt[i][2] = ER * es;
           m4.compose(P, q, sc.set(ER * es, ER * es * lerp(0.08, 0.92, lid * lid * (3 - 2 * lid)), ER * 0.42)); iris.setMatrixAt(i, m4);
           P.addScaledVector(N, ER * 0.3); m4.compose(P, q, sc.set(ER * es * 0.16, ER * es * 0.7 * lid, ER * es * 0.2)); slit.setMatrixAt(i, m4);
           P.addScaledVector(N, -ER * 0.3);
           m4.compose(P, q, sc.set(ER * es * 1.12, ER * es * 1.12, ER * es * 0.9)); rim.setMatrixAt(i, m4);
         }
         iris.instanceMatrix.needsUpdate = slit.instanceMatrix.needsUpdate = rim.instanceMatrix.needsUpdate = true;
-        if (!woke) probe = { bt, surge, g0: M.ease.creep(((body[1].held ? M.frames(bt, 10) : bt) - body[1].delay * 2.2) / 1.5),
+        // sound (docs/HORROR-CONTRACT.md, "Sound"): each eye cutting open, each drip slipping off the edge
+        // of the sill, the middle drip's drop, the surge landing, the release from the dead stop, a
+        // swelling dropping away. Small sounds share one budget so it never chatters.
+        const sound = !woke && s.phase !== 'static' && s.settle < 1 && s.dt > 0 && t > heard.t;
+        if (sound && heard.t > -1e8) {
+          const was = motionTime(heard.t), crossed = (x) => was < x && mt >= x;
+          // at most five small sounds and eight in all in any second; the landing, the drop and the
+          // release always sound
+          const cue = (name, o, minor = false, must = false) => {
+            while (heard.recent.length && heard.recent[0] < t - 1) heard.recent.shift();
+            const n = heard.recent.length, big = must || name === 'thud' || name === 'snap' || name === 'creak';
+            if (minor && (t - heard.minor < 9 / 60 || n >= 4)) return;
+            if (!big && n >= 7) return;
+            if (name === 'tick' && n >= 4) return;   // a stray jump never crowds out a slip or a cut
+            if (minor) heard.minor = t;
+            heard.recent.push(t);
+            kit.cue(name, o);
+          };
+          for (let i = 0; i < EYES; i++) if (crossed(eyes[i].open)) cue('wet', { p: eyeAt[i][0], strength: (POP.has(i) ? 0.35 : 0.2) + 0.03 * i, bulk: 0.05 }, !POP.has(i));
+          // a drip going over the edge in one frame
+          if (mt - was < 0.1) for (let di = 0; di < DRIPS; di++) if (drips[di].leadNow - (heard.lead[di] ?? 1e9) > 0.03 && di !== 2) cue('wet', { p: dripLead[di], strength: 0.35, bulk: 0.2 }, false, true);
+          // a trail's tail coming over the edge after its lead
+          if (k <= 0) for (let di = 0; di < DRIPS; di++) if (dripEnd[di].distanceTo(heard.end[di]) > 0.08) cue('wet', { p: dripEnd[di], strength: 0.25, bulk: 0.1 });
+          if (crossed(3.1)) cue('snap', { p: dripLead[2], strength: 0.5, bulk: 0.25 });
+          if (crossed(HOLD_AT - 1e-6)) cue('thud', { p: bodyPos[0], strength: 0.85, bulk: 1 });
+          if (heard.t < HOLD_AT + HOLD_FOR && t >= HOLD_AT + HOLD_FOR) cue('creak', { p: bodyPos[0], strength: 0.5, bulk: 0.9 });
+          for (let i = 0; i < BUB; i++) {
+            const b = bub[i], f0 = (was - b.on) / b.P + b.ph, f1 = (mt - b.on) / b.P + b.ph;
+            if (mt > b.on && Math.floor(f0) === Math.floor(f1) && f0 % 1 < 0.62 && f1 % 1 >= 0.62) cue('wet', { p: bodyPos[0], strength: 0.12, bulk: 0.4 }, true);
+          }
+          // any other big jump of a part on its grid: a lip ball, a trail catching up
+          for (let i = 0; i < body.length; i++) {
+            const jump = bodyPos[i].distanceTo(heard.pos[i]);
+            if (jump > Math.max(0.02, 4 * (heard.usual[i] ?? jump))) cue('tick', { p: bodyPos[i], strength: Math.min(0.45, 0.1 + jump * 4), bulk: body[i].w }, true);
+            heard.usual[i] = heard.usual[i] === undefined ? jump : heard.usual[i] + (jump - heard.usual[i]) * 0.08;
+          }
+        }
+        if (!woke) {
+          if (t < heard.t) { heard.minor = -1e9; heard.usual.length = 0; heard.recent.length = 0; }   // replayed from the start
+          heard.t = s.phase === 'static' || s.settle >= 1 ? -1e9 : t;
+          for (let i = 0; i < body.length; i++) heard.pos[i].copy(bodyPos[i]);
+          for (let di = 0; di < DRIPS; di++) { heard.lead[di] = drips[di].leadNow; heard.end[di].copy(dripEnd[di]); }
+        }
+        if (!woke) probe = { bt: mt, surge, g0: M.ease.creep((mt - body[1].delay * 2.2) / 1.5),
           b3x: bodyPos[3].x, b0z: bodyPos[0].z, drip0: dripLead[0].y, drip0z: dripLead[0].z, drip2: dripLead[2].y, k };
       },
 

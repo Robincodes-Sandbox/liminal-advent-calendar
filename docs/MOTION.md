@@ -266,6 +266,10 @@ How some of these are measured, since the numbers depend on it:
   parts' mean depth. Only accents on overlap frames count, and a pair counts for S16 only after three
   or more exchanges, since one or two are a coincidence rather than an order. With no such pair, S16
   reads n/a and passes.
+- **Parts that are not there yet.** A part whose probes all have a radius under 0.004 on a frame is
+  hidden (an eye not yet open, a drip not yet welled up). Hidden frames neither hold nor move, appearing
+  is not a step, a hidden part is in no overlapping pair, and a probe's radius is taken where the part
+  is thickest, so a part that grows in is measured grown.
 - **Lag (S12).** The tip's and the second probe's screen velocities, each smoothed over 9 frames, are
   cross-correlated as vectors over -12 to 12 frames; the best offset is the lag.
 - **Layers (S2 to S4)** leave out the dead stop and 9 frames either side of it, so the cascade into and
@@ -345,3 +349,16 @@ calendar on that door.
   usual step, a creak on the dead stop; small ticks share a budget of one per 10 frames. Each tentacle
   touches the room with its thickness, so a tip brushing the hanging bulb sets it swinging (9 touches
   in `node tools/interiors/contact.mjs 1`, from 0).
+- 2026-12-05: day 2 from 17 to 24 of 24 (iterations in `tools/motion/out/day02/`, `iter-18-final` with
+  video). What changed: one dead stop (0.33 s at 2.7 s, the mass's thud, a creak on release) in place of
+  two; each body ball is timed by its bulk (`mass`, LAG 0.08 s), the thick core smooth and late, the thin
+  lip on twos and threes with boil, a second slower heave across it so nothing rests; the drips are in
+  front, so they lead: they run on threes and all hitch forward on a shared, uneven beat (0.3 to 0.5 s),
+  and four frames after each beat the thin balls behind them shudder and catch up a little of their
+  growth (S16 needs the back part's accents sparser than the front's, or ties go the wrong way); a drip
+  catches on the sill edge while its trail piles up behind it, then slips over in one frame; the middle
+  drip holds, then drops a hand's width in one cut at 3.1 s; the eyes drift and fixate between cuts.
+  Sound: wet on each eye opening and each drip or trail slipping over the edge, a snap on the middle
+  drop, a thud and a creak on the dead stop, a tick on any big jump of a body ball, a budget of 8 cues
+  in a second and one minor cue per 9 frames. The build's random stream is unchanged (new randomness
+  comes from `hash`), so the static form is exactly as before. Contact: pipe 25 touches, jars 9.
