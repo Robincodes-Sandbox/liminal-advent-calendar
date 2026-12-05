@@ -904,7 +904,7 @@ export const INTERIORS = {
   17: { kind: 'beyond', space: ['universe', {}] },
   18: { kind: 'dressed', surface: ['wallpaper', { paperHex: '#5D6650', motifHex: '#7F8770', seed: 18 }], props: [] },
   19: { kind: 'dressed', surface: ['tiles', { waterY: 0.12, seed: 19 }], props: [] },
-  20: { kind: 'dressed', surface: ['plaster', { baseHex: '#9A9080', seed: 20 }], props: [] },
+  20: { kind: 'dressed', surface: ['plaster', { baseHex: '#9A9080', seed: 20 }], props: [['bulb', { x: -0.08, z: 0.5, cord: 0.4 }], ['pipe', { side: 1, high: 0.1, r: 0.03, down: 0.65 }]] },
   21: { kind: 'plain', spec: 'drowned cathedral' },
   22: { kind: 'dressed', surface: ['paint', { lowHex: '#4B3B36', highHex: '#A39C88', seed: 22 }], props: [] },
   23: { kind: 'dressed', surface: ['planks', { woodHex: '#2F2A25', seed: 23 }], props: [] },

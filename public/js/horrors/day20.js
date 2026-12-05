@@ -1,9 +1,15 @@
-/* Day 20: the egg. A speckled egg slides out of the door and knocks against something inside it; a
- * glowing crack runs round its waist, the top bursts into shards that hang in the air, and a small
- * green thing climbs out and unfurls two pairs of ribbed membrane wings, fanning them open like
- * folding fans and beating them out of step, five amber eyes on its head looking about.
+/* Day 20: the egg. A speckled egg sits on the floor of the box, rocking a little, and knocks against
+ * the boards and the bulb from inside. It is drawn out of the opening at an even, unnatural pace,
+ * growing as it comes, and knocks twice more. A glowing crack crawls round its waist, slowly, then all
+ * at once, and the top bursts into shards that fly and stop dead in the air. A green thing rises out
+ * of the cup head first, already facing you, five amber eyes fixed on you; one of them is looking
+ * somewhere else. Its two pairs of ribbed fans open in held steps, one after the other, and beat
+ * out of time: lifted evenly, dropped in a cut. Everything stops for a beat. Then the head tips over
+ * in one cut and the eyes stay level. Motion: docs/MOTION.md.
  * Static form: the broken bottom half of the shell back in the cavity, the creature sunk inside it,
- * one folded wing poking over the jagged rim. */
+ * one folded wing poking over the jagged rim.
+ * Woken by the pointer: the head lifts out of the cup a little and turns to it; the odd eye keeps
+ * looking elsewhere. */
 
 const NC = 48;          // columns round the egg
 const RB = 14;          // rows in the cup
@@ -12,15 +18,24 @@ const RC = 6;           // rows in the cap
 const PP = 6;           // points per wing spar
 const MS = 6, MM = 10;  // membrane grid across and along each panel
 
+const BURST = 2.75;                 // the lid goes
+const CRACK_AT = 1.9;               // the crack starts to crawl (jo-ha-kyu up to BURST)
+const HOLD_AT = 4.05, HOLD_FOR = 0.36, JUMP = 0.3;   // the one dead stop
+const TILT_AT = 4.55;               // the head tips over
+const KNOCKS = [[0.12, 0.06, -0.05], [1.95, -0.09, 0.03], [2.3, 0.12, 0.05]];   // time, roll, pitch
+
 export default {
   name: 'The egg',
-  presentFor: 4.6,
+  presentFor: 5.0,
 
   build(kit) {
-    const { THREE, PALETTE, ease, clamp01, lerp, smooth } = kit;
+    const { THREE, PALETTE, clamp01, lerp, smooth, motion: M } = kit;
     const r = kit.rng(2020);
     const root = new THREE.Group();
     const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
+    // kit.tube winds its triangles inside out (front faces point into the tube), so turn them round
+    const outward = (m) => { const ix = m.geometry.index.array; for (let i = 0; i < ix.length; i += 3) { const k = ix[i + 1]; ix[i + 1] = ix[i + 2]; ix[i + 2] = k; } return m; };
+    const motionTime = M.freeze([[HOLD_AT, HOLD_FOR, JUMP]]);
 
     // ---------------------------------------------------------------- the shell
     const R = 0.2, H = 0.56, TH = 0.013;
@@ -152,22 +167,12 @@ export default {
 
     // the glowing crack, which runs round the waist before the burst
     const crackMat = kit.mat(PALETTE.amber, { emissive: 1.6, rough: 0.4, transient: true });
-    const crackTube = kit.tube(crackMat, { segments: 150, radial: 5, radius: () => 0.0055 });
+    const crackTube = outward(kit.tube(crackMat, { segments: 150, radial: 5, radius: () => 0.0055 }));
     egg.add(crackTube);
     const crackLoop = [];
     for (let j = 0; j <= NC; j++) crackLoop.push(eggPoint(thetaOf(j), crack[j % NC], false, V()).multiplyScalar(1.012));
     const CRACK_PTS = 60;
     const crackPts = Array.from({ length: CRACK_PTS }, () => V());
-
-    // flecks of shell thrown out at the burst
-    const FLECKS = 28;
-    const flecks = kit.instanced(new THREE.TetrahedronGeometry(1, 0), shardOut, FLECKS);
-    flecks.frustumCulled = false;
-    egg.add(flecks);
-    const fleckData = Array.from({ length: FLECKS }, () => ({
-      dir: V(r.range(-1, 1), r.range(-0.2, 1), r.range(-0.3, 1)).normalize(), speed: r.range(0.6, 1.3),
-      size: r.range(0.008, 0.018), spin: V(r.range(-6, 6), r.range(-6, 6), r.range(-6, 6)),
-    }));
 
     // ---------------------------------------------------------------- the creature
     const greenMat = kit.mat(PALETTE.green, { rough: 0.6, print: 'dots', printScale: 26 });
@@ -176,9 +181,9 @@ export default {
     const creature = new THREE.Group();
     egg.add(creature);
 
-    const body = kit.tube(greenMat, { segments: 36, radial: 12, radius: (s) => 0.022 + 0.05 * Math.sin(Math.PI * Math.pow(s, 0.8)) * (1 - 0.45 * s) });
+    const body = outward(kit.tube(greenMat, { segments: 36, radial: 12, radius: (s) => 0.022 + 0.05 * Math.sin(Math.PI * Math.pow(s, 0.8)) * (1 - 0.45 * s) }));
     creature.add(body);
-    const bodyPts = Array.from({ length: 6 }, () => V());
+    const bodyPts = Array.from({ length: 6 }, () => V()), bodySm = Array.from({ length: 6 }, () => V());
     const bodyLive = [V(0.05, -0.17, -0.02), V(-0.06, -0.1, 0.03), V(0, 0.0, 0.04), V(0.01, 0.12, 0.03), V(-0.01, 0.24, 0.06), V(0, 0.33, 0.12)];
     const bodyStatic = [V(0.05, -0.17, -0.03), V(-0.07, -0.15, 0.02), V(-0.05, -0.08, 0.07), V(0.04, -0.06, 0.06), V(0.06, -0.02, -0.02), V(0.0, 0.0, -0.06)];
 
@@ -214,11 +219,12 @@ export default {
 
     // wings: two pairs of ribbed fans, each spar a row of bone segments with knuckles
     const wings = [];
+    // at: when it starts to open; n, ph: its pose grid (frames held, phase); seed: its own clocks
     const wingDefs = [
-      { side: 1, u: 0.66, k: 5, len: 0.62, folded: 0.55, open: [1.15, -0.45], closed: -1.45, phase: 0, amp: 0.55, delay: 0.0 },
-      { side: -1, u: 0.66, k: 5, len: 0.62, folded: 1.0, lean: 0.5, spread: 0.7, open: [1.15, -0.45], closed: 1.25, phase: 0.25, amp: 0.55, delay: 0.08 },
-      { side: 1, u: 0.42, k: 4, len: 0.4, folded: 0.55, open: [-0.1, -1.0], closed: -1.5, phase: 1.9, amp: 0.4, delay: 0.22 },
-      { side: -1, u: 0.42, k: 4, len: 0.4, folded: 0.55, open: [-0.1, -1.0], closed: -1.5, phase: 2.2, amp: 0.4, delay: 0.3 },
+      { side: 1, u: 0.66, k: 5, len: 0.62, folded: 0.55, open: [1.15, -0.45], closed: -1.45, amp: 0.55, at: BURST + 0.6, dur: 0.55, n: 3, ph: 0, seed: 31 },
+      { side: -1, u: 0.66, k: 5, len: 0.62, folded: 1.0, lean: 0.5, spread: 0.7, open: [1.15, -0.45], closed: 1.25, amp: 0.55, at: BURST + 0.75, dur: 0.55, n: 3, ph: 1, seed: 47 },
+      { side: 1, u: 0.42, off: 1.75, k: 4, len: 0.4, folded: 0.55, open: [-0.1, -1.0], closed: -1.5, amp: 0.4, at: BURST + 0.9, dur: 0.45, n: 3, ph: 2, seed: 59 },
+      { side: -1, u: 0.42, off: 1.75, k: 4, len: 0.4, folded: 0.55, open: [-0.1, -1.0], closed: -1.5, amp: 0.4, at: BURST + 1.0, dur: 0.4, n: 2, ph: 1, seed: 71 },
     ];
     let spars = 0, panels = 0;
     for (const w of wingDefs) {
@@ -256,28 +262,63 @@ export default {
       const f = m * (PP - 1), i = Math.min(PP - 2, Math.floor(f)), k = f - i;
       return out.lerpVectors(pts[i], pts[i + 1], k);
     };
-    const A = V(), B = V(), up = V(0, 1, 0), dx = V(), dz = V(), nn = V();
 
-    function poseWing(w, t, live, unfold) {
+    const A = V(), B = V(), up = V(0, 1, 0), dx = V(), dz = V(), nn = V(), V0 = V();
+    const toDoor = new THREE.Matrix4(), fromDoor = new THREE.Matrix4();
+    let scaleNow = 1;
+
+    // A wing at time tt: how far its spar k has opened, its beat, and its yank. The leading spar opens
+    // first; the beat is lifted evenly and dropped in a cut (motion.breath); the yank comes from outside.
+    const beatOf = (w, tt) => (M.breath(tt, w.seed, 1.45) - 0.5) * w.amp * 0.5 * clamp01((tt - w.at - w.dur) / 0.15);
+    const jerkOf = (w, tt) => M.yank(tt, w.seed + 3, { every: 0.9, chance: 0.75, hold: 0.18, back: 0.45, from: HOLD_AT + HOLD_FOR + 0.2 }) * 0.3;
+    const openOf = (w, tt, f) => M.ease.creep((tt - w.at - f * 0.12) / w.dur);
+
+    const E = (tt) => M.ease.creep((tt - BURST - 0.1) / 0.85);
+    let sinkNow = 1, grownNow = 1;
+    const cM2 = new THREE.Matrix4();
+    // a spar's point i relative to the shoulder, with every joint out to it posed at time tt
+    function sparAt(w, k, f, i, tt, live, closedA, openA, out) {
+      const U = openOf(w, tt, f) * live, beat = beatOf(w, tt) * live, jerk = jerkOf(w, tt) * live;
+      const L = w.lens[k] * lerp(lerp(w.folded, 0.55, live), 1, U), step = L / (PP - 1);
+      let x = 0, y = 0;
+      for (let j = 1; j <= i; j++) {
+        const p = j / (PP - 1);
+        const ang = lerp(closedA, openA, U) + beat + jerk * p - lerp(0.35, 0.12, U) * p * p;
+        x += Math.cos(ang) * step; y += Math.sin(ang) * step;
+      }
+      const p = i / (PP - 1);
+      return out.set(x, y, -lerp(0.06, 0.18, U) * L * p * p - (1 - U) * 0.04 * f + (w.lean || 0) * (1 - live) * L * p * p);
+    }
+
+    // Each point along a spar is timed by its thickness (motion.mass): the shoulder late and smooth,
+    // the tip leading on the wing's own pose grid, twitching a little.
+    function poseWing(w, mt, live) {
       const fr = body.frameAt(w.u);
-      w.shoulder.copy(fr.p).addScaledVector(V0.set(w.side, 0, 0), fr.r * 0.8);
-      const flapT = (tt) => Math.sin(tt * 5.2 + w.phase) * w.amp * smooth(0, 0.5, unfold - 0.5);
+      // the wing's root rides the body's smooth layer (its own steps are the wing's, not the body's)
+      const fb = w.u * 5, ib = Math.min(4, Math.floor(fb)), kb = fb - ib;
+      A.lerpVectors(bodySm[ib], bodySm[ib + 1], kb).sub(B.lerpVectors(bodyPts[ib], bodyPts[ib + 1], kb));
+      w.shoulder.copy(fr.p).add(A).addScaledVector(V0.set(w.side, 0, 0), fr.r * (w.off || 1.3));
       for (let k = 0; k < w.k; k++) {
         const f = w.k === 1 ? 0 : k / (w.k - 1);
         const openA = lerp(w.open[0], w.open[1], f);
         const closedA = w.closed + (f - 0.5) * lerp(w.spread || 0.08, 0.05, live);
-        const alpha = lerp(closedA, openA, unfold);
-        const L = w.lens[k] * lerp(lerp(w.folded, 0.55, live), 1, unfold);
         const pts = w.pts[k];
         pts[0].copy(w.shoulder);
-        let x = 0, y = 0;
         for (let i = 1; i < PP; i++) {
-          const p = i / (PP - 1);
-          const ang = alpha + flapT(t - 0.11 * p - w.delay) * live - lerp(0.35, 0.12, unfold) * p * p;
-          const step = L / (PP - 1);
-          x += Math.cos(ang) * step; y += Math.sin(ang) * step;
-          const zz = -lerp(0.06, 0.18, unfold) * L * p * p - (1 - unfold) * 0.04 * f + (w.lean || 0) * (1 - live) * L * p * p;
-          pts[i].set(w.shoulder.x + w.side * x, w.shoulder.y + y, w.shoulder.z + zz);
+          // the whole spar out to this point, posed at this point's own time (smooth and on the grid)
+          const p = i / (PP - 1), ms = M.mass(1 - p, { lag: 0.09, from: 0.45, to: 0.9 });
+          const ts = mt - ms.lag, tq = M.onGrid(ts, w.n, w.ph);
+          sparAt(w, k, f, i, tq, live, closedA, openA, A);
+          A.set(w.shoulder.x + w.side * A.x, w.shoulder.y + A.y, w.shoulder.z + A.z).applyMatrix4(relAt(tq));
+          if (ms.smooth > 0) {
+            sparAt(w, k, f, i, ts, live, closedA, openA, B);
+            B.set(w.shoulder.x + w.side * B.x, w.shoulder.y + B.y, w.shoulder.z + B.z).applyMatrix4(relAt(ts));
+            A.lerp(B, ms.smooth);
+          }
+          const tw = ms.twitch * M.boil(tq, w.seed * 5 + k * 7 + i, w.n, w.ph) * 0.006 * openOf(w, tq, f) * live;
+          pts[i].set(A.x - w.side * tw, A.y + tw, A.z);
+          // off the cavity walls, the front face and the boards, in the door's frame
+          pts[i].applyMatrix4(toDoor); kit.keepOut(pts[i], 0.02 * scaleNow); pts[i].applyMatrix4(fromDoor);
         }
       }
       // spars and knuckles
@@ -297,8 +338,8 @@ export default {
           knuckles.setMatrixAt(si * PP + i, m4);
         }
       }
-      // membranes between neighbouring spars, scalloped at the trailing edge, billowing as they beat
-      const vel = Math.cos(t * 5.2 + w.phase) * live * smooth(0, 0.5, unfold - 0.5);
+      // membranes between neighbouring spars, scalloped at the trailing edge; they belly as the beat drops
+      const bel = beatOf(w, M.onGrid(mt, w.n, w.ph)) * live;
       for (let k = 0; k < w.k - 1; k++) {
         const p0 = (w.panel0 + k) * PV;
         for (let s = 0; s <= MS; s++) {
@@ -307,7 +348,7 @@ export default {
             const fm = (m / MM) * scallop;
             sampleSpar(w.pts[k], fm, A); sampleSpar(w.pts[k + 1], fm, B);
             A.lerp(B, fs);
-            const bil = Math.sin(Math.PI * fs) * Math.sin(Math.PI * m / MM) * (0.012 + 0.03 * vel) * w.side
+            const bil = Math.sin(Math.PI * fs) * Math.sin(Math.PI * m / MM) * (0.012 - 0.04 * bel) * w.side
               + (k % 2 ? 1 : -1) * Math.sin(Math.PI * fs) * (m / MM) * 0.035 * (1 - live);   // a folded fan's pleats
             const v = (p0 + s * (MM + 1) + m) * 3;
             mPos[v] = A.x; mPos[v + 1] = A.y; mPos[v + 2] = A.z - bil;
@@ -315,7 +356,6 @@ export default {
         }
       }
     }
-    const V0 = V();
 
     function membraneNormals() {
       for (let p = 0; p < panels; p++) for (let s = 0; s <= MS; s++) for (let m = 0; m <= MM; m++) {
@@ -331,34 +371,59 @@ export default {
     }
 
     // ---------------------------------------------------------------- posing
-    const knocks = [0.5, 0.78, 1.0, 1.16];
-    const BURST = 1.3;
     const SS = 0.9;   // the static shell's scale
-    const eggLive = V(0, 0.02, 0.78), eggStatic = V(0, -0.5 + SS * H / 2 + 0.02, -0.68);
+    const eggIn = V(-0.1, -0.5 + 0.86 * H / 2 + 0.006, -0.64), eggLive = V(0.12, 0.0, 1.05);
+    const eggStatic = V(0, -0.5 + SS * H / 2 + 0.02, -0.68);
+    const RX = R * 1.06;   // the egg's widest half-width at scale 1
     const sPos = shardGeo.attributes.position.array, sNor = shardGeo.attributes.normal.array;
-    const ctr = V(), off = V(), ax = V(0, 1, 0);
+    const ctr = V(), off = V(), ax = V(0, 1, 0), faceQ = new THREE.Quaternion(), rollQ = new THREE.Quaternion(), oddQ = new THREE.Quaternion(), zAx = V(0, 0, 1);
+    const eggC = V(), top = V(), bot = V();
+    const knockAt = (t, j) => KNOCKS.reduce((a, kn) => a + kn[j] * M.snap(t, kn[0], 0.07, 2), 0);
+    const knockX = [-0.07, 0.02, 0.03];
+    // The egg and creature's smooth layer at motion time tt, so a stepped part can be posed whole at its
+    // own time and hold still in the door between steps instead of riding the egg's sway.
+    const cP = V(), cS = V(), cQ = new THREE.Quaternion(), cE = new THREE.Euler(), cM = new THREE.Matrix4();
+    function chainAt(tt, back, sink, out) {
+      const tE = tt - 0.06, slide = M.ease.smooth((tE - 0.3) / 1.6);
+      const hv = M.heave(tE, 3, 1.7) - 0.5, hv2 = M.heave(tE, 5, 2.3) - 0.5;
+      const push = lerp(1, 1.6, clamp01((tE - 1.5) / 1.2)) * lerp(1, 0.75, clamp01((tE - BURST) / 0.5));
+      const lean = 0.1 * M.ease.creep((tE - BURST) / 1.6), rk = lerp(1, 0.25, clamp01((tE - BURST) / 0.4));
+      cP.lerpVectors(eggIn, eggLive, slide);
+      cP.x += 0.018 * hv2 * push; cP.y += 0.014 * hv * push; cP.z += 0.02 * hv2 * push;
+      cP.lerp(eggStatic, back);
+      const scale = lerp(lerp(0.86, 1.3, slide), SS, back);
+      cE.set(lerp(slide * 0.08 - lean + 0.05 * hv * push * rk, 0.22, back), lerp(-0.25 * slide + 0.06 * hv2 * push * rk, 0, back), lerp(0.07 * hv2 * push * rk, 0, back));
+      out.compose(cP, cQ.setFromEuler(cE), cS.setScalar(scale));
+      cP.set(0, lerp(-0.02, 0.06, E(tt) * (1 - sink)), 0);
+      cM.compose(cP, cQ.identity(), cS.setScalar(lerp(0.62, 1.5, E(tt - 0.04) * (1 - sink))));
+      return out.multiply(cM);
+    }
+    // R(tt) = chain(now)^-1 chain(tt): takes a creature-space point posed at tt to where it sits now
+    const chainNowInv = new THREE.Matrix4(), rCache = new Map(), rPool = [];
+    let rBack = 0, rSink = 0;
+    function relAt(tt) {
+      let m = rCache.get(tt);
+      if (!m) { m = rPool[rCache.size] || (rPool[rCache.size] = new THREE.Matrix4()); chainAt(tt, rBack, rSink, m).premultiply(chainNowInv); rCache.set(tt, m); }
+      return m;
+    }
+    const nudge = (t) => KNOCKS.reduce((a, kn, i) => a + knockX[i] * M.snap(t, kn[0], 0.07, 2), 0);
 
-    function poseShards(t, live) {
-      const tau = t - BURST;
+    // the shards fly at full speed and brake hard into a hang (motion.lunge), each on its own grid, then
+    // drift on at a dead even crawl; in the settle they drop away
+    function poseShards(mt, drop) {
       for (let k = 0; k < SH; k++) {
         const f = flights[k];
-        if (tau <= 0) {
-          // jostled by the knocks before the burst
-          let j = 0;
-          for (const kt of knocks) if (t > kt) j += Math.exp(-(t - kt) * 14) * 0.012;
-          f.m.makeTranslation(f.c.x * j * 3, f.c.y * j * 2, f.c.z * j * 3);
-          continue;
-        }
-        const d = (1 - Math.exp(-tau * 3.2)) / 3.2;
+        const tau = mt - BURST;
+        if (tau <= 0) { f.m.identity(); continue; }
+        const d = 0.25 * M.ease.lunge(tau / 0.3) + 0.08 * M.ease.creep((tau - 0.3) / 2.2);
         off.copy(f.vel).multiplyScalar(d);
-        off.y -= 0.05 * tau * tau * 0.5;
-        ctr.copy(f.c).add(off).applyAxisAngle(ax, f.drift * tau * 0.5);
-        f.q.setFromAxisAngle(f.axis, f.spin * d + 0.4 * tau);
+        off.y -= drop * 1.4;
+        ctr.copy(f.c).add(off).applyAxisAngle(ax, f.drift * d * 0.6);
+        f.q.setFromAxisAngle(f.axis, Math.sign(f.spin) * (d * 1.7 + drop * 2));
         f.m.makeRotationFromQuaternion(f.q);
         tv.copy(f.c).applyQuaternion(f.q);
         f.m.setPosition(ctr.x - tv.x, ctr.y - tv.y, ctr.z - tv.z);
       }
-      const e = 0;
       for (let v = 0; v < shardId.length; v++) {
         const f = flights[shardId[v]], el = f.m.elements, i = v * 3;
         const x = restPos[i], y = restPos[i + 1], z = restPos[i + 2];
@@ -371,109 +436,215 @@ export default {
         sNor[i + 2] = el[2] * nx + el[6] * ny + el[10] * nz;
       }
       shardGeo.attributes.position.needsUpdate = true; shardGeo.attributes.normal.needsUpdate = true;
-      return e;
     }
+
+    // rising out of the cup: an even crawl, head first
+    
+    const woken = { yaw: 0, pitch: 0, lift: 0 };
+    const headAim = kit.follow({ hold: 0.6, cut: 0.6, rate: 0.8 });
+    const heard = { t: -1e9, minor: -1e9, snap: -1e9, tip: new Array(wingDefs.length * 3).fill(1e9), win: [], prev: {}, beat: wingDefs.map(() => 0), jerk: wingDefs.map(() => 0), live: 1, settle: 0, back: 0 };
+    let probe = {};
+
+    function pose(s) {
+      const stat = s.phase === 'static' || s.settle >= 1;
+      const t = stat ? 0 : s.t;
+      const mt = motionTime(t);
+      const st = stat ? 1 : s.settle;
+      // the settle: the wings fold in held steps and the eyes go still, the creature sinks, the shards
+      // drop away, then the egg is drawn back into the box at an even pace
+      const live = 1 - M.steps(st / 0.42, 7);
+      const sink = M.steps((st - 0.1) / 0.4, 6);
+      const back = M.ease.creep((st - 0.42) / 0.56);
+      const drop = M.ease.strike(st / 0.28);
+
+      // ---- the egg: the bulk, on smooth time and a little late; its slide is the one natural move
+      const tE = mt - 0.06;
+      const slide = M.ease.smooth((tE - 0.3) / 1.6);
+      const hv = M.heave(tE, 3, 1.7) - 0.5, hv2 = M.heave(tE, 5, 2.3) - 0.5;
+      // after it stops, the thing inside shifts its weight: a slow push from within, swelling to the burst
+      const push = lerp(1, 1.6, clamp01((tE - 1.5) / 1.2)) * lerp(1, 0.75, clamp01((tE - BURST) / 0.5));
+      // as it cracks, the shell shudders on twos from the push inside
+      const shudder = M.boil(t, 7, 2, 1) * 0.03 * clamp01((t - CRACK_AT + 0.25) / 0.4) * (t < BURST ? 1 : 0);
+      const lean = 0.1 * M.ease.creep((tE - BURST) / 1.6), rk = lerp(1, 0.25, clamp01((tE - BURST) / 0.4));
+      eggC.lerpVectors(eggIn, eggLive, slide);
+      eggC.x += nudge(t) * (1 - slide) + 0.018 * hv2 * push;
+      eggC.y += 0.014 * hv * push;
+      eggC.z += 0.02 * hv2 * push;
+      eggC.lerp(eggStatic, back);
+      const scale = lerp(lerp(0.86, 1.3, slide), SS, back);
+      // a rigid body: kept off the boards and walls by its widest girth, and pressing on the boards when it knocks
+      const knocking = t > KNOCKS[0][0] && t < KNOCKS[0][0] + 0.3;
+      if (!stat) kit.keepOut(eggC, RX * scale + 0.004, knocking ? 0.8 : 0.25);
+      egg.position.copy(eggC);
+      egg.scale.setScalar(scale);
+      egg.rotation.set(
+        lerp(knockAt(t, 2) + slide * 0.08 - lean + 0.05 * hv * push * rk, 0.22, back),
+        lerp(-0.25 * slide + 0.06 * hv2 * push * rk, 0, back),
+        lerp(knockAt(t, 1) + 0.07 * hv2 * push * rk + shudder, 0, back));
+      egg.updateMatrix();
+      top.set(0, H / 2, 0).applyMatrix4(egg.matrix);
+      bot.set(0, -H / 2, 0).applyMatrix4(egg.matrix);
+
+      // ---- the crack: jo-ha-kyu round the waist, on twos, then the burst
+      const grow = M.ease.jhk((M.onGrid(t, 2) - CRACK_AT) / (BURST - CRACK_AT));
+      crackTube.visible = !stat && st < 0.2 && t > CRACK_AT && t < BURST + 0.12 && grow > 0.005;
+      if (crackTube.visible) {
+        const span = grow * NC;
+        for (let i = 0; i < CRACK_PTS; i++) {
+          const f = (i / (CRACK_PTS - 1)) * span, j = Math.min(NC - 1, Math.floor(f)), k = f - j;
+          crackPts[i].lerpVectors(crackLoop[j], crackLoop[j + 1], k);
+        }
+        crackTube.setPoints(crackPts);
+      }
+      shards.visible = !stat && st < 0.28;
+      if (shards.visible) poseShards(mt, drop);
+
+      // ---- the creature
+      const eG = E(mt - 0.04) * (1 - sink);
+      creature.visible = stat || t > BURST || st > 0;
+      const grown = lerp(0.62, 1.5, eG);
+      creature.scale.setScalar(grown);
+      sinkNow = 1 - sink; grownNow = grown;
+      creature.position.set(0, lerp(-0.02, 0.06, E(mt) * (1 - sink)), 0);
+      creature.updateMatrix();
+      toDoor.multiplyMatrices(egg.matrix, creature.matrix); fromDoor.copy(toDoor).invert();
+      rCache.clear(); rBack = back; rSink = sink;
+      chainNowInv.copy(chainAt(mt, back, sink, cM2)).invert();
+      scaleNow = scale * grown;
+      for (let i = 0; i < 6; i++) {
+        const u = i / 5, ms = M.mass(1 - u, { lag: 0.1, from: 0.45, to: 0.75 });
+        const ts = mt - ms.lag, tq = M.onGrid(ts, 4, 1);
+        const e = lerp(E(tq), E(ts), ms.smooth) * (1 - sink);
+        // the point posed whole at its own time (size, the egg's sway and all), the thick end late
+        bodyPts[i].lerpVectors(bodyStatic[i], bodyLive[i], E(tq) * (1 - sink)).applyMatrix4(relAt(tq));
+        if (ms.smooth > 0) bodyPts[i].lerp(B.lerpVectors(bodyStatic[i], bodyLive[i], E(ts) * (1 - sink)).applyMatrix4(relAt(ts)), ms.smooth);
+        const es = E(ts) * (1 - sink);
+        bodySm[i].lerpVectors(bodyStatic[i], bodyLive[i], es).multiplyScalar(lerp(0.62, 1.5, es) / grown);
+        bodySm[i].x += (M.heave(ts, 11, 2.6) - 0.5) * 0.025 * u * es * live;
+        const sw = (lerp(M.heave(tq, 11, 2.6), M.heave(ts, 11, 2.6), ms.smooth) - 0.5) * 0.025 * u + ms.twitch * M.boil(tq, 13 + i, 4, 1) * 0.004;
+        bodyPts[i].x += sw * e * live;
+        bodyPts[i].z += woken.lift * u * 0.06;
+        bodyPts[i].y += woken.lift * u * 0.03;
+      }
+      body.setPoints(bodyPts);
+
+      // the head leads, on threes; it comes up already facing you and holds you, drifting a hair; late on
+      // it tips over in one cut and the eyes stay level
+      const eh = E(M.onGrid(mt, 3, 2)) * (1 - sink);
+      const tip = body.frameAt(1);
+      head.position.copy(tip.p);
+      const tilt = M.snap(t, TILT_AT, 0.07, 2) * live;
+      const mh = M.onGrid(mt, 3, 2), fy = 0.05 * M.fixate(mh, 21) * eh * live, fp = 0.04 * M.fixate(mh, 22) * eh * live;
+      head.rotation.set(lerp(1.2, -0.12, eh) + fp - woken.pitch, lerp(0, 0.42, eh) + fy + woken.yaw, lerp(0.3, 0, eh) + 0.62 * tilt);
+      head.scale.setScalar(lerp(0.7, 1, eh));
+      const eyesOn = stat || eh > 0.02 || st > 0;
+      sclera.visible = iris.visible = pupil.visible = eyesOn;
+      if (eyesOn) {
+        rollQ.setFromAxisAngle(zAx, -0.62 * tilt);
+        // the odd one: the lowest right eye looks about on its own, held, jumping; never at you
+        const oy = 0.5 + 0.35 * M.glance(mt, 91, { every: 0.55 }) * live, op = -0.25 + 0.3 * M.glance(mt, 92, { every: 0.55 }) * live;
+        oddQ.setFromEuler(e3.set(op, oy, 0));
+        for (let i = 0; i < EYES; i++) {
+          const sz = eyeSize[i] * (stat || st > 0 ? 1 : smooth(0, 0.6, eh));
+          tv.copy(eyeDirs[i]).multiplyScalar(0.062);
+          tv.z *= 1.15; tv.y *= 0.82;
+          q.setFromUnitVectors(V0.set(0, 0, 1), eyeDirs[i]);
+          m4.compose(tv, q, sc.set(sz, sz, sz));
+          sclera.setMatrixAt(i, m4);
+          faceQ.copy(rollQ);
+          if (i === 4) faceQ.multiply(oddQ);
+          m4.compose(tv, faceQ, sc.set(sz, sz, sz));
+          iris.setMatrixAt(i, m4); pupil.setMatrixAt(i, m4);
+        }
+        sclera.instanceMatrix.needsUpdate = iris.instanceMatrix.needsUpdate = pupil.instanceMatrix.needsUpdate = true;
+      }
+
+      for (const w of wings) poseWing(w, mt, live);
+      segs.instanceMatrix.needsUpdate = true; knuckles.instanceMatrix.needsUpdate = true;
+      membraneNormals();
+      return { t, mt, st, stat, live, back, slide, grow };
+    }
+
+    // the parts, for the motion lab and tools/motion/: probes in horror units with their thickness
+    const pr = V(), snout = V();
+    const inDoor = (p, r) => { pr.copy(p).applyMatrix4(toDoor); return [pr.x, pr.y, pr.z, r]; };
+    root.userData.probe = () => probe;
+    root.userData.parts = [
+      { name: 'egg', group: 'egg', objects: [cup], probe: () => [[egg.position.x, egg.position.y, egg.position.z, RX * egg.scale.x], [top.x, top.y, top.z, 0.05]] },
+      { name: 'lid', group: 'egg', objects: [shards], probe: () => [0, 2, 4].map((k) => { const f = flights[k]; pr.copy(f.c).applyMatrix4(f.m).applyMatrix4(egg.matrix); return [pr.x, pr.y, pr.z, shards.visible ? 0.05 * egg.scale.x : 0]; }) },
+      { name: 'body', objects: [body], probe: () => bodyPts.map((p, i) => inDoor(p, creature.visible ? (0.06 - 0.035 * i / 5) * scaleNow : 0)) },
+      { name: 'head', objects: [head], probe: () => [inDoor(snout.set(0, 0.02, 0.09).applyEuler(head.rotation).multiplyScalar(head.scale.x).add(head.position), creature.visible ? 0.07 * scaleNow : 0)] },
+      ...wings.map((w, j) => ({ name: `wing ${j + 1}`, group: 'wings', objects: [segs, knuckles, membrane],
+        probe: () => [0, 1, 2, PP - 1].map((i) => inDoor(w.pts[0][i], creature.visible ? 0.013 * (1 - 0.55 * i / (PP - 1)) * scaleNow : 0)) })),
+    ];
 
     return {
       root,
       update(s) {
-        const live = 1 - ease.inOutCubic(s.settle);
-        const stat = s.settle >= 1;
-        const t = stat ? 0 : s.t;
-
-        // the egg slides out, knocks, and floats; back into the cavity as it settles
-        const slide = ease.outBack(clamp01(t / 0.5), 1.3);
-        let tiltX = 0, tiltZ = 0;
-        for (let i = 0; i < knocks.length; i++) {
-          const dt = t - knocks[i];
-          if (dt > 0) { const a = Math.exp(-dt * 7) * Math.sin(dt * 34); tiltZ += a * 0.16 * (i % 2 ? -1 : 1); tiltX += a * 0.07; }
+        const P = pose(s);
+        const { t, mt, st, live, back } = P;
+        // contact: the first knock puts the top of the egg into the hanging bulb; dragged out under it, it
+        // brushes it again (kit.interior answers at most every 0.3 s)
+        if (!P.stat && kit.interior && egg.position.z < -0.1) kit.interior.touch(top, t > KNOCKS[0][0] && t < KNOCKS[0][0] + 0.2 ? 1 : 0.5, 0.06 * egg.scale.x);
+        // knocking against the folded boards, and dragged out along them, it presses on them
+        if (!P.stat && kit.fold && egg.position.z < 0.1) {
+          const gap = egg.position.x - RX * egg.scale.x - kit.fold.x1;
+          const k1 = M.snap(t, KNOCKS[0][0], 0.07, 2) * (1 - M.snap(t, KNOCKS[0][0] + 0.25, 0.1, 2));
+          const press = Math.max(k1 * 0.8, clamp01(1 - gap / 0.06) * 0.35) * (1 - back);
+          if (press > 0.02) kit.touch(pr.set(kit.fold.x1, egg.position.y, egg.position.z), press);
         }
-        const bob = Math.sin(t * 2.2) * 0.02;
-        egg.position.set(
-          lerp(eggStatic.x, eggLive.x, live),
-          lerp(eggStatic.y, lerp(-0.12, eggLive.y + bob, slide), live),
-          lerp(eggStatic.z, lerp(-0.66, eggLive.z, slide), live),
-        );
-        egg.scale.setScalar(lerp(SS, lerp(0.9, 1.3, slide), live));
-        const lean = smooth(BURST, BURST + 0.5, t) * 0.18;
-        egg.rotation.set(lerp(0.22, tiltX - lean + slide * 0.08, live), Math.sin(t * 0.9) * 0.25 * live, tiltZ * live);
+        probe = { slide: P.slide, grow: P.grow, live, back, eggX: egg.position.x, eggZ: egg.position.z };
 
-        // the crack runs round, then the shell bursts
-        const grow = smooth(0.45, 1.25, t);
-        crackTube.visible = !stat && t < BURST && grow > 0.01;
-        if (crackTube.visible) {
-          const span = grow * NC;
-          for (let i = 0; i < CRACK_PTS; i++) {
-            const f = (i / (CRACK_PTS - 1)) * span, j = Math.min(NC - 1, Math.floor(f)), k = f - j;
-            crackPts[i].lerpVectors(crackLoop[j], crackLoop[j + 1], k);
-          }
-          crackTube.setPoints(crackPts);
+        // Sound: once per change, on the frame it happens; never from the static pose or a replay
+        const sound = !P.stat && st < 1 && s.dt > 0 && t > heard.t;
+        if (sound) {
+          const crossed = (x) => heard.t < x && t >= x;
+          heard.win = heard.win.filter((x) => t - x < 1);
+          const say = (name, o) => { if (name !== 'scrape') { if (heard.win.length >= (name === 'snap' || name === 'thud' ? 8 : name === 'wet' ? 7 : 5)) return; heard.win.push(t); } kit.cue(name, o); };
+          const minor = (name, o) => { if (t - heard.minor < 0.3) return; heard.minor = t; say(name, o); };
+          KNOCKS.forEach(([kt], i) => { if (crossed(kt)) say('thud', { p: egg.position, strength: [0.45, 0.6, 0.75][i], bulk: 0.85 }); });
+          // drawn along the floor of the box
+          if (st === 0 && P.slide > 0 && P.slide < 1 && egg.position.z < 0) say('scrape', { p: bot, strength: 0.14, bulk: 0.7 });
+          if (crossed(CRACK_AT)) say('creak', { p: egg.position, strength: 0.3, bulk: 0.6 });
+          if (crossed(CRACK_AT + 0.55 * (BURST - CRACK_AT))) say('creak', { p: egg.position, strength: 0.5, bulk: 0.6 });
+          if (crossed(BURST)) say('snap', { p: top, strength: 1, bulk: 0.6 });
+          if (crossed(BURST + 0.3)) say('tick', { p: top, strength: 0.4, bulk: 0.2 });
+          if (crossed(BURST + 0.12)) say('wet', { p: top, strength: 0.4, bulk: 0.4 });
+          if (crossed(HOLD_AT + HOLD_FOR)) say('snap', { p: top, strength: 0.5, bulk: 0.5 });
+          // the body's thin end and the snout jump on their own grids: a big jump is a snap
+          if (t > BURST + 0.1) ['body', 'head'].forEach((n) => {
+            const q = n === 'body' ? root.userData.parts[2].probe()[5] : root.userData.parts[3].probe()[0], o = heard.prev[n];
+            if (o && Math.hypot(q[0] - o[0], q[1] - o[1], q[2] - o[2]) > 0.06 && t - heard.snap > 0.08) { heard.snap = t; say('snap', { p: { x: q[0], y: q[1], z: q[2] }, strength: 0.4, bulk: n === 'body' ? 0.5 : 0.3 }); }
+          });
+          if (crossed(TILT_AT)) say('snap', { p: head.position, strength: 0.55, bulk: 0.3 });
+          if (t > BURST + 0.1) wings.forEach((w, j) => {
+            const tipP = inDoor(w.pts[0][PP - 1], 0);
+            const at = { x: tipP[0], y: tipP[1], z: tipP[2] };
+            // a tip that jumps is heard: a snap for a big one, a tick for a beat dropping
+            const jump = Math.hypot(at.x - heard.tip[j * 3], at.y - heard.tip[j * 3 + 1], at.z - heard.tip[j * 3 + 2]);
+            if (heard.tip[j * 3] !== 1e9 && jump > 0.06 && t - heard.snap > 0.08) { heard.snap = t; say('snap', { p: at, strength: Math.min(1, 0.25 + jump * 5), bulk: 0.25 }); }
+            else if (heard.tip[j * 3] !== 1e9 && jump > 0.025 && heard.win.length < 4) minor('tick', { p: at, strength: 0.2, bulk: 0.25 });
+          });
+          if (st > 0 && heard.settle === 0) minor('tick', { p: top, strength: 0.35, bulk: 0.2 });   // the shards fall
+          if (st > 0.1 && heard.settle <= 0.1) say('wet', { p: top, strength: 0.3, bulk: 0.4 });
+          if (back > heard.back && egg.position.z < 0 && back < 1) say('scrape', { p: bot, strength: 0.12, bulk: 0.7 });
+          if (back >= 0.97 && heard.back < 0.97) say('thud', { p: egg.position, strength: 0.35, bulk: 0.8 });
         }
-        shards.visible = !stat;
-        if (!stat) poseShards(t, live);
-        flecks.visible = !stat && t > BURST;
-        if (flecks.visible) {
-          const tau = t - BURST, d = (1 - Math.exp(-tau * 2.6)) / 2.6;
-          for (let i = 0; i < FLECKS; i++) {
-            const f = fleckData[i];
-            tv.copy(f.dir).multiplyScalar(0.18 + f.speed * d); tv.y += 0.12 - 0.12 * tau * tau;
-            e3.set(f.spin.x * tau, f.spin.y * tau, f.spin.z * tau);
-            q.setFromEuler(e3);
-            const sz = f.size * (1 - smooth(1.8, 3.2, tau));
-            m4.compose(tv, q, sc.set(sz, sz * 0.4, sz));
-            flecks.setMatrixAt(i, m4);
-          }
-          flecks.instanceMatrix.needsUpdate = true;
-        }
+        if (t < heard.t) { heard.minor = heard.snap = -1e9; heard.tip.fill(1e9); heard.win = []; heard.prev = {}; }
+        wings.forEach((w, j) => { const q = inDoor(w.pts[0][PP - 1], 0); heard.tip[j * 3] = q[0]; heard.tip[j * 3 + 1] = q[1]; heard.tip[j * 3 + 2] = q[2]; });
+        heard.prev.body = root.userData.parts[2].probe()[5]; heard.prev.head = root.userData.parts[3].probe()[0];
+        heard.t = t; heard.live = live; heard.settle = st; heard.back = back;
+      },
 
-        // the creature climbs out and unfurls
-        const emerge = ease.outBack(clamp01((t - BURST - 0.05) / 0.6), 1.2) * live;
-        const unfold = clamp01(ease.outBack(clamp01((t - BURST - 0.3) / 0.85), 1.5)) * live;
-        creature.visible = stat || s.settle > 0 || t > BURST;
-        const grown = lerp(0.62, 1.5, smooth(0, 1, emerge));
-        creature.scale.setScalar(grown);
-        creature.position.set(0, lerp(-0.02, 0.06, emerge), 0);
-        for (let i = 0; i < 6; i++) {
-          const a = bodyStatic[i], b = bodyLive[i], f = i / 5;
-          bodyPts[i].lerpVectors(a, b, emerge);
-          bodyPts[i].x += Math.sin(t * 2.6 - f * 2) * 0.03 * f * emerge;
-          bodyPts[i].z += Math.sin(t * 1.9 - f * 1.5) * 0.02 * f * emerge;
-        }
-        body.setPoints(bodyPts);
-
-        // head at the end of the neck, bowed when static, looking about when alive
-        const tip = body.frameAt(1);
-        head.position.copy(tip.p);
-        const look = Math.floor(t * 1.6);
-        head.rotation.set(
-          lerp(1.2, -0.15 + Math.sin(look * 4.1) * 0.25 + Math.sin(t * 3) * 0.05, emerge),
-          lerp(0, Math.sin(look * 7.3) * 0.5, emerge),
-          lerp(0.3, Math.sin(t * 1.3) * 0.15, emerge),
-        );
-        head.scale.setScalar(lerp(0.7, 1, emerge));
-        const eyesOn = emerge > 0.02;
-        sclera.visible = iris.visible = pupil.visible = eyesOn;
-        if (eyesOn) {
-          for (let i = 0; i < EYES; i++) {
-            const ph = (t + eyeBlink[i]) % 2.4;
-            const lid = ph < 0.14 ? 1 - Math.sin((ph / 0.14) * Math.PI) * 0.92 : 1;
-            const sz = eyeSize[i] * smooth(0, 0.6, emerge);
-            tv.copy(eyeDirs[i]).multiplyScalar(0.062);
-            tv.z *= 1.15; tv.y *= 0.82;
-            q.setFromUnitVectors(V0.set(0, 0, 1), eyeDirs[i]);
-            m4.compose(tv, q, sc.set(sz, sz, sz));
-            sclera.setMatrixAt(i, m4);
-            e3.set(-0.15 + Math.sin(look * 3.3 + i) * 0.3, Math.sin(look * 5.1 + i * 2) * 0.4, 0);
-            qq.setFromEuler(e3).premultiply(q);
-            m4.compose(tv, qq, sc.set(sz, sz * lid, sz));
-            iris.setMatrixAt(i, m4); pupil.setMatrixAt(i, m4);
-          }
-          sclera.instanceMatrix.needsUpdate = iris.instanceMatrix.needsUpdate = pupil.instanceMatrix.needsUpdate = true;
-        }
-
-        for (const w of wings) poseWing(w, t, live, clamp01(unfold - w.delay * (1 - unfold)));
-        segs.instanceMatrix.needsUpdate = true; knuckles.instanceMatrix.needsUpdate = true;
-        membraneNormals();
+      // Woken: the head lifts out of the cup a little and turns towards the pointer, held, a step, then slow.
+      look(s) {
+        const p = s.pointer;
+        const yaw = Math.max(-0.5, Math.min(0.5, Math.atan2(p.x - egg.position.x, p.z - egg.position.z)));
+        const pitch = Math.max(-0.4, Math.min(0.4, Math.atan2(p.y - egg.position.y, 1)));
+        const g = headAim.update(yaw, pitch, s);
+        woken.yaw = g.yaw * 0.8; woken.pitch = 0.35 * s.wake + g.pitch * 0.5; woken.lift = 0.5 * s.wake;
+        pose({ phase: 'static', settle: 1, t: 0, dt: 0 });
+        woken.yaw = woken.pitch = woken.lift = 0;
       },
     };
   },
