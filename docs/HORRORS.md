@@ -12,7 +12,7 @@ distinct from the rest of this list and update the line here.
 | 3 | 1x1 | The bouquet: eyes on stalks | stalks bloom open like a flower, every eye turns to the viewer, blinks out of step | a closed bud with one eye showing |
 | 4 | 1x1 | The fold: an impossible solid | unfolds face after face, more inside than out, refolds wrong | a small folded solid, one face ajar |
 | 5 | 1x1 | The maw-flower | petals peel back on rings of rounded bone ridges spiralling inwards, rotating | petals closed, a ring of ridges showing |
-| 6 | 1x1 | Moths | dusty moths come up out of the sky below the box, ring the opening, stop and turn twenty eyes on you | one moth pinned to the back wall, wings open, over the night sky below |
+| 6 | 1x1 | Moths | dusty moths come up out of the sky below the box, ring the opening, stop and turn forty eyes on you | one moth pinned to the back wall, wings open, over the night sky below |
 | 7 | 1x1 | The fingers | long jointed fingers reach over the frame and drum on the neighbouring doors | fingers folded in on themselves like a dead spider |
 | 8 | 2x1 | The long one | a segmented eel slides out, loops in front of the box, and slides back | its tail end coiled in the tray |
 | 9 | 1x1 | The bell | a jellyfish bell fills on the floor, its eight rim eyes open one at a time, and it leaves in three hard contractions, tendrils dragging over the sill and dropping to hang; one is tied to an iron ring at the back and pulls it up short | a deflated bell, tendrils pooled, the tie still run to the ring |

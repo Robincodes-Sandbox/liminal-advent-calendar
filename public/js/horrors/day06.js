@@ -5,7 +5,7 @@
  * circle in front of the door with their backs, and so their eyes, always turned to the viewer. The
  * wings are dusty grey-brown with veins and a scale texture, lit through at the edges. The big ones
  * are slower in everything. All at once they stop dead in the air, turn square to the viewer
- * together and open their wings flat: twenty eyes. The wings shut together and they go back down,
+ * together and open their wings flat: forty eyes. The wings shut together and they go back down,
  * one at a time, each pulled the last of the way, and the pinned one's wings jerk at every one that
  * leaves or comes back. Motion: docs/MOTION.md.
  * Static form: the pinned moth alone, wings open and a little uneven, its eyes looking down and away.
