@@ -27,6 +27,8 @@ const KNOCKS = [[0.12, 0.06, -0.05], [1.95, -0.09, 0.03], [2.3, 0.12, 0.05]];   
 export default {
   name: 'The egg',
   presentFor: 5.0,
+  // a replay picks up with the thing already out of its shell, the settle run backwards out of the clicked form
+  replayFrom: 3.0,
 
   build(kit) {
     const { THREE, PALETTE, clamp01, lerp, smooth, motion: M } = kit;
@@ -307,15 +309,10 @@ export default {
         for (let i = 1; i < PP; i++) {
           // the whole spar out to this point, posed at this point's own time (smooth and on the grid)
           const p = i / (PP - 1), ms = M.mass(1 - p, { lag: 0.09, from: 0.45, to: 0.9 });
-          const ts = mt - ms.lag, tq = M.onGrid(ts, w.n, w.ph);
-          sparAt(w, k, f, i, tq, live, closedA, openA, A);
-          A.set(w.shoulder.x + w.side * A.x, w.shoulder.y + A.y, w.shoulder.z + A.z).applyMatrix4(relAt(tq));
-          if (ms.smooth > 0) {
-            sparAt(w, k, f, i, ts, live, closedA, openA, B);
-            B.set(w.shoulder.x + w.side * B.x, w.shoulder.y + B.y, w.shoulder.z + B.z).applyMatrix4(relAt(ts));
-            A.lerp(B, ms.smooth);
-          }
-          const tw = ms.twitch * M.boil(tq, w.seed * 5 + k * 7 + i, w.n, w.ph) * 0.006 * openOf(w, tq, f) * live;
+          const ts = mt - ms.lag;
+          sparAt(w, k, f, i, ts, live, closedA, openA, A);
+          A.set(w.shoulder.x + w.side * A.x, w.shoulder.y + A.y, w.shoulder.z + A.z).applyMatrix4(relAt(ts));
+          const tw = ms.twitch * (M.heave(ts, w.seed * 5 + k * 7 + i, 0.6 + 0.1 * k) - 0.5) * 0.012 * openOf(w, ts, f) * live;
           pts[i].set(A.x - w.side * tw, A.y + tw, A.z);
           // off the cavity walls, the front face and the boards, in the door's frame
           pts[i].applyMatrix4(toDoor); kit.keepOut(pts[i], 0.02 * scaleNow); pts[i].applyMatrix4(fromDoor);
@@ -339,7 +336,7 @@ export default {
         }
       }
       // membranes between neighbouring spars, scalloped at the trailing edge; they belly as the beat drops
-      const bel = beatOf(w, M.onGrid(mt, w.n, w.ph)) * live;
+      const bel = beatOf(w, mt) * live;
       for (let k = 0; k < w.k - 1; k++) {
         const p0 = (w.panel0 + k) * PV;
         for (let s = 0; s <= MS; s++) {
@@ -444,6 +441,30 @@ export default {
     const headAim = kit.follow({ hold: 0.6, cut: 0.6, rate: 0.8 });
     const heard = { t: -1e9, minor: -1e9, snap: -1e9, tip: new Array(wingDefs.length * 3).fill(1e9), win: [], prev: {}, beat: wingDefs.map(() => 0), jerk: wingDefs.map(() => 0), live: 1, settle: 0, back: 0 };
     let probe = {};
+    // the pointer while it performs: a held aim, re-aimed in a three-frame cut once it has moved and the hold
+    // is up (as day 1), layered on the head's own stare; yaw and pitch in the head's frame, roughly
+    const pAim = { y0: 0, p0: 0, y1: 0, p1: 0, at: -1e9, hold: 0, t: -1e9, n: 0 };
+    const pAimAt = (t) => { const k = Math.min(1, Math.floor(Math.max(0, t - pAim.at) * 60 + 1e-6) / 3); return [lerp(pAim.y0, pAim.y1, k), lerp(pAim.p0, pAim.p1, k)]; };
+    const pAt = V(), clampA = (x, m) => Math.max(-m, Math.min(m, x));
+    function pointerAim(s, t, at) {
+      if (t < pAim.t) { pAim.y0 = pAim.p0 = pAim.y1 = pAim.p1 = 0; pAim.at = -1e9; }
+      pAim.t = t;
+      const p = s.pointerNow;
+      let wy = 0, wp = 0;
+      if (p) {
+        pAt.copy(at).applyMatrix4(toDoor);
+        const dx = p.x - pAt.x, dy = p.y - pAt.y, dz = Math.max(0.3, p.z + 1.2 - pAt.z);
+        wy = clampA(Math.atan2(dx, dz), 0.5); wp = clampA(Math.atan2(dy, Math.hypot(dx, dz)), 0.4);
+      }
+      const far = Math.abs(wy - pAim.y1) + Math.abs(wp - pAim.p1);
+      if (far > 0.05 && (t - pAim.at > pAim.hold || (!p && far > 0.2))) {
+        [pAim.y0, pAim.p0] = pAimAt(t); pAim.y1 = wy; pAim.p1 = wp; pAim.at = t; pAim.n++;
+        pAim.hold = 0.28 + 0.3 * M.hash(pAim.n, 47);
+      }
+      return pAimAt(t);
+    }
+    let replaying = false;
+    const heldW = { yaw: 0, pitch: 0, lift: 0 };
 
     function pose(s) {
       const stat = s.phase === 'static' || s.settle >= 1;
@@ -464,7 +485,7 @@ export default {
       // after it stops, the thing inside shifts its weight: a slow push from within, swelling to the burst
       const push = lerp(1, 1.6, clamp01((tE - 1.5) / 1.2)) * lerp(1, 0.75, clamp01((tE - BURST) / 0.5));
       // as it cracks, the shell shudders on twos from the push inside
-      const shudder = M.boil(t, 7, 2, 1) * 0.03 * clamp01((t - CRACK_AT + 0.25) / 0.4) * (t < BURST ? 1 : 0);
+      const shudder = (M.heave(t, 7, 0.22) - 0.5) * 0.06 * clamp01((t - CRACK_AT + 0.25) / 0.4) * (t < BURST ? 1 : 0);
       const lean = 0.1 * M.ease.creep((tE - BURST) / 1.6), rk = lerp(1, 0.25, clamp01((tE - BURST) / 0.4));
       eggC.lerpVectors(eggIn, eggLive, slide);
       eggC.x += nudge(t) * (1 - slide) + 0.018 * hv2 * push;
@@ -496,7 +517,7 @@ export default {
         }
         crackTube.setPoints(crackPts);
       }
-      shards.visible = !stat && st < 0.28;
+      shards.visible = !stat && st < 0.28 && !replaying;
       if (shards.visible) poseShards(mt, drop);
 
       // ---- the creature
@@ -513,15 +534,15 @@ export default {
       scaleNow = scale * grown;
       for (let i = 0; i < 6; i++) {
         const u = i / 5, ms = M.mass(1 - u, { lag: 0.1, from: 0.45, to: 0.75 });
-        const ts = mt - ms.lag, tq = M.onGrid(ts, 4, 1);
-        const e = lerp(E(tq), E(ts), ms.smooth) * (1 - sink);
+        const ts = mt - ms.lag, tq = ts;
+        const e = E(ts) * (1 - sink);
         // the point posed whole at its own time (size, the egg's sway and all), the thick end late
         bodyPts[i].lerpVectors(bodyStatic[i], bodyLive[i], E(tq) * (1 - sink)).applyMatrix4(relAt(tq));
         if (ms.smooth > 0) bodyPts[i].lerp(B.lerpVectors(bodyStatic[i], bodyLive[i], E(ts) * (1 - sink)).applyMatrix4(relAt(ts)), ms.smooth);
         const es = E(ts) * (1 - sink);
         bodySm[i].lerpVectors(bodyStatic[i], bodyLive[i], es).multiplyScalar(lerp(0.62, 1.5, es) / grown);
         bodySm[i].x += (M.heave(ts, 11, 2.6) - 0.5) * 0.025 * u * es * live;
-        const sw = (lerp(M.heave(tq, 11, 2.6), M.heave(ts, 11, 2.6), ms.smooth) - 0.5) * 0.025 * u + ms.twitch * M.boil(tq, 13 + i, 4, 1) * 0.004;
+        const sw = (M.heave(ts, 11, 2.6) - 0.5) * 0.025 * u + ms.twitch * (M.heave(ts, 13 + i, 0.9) - 0.5) * 0.008;
         bodyPts[i].x += sw * e * live;
         bodyPts[i].z += woken.lift * u * 0.06;
         bodyPts[i].y += woken.lift * u * 0.03;
@@ -530,12 +551,13 @@ export default {
 
       // the head leads, on threes; it comes up already facing you and holds you, drifting a hair; late on
       // it tips over in one cut and the eyes stay level
-      const eh = E(M.onGrid(mt, 3, 2)) * (1 - sink);
+      const eh = E(mt) * (1 - sink);
       const tip = body.frameAt(1);
       head.position.copy(tip.p);
       const tilt = M.snap(t, TILT_AT, 0.07, 2) * live;
-      const mh = M.onGrid(mt, 3, 2), fy = 0.05 * M.fixate(mh, 21) * eh * live, fp = 0.04 * M.fixate(mh, 22) * eh * live;
-      head.rotation.set(lerp(1.2, -0.12, eh) + fp - woken.pitch, lerp(0, 0.42, eh) + fy + woken.yaw, lerp(0.3, 0, eh) + 0.62 * tilt);
+      const mh = mt, fy = 0.05 * M.fixate(mh, 21) * eh * live, fp = 0.04 * M.fixate(mh, 22) * eh * live;
+      const pa = stat ? null : pointerAim(s, t, tip.p), py = pa ? pa[0] * eh * live : 0, pp = pa ? pa[1] * eh * live : 0;
+      head.rotation.set(lerp(1.2, -0.12, eh) + fp - woken.pitch - pp, lerp(0, 0.42, eh) + fy + woken.yaw + py, lerp(0.3, 0, eh) + 0.62 * tilt);
       head.scale.setScalar(lerp(0.7, 1, eh));
       const eyesOn = stat || eh > 0.02 || st > 0;
       sclera.visible = iris.visible = pupil.visible = eyesOn;
@@ -581,7 +603,15 @@ export default {
     return {
       root,
       update(s) {
-        const P = pose(s);
+        const fs = s.phase === 'static' ? 0 : (s.fromStatic || 0);
+        if (fs > 0) replaying = true; else if (s.phase === 'static' || s.t < 0.5) replaying = false;
+        if (s.phase === 'static') heldW.yaw = heldW.pitch = heldW.lift = 0;
+        if (fs > 0) {
+          s = { ...s, settle: Math.max(s.settle, fs) };
+          woken.yaw = heldW.yaw * fs; woken.pitch = heldW.pitch * fs; woken.lift = heldW.lift * fs;
+        }
+        let P;
+        try { P = pose(s); } finally { if (fs > 0) woken.yaw = woken.pitch = woken.lift = 0; }
         const { t, mt, st, live, back } = P;
         // contact: the first knock puts the top of the egg into the hanging bulb; dragged out under it, it
         // brushes it again (kit.interior answers at most every 0.3 s)
@@ -643,6 +673,7 @@ export default {
         const pitch = Math.max(-0.4, Math.min(0.4, Math.atan2(p.y - egg.position.y, 1)));
         const g = headAim.update(yaw, pitch, s);
         woken.yaw = g.yaw * 0.8; woken.pitch = 0.35 * s.wake + g.pitch * 0.5; woken.lift = 0.5 * s.wake;
+        heldW.yaw = woken.yaw; heldW.pitch = woken.pitch; heldW.lift = woken.lift;
         pose({ phase: 'static', settle: 1, t: 0, dt: 0 });
         woken.yaw = woken.pitch = woken.lift = 0;
       },
