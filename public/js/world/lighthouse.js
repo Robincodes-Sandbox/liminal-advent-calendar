@@ -147,7 +147,7 @@ export const beamOnCloud = Fn(([p]) => {
     const b = normalize(beamDir(i).mul(vec3(1, 0, 1)));
     const c = dot(dir, b);
     const halfW = float(3).add(dist.mul(0.05)).div(dist);   // angular half width, from the beam radius
-    const off = float(1).sub(c).mul(2).sqrt();              // chord, ~ angle
+    const off = float(1).sub(c).mul(2).max(0).sqrt();       // chord, ~ angle; c rounds past 1 dead on the beam
     const x = off.div(halfW);
     const core = exp(x.mul(x).mul(-6));
     const sheath = exp(x.mul(x).mul(-1.5));

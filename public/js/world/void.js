@@ -117,7 +117,9 @@ function seaGeometry({ rows = 170, cols = 200, near = 8, far = 2600, camZ = 64 }
       pos[k++] = camZ - d;
     }
   }
-  for (let i = 0; i < rows; i++) for (let j = 0; j < cols; j++) {
+  // far rows first: the sea writes no depth, so drawn near to far a far row painted over the near
+  // swell that should hide it, leaving a straight seam where a crest stood in front of a trough
+  for (let i = rows - 1; i >= 0; i--) for (let j = 0; j < cols; j++) {
     const a = i * (cols + 1) + j, b = a + 1, c = a + cols + 1, e = c + 1;
     idx.push(a, b, c, b, e, c);   // counter-clockwise seen from above
   }

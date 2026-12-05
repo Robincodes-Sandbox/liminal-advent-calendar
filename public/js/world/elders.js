@@ -1,9 +1,9 @@
 /* The elders: far out past the lighthouse, a towering bank of storm cloud along the horizon, and
  * now and then a huge slow light deep inside it, like lightning that will not go out. It swells for
  * a second or two, lingers, and fades, and while it lasts the cloud is lit from inside, billow
- * behind billow, and things stand in it: a hunched colossus that watches the box, a thin thing taller
- * than the sky with too many joints, a figure crowned with long tendrils, a vast branching mass
- * hanging out of the cloud. Dark, rimmed where the light wraps them, and moving, slowly.
+ * behind billow, and things stand in it: a hunched colossus that watches the box, a thing on
+ * stilts taller than the sky with its head hung underneath, a figure crowned with long tendrils, a
+ * vast branching mass hanging out of the cloud. Dark, rimmed where the light wraps them, and moving, slowly.
  *
  * One draw: the inside of a cylinder round the camera, 2200 units out, transparent and depthless,
  * so the calendar, the lighthouse and the island stand in front of it and SSGI never sees it. All
@@ -49,7 +49,7 @@ const AMP = 5;                                // linear peak of a pulse's core
 // where the light comes from: u, v, and the light's reach, in degrees; weight
 const SITES = [
   { u: -17.5, v: 8, ru: 7, rv: 6, w: 3 },      // behind the colossus
-  { u: 16.5, v: 7.5, ru: 6.5, rv: 6, w: 3 },    // behind the thin one, past the lighthouse
+  { u: 16.5, v: 7.5, ru: 6.5, rv: 6, w: 3 },    // between the thin one's legs, past the lighthouse
   { u: -2, v: 10.5, ru: 9, rv: 4.5, w: 2 },     // in the crown, over the box
   { u: 8, v: 10, ru: 8, rv: 4, w: 2 },          // over the reaching arm
   { u: -9, v: 11, ru: 7, rv: 5, w: 1 },         // in the branching mass
@@ -167,38 +167,53 @@ function colossus(ctx, t) {
   limb(ctx, [[-21.2, 1.2], [-20.5, -1.5]], 0.9, 0.7, 1);
 }
 
-/** The thin one, far and taller than the sky, on the right behind the lighthouse: a body like a
- * mast from the sea, a long small head that tilts, one arm jointed six times hanging down beside
- * it, and the other reaching out over the top of the box, slowly, its fingers trailing. It comes
- * closer over a minute or two. */
+/** The thin one, far and taller than the sky, on the right behind the lighthouse. What shows is
+ * mostly legs: two stilts and a thinner third between them, each knee bent the wrong way twice,
+ * going up out of the frame to a narrow lump of hip; above that a body that leans towards the box
+ * and goes on up into the cloud. Its head hangs underneath, on a neck as long as a leg, a flat
+ * disc that swings. An arm with eight joints comes down over the top of the box, slowly, fingers
+ * trailing; another hangs from high up between the legs to the sea. It comes closer over a minute
+ * or two. */
 function thin(ctx, t, still) {
   const near = still ? 1 : 1 + 0.1 * (1 - Math.exp(-t / 90));
-  const tilt = slow(t, 5, 47, 29);
+  const sway = slow(t, 5, 47, 29);
   const reach = 0.5 + 0.5 * slow(t, 6, 83, 51);               // 0 drawn in, 1 out over the box
   const j = (n) => slow(t, n, 23 + n * 3, 17 + n * 2) * 0.15;
   ctx.save();
-  ctx.translate(15.4, -1.5);
+  ctx.translate(16.8, -1.5);
   ctx.scale(near, near);
-  ctx.translate(-15.4, 1.5);
-  limb(ctx, [[15.1, -1.5], [15.6, 3.0], [15.2, 5.6], [15.4, 7.4]], 0.8, 0.6, 1.4);   // the body
-  limb(ctx, [[13.6, 7.45], [17.1, 7.35]], 0.42, 0.42, 1);                             // shoulders
-  limb(ctx, [[15.35, 7.5], [15.3 + tilt * 0.2, 8.1]], 0.2, 0.16, 1);                  // neck
-  blob(ctx, 15.25 + tilt * 0.35, 8.55, 0.34, 0.55, tilt * 0.4);                         // a long small head
-  // the hanging arm, down to the sea past the lighthouse
-  const arm = [[17.1, 7.35], [18.3, 6.3 + j(1)], [19.1, 7.0 + j(2)], [19.4, 5.0], [18.8 + j(3), 3.2], [19.3, 1.4], [18.9 + j(4), -0.3]];
-  limb(ctx, arm, 0.42, 0.24, 1.6);
-  for (const d of [-0.45, -0.1, 0.3]) limb(ctx, [arm[6], [18.9 + d * 0.6, -0.9], [18.8 + d, -1.6]], 0.07, 0.04, 1.2);
-  // the other arm, over the top of the box towards the middle, knuckled, the hand hanging
-  const inArm = [[13.6, 7.45], [12.6, 8.5], [11.1, 7.9], [10.3, 8.9], [9.2, 8.2], [8.6, 8.6]];
-  const outArm = [[13.6, 7.45], [12.0, 8.7], [9.9, 8.0], [8.2, 9.0], [6.0, 8.3], [4.6, 8.9]];
+  ctx.translate(-16.8, 1.5);
+  // at 16:10 only u 13.7 to 20 shows between the box and the edge, up to v 9; the hip sits just
+  // under the top of the frame and the rest goes on up out of it
+  const hip = [16.7 + sway * 0.12, 8.4];
+  // the legs, foot to hip, thickening upward, the knees bent back and back again
+  limb(ctx, [[14.3, -1.5], [14.0, 2.2], [15.2, 4.4 + j(1)], [14.5, 6.4], [15.6, 7.7], hip], 0.4, 0.72, 1.5);
+  limb(ctx, [[19.3, -1.5], [19.6, 2.0], [18.5, 4.2 + j(2)], [19.4, 6.2], [17.9, 7.6], hip], 0.4, 0.72, 1.5);
+  limb(ctx, [[16.9, -1.5], [17.2, 2.8], [16.4, 4.8 + j(3)], [17.1, 6.8], hip], 0.24, 0.42, 1.5);   // behind the lighthouse
+  blob(ctx, hip[0], hip[1] + 0.25, 1.35, 0.6, -0.15);         // the hip, a narrow lump
+  // the body, on up out of the light, leaning in towards the box
+  limb(ctx, [hip, [16.2, 10.8], [16.6, 13.0], [15.8, 17.2]], 1.2, 0.9, 1.3);
+  // the head, underneath and the wrong way up: a flat disc swinging on a neck as long as a leg
+  const hd = [15.2 + sway * 0.6, 4.5 + j(4)];
+  limb(ctx, [[16.3, 8.0], [15.6 + sway * 0.3, 6.3], hd], 0.24, 0.17, 1.3);
+  blob(ctx, hd[0], hd[1], 0.72, 0.22, sway * 0.25);
+  // a small arm folded under the hip, held like a mantis's
+  limb(ctx, [[15.9, 8.3], [15.0, 7.2], [15.5, 6.3 + j(5)], [14.9, 5.9]], 0.22, 0.14, 1.4);
+  // the arm over the top of the box towards the middle, eight joints, the hand hanging
+  const inArm = [[16.3, 10.4], [15.2, 9.0], [14.0, 9.6], [13.1, 8.4], [11.9, 8.9], [10.9, 7.9], [9.8, 8.4], [8.9, 7.7]];
+  const outArm = [[16.3, 10.4], [14.9, 9.2], [13.0, 9.0], [11.7, 9.6], [10.0, 8.5], [8.4, 8.9], [6.7, 7.9], [5.1, 8.2]];
   const a = inArm.map((p, i) => lerpP(p, outArm[i], reach));
   for (let i = 1; i < a.length; i++) a[i][1] += j(i + 5);
-  limb(ctx, a, 0.42, 0.24, 1.7);
+  limb(ctx, a, 0.44, 0.24, 1.6);
   const h = a[a.length - 1];
   for (const d of [-0.5, -0.15, 0.2, 0.5]) {
-    const k = [h[0] + d * 0.5, h[1] - 0.6 - Math.abs(d) * 0.2];
-    limb(ctx, [h, k, [k[0] + d * 0.3 - 0.15, k[1] - 0.7 + j(d * 7 + 20)]], 0.07, 0.04, 1.3);
+    const k = [h[0] + d * 0.5, h[1] - 0.7 - Math.abs(d) * 0.2];
+    limb(ctx, [h, k, [k[0] + d * 0.3 - 0.15, k[1] - 0.8 + j(d * 7 + 20)]], 0.07, 0.04, 1.3);
   }
+  // the arm hanging from high up, between the legs, down to the sea
+  const arm = [[17.6, 10.6], [18.6, 9.0 + j(1)], [18.0, 7.6], [18.9, 6.2 + j(2)], [18.2, 4.7], [18.9, 3.2 + j(3)], [18.3, 1.8], [18.7, 0.4 + j(4)], [18.4, -0.6]];
+  limb(ctx, arm, 0.36, 0.2, 1.6);
+  for (const d of [-0.45, -0.1, 0.3]) limb(ctx, [arm[8], [18.4 + d * 0.6, -1.0], [18.3 + d, -1.6]], 0.06, 0.04, 1.2);
   ctx.restore();
 }
 
