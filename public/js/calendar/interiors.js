@@ -1228,6 +1228,80 @@ const BEYOND = {
       return { col: col.mul(ctx.lamp.mul(0.3).add(0.7)), far: float(1) };
     });
   },
+
+  /** Day 24, the last door: a small room, and across it a wall with a doorway in it (the horror hangs
+   * its door there), and beyond the doorway nothing but black space. Far off in it, centred behind
+   * the doorway, thin rings of light turn on held frames, each its own way, their notches ticking
+   * round; specks hang in the black, and a dim warm haze lies at the centre where something is.
+   * opts.door: the doorway in horror units (x0, x1, top; the floor is the bottom), and the wall's
+   * front and back. Kept in step with day24.js's DW. */
+  void(ctx, { door = { x0: -0.17, x1: 0.27, top: 0.3, front: -0.26, back: -0.29 }, eye = [0.05, -0.1, -0.445] } = {}) {
+    const { W, H, u } = ctx, m = 1 / u;           // horror units to metres
+    const zF = door.front * m, zB = door.back * m;
+    // the room in front of the wall and the wall itself: plaster gone dark with damp, flags underfoot
+    const surf = (size) => SURFACES.plaster({ st: planarST(positionLocal, normalLocal), P: positionLocal, n: normalLocal, size },
+      { baseHex: '#5F584C', dampHex: '#2E2A24', seed: 24 });
+    const size = { w: W, h: H, d: -zF };
+    const s = surf(size);
+    const room = new THREE.BoxGeometry(W - 0.006, H - 0.006, -zF, 1, 1, 1);
+    room.translate(0, 0, zF / 2);
+    room.setDrawRange(0, 24);
+    const inMat = litMat(ctx, { col: s.col, rough: s.rough, h: s.h, side: THREE.BackSide });
+    const vest = new THREE.Mesh(room, inMat);
+    vest.receiveShadow = true;
+    ctx.w.add(vest);
+    // the wall: two jambs and a lintel, so the doorway runs down to the floor
+    const x0 = door.x0 * m, x1 = door.x1 * m, top = door.top * m, hw = W / 2 - 0.003, hh = H / 2 - 0.003;
+    const parts = [[-hw, x0, -hh, hh], [x1, hw, -hh, hh], [x0, x1, top, hh]].map(([a, b, c, d]) => {
+      const g = new THREE.BoxGeometry(b - a, d - c, zF - zB, 1, 1, 1);
+      g.translate((a + b) / 2, (c + d) / 2, (zF + zB) / 2);
+      return g;
+    });
+    const wallMat = litMat(ctx, { col: s.col, rough: s.rough, h: s.h });
+    for (const g of parts) { const w = new THREE.Mesh(g, wallMat); w.castShadow = w.receiveShadow = true; ctx.w.add(w); }
+    // an iron frame round the doorway
+    const fr = 0.012 * m, fd = 0.012 * m, iron = ironMat(ctx, 24);
+    for (const [a, b, c, d] of [[x0 - fr, x0, -hh, top + fr], [x1, x1 + fr, -hh, top + fr], [x0 - fr, x1 + fr, top, top + fr]]) {
+      const g = new THREE.BoxGeometry(b - a, d - c, fd, 1, 1, 1);
+      g.translate((a + b) / 2, (c + d) / 2, zF + fd / 2);
+      const f = new THREE.Mesh(g, iron); f.castShadow = f.receiveShadow = true; ctx.w.add(f);
+    }
+    // the space: everything laid out round the line from the (slowly following) eye to the eye behind
+    // the doorway, so it sits at infinity and stays centred on it
+    const E = new THREE.Vector3(eye[0] * m, eye[1] * m, eye[2] * m);
+    return portalCard(ctx, ({ R, C0 }) => {
+      const Fe = normalize(vec3(E.x, E.y, E.z).sub(C0));
+      const Rt = normalize(cross(Fe, vec3(0, 1, 0))), Up = cross(Rt, Fe);
+      const zf = dot(R, Fe).max(0.05);
+      const x = dot(R, Rt).div(zf).div(0.02), y = dot(R, Up).div(zf).div(0.02);
+      const r = length(vec2(x, y)), a = atan(y, x);
+      const px = fwidth(r).max(0.002);
+      // blue-black, a shade lighter towards the middle, where a dim warm haze lies
+      let col = mix(color('#0B1020'), color('#03050A'), smoothstep(0.0, 1.6, r));
+      col = col.add(color('#5A3A1E').mul(exp(r.div(0.32).pow(2).negate()).mul(0.35)));
+      // specks, a few of them drifting a cell over every few seconds
+      const g = vec2(x, y).mul(22), id = floor(g), f = fract(g).sub(0.5);
+      const h = hash2(id, 24);
+      const speck = smoothstep(0.09, 0.0, length(f.sub(vec2(hash2(id, 25), hash2(id, 26)).sub(0.5).mul(0.6)))).mul(step(0.86, h));
+      col = col.add(color('#8A93A8').mul(speck).mul(h.sub(0.86).mul(4)).mul(smoothstep(0.2, 0.6, r)));
+      // the rings: far off, thin, each turning its own way on held frames, a notch every 15 degrees,
+      // one notch lit; brighter and thinner further out, fading into the black at the edges
+      const RING = [[0.46, 1, 2, 0.8], [0.68, -1, 3, 0.65], [0.95, 1, 5, 0.5], [1.32, -1, 4, 0.36], [1.8, 1, 7, 0.24]];
+      for (const [ri, dir, fps, k] of RING) {
+        const w = float(0.006 * ri + 0.004).add(px);
+        const band = smoothstep(w, w.mul(0.4), abs(r.sub(ri)));
+        const turn = floor(time.mul(fps / 3)).mul(dir * (2 * Math.PI) / 24 / 2);
+        const n = fract(a.add(turn).div(2 * Math.PI).mul(24));
+        const notch = smoothstep(0.12, 0.06, abs(n.sub(0.5)));
+        const tick = smoothstep(w.mul(4), w, abs(r.sub(ri))).mul(notch);
+        const lit = smoothstep(0.03, 0.0, abs(fract(a.add(turn).div(2 * Math.PI)).sub(0.25)));
+        const line = band.mul(float(1).sub(notch.mul(0.7))).add(tick.mul(0.6));
+        col = col.add(color('#B9A27A').mul(line).mul(k).mul(0.55));
+        col = col.add(color('#C2452E').mul(lit.mul(band.add(tick)).mul(k)));
+      }
+      return { col: col.mul(ctx.lamp.mul(0.2).add(0.8)), far: float(1) };
+    });
+  },
 };
 
 /* ---------------------------------------------------------------- damage
@@ -1335,7 +1409,7 @@ export const INTERIORS = {
   21: { kind: 'beyond', space: ['drowned', {}] },
   22: { kind: 'dressed', surface: ['paint', { lowHex: '#4B3B36', highHex: '#A39C88', seed: 22 }], props: [['ring', { x: 0.08, z: 0.4 }]] },
   23: { kind: 'dressed', surface: ['planks', { woodHex: '#2F2A25', seed: 23 }], props: [] },
-  24: { kind: 'plain', spec: 'the void and its eye' },
+  24: { kind: 'beyond', space: ['void', {}] },
 };
 
 /* ---------------------------------------------------------------- building */
