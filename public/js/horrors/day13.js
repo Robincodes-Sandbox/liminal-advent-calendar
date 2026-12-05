@@ -6,7 +6,9 @@
  * about. Then everything stops dead and every eye, and the one in the middle, turns to the viewer
  * and the pupils widen. A jolt, the eyes shut, it shrinks, is snatched back in, locks flat and drops.
  * Static form: the rings locked flat on the tray floor, eyes shut. Woken, the lids part a little and
- * the middle eye opens and follows the pointer. */
+ * the middle eye opens and follows the pointer. The middle eye is the shared eye (eye.js); the rim's
+ * eyes stay instanced. */
+import { makeEye } from './eye.js';
 
 const RINGS = [
   // radius, tube, eye slots per face
@@ -72,6 +74,14 @@ export default {
     const lidGeo = new THREE.SphereGeometry(1, 18, 8, 0, Math.PI * 2, 0, Math.PI / 2);
     const lidTop = kit.instanced(lidGeo, lidMat, NE), lidBot = kit.instanced(lidGeo, lidMat, NE);
     root.add(sclera, iris, pupil, lidTop, lidBot);
+    // the middle eye: the shared, modelled eye, lids, eyeshine and all, in the lids' palette
+    const midEye = makeEye(kit, {
+      radius: MID_EYE, pupil: 'round', seed: 13, membrane: false,
+      palette: { skin: kit.shade(kit.blend(PALETTE.bone, PALETTE.red, 0.25), 0.4) },
+    });
+    midEye.group.matrixAutoUpdate = false;
+    root.add(midEye.group);
+    const ZERO = new THREE.Matrix4().makeScale(0, 0, 0);
 
     // ---- timing (present seconds) ------------------------------------------------------------
     // The boards are down by about 0.3. Nothing in the tray moves before that but a shiver.
@@ -124,7 +134,7 @@ export default {
     const centre = V(0, 0, 0), scl = V(1, 1, 1);
     const samples = [];
     RINGS.forEach((g, ri) => { for (let k = 0; k < 24; k++) { const th = (k / 24) * TWO_PI; samples.push({ ri, p: V(g.R * Math.cos(th), g.R * Math.sin(th), 0), r: BULGE * g.tube }); } });
-    samples.push({ ri: 2, p: V(0, 0, MID_Z), r: MID_EYE * 1.16 });
+    samples.push({ ri: 2, p: V(0, 0, MID_Z), r: MID_EYE * 1.34 });   // the globe and the flesh of its lids
     const sp = V(0, 0, 0), sp0 = V(0, 0, 0), best = V(0, 0, 0);
 
     function chain(c, s, q, a) {
@@ -154,16 +164,28 @@ export default {
     const target = V(0, 0, 0), ep = V(0, 0, 0), eq = new THREE.Quaternion(), es = V(1, 1, 1), dir = V(0, 0, 0);
     const Z = V(0, 0, 1), qg = new THREE.Quaternion(), qi = new THREE.Quaternion(), lp = V(0, 0, 0), one = V(1, 1, 1);
     const qLidT = new THREE.Quaternion(), qLidB = new THREE.Quaternion(), qZpi = new THREE.Quaternion().setFromAxisAngle(V(0, 0, 1), Math.PI);
-    const XA = V(1, 0, 0), midL = new THREE.Matrix4();
+    const XA = V(1, 0, 0), midL = new THREE.Matrix4(), ORIGIN = V(0, 0, 0);
     const D2R = Math.PI / 180;
 
     function poseEye(i, e, open, look, dilate, jitterT) {
       let L = e.local;
       if (e.mid) {
-        // the middle eye is a loose ball: the whole of it, lids and all, turns to what it looks at
+        // the middle eye is a loose ball: the whole of it, lids and all, turns to what it looks at,
+        // kept upright against the room so its lids stay above and below
         ep.set(0, 0, MID_Z).applyMatrix4(M[2]);
-        dir.copy(look).sub(ep).transformDirection(mi.copy(M[2]).invert());
-        L = midL.compose(ep.set(0, 0, MID_Z), eq.setFromUnitVectors(Z, dir), es.set(MID_EYE, MID_EYE, MID_EYE));
+        mi.copy(M[2]).invert();
+        dir.copy(look).sub(ep).transformDirection(mi);
+        lp.set(0, 1, 0).transformDirection(mi);
+        if (Math.abs(lp.dot(dir)) > 0.98) lp.set(0, 0, 1).transformDirection(mi);
+        midL.lookAt(dir, ORIGIN, lp).setPosition(0, 0, MID_Z);
+        midEye.group.matrix.copy(M[2]).multiply(midL);
+        midEye.group.matrixWorldNeedsUpdate = true;
+        midEye.group.updateMatrixWorld(true);
+        midEye.setLids(0.85 * open);
+        midEye.setPupil(lerp(0.2, 0.75, dilate));
+        midEye.aim(root.localToWorld(lp.copy(look)), jitterT ?? 0, { micro: jitterT === null ? 0 : 1 });
+        for (const m of [sclera, iris, pupil, lidTop, lidBot]) m.setMatrixAt(i, ZERO);
+        return;
       }
       const Me = tmpM.copy(M[e.ring]).multiply(L);
       sclera.setMatrixAt(i, Me);
