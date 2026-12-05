@@ -17,7 +17,7 @@ const PROWS = 18;         // apex to margin, per surface
 const PU = [0.8, 1.5, 2.15];  // the three contractions
 const YANK_AT = 3.45;     // the tie goes taut
 const HOLD = 0.42;        // everything stops dead after the yank, then it strains
-const PRESENT = 4.6;
+const PRESENT = 9;           // it bobs on, held by the tie, five seconds longer than you'd expect
 
 /* Several tubes in one geometry (one draw call), each swept through given points with a radius
  * per row. Frames carried along each tube from an up hint. Writes in place. */
@@ -79,10 +79,13 @@ export default {
     const root = new THREE.Group();
     const floorY = -cavity.h / 2, halfW = cavity.w / 2;
 
-    const bellMat = kit.mat(kit.tint(PALETTE.red, 0.32), { rough: 0.5, print: 'dots', printScale: 26, side: 'double' });
-    const armMat = kit.mat(PALETTE.bone, { rough: 0.6 });
-    const tendrilMat = kit.mat(PALETTE.red, { rough: 0.55 });
-    const glowMat = kit.mat(PALETTE.amber, { rough: 0.4, emissive: 1.1 });
+    // A glassy bell you see the inside through: a dark, swollen gut of purple gas with three blade-sharp
+    // rings of light turning in it (Robin, 5 Dec). The tendrils are the same glass, a little thicker.
+    const bellMat = kit.mat('#DCD0EE', { rough: 0.12, opacity: 0.28, print: 'dots', printScale: 26, side: 'double', emissive: 0.12, glow: '#B99CEB' });
+    const armMat = kit.mat('#E4DAF2', { rough: 0.3, opacity: 0.55, emissive: 0.1, glow: '#C7B0EE' });
+    const tendrilMat = kit.mat(kit.tint(PALETTE.purple, 0.4), { rough: 0.3, opacity: 0.6, emissive: 0.18, glow: '#9F7BE0' });
+    const glowMat = kit.mat('#F4ECFF', { rough: 0.3, emissive: 2.6, glow: '#D9BEFF' });
+    const gasMat = kit.mat('#1B1029', { rough: 0.95, opacity: 0.42, emissive: 0.5, glow: '#5A2C9C', side: 'double' });
     const scleraMat = kit.mat(PALETTE.bone, { rough: 0.35 });
     const pupilMat = kit.mat(PALETTE.ink, { rough: 0.3 });
 
@@ -142,8 +145,22 @@ export default {
       bGeo.attributes.position.needsUpdate = true; bGeo.attributes.normal.needsUpdate = true;
     }
 
-    // Four horseshoe glows under the dome; eyes round the margin, between the lobes.
-    const glows = kit.instanced(new THREE.TorusGeometry(0.075, 0.018, 8, 24, Math.PI * 1.45), glowMat, 4);
+    // Inside: a churn of dark purple gas, and three rings of light with a blade's edge (a three-sided
+    // section, so they catch the light like a cutting edge) spiralling down through it.
+    const RINGS = 3, GAS = 9;
+    const glows = kit.instanced(new THREE.TorusGeometry(1, 0.016, 3, 72), glowMat, RINGS);
+    const gas = kit.instanced(new THREE.SphereGeometry(1, 16, 12), gasMat, GAS);
+    const gasInfo = Array.from({ length: GAS }, (_, g) => ({ a: r.range(0, 6.28), w: r.range(0.25, 0.6) * r.sign(), h: r.range(0.25, 0.75), d: r.range(0.1, 0.42), s: r.range(0.26, 0.4), ph: r.range(0, 6.28) }));
+    bell.add(gas);
+    // its own light: a strong purple from the mouth of the bell that throws the tendrils' shadows down the
+    // calendar as it comes out. Redrawn a few times a second, and only while it is lit.
+    const purple = new THREE.PointLight('#9C5BFF', 0, 4.2, 1.4);
+    purple.castShadow = true;
+    purple.shadow.mapSize.set(256, 256);
+    purple.shadow.bias = -0.004;
+    purple.shadow.autoUpdate = false;
+    root.add(purple);
+    let shadowTick = 0;
     const eyeGeo = new THREE.SphereGeometry(1, 14, 10), discGeo = new THREE.CircleGeometry(1, 18);
     const sclera = kit.instanced(eyeGeo, scleraMat, RIM_EYES), pupils = kit.instanced(discGeo, pupilMat, RIM_EYES);
     bell.add(glows, sclera, pupils);
@@ -184,7 +201,7 @@ export default {
       for (const p of PU) {
         const x = t - p;
         if (x < 0) continue;
-        c = Math.max(c, x < 0.07 ? M.ease.lunge(x / 0.07) : x < 0.15 ? 1 : 1 - clamp01((x - 0.15) / 0.55));
+        c = Math.max(c, x < 0.07 ? M.ease.lunge(x / 0.07) : x < 0.15 ? 1 : 1 - smooth(0, 1, (x - 0.15) / 0.95));   // a quick beat, a long slow release
       }
       const y = t - YS;
       if (y >= 0) c = Math.max(c, 0.55 * (y < HOLD ? 1 : 1 - clamp01((y - HOLD) / 0.4)));
@@ -337,7 +354,7 @@ export default {
     const retract = [V(0, 0, 0), V(0.1, 0.0, 0.08), V(0.12, -0.28, -0.6)];
     const eyeAim = kit.follow({ hold: 0.35, cut: 0.75, rate: 1.4 });
     const woke = { on: false, wake: 0, at: V(0, 0, 0) };
-    let ropesAtRest = false, prevRopeT = -1, prevT = -1, prevSqz = 0, tieDrawn = 0, tieLenNow = 0, lastTick = -1, lastScrape = -1, scrapeAcc = 0, lastAimT = -1;
+    let ropesAtRest = false, prevRopeT = -1, prevT = -1, prevSqz = 0, tieDrawn = 0, tieLenNow = 0, lastTick = -1, lastScrape = -1, scrapeAcc = 0, lastAimT = -1, lastSlip = -1;
     const prevYk = new Float32Array(ropes.length), heldOpen = new Float32Array(RIM_EYES), heldLook = new Float32Array(RIM_EYES);
     const held = { wake: 0, at: V(0, 0, 0) }, aimAt = V(0, 0.3, 8), want = V(0, 0, 0), aimT = V(0, 0, 0), perp = V(0, 0, 0);
     /** Ticks are kept apart, so a run of them never chatters. */
@@ -399,8 +416,14 @@ export default {
 
         // the yank: once the hold is over it strains against the tie, a shudder that comes and goes
         if (!isStatic && t >= YS + HOLD) {
-          const u = t - YS - HOLD, amp = 0.005 * Math.min(1, u * 6) * live;
+          const u = t - YS - HOLD, amp = 0.005 * Math.min(1, u * 6) * (1 - smooth(0.6, 1.8, u)) * live;
           bp.x += Math.sin(u * 31) * Math.sin(u * 4.3 + 1) * amp; bp.y += Math.cos(u * 23) * amp * 0.8;
+          // then it gives up straining and bobs, as if under water: a slow rise on each soft pulse, a sink
+          // between, a lean that lags behind, on and on
+          const b = smooth(0.4, 1.8, u) * live, ph = (u * Math.PI * 2) / 2.7;
+          bp.y += 0.06 * b * Math.sin(ph); bp.x += 0.025 * b * Math.sin(ph * 0.63 + 1.1); bp.z += 0.02 * b * Math.sin(ph * 0.41);
+          sh.c = Math.max(sh.c, 0.4 * b * Math.pow(Math.max(0, Math.sin(ph + 0.9)), 3));
+          bq.multiply(qe.setFromEuler(eu.set(0.08 * b * Math.sin(ph - 0.8), 0, 0.06 * b * Math.sin(ph * 0.63 + 0.2))));
         }
         bell.position.copy(bp); bell.quaternion.copy(bq);
         // keep the bell's margin, eyes and crown off the walls, the lip and the folded boards: the whole bell
@@ -426,15 +449,33 @@ export default {
           bellStore[i * 4] = tmp.x; bellStore[i * 4 + 1] = tmp.y; bellStore[i * 4 + 2] = tmp.z; bellStore[i * 4 + 3] = i ? 0.05 : sh.R * 0.5;
         }
 
-        // glows under the dome, breathing out of step with the squeeze
-        for (let g = 0; g < 4; g++) {
-          const a = (g / 4) * Math.PI * 2 + 0.3;
-          qe.setFromEuler(eu.set(Math.PI / 2, 0, a));
-          const gs = (sh.R / 0.4) * (1 + 0.12 * sh.c) * (0.85 + 0.15 * M.breath(t, 40 + g, 1.7) * live);
-          m4.compose(tmp.set(Math.cos(a) * sh.R * 0.3, sh.H * 0.55 - 0.03, -Math.sin(a) * sh.R * 0.3), qe, sc.set(gs, gs, gs));
+        // the rings: each spirals down from the crown to the margin, tilted on an axis that wanders round,
+        // and is gone at the margin before it starts again at the crown; only while it is alive
+        const tr = isStatic ? 0 : s.t;
+        for (let g = 0; g < RINGS; g++) {
+          const u = (((tr * 0.32 + g / RINGS) % 1) + 1) % 1, show = Math.sqrt(Math.max(0, Math.sin(Math.PI * u))) * live * smooth(0.7, 1.4, tr) * smooth(0.1, 0.2, sh.H);
+          const yr = sh.H * (0.78 - 0.62 * u), rr = 0.78 * sh.R * Math.sqrt(Math.max(0, 1 - (yr / Math.max(1e-3, sh.H)) ** 2)) * (1 - 0.25 * sh.c);
+          const spin = tr * 2.4 + (g * Math.PI * 2) / RINGS, tilt = 0.38 * smooth(0.12, 0.26, sh.H);
+          qe.setFromEuler(eu.set(Math.PI / 2 + tilt * Math.cos(spin), spin * 0.5, tilt * Math.sin(spin)));
+          const gs = Math.max(1e-5, rr * show);
+          m4.compose(tmp.set(0.04 * Math.cos(spin) * sh.R, yr, 0.04 * Math.sin(spin) * sh.R), qe, sc.set(gs, gs, Math.max(1e-5, show * (0.6 + 0.4 * rr / 0.3))));
           glows.setMatrixAt(g, m4);
         }
         glows.instanceMatrix.needsUpdate = true;
+        // the gas: soft dark lobes turning slowly round inside the dome, swelling with the squeeze
+        for (let g = 0; g < GAS; g++) {
+          const G = gasInfo[g], a = G.a + G.w * (isStatic ? 0 : s.t), rr = G.d * sh.R;
+          const gsz = G.s * sh.R * (1 + 0.15 * sh.c + 0.08 * Math.sin((isStatic ? 0 : s.t) * 1.3 + G.ph)) * lerp(0.35, 1, live);
+          m4.compose(tmp.set(Math.cos(a) * rr, sh.H * G.h * (1 - 0.3 * sh.c), -Math.sin(a) * rr), qe.identity(), sc.set(gsz, gsz * 0.8 * Math.max(0.3, sh.H / 0.3), gsz));
+          gas.setMatrixAt(g, m4);
+        }
+        gas.instanceMatrix.needsUpdate = true;
+        // the light comes up as the bell leaves the box, from just under its mouth
+        const outK = smooth(-0.35, 0.35, bell.position.z) * live * (isStatic ? 0 : 1);
+        purple.intensity = 9 * outK * (1 + 0.25 * sh.c);
+        root.userData.dim = outK;   // and the room darkens round it (doors.js dim, main.js)
+        bell.updateMatrix(); purple.position.set(0, -0.04, 0).applyMatrix4(bell.matrix);
+        if (purple.intensity > 0.01 && (shadowTick++ % 3 === 0)) purple.shadow.needsUpdate = true;
 
         // rim eyes: open one at a time, each snapping onto the viewer; then quick small jumps, and the odd
         // one keeps looking back into the box until the yank snaps it round
@@ -549,13 +590,15 @@ export default {
                 // hanging: straight down from the root, trailing where the bell was a moment ago, on held frames,
                 // tip first; a few are yanked aside now and then by nothing
                 const clock = isArm ? ta : tf;
+                // a tendril that has slipped off pays out, dropping on down the face of the calendar
+                const Lh = isArm ? L : L * (1 + 1.2 * (rope.slipAt < Infinity ? smooth(rope.slipAt, rope.slipAt + 2.2, tc) : 1) * (1 - shorten));
                 const swing = rope.slipAt < Infinity ? M.ease.lunge((tc - rope.slipAt) / 0.3) : 1;
                 sillPoints(Rt, rope.rad);
                 const yk = rope.yank ? M.yank(tc, 300 + n, { every: 1.2, chance: 0.6, hit: 0.034, hold: 0.25, back: 0.6, from: 2.4 }) * 0.18 : 0;
                 if (cueing && Math.abs(prevYk[n]) < 0.02 && Math.abs(yk) > 0.06) tick(s.t, Rt, 0.14, 0.05);
                 prevYk[n] = yk;
                 for (let i = 0; i < rowsN; i++) {
-                  const f = i / (rowsN - 1), sAt = L * f;
+                  const f = i / (rowsN - 1), sAt = Lh * f;
                   const lag = M.lead(1 - f, 0.25, 'tip', n) + f * 0.18;
                   poseAt(Math.max(0, clock - lag), lagP, lagQ);
                   P[i].copy(Rt).add(tmp.set(lagP.x - bp.x, lagP.y - bp.y, lagP.z - bp.z).multiplyScalar(f * 0.8 * (1 - sK)));
@@ -569,7 +612,7 @@ export default {
                   sampleKeys(4, L, PS, rowsN);
                   for (let i = 0; i < rowsN; i++) P[i].lerp(PS[i], 1 - swing);
                 }
-                if (passed(rope.slipAt)) tick(s.t, C1, isArm ? 0.3 : 0.2, isArm ? 0.2 : 0.06);
+                if (isArm ? passed(rope.slipAt) : passed(rope.slipAt + 0.08)) { if (isArm) tick(s.t, C1, 0.3, 0.2); else if (s.t - lastSlip > 0.18) { lastSlip = s.t; kit.cue('wet', { p: C1, strength: 0.3, bulk: 0.2 }); } }   // a long frond slithers off the sill, heard as its swing lands
               }
               if (down > 0) for (let i = 0; i < rowsN; i++) P[i].lerp(staticP[n][i], down);
             }
@@ -612,7 +655,7 @@ export default {
             if (kit.interior) kit.interior.touch(A, 1, 0.05);
           }
         }
-        if (cueing) { prevT = s.t; prevSqz = sh.c; } else if (isStatic) { prevT = -1; lastTick = -1; lastScrape = -1; scrapeAcc = 0; prevYk.fill(0); }
+        if (cueing) { prevT = s.t; prevSqz = sh.c; } else if (isStatic) { prevT = -1; lastTick = -1; lastSlip = -1; lastScrape = -1; scrapeAcc = 0; prevYk.fill(0); }
       },
 
       // Woken: two eyes half open on the pointer, the rest barely, on the house attention; the bell draws a breath.
