@@ -941,6 +941,82 @@ const BEYOND = {
       return { col: col.mul(ctx.lamp.mul(0.3).add(0.7)), far: float(1) };
     }, { card: false, faces: [0, 1, 3, 5], keep: (Pp) => Pp.y.lessThan(cy) });
   },
+
+  /** Day 21, the choir's church, flooded to the bases of its columns. A nave running away from the
+   * opening, bay after bay of pale stone arches standing in black water; far down it a rose window,
+   * cold and dim, one petal dark, and under it a low lit doorway. In the water before the doorway
+   * something hooded stands to its chest, facing out. Everything else is mirrored in the water; it is
+   * not. The water moves on held frames, six a second. Window coordinates round the line of sight,
+   * each bay shifted by its own depth as the eye moves. */
+  drowned(ctx) {
+    return portalCard(ctx, ({ C, R, F, C0 }) => {
+      const Rt = normalize(cross(F, vec3(0, 1, 0))), Up = cross(Rt, F);
+      const zf = dot(R, F).max(0.05);
+      const x0 = dot(R, Rt).div(zf).div(0.02), y0 = dot(R, Up).div(zf).div(0.02);
+      const dC = C.sub(C0), O = vec2(dot(dC, Rt), dot(dC, Up)).mul(4);
+      const st = floor(time.mul(6)).div(6);
+      const EYE = 1.1, HALF = 2.3, TOP = 2.9;
+      // the water, below the horizon, z the distance down the nave; its ripple bends the reflections
+      const below = crisp(0, y0.negate());
+      const zw = float(EYE).div(y0.negate().max(0.004));
+      const rip = noise(vec3(x0.mul(5), zw.mul(2.5), st.mul(1.7))).mul(0.05).div(zw.max(1)).mul(below);
+      const glint = crisp(0.62, noise(vec3(x0.mul(9).mul(zw.max(1)), zw.mul(6), st.mul(2.3)))).mul(below).mul(exp(zw.div(4).negate()));
+      // the dark of the nave, and the water
+      let col = mix(color('#070B0C'), color('#030505'), smoothstep(0, 2.5, y0));
+      col = mix(col, mix(color('#0B1516'), color('#040708'), smoothstep(0, 1.2, y0.negate())), below);
+      col = col.add(color('#5E7C76').mul(glint).mul(0.25));
+      const fogAt = (z) => float(1 - Math.exp(-z / 7));
+      // one stone shape seen at depth z: where it is, and its mirror under the water line yb
+      const layer = (z, shape, tone) => {
+        const X = x0.sub(O.x.div(z)), Y = y0.sub(O.y.div(z)), yb = -EYE / z;
+        const up = shape(X, Y, z).mul(crisp(0, Y.sub(yb)));
+        const down = shape(X.add(rip), float(2 * yb).sub(Y), z).mul(crisp(0, float(yb).sub(Y)));
+        const c = mix(tone(X, Y, z), color('#070B0C'), fogAt(z));
+        col = mix(col, c, up);
+        col = mix(col, c.mul(0.42), down);
+      };
+      // a bay: two columns, the arch across the nave between them
+      const bay = (X, Y, z) => {
+        const w = 0.24 / z, xs = HALF / z, yt = TOP / z;
+        const cols = crisp(0, float(w).sub(abs(abs(X).sub(xs)))).mul(crisp(0, float(yt).sub(Y)));
+        const rr = length(vec2(X, Y.sub(yt)));
+        const arch = crisp(0, float(0.17 / z).sub(abs(rr.sub(xs)))).mul(crisp(0, Y.sub(yt)));
+        return cols.add(arch).clamp(0, 1);
+      };
+      // flat stone, lit from the left: two tones cut clean
+      const stone = (X, Y, z) => mix(color('#7B8A84'), color('#34403D'), crisp(0, X.sub(sign(X).mul(HALF / z))));
+      // the far wall, its rose window and the low doorway
+      const ZW = 9;
+      layer(ZW, (X, Y, z) => crisp(0, float(HALF / z).sub(abs(X))).mul(crisp(0, float((TOP + HALF) / z).sub(length(vec2(X, Y.sub(TOP / z).max(0)))))), () => color('#1A2220'));
+      {
+        const X = x0.sub(O.x.div(ZW)), Y = y0.sub(O.y.div(ZW));
+        const S = 2.2, rc = vec2(X, Y.sub(0.5)).div(S), rl = length(rc), ra = atan(rc.y, rc.x);
+        const petal = fract(ra.div(Math.PI * 2).mul(12).add(0.25));
+        const pidx = floor(ra.div(Math.PI * 2).mul(12).add(12.25)).mod(12);
+        const lit = crisp(0, float(0.085).sub(rl)).mul(crisp(0, rl.sub(0.018))).mul(crisp(0, float(0.38).sub(abs(petal.sub(0.5))))).mul(pidx.equal(4).select(0.08, 1));
+        const hub = crisp(0, float(0.014).sub(rl));
+        col = col.add(color('#6E8F86').mul(lit.add(hub).mul(0.55)).mul(st.mul(0.9).sin().mul(0.04).add(0.96)));
+        // the doorway, warm and low, and its reflection
+        const yb = -EYE / ZW, door = (yy) => crisp(0, float(0.022 * S).sub(abs(X))).mul(crisp(0, float(yb + 0.075 * S).sub(yy)));
+        const dw = door(Y).mul(crisp(0, Y.sub(yb))), dr = door(float(2 * yb).sub(Y)).mul(crisp(0, float(yb).sub(Y))).mul(crisp(0, float(0.022 * S).sub(abs(X.add(rip)))));
+        col = col.add(color('#B07A45').mul(dw.mul(0.55).add(dr.mul(0.22))));
+      }
+      for (const z of [7.4, 5.4]) layer(z, bay, stone);
+      {
+        // in the water between two bays, in line with the doorway: something hooded, to its chest,
+        // facing out. The doorway's light shows round it. It has no reflection.
+        const ZF = 4.6, X = x0.sub(O.x.div(ZF)), Y = y0.sub(O.y.div(ZF));
+        const fy = Y.sub(-EYE / ZF).mul(ZF), hx = abs(X.sub(0.003)).mul(ZF);
+        const body = crisp(0, float(0.21).sub(hx.add(fy.mul(0.12)))).mul(crisp(0, fy)).mul(crisp(0, float(0.5).sub(fy)));
+        const hood = crisp(0, float(0.62).sub(fy).sub(hx.mul(1.9))).mul(crisp(0, fy.sub(0.3)));
+        const rim = crisp(0, float(0.62).sub(fy).sub(hx.mul(1.9))).sub(crisp(0, float(0.59).sub(fy).sub(hx.mul(1.9)))).mul(crisp(0, fy.sub(0.42)));
+        col = mix(col, color('#040606'), body.add(hood).clamp(0, 1));
+        col = col.add(color('#B07A45').mul(rim.clamp(0, 1)).mul(0.35));
+      }
+      for (const z of [3.9, 2.8, 2.0]) layer(z, bay, stone);
+      return { col: col.mul(ctx.lamp.mul(0.3).add(0.7)), far: float(1) };
+    });
+  },
 };
 
 const pow09 = (seg) => float(0.9).pow(seg);
@@ -970,7 +1046,7 @@ export const INTERIORS = {
   18: { kind: 'dressed', surface: ['wallpaper', { paperHex: '#5D6650', motifHex: '#7F8770', seed: 18 }], props: [] },
   19: { kind: 'dressed', surface: ['tiles', { waterY: 0.12, seed: 19 }], props: [] },
   20: { kind: 'dressed', surface: ['plaster', { baseHex: '#9A9080', seed: 20 }], props: [['bulb', { x: -0.08, z: 0.5, cord: 0.4 }], ['pipe', { side: 1, high: 0.1, r: 0.03, down: 0.65 }]] },
-  21: { kind: 'plain', spec: 'drowned cathedral' },
+  21: { kind: 'beyond', space: ['drowned', {}] },
   22: { kind: 'dressed', surface: ['paint', { lowHex: '#4B3B36', highHex: '#A39C88', seed: 22 }], props: [] },
   23: { kind: 'dressed', surface: ['planks', { woodHex: '#2F2A25', seed: 23 }], props: [] },
   24: { kind: 'plain', spec: 'the void and its eye' },
