@@ -21,7 +21,10 @@ import * as THREE from 'three/webgpu';
 import { PALETTE } from '../horrors/kit.js';
 import { frames, steps, ease, hash } from '../horrors/motion.js';
 
-export const BEAT = 0.24;   // seconds: every later move in a signature lands on a beat
+export const BEAT = 0.24;
+/** Gain on each move's strength. The board and box moves play at twice their written amounts (Robin wanted
+ *  the clicks punchy, 5 Dec); the lamp moves stay as written. The fold clamp in folding.js still applies. */
+export const PUNCH = { give: 2, push: 2, jerk: 2, wave: 2, knock: 2, lift: 2, shiver: 2, tremble: 2, lurch: 2 };   // seconds: every later move in a signature lands on a beat
 export const HIT = 0.05;    // seconds: every first move is at full size this soon after the press
 const ECHO_FROM = 2 * BEAT, ECHO_EVERY = 3 * BEAT, ECHO_K = 0.5;
 
@@ -253,14 +256,14 @@ export function clearFx(fx) {
  * every 3 beats. `k` scales the whole thing (a replay plays it at 0.6).
  */
 export function play(events, t, fx, { k = 1, waitUntil = 0 } = {}) {
-  for (const [beat, kind, prm] of events) MOVES[kind](fx, t - beat * BEAT, k, prm);
+  for (const [beat, kind, prm] of events) MOVES[kind](fx, t - beat * BEAT, k * (PUNCH[kind] ?? 1), prm);
   if (waitUntil > ECHO_FROM) {
     // the echoes already begun keep going; none starts once the door is on its way
     for (let c = 0; ; c++) {
       const at = ECHO_FROM + c * ECHO_EVERY;
       if (at > t || at >= waitUntil) break;
       if (t - at > lengthOf(events)) continue;
-      for (const [beat, kind, prm] of events) if (beat === 0) MOVES[kind](fx, t - at, k * ECHO_K, prm);
+      for (const [beat, kind, prm] of events) if (beat === 0) MOVES[kind](fx, t - at, k * ECHO_K * (PUNCH[kind] ?? 1), prm);
     }
   }
 }
