@@ -449,3 +449,19 @@ calendar on that door.
   `mass`): the volume must grow in 3+ surges of different sizes with 2+ stalls between, 60% of the
   growth in the surges, and R² against a straight ramp under 0.98. Day 2's iter-18-final fails it (one
   eased surge, R² 0.94); a synthetic four-step staircase passes. Other days are unaffected.
+- 2026-12-05, round 3, day 1 (`iter-56`, video beside it): 25 of 25. Crossings gone (S17 0%): `separate`
+  now pushes each pair the same way round the eye (A clockwise, B anticlockwise), so a point that
+  crosses is pushed back, not through. Snaps down to 10 (S19), 9 cued (S22): the lip flops, the dead
+  stop, the jump, the eye's glance and the shove's release, plus one tentacle 4 move at 3.6 s. A jump
+  is now measured across the face and heard once, as it starts: a step 5.5 times the arm's usual (a
+  jolt: a tick, or wet just over the lip) or a smooth swing past about 11 px a frame (a soft wet
+  swish). The flap is slower (1.3 to 2.2 Hz, each arm its own). Arms 2, 4 and 7 wait in the dark
+  0.45 s longer and come out by Gutfreund's reach (`reachBend`: rolled up, then a bend that travels
+  base to tip, bell-shaped in speed, T 1.2 to 1.6 s, bend width 0.15 to 0.25, per-arm strength), so
+  the arms come out in two waves and V2 drops to 35%. A post-jump reach on every arm was tried and
+  dropped: unrolling a coil moves the tip at 5 units a second, which added seven snaps and a crossing.
+  The web between the roots (`setWebs`): skin from each root to the next, scalloped back between
+  them, sagging less as the arms spread; shown only while live, so the static stub is unchanged.
+  Margins are thin (S19 at 10, V2 at 35%): re-run the lab after any change to day01.js. Clip and wake
+  0 hits, contact errors 0, console clean; wake max difference 9.18e-6, the eye's, as before.
+  `tools/motion/run.mjs` takes `MOTION_BASE` to point the lab at another server (a worktree).

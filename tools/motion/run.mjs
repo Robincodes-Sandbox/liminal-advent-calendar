@@ -18,7 +18,7 @@ const args = process.argv.slice(2);
 const day = +args[0], name = args[1];
 if (!(day >= 1 && day <= 24) || !name) { console.error('usage: node tools/motion/run.mjs DAY NAME [--no-video] [--no-scene]'); process.exit(2); }
 const video = !args.includes('--no-video'), sceneToo = video && !args.includes('--no-scene');
-const base = 'https://liminal-advent-calendar.projects.localhost/';
+const base = process.env.MOTION_BASE || 'https://liminal-advent-calendar.projects.localhost/';   // MOTION_BASE: another server, e.g. a worktree
 const here = path.dirname(new URL(import.meta.url).pathname);
 const dayDir = path.join(here, 'out', `day${String(day).padStart(2, '0')}`), dir = path.join(dayDir, name);
 fs.mkdirSync(dir, { recursive: true });

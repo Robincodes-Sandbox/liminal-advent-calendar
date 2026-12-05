@@ -87,13 +87,66 @@ export default {
         // main curl face, the flap and tip clocks, how thick it is now and how high each point is off the face
         D: 0.58, t0: -0.58 * ((i * 0.37) % 1),
         side: 1,
-        fw: 0.32 + 0.16 * M.hash(i, 55), fF: 1.8 + 0.5 * M.hash(i, 57),
+        fw: 0.32 + 0.16 * M.hash(i, 55), fF: 1.3 + 0.9 * M.hash(i, 57),
         ph3: 6.28 * M.hash(i, 59), ph4: 6.28 * M.hash(i, 61), ph5: 6.28 * M.hash(i, 63),
         gir: 1, hgt: new Float32Array(POINTS), grip: new Float32Array(SUCKERS),
+        // its reach (Gutfreund et al. 1996): how long it takes, how wide the bend is, how hard it rolls
+        gT: 1.2 + 0.4 * M.hash(i, 81), gW: 0.15 + 0.1 * M.hash(i, 83), gK: 2.6 + 1.2 * M.hash(i, 85),
+        // [start, strength]: arms 2, 4 and 7 come out rolled up hard and unroll as they clear the lip
+        gAt: i === 1 || i === 3 || i === 6 ? [[0.05 + 0.15 * M.hash(i, 87), 2.4]] : [],
       });
       // the side it curls to and carries its suckers on: the arms either side of the middle curl the same
       // way round as their neighbours, never towards them
       arms[i].side = i < 3 ? -1 : 1;
+      // the three that roll up wait in the dark, then come after the others: two waves, not one
+      if (arms[i].gAt.length) { arms[i].delay += 0.45; arms[i].gAt[0][0] += 0.45; }
+    }
+
+    // The web between the roots: skin from each arm's root to the next, its free edge scalloped back
+    // between them, deepest at the arms and shallowest halfway. It only shows while they are out, so the
+    // static stub is untouched; it stretches as they spread and slackens, sagging back, as they close.
+    const WR = 6, WC = 10;
+    const webMat = kit.mat(kit.blend(PALETTE.purple, PALETTE.slate, 0.3), { rough: 0.62, print: 'dots', printScale: 26, side: 'double' });
+    const webs = [];
+    for (let i = 0; i < COUNT - 1; i++) {
+      const geo = new THREE.BufferGeometry(), idx = [];
+      geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array((WR + 1) * (WC + 1) * 3), 3));
+      geo.setAttribute('uv', new THREE.BufferAttribute(Float32Array.from({ length: (WR + 1) * (WC + 1) * 2 }, (_, n) => (n % 2 ? Math.floor(n / 2 / (WC + 1)) / WR : ((n / 2) % (WC + 1)) / WC)), 2));
+      for (let rr = 0; rr < WR; rr++) for (let cc = 0; cc < WC; cc++) {
+        const n = rr * (WC + 1) + cc;
+        idx.push(n, n + 1, n + WC + 1, n + 1, n + WC + 2, n + WC + 1);
+      }
+      geo.setIndex(idx);
+      const mesh = new THREE.Mesh(geo, webMat);
+      mesh.frustumCulled = false; mesh.visible = false;
+      root.add(mesh);
+      webs.push({ a: arms[i], b: arms[i + 1], mesh, depth: 0.2 + 0.08 * M.hash(i, 93), slack: M.hash(i, 95) });
+    }
+    const wA = new THREE.Vector3(), wB = new THREE.Vector3();
+    const alongArm = (arm, f, o) => {
+      const x = Math.min(POINTS - 1.001, f * (POINTS - 1)), k = Math.floor(x);
+      return o.lerpVectors(arm.pts[k], arm.pts[k + 1], x - k);
+    };
+    function setWebs(live) {
+      for (const w of webs) {
+        w.mesh.visible = live > 0.001;
+        if (!w.mesh.visible) continue;
+        const pos = w.mesh.geometry.attributes.position;
+        // how far apart the two roots' runs have spread, against how far apart they start: a taut web
+        // sags less
+        const spread = alongArm(w.a, w.depth, wA).distanceTo(alongArm(w.b, w.depth, wB));
+        const sag = (0.035 + 0.02 * w.slack) * Math.max(0.3, 1 - spread / 0.5);
+        for (let rr = 0; rr <= WR; rr++) for (let cc = 0; cc <= WC; cc++) {
+          const v = cc / WC, bow = Math.sin(Math.PI * v), d = rr / WR;
+          const u = d * w.depth * live * (1 - 0.6 * bow);
+          alongArm(w.a, u, wA); alongArm(w.b, u, wB);
+          wA.lerp(wB, v);
+          wA.z -= sag * bow * d;
+          pos.setXYZ(rr * (WC + 1) + cc, wA.x * (1 - 0.06 * bow * d), wA.y * (1 - 0.06 * bow * d), wA.z);
+        }
+        pos.needsUpdate = true;
+        w.mesh.geometry.computeVertexNormals();
+      }
     }
 
     const dir = new THREE.Vector3(), m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), sc = new THREE.Vector3();
@@ -158,11 +211,25 @@ export default {
       const c = A[1], front = 1 - 0.75 * Math.min(1, Math.abs(c));
       let k = c * (11 / OUT) * smooth(front, 1, sN);
       k += (1.3 / OUT) * (0.3 + sN) * Math.sin(6.283 * (1.2 * sN - arm.fw * tau) + arm.ph3);
-      k += A[4] * (6 / OUT) * smooth(0.35, 1, sN) * Math.sin(6.283 * (arm.fF * tau - 0.8 * sN) + arm.ph4);
+      k += A[4] * (5 / OUT) * smooth(0.35, 1, sN) * Math.sin(6.283 * (arm.fF * tau - 0.8 * sN) + arm.ph4);
       k += A[5] * (2.0 / (0.115 * OUT)) * Math.exp(-(((sN - 0.42) / 0.065) ** 2));
       const tq = 0.6 * Math.sin(6.283 * 1.1 * tau + arm.ph5) + 0.4 * Math.sin(6.283 * 1.7 * tau + arm.ph3);
       k += (1.8 / OUT) * tq * smooth(0.78, 1, sN);
-      return arm.side * k;
+      return arm.side * (k + reachBend(arm, sN, OUT, tau));
+    }
+    // The octopus reach (Gutfreund et al. 1996): the arm rolls up, then a bend travels from the base to the
+    // tip and unrolls it, the bend's speed bell-shaped (slow, fast, slow). One stereotyped move; each arm
+    // has its own duration, bend width and strength. Ahead of the bend the arm is rolled, behind it straight.
+    function reachBend(arm, sN, OUT, tau) {
+      let k = 0;
+      for (const [at, hard] of arm.gAt) {
+        const x = (tau - at) / arm.gT;
+        if (x <= 0 || x >= 1) continue;
+        const roll = smooth(0, 0.45, x), w = arm.gW;
+        const front = -w + (1 + 2 * w) * M.ease.smooth((x - 0.45) / 0.55);
+        k += (hard * arm.gK / OUT) * roll * smooth(front - w, front + w, sN);
+      }
+      return k;
     }
     // returns the point's height off the face as well, for the suckers
     function livePoint(arm, i, sAlong, total, tau, A, v, hug = 0, jerk = 0, turn = 0) {
@@ -209,18 +276,22 @@ export default {
       const L = inLen(arm) + arm.out, p = M.ease.creep((mt - arm.delay) / REACH);
       return L * (p + 0.05 * Math.sin(6.283 * 2 * p + arm.seed * 0.7) * 4 * p * (1 - p));
     }
+    // A yank, smeared: the pull lands over eight frames, fastest on the first and easing off (the last
+    // fifth of the move drawn out, docs/REFERENCE.md), so it reads as a fast pull, not a cut.
+    const YW = [8, 7, 6, 5, 4, 3, 2, 1], YS = 36;
+    const yankSmear = (t, seed) => { let v = 0; for (let k = 0; k < 8; k++) v += YW[k] * M.yank(t - k / 60, seed, { every: 1.3, chance: 0.18, from: HOLD_AT + HOLD_FOR + 0.2 }); return v / YS; };
     // An arm's gross state at one moment: how far it has crawled, how hard it hugs or shoves the boards,
     // its turn and its yank. `back` draws it in along its own path (over the lip, then down its line to
     // the root); only once it is all inside does it curl into its stub, `live` going from 1 to 0.
     function stateAt(arm, t, mt, back, live) {
       const L = inLen(arm) + arm.out;
       // stirring from the first frame: it edges forward before the crawl proper
-      const L0 = L * (0.08 + 0.06 * clamp01(mt / 0.6) * (1 - back));
+      const L0 = L * (0.08 + 0.06 * clamp01((mt - (arm.gAt.length ? arm.delay - 0.3 : 0)) / 0.6) * (1 - back));
       const total = lerp(L * 0.08, Math.max(L0, reachOf(arm, mt)), 1 - back);
       const shoving = arm.hinge && arm.sn < 0 ? shove(t) * (1 - back) : 0;
       const hug = arm.hinge && live > 0 ? clamp01((total - inLen(arm) * 0.6) / 0.25) * (1 - back) : 0;
       const turn = live > 0 ? -0.5 * shoving : 0;
-      const jerk = live > 0 ? M.yank(t, arm.seed, { every: 1.3, chance: 0.18, from: HOLD_AT + HOLD_FOR + 0.2 }) * 0.08 : 0;
+      const jerk = live > 0 ? yankSmear(t, arm.seed) * 0.08 : 0;
       return { total, shoving, hug, turn, jerk };
     }
     // where along the arm control point u sits: once it is out, a third of the points stay inside and the
@@ -272,10 +343,12 @@ export default {
       }
       return S;
     }
-    // Neighbours keep apart as the camera sees them (near enough the face's plane): where a stretch of one
-    // comes within reach of the next, both are eased apart, the push growing steeply as they near, so
-    // the outlines never cross. Before the tubes are built from the points.
-    const sepA = new THREE.Vector2(), sepB = new THREE.Vector2();
+    // Neighbours keep apart as the camera sees them (near enough the face's plane). The arms sit in order
+    // round the eye, so each pair has a side: the next arm is always further round (anticlockwise). Where a
+    // stretch of one comes within reach of the next at about the same distance from the eye, both are
+    // eased apart round the eye, the push growing steeply as the gap closes, and harder still if one has
+    // got past the other, always the same way, so it never flips from one frame to the next.
+    const sepB = new THREE.Vector2(), tan = new THREE.Vector2();
     function separate(live) {
       if (live <= 0) return;
       for (let pass = 0; pass < 3; pass++) for (let i = 0; i + 1 < arms.length; i++) {
@@ -284,13 +357,18 @@ export default {
           const p = A.pts[ka], b0 = B.pts[kb], b1 = B.pts[kb + 1];
           sepB.set(b1.x - b0.x, b1.y - b0.y);
           const L2 = sepB.lengthSq(), f = L2 > 1e-9 ? clamp01(((p.x - b0.x) * sepB.x + (p.y - b0.y) * sepB.y) / L2) : 0;
-          sepA.set(p.x - (b0.x + sepB.x * f), p.y - (b0.y + sepB.y * f));
-          const d = sepA.length(), need = radAt(A, ka) + radAt(B, kb) + 0.09;
-          if (d >= need || d < 1e-6) continue;
-          const x = (need - d) / need, push = 0.5 * need * x * x * (1.6 - 0.6 * x) * live;   // soft at first, firm close in
-          sepA.multiplyScalar(push / d);
-          p.x += sepA.x; p.y += sepA.y;
-          b0.x -= sepA.x * (1 - f); b0.y -= sepA.y * (1 - f); b1.x -= sepA.x * f; b1.y -= sepA.y * f;
+          const cx = b0.x + sepB.x * f, cy = b0.y + sepB.y * f, rc = Math.hypot(cx, cy);
+          if (rc < 0.05) continue;
+          tan.set(-cy / rc, cx / rc);                                   // anticlockwise round the eye, at B
+          const need = radAt(A, ka) + radAt(B, kb) + 0.09;
+          const radial = Math.abs(((p.x - cx) * cx + (p.y - cy) * cy) / rc);
+          const near = 1 - smooth(0.7 * need, 1.4 * need, radial);
+          if (near <= 0) continue;
+          const g = (cx - p.x) * tan.x + (cy - p.y) * tan.y;            // how far B is round from A here
+          if (g >= need) continue;
+          const x = Math.min(2, (need - g) / need), push = 0.5 * need * x * x * (1.6 - 0.6 * Math.min(1, x)) * 0.5 * near * live;
+          p.x -= tan.x * push; p.y -= tan.y * push;
+          b0.x += tan.x * push * (1 - f); b0.y += tan.y * push * (1 - f); b1.x += tan.x * push * f; b1.y += tan.y * push * f;
         }
       }
     }
@@ -384,6 +462,7 @@ export default {
         const states = arms.map((arm, i) => poseArm(arm, i, t, mt, back, uncurl));
         separate(uncurl);
         for (const arm of arms) setArm(arm, uncurl, mts0(t, uncurl, mt));
+        setWebs(s.phase === 'static' ? 0 : uncurl);
         // The eye cracks open before anything else moves, and stares straight out, never quite still:
         // it drifts and makes tiny jumps (motion.fixate). It does not follow the tentacles. When they
         // jump it is suddenly looking past you, over your left shoulder; after that it fixes, jumps,
@@ -435,16 +514,25 @@ export default {
             // a yank: the value jumps from rest
             if (Math.abs(a.jerk) - Math.abs(b.jerk) > 0.02 && !b.yanking && t - heard.yank > 0.3) { cue('snap', { p: tipP, strength: 0.25 + 2.5 * Math.abs(a.jerk), bulk: 0.3 }); a.cued = t; heard.yank = t; }
             a.yanking = Math.abs(a.jerk) - Math.abs(b.jerk) > 0.005;
-            // over the lip: the wet slap of it landing on the face
-            if (a.lip === 2 && b.lip === 1 && t - heard.big > 6 / 60) { cue('wet', { p: tipP, strength: 0.35, bulk: 0.4 }); a.cued = t; heard.big = t; }
-            // a big jump of the arm (the flop over the lip, the kyu of the shove, a fast step on
-            // threes): always heard, the small sounds wait for it
+            // a big jump of the arm as the camera sees it (the flop over the lip, the jump, the shove's
+            // release, a fast whip): heard once, as it starts. Measured across the face (the camera looks
+            // straight in) against the arm's own usual step, a slow average of its moving frames.
             let jump = 0;
-            for (let k = 1; k < POINTS; k++) jump = Math.max(jump, arm.pts[k].distanceTo(arm.last[k]));
+            for (let k = 1; k < POINTS; k++) jump = Math.max(jump, Math.hypot(arm.pts[k].x - arm.last[k].x, arm.pts[k].y - arm.last[k].y));
             a.cued ??= b.cued;
-            // against its own recent steps: a crawl on twos is not a jump, a step four times its usual size is
-            a.usual = b.usual === undefined ? jump : b.usual + (jump - b.usual) * 0.08;
-            if (s.settle === 0 && jump > Math.max(0.006, 5 * b.usual) && !(t - (a.cued ?? -1) < 0.05) && t - heard.big > 4 / 60) { cue('tick', { p: tipP, strength: Math.min(0.5, 0.15 + jump * 4), bulk: 0.35 }, true); a.cued = t; heard.big = heard.minor = t; }
+            a.usual = b.usual === undefined ? 0.008 : jump > 0.002 ? b.usual + (jump - b.usual) * 0.02 : b.usual;
+            if (a.lip === 2 && b.lip !== 2) arm.overAt = t;
+            // two ways to be heard: a step far over the arm's usual (a jolt), or a smooth swing that gets
+            // fast enough to read as a smear (a wet swish as it passes the speed, not a knock)
+            a.fast = jump > Math.max(0.034, 5.5 * b.usual);
+            a.swing = jump > 0.052;
+            const jolt = a.fast && !b.fast, swish = a.swing && !b.swing;
+            if (s.settle === 0 && (jolt || swish) && !(t - (a.cued ?? -1) < 0.1) && t - heard.big > 4 / 60) {
+              const landed = t - (arm.overAt ?? -1) < 0.25;   // just over the lip: the wet slap of landing
+              if (jolt) cue(landed ? 'wet' : 'tick', { p: tipP, strength: Math.min(0.5, 0.15 + jump * 4), bulk: landed ? 0.4 : 0.35 }, true);
+              else cue('wet', { p: tipP, strength: 0.18, bulk: 0.25 }, true);
+              a.cued = t; heard.big = heard.minor = t;
+            }
             // dragged along the boards
             if (arm.hinge && states[i].hug > 0.05 && Math.abs(a.total - b.total) > 1e-4) cue('scrape', { p: arm.pts[6], strength: 0.12 + 0.3 * states[i].shoving, bulk: 0.5 });
           });
@@ -483,6 +571,7 @@ export default {
           arm.gir = 1;
           setArm(arm, 0, 0);
         }
+        setWebs(0);
       },
     };
   },
