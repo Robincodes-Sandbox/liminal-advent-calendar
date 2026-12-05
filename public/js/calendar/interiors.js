@@ -810,6 +810,9 @@ const BEYOND = {
         .add(smoothstep(0.0, 0.002, ph2).mul(smoothstep(0.009, 0.004, ph2)).mul(0.45));
       const LT = vec2(0.18, -0.16), HZ = -0.2;        // the far light; the lake's far shore
       const FOG = color('#070C0E'), ROCK = color('#2A2925'), PALE = color('#8E9890'), COLD = color('#BCD0D6');
+      // bioluminescence (Robin, 5 Dec: "I need to see more of that cave inside ... glowing ... very creepy"):
+      // a slow tide of glow through the colonies on the rock, and glow-worm threads hanging from the roof
+      const GLOW = color('#3FF2C4'), SICK = color('#9BFF5A'), breathe = sin(time.mul(0.45)).mul(0.5).add(0.5);
       // everything above the water, at window point q (the lake reflects this at the mirrored point)
       const above = (q) => {
         const d = length(q.sub(LT));
@@ -823,7 +826,14 @@ const BEYOND = {
         const rc = mix(ROCK, ROCK.mul(0.55), smoothstep(0.3, 0.7, strata)).add(PALE.mul(smoothstep(0.92, 0.97, strata)).mul(0.25));
         const rim = exp(edge.div(0.05).negate()).mul(exp(length(p.sub(LT)).div(0.9).negate()));
         const rl = rim.mul(0.9).add(flash.mul(2.4)).add(0.05);
-        col = mix(col, rc.mul(rl).add(COLD.mul(rim).mul(0.08)), rock);
+        // colonies: patches of glowing spots on the rock that brighten and fade in slow waves
+        const cn = noise(vec3(p.x.mul(3.2), p.y.mul(3.2), 9.1)).mul(0.5).add(0.5);
+        const sp = noise(vec3(p.x.mul(38), p.y.mul(38), 2.3));
+        const wave = sin(time.mul(0.9).sub(p.x.mul(4)).add(cn.mul(6))).mul(0.5).add(0.5);
+        const spots = smoothstep(0.25, 0.5, sp).mul(smoothstep(0.35, 0.65, cn)).mul(wave.mul(0.7).add(0.3));
+        const tint = mix(GLOW, SICK, smoothstep(0.4, 0.8, noise(vec3(p.x.mul(1.3), p.y.mul(1.3), 5.5)).mul(0.5).add(0.5)));
+        const wash = smoothstep(0.25, 0.75, cn).mul(0.3).mul(breathe.mul(0.5).add(0.5));
+        col = mix(col, rc.mul(rl.add(wash.mul(1.5))).add(tint.mul(wash.mul(0.5).add(spots.mul(1.8)))).add(COLD.mul(rim).mul(0.08)), rock);
         // hanging points of stone, nearer than the roof
         const v = at(0.22), cw = 0.21, cell = floor(v.x.div(cw)), fx = fract(v.x.div(cw)).sub(0.5);
         const len = hash2(vec2(cell, 3), 31).mul(0.55).add(0.15), wid = hash2(vec2(cell, 5), 32).mul(0.25).add(0.12);
@@ -831,7 +841,16 @@ const BEYOND = {
         const tip = top.sub(len);
         const inSt = smoothstep(px, px.negate(), abs(fx).sub(wid.mul(v.y.sub(tip)).div(len).max(0))).mul(v.y.greaterThan(tip).select(1, 0));
         const lit = flash.mul(2).add(exp(length(v.sub(LT)).div(0.6).negate()).mul(0.2)).add(0.03);
-        col = mix(col, ROCK.mul(lit), inSt.mul(hash2(vec2(cell, 7), 33).greaterThan(0.35).select(1, 0)));
+        col = mix(col, ROCK.mul(lit).add(GLOW.mul(0.05).mul(breathe)), inSt.mul(hash2(vec2(cell, 7), 33).greaterThan(0.35).select(1, 0)));
+        // glow-worm threads, a curtain of them under the roof, each beaded with drops of light
+        const g = at(0.12), gw = 0.028, gc = floor(g.x.div(gw)), gx = fract(g.x.div(gw)).sub(0.5).sub(hash2(vec2(gc, 1), 41).sub(0.5).mul(0.6));
+        const gTop = g.x.mul(g.x).mul(0.32).add(0.42).add(noise(vec3(g.x.mul(2.6), 0.5, 1.7)).mul(0.1)), gLen = hash2(vec2(gc, 2), 42).pow(3).mul(0.6).add(0.06);
+        const below = gTop.sub(g.y), onT = below.greaterThan(0).select(1, 0).mul(smoothstep(gLen, gLen.mul(0.7), below));
+        const thread = smoothstep(px.mul(0.35), 0, abs(gx).mul(gw)).mul(onT).mul(0.12);
+        const bead = smoothstep(0.2, 0.05, abs(fract(below.mul(30).add(hash2(vec2(gc, 3), 43))).sub(0.5))).mul(smoothstep(px.mul(0.9), 0, abs(gx).mul(gw)));
+        const tipD = length(vec2(gx.mul(gw), below.sub(gLen.mul(0.86))));
+        const tipG = exp(tipD.div(0.008).negate()).mul(sin(time.mul(1.3).add(gc.mul(2.1))).mul(0.35).add(0.65));
+        col = col.add(GLOW.mul(thread.add(bead.mul(onT).mul(0.5)).add(tipG.mul(1.4))).mul(hash2(vec2(gc, 4), 44).greaterThan(0.6).select(1, 0)));
         return col;
       };
       // the humps on the water: nearest first, each a half-ellipse standing on its own waterline
@@ -863,6 +882,11 @@ const BEYOND = {
       const qm = vec2(q.x.add(rip), float(2 * HZ).sub(q.y));
       let col = select(water, above(qm).mul(0.38).add(FOG.mul(0.5)), above(q));
       col = col.add(COLD.mul(exp(abs(q.y.sub(HZ)).div(0.004).negate())).mul(exp(abs(q.x.sub(LT.x)).div(0.25).negate())).mul(0.25));
+      col = col.add(GLOW.mul(exp(abs(q.y.sub(HZ)).div(0.12).negate())).mul(breathe.mul(0.04).add(0.035)));
+      // and on the lake, drifting specks of the same light, thicker towards you
+      const lk = vec2(q.x.div(depthW.add(0.08)), float(1).div(depthW.add(0.02))).add(vec2(time.mul(0.05), 0));
+      const speck = smoothstep(0.55, 0.75, noise(vec3(lk.x.mul(9), lk.y.mul(2.2), time.mul(0.15)))).mul(water.select(1, 0)).mul(smoothstep(0.0, 0.05, depthW));
+      col = col.add(mix(GLOW, SICK, 0.3).mul(speck).mul(1.6));
       const hu = humps(q, false), hm = humps(vec2(q.x.add(rip), q.y), true);
       col = mix(col, hu.xyz, hu.w);
       col = mix(col, hm.xyz.mul(0.4), hm.w.mul(water.select(1, 0)));
@@ -871,7 +895,7 @@ const BEYOND = {
       const v0 = q.add(sh.mul(0.05));
       const eye = (o) => smoothstep(0.022, 0.01, length(v0.sub(E.add(vec2(o, 0)))));
       const open = smoothstep(0.0, 0.02, fract(time.div(23)).sub(0.35)).mul(smoothstep(0.0, 0.02, float(0.8).sub(fract(time.div(23)))));
-      col = col.add(color('#E0A040').mul(eye(-0.035).add(eye(0.035))).mul(open).mul(1.3));
+      col = col.add(color('#FF3A22').mul(eye(-0.035).add(eye(0.035))).mul(open).mul(1.5));
       return { col: col.mul(ctx.lamp.mul(0.3).add(0.7)), far: float(1) };
     });
   },

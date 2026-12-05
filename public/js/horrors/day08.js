@@ -11,7 +11,7 @@ const ROWS = 161;          // body samples, head to tail
 const LEN = 4.15;          // body length while present
 const RAD = 0.1;           // body radius at its widest
 const LIGHTS = 22;         // glowing dots down each flank
-const EYES = 8;
+const EYES = 10;           // five a side, red, blinking down the head in series
 
 /* A tube swept through given points (not control points) with a radius per row, oriented by an
  * up hint so the back stays the back. Normals follow the taper. Writes in place, no allocation. */
@@ -89,12 +89,14 @@ export default {
     const root = new THREE.Group();
     const floorY = -cavity.h / 2;
 
-    const skin = kit.mat(kit.tint(PALETTE.blue, 0.16), { rough: 0.6, print: 'rows', printScale: 46 });
-    const lightMat = kit.mat(kit.tint(PALETTE.amber, 0.2), { rough: 0.4, emissive: 0.55 });
-    const finMat = kit.mat(kit.tint(PALETTE.blue, 0.5), { rough: 0.7, side: 'double', print: 'hatch', printScale: 14 });
-    const headMat = kit.mat(kit.tint(PALETTE.blue, 0.08), { rough: 0.55, print: 'dots', printScale: 18 });
-    const scleraMat = kit.mat(PALETTE.bone, { rough: 0.35 });
-    const irisMat = kit.mat(PALETTE.amber, { rough: 0.4, emissive: 0.7 });
+    // Wet all over, as if coated in something luminous and poisonous (Robin, 5 Dec): a glossy dark skin
+    // with a sickly green glow coming off it, green-yellow photophores, a fin that glows at its edge.
+    const skin = kit.mat('#142529', { rough: 0.1, metal: 0.45, print: 'rows', printScale: 46, emissive: 0.07, glow: '#6CF26A' });
+    const lightMat = kit.mat('#D6FF6A', { rough: 0.3, emissive: 1.6, glow: '#B8FF4A' });
+    const finMat = kit.mat('#2C5A55', { rough: 0.2, metal: 0.2, side: 'double', print: 'hatch', printScale: 14, emissive: 0.14, glow: '#7DFFB0' });
+    const headMat = kit.mat('#1C3238', { rough: 0.12, metal: 0.35, print: 'dots', printScale: 18, emissive: 0.06, glow: '#6CF26A' });
+    const scleraMat = kit.mat('#2A0806', { rough: 0.15 });
+    const irisMat = kit.mat('#FF2A1A', { rough: 0.2, emissive: 1.8, glow: '#FF3020' });
     const pupilMat = kit.mat(PALETTE.ink, { rough: 0.3 });
 
     // The track it slides along: an S on the tray floor whose left bend lies against the folded
@@ -121,7 +123,7 @@ export default {
     const gate = (t) => 1 - smooth(REAR_AT - 0.16, REAR_AT - 0.02, t) * (1 - smooth(TAIL_AT, TAIL_AT + 0.2, t));
     // its swimming wave runs on a clock that stops for the dead stop
     const waveT = (t) => t - Math.max(0, Math.min(TAIL_AT - REAR_AT + 0.02, t - REAR_AT + 0.02));
-    const off = new Float32Array(ROWS * 2);
+    const off = new Float32Array(ROWS * 2), swy = new Float32Array(ROWS * 3);
     // as its eyes open it lifts its head off the floor of the tray, then lowers it to slide
     const lift = M.track([[0, 0], [0.24, 1, 'smooth'], [0.34, 1], [0.8, 0, 'smooth']]);
     // its head comes round to face you as it rears, keeps watching as it is drawn back, and turns
@@ -218,9 +220,9 @@ export default {
     const eyes = [];
     for (let e = 0; e < EYES; e++) {
       const pair = e >> 1, side = e & 1 ? 1 : -1;
-      const z = 0.19 - pair * 0.05;
-      const size = 0.024 - pair * 0.0035;
-      const phi = side * (0.62 + pair * 0.08);
+      const z = 0.2 - pair * 0.038;
+      const size = 0.019 - pair * 0.0015;
+      const phi = side * (0.78 + pair * 0.1);
       const r = headR(z);
       const out = V(Math.sin(phi) * 1.12, Math.cos(phi) * 0.82, 0.25 - pair * 0.05).normalize();
       eyes.push({ base: V(Math.sin(phi) * r * 1.12, Math.cos(phi) * r * 0.82, z), out, size, blinkAt: 1.1 + e * 0.37 });
@@ -306,8 +308,25 @@ export default {
           const w = wa * smooth(-0.75, -0.45, P[i].x) * (0.25 + 0.75 * smooth(0.04, 0.5, u)) * Math.min(1, l / Math.hypot(dx, b.y - a.y, dz) * 1.5) * Math.sin(u * 15 - wt * 6.5);
           off[i * 2] = -dz / l * w; off[i * 2 + 1] = dx / l * w;
         }
+        // out of the box it swirls: a corkscrew runs down the body round its own track, wider the further
+        // it is from the box, turning on the wave's clock so it holds through the dead stop
+        const sw = live * smooth(OUT_AT, OUT_AT + 0.8, t);
+        swy.fill(0);
+        if (sw > 0) for (let i = 0; i < ROWS; i++) {
+          const out = smooth(0.12, 0.55, P[i].z);
+          if (out <= 0) continue;
+          const a = P[Math.max(0, i - 1)], b = P[Math.min(ROWS - 1, i + 1)];
+          tmp.subVectors(b, a); if (tmp.lengthSq() < 1e-10) continue; tmp.normalize();
+          tmp2.crossVectors(tmp, up); if (tmp2.lengthSq() < 1e-6) tmp2.set(1, 0, 0); tmp2.normalize();
+          const u = i / (ROWS - 1), ph = u * 26 - wt * 7.5, amp = 0.085 * sw * out * (0.5 + 0.5 * smooth(0, 0.15, u));
+          const cx = Math.cos(ph) * amp, sy = Math.sin(ph) * amp;
+          off[i * 2] += tmp2.x * cx; off[i * 2 + 1] += tmp2.z * cx;
+          // the vertical part of the swirl goes straight onto the point
+          shove.crossVectors(tmp2, tmp);
+          swy[i * 3] = shove.x * sy; swy[i * 3 + 1] = shove.y * sy; swy[i * 3 + 2] = shove.z * sy;
+        }
         for (let i = 0; i < ROWS; i++) {
-          P[i].x += off[i * 2]; P[i].z += off[i * 2 + 1];
+          P[i].x += off[i * 2] + swy[i * 3]; P[i].y += swy[i * 3 + 1]; P[i].z += off[i * 2 + 1] + swy[i * 3 + 2];
           if (k > 0) P[i].lerp(coil[i], k);
           R[i] = R0[i] * lerp(sRad, 1, live);
         }
@@ -318,7 +337,7 @@ export default {
         }
         // off the boards, the tray and the face; the bend that lies against the folded door presses
         // on it as each length of body passes, and the door gives
-        for (let i = 0; i < ROWS; i++) kit.keepOut(P[i], R[i] + 0.012 + finH(i / (ROWS - 1)) * 0.6, isStatic ? 0 : 0.45 * live);
+        for (let i = 0; i < ROWS; i++) kit.keepOut(P[i], R[i] + 0.012 + finH(i / (ROWS - 1)) * (isStatic ? 0.6 : lerp(0.6, 1, live)), isStatic ? 0 : 0.45 * live);   // the swirl rolls the fin over: keep its full height clear
         body.set(P, R, up);
 
         // flank lights, two per segment, each on its own slow breath (the one smooth thing about it)
@@ -415,8 +434,13 @@ export default {
         const gyL = M.glance(t - 0.09, 11, { every: 0.7, jitter: 0.4 }), gpL = M.glance(t - 0.09, 12, { every: 0.7, jitter: 0.4 });
         for (let e = 0; e < EYES; e++) {
           const ey = eyes[e], pair = e >> 1;
-          const openAt = 0.04 + (3 - pair) * 0.08;
+          const openAt = 0.04 + (4 - pair) * 0.065;
           let open = isStatic ? (woke.on && pair === 0 ? 0.55 * woke.wake : 0) : M.snap(t, openAt, 0.07, 2) * liveE;
+          // blinks run down each side in series, front to back, the far side a beat behind
+          if (!isStatic && t > 0.6) {
+            const bt = (waveT(t) - 0.6 - pair * 0.07 - (e & 1) * 0.035) % 1.45;
+            if (bt >= 0 && bt < 0.13) open *= 1 - Math.sin((bt / 0.13) * Math.PI);
+          }
           if (isStatic) heldOpen[e] = open; else if (fs > 0) open = Math.max(open, heldOpen[e] * fs);
           const shut = 1 - open;
           tmp.copy(ey.base).addScaledVector(ey.out, -ey.size * (0.35 + 1.05 * shut));
@@ -425,7 +449,7 @@ export default {
           sclera.setMatrixAt(e, m4);
           tmp2.copy(lookL).sub(tmp).normalize();
           if (pair > 0 && !isStatic) {
-            const a = pair === 2 ? gyL : gy, b = pair === 2 ? gpL : gp;
+            const a = pair & 1 ? gy : gyL, b = pair & 1 ? gp : gpL;
             tmp2.x += a * 0.9 * live * gt; tmp2.y += b * 0.45 * live * gt; tmp2.normalize();
           }
           tmp2.lerp(ey.out, 1 - open).normalize();
@@ -436,7 +460,7 @@ export default {
           tmp.addScaledVector(tmp2, ey.size * 0.004);
           m4.compose(tmp, q, sc.set(ey.size * 0.26, ey.size * 0.62 * 0.9, 1));
           pupil.setMatrixAt(e, m4);
-          if (passed(openAt) && !(e & 1)) kit.cue('wet', { p: head.position, strength: 0.2 + 0.05 * (3 - pair), bulk: 0.1 });
+          if (passed(openAt) && !(e & 1) && pair % 2 === 0) kit.cue('wet', { p: head.position, strength: 0.2 + 0.05 * (3 - pair), bulk: 0.1 });
         }
         sclera.instanceMatrix.needsUpdate = true; iris.instanceMatrix.needsUpdate = true; pupil.instanceMatrix.needsUpdate = true;
 
