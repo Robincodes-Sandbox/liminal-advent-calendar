@@ -5,7 +5,7 @@
 import * as THREE from 'three/webgpu';
 import { buildBox } from './calendar/box.js';
 import { makeDirector, loadOpened, LAMP_OLD } from './calendar/doors.js';
-import { DOORS, BOX_W, BOX_H } from './calendar/layout.js';
+import { DOORS, BOX_W, BOX_H, PORTRAIT } from './calendar/layout.js';
 import { makeAdapter } from './render/adapt.js';
 import { makePipeline } from './render/pipeline.js';
 import { makePrecompiler } from './render/precompile.js';
@@ -61,7 +61,7 @@ key.shadow.bias = -0.0004;
 key.shadow.normalBias = 0.02;
 key.shadow.radius = 4;
 // tight round the calendar and its horrors: the floor's shadow is computed, not read from here
-Object.assign(key.shadow.camera, { left: -6.5, right: 6.5, top: 5.5, bottom: -5.5, near: 6, far: 28 });
+Object.assign(key.shadow.camera, { left: -6.5, right: 6.5, top: PORTRAIT ? 6.8 : 5.5, bottom: PORTRAIT ? -6.8 : -5.5, near: 6, far: 28 });
 scene.add(key, key.target);
 // the lighthouse beam's wash across the box as it passes, with shadows (lighthouse.js drives it)
 scene.add(beamLight, beamLight.target);
@@ -145,7 +145,8 @@ function updateTorch(dt) {
 
 const fit = () => {
   const aspect = innerWidth / innerHeight;
-  const needW = (BOX_W + 2.4) / aspect, needH = BOX_H + 2.2;
+  // An upright phone is width-bound, so the box gets less margin there and fills the width.
+  const needW = (BOX_W + (PORTRAIT ? 0.9 : 2.4)) / aspect, needH = BOX_H + 2.2;
   const h = Math.max(needW, needH);
   CAM_HOME.z = h / 2 / Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
 };
@@ -253,6 +254,8 @@ addEventListener('resize', () => {
   camera.updateProjectionMatrix();
   renderer.setSize(innerWidth, innerHeight);
   fit();
+  // The doors are laid out once for the screen's shape; a phone turned on its side gets the other layout.
+  if (!params.has('portrait') && !params.has('landscape') && matchMedia('(orientation: portrait)').matches !== PORTRAIT) location.reload();
 });
 
 // Frame loop, with a frame-time series kept for verification.
@@ -301,7 +304,8 @@ renderer.setAnimationLoop((ms) => {
   const drift = still ? 0 : 1;
   holder.position.y = Math.sin(t * 0.11) * 0.05 * drift;
   holder.rotation.z = Math.sin(t * 0.07 + 1.3) * 0.005 * drift;
-  calendar.rotation.y = REST_YAW + smoothP.x * 0.3 + Math.sin(t * 0.05) * 0.025 * drift;
+  // Upright on a phone the box squares up to the door it zooms to, so the room is seen straight on.
+  calendar.rotation.y = (REST_YAW + smoothP.x * 0.3) * (PORTRAIT ? 1 - focusK * 0.85 : 1) + Math.sin(t * 0.05) * 0.025 * drift;
   calendar.rotation.x = REST_PITCH - smoothP.y * 0.14 + Math.sin(t * 0.083 + 0.6) * 0.01 * drift;
 
   // The key light leans against the pointer a little, so light sweeps across the faces.
@@ -337,8 +341,18 @@ renderer.setAnimationLoop((ms) => {
     doors.get(lean.day || a?.day || 1).anchor.getWorldPosition(focusTarget);
   }
   focus.lerp(focusTarget, 1 - Math.exp(-dt * 4));
-  camera.position.copy(CAM_HOME).lerp(focus.clone().setZ(focus.z + CAM_HOME.z * 0.62), focusK * 0.28);
-  lookAt.copy(LOOK_HOME).lerp(focus, focusK * 0.35);
+  if (PORTRAIT && lean.day) {
+    // On an upright phone a door is a tenth of the screen, so the camera comes right in: close
+    // enough that the door, with room round it for anything that reaches out, fills the width.
+    const { w, h } = doors.get(lean.day).hole;
+    const span = Math.max((w * 1.9) / camera.aspect, h * 1.9);
+    const dist = span / 2 / Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
+    camera.position.copy(CAM_HOME).lerp(focus.clone().setZ(focus.z + dist), focusK);
+    lookAt.copy(LOOK_HOME).lerp(focus, focusK);
+  } else {
+    camera.position.copy(CAM_HOME).lerp(focus.clone().setZ(focus.z + CAM_HOME.z * 0.62), focusK * 0.28);
+    lookAt.copy(LOOK_HOME).lerp(focus, focusK * 0.35);
+  }
   camera.lookAt(lookAt);
 
   updateAtmosphere(key, calendar, t, camera);
