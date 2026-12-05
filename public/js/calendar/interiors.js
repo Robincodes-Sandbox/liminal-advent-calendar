@@ -804,26 +804,35 @@ const BEYOND = {
     });
   },
 
-  /** Day 14, the neck's shaft: the window opens high in the side of a square brick shaft, looking a
-   * little down across it. It drops out of sight and climbs out of sight, banded with iron rings. Light
-   * comes only from far below, a dull amber, and from the open top when the lightning goes. A chain
+  /** Day 14, the neck's shaft: the window opens high in the side of a square brick shaft, looking
+   * across it, up and down at once. It drops far down and climbs far up, banded with iron rings that close
+   * up with distance into haze, to a small square of night at the top and a dull amber glow at the
+   * bottom. Light comes only from far below, falling off as it climbs, and from the open top when the
+   * lightning goes. A chain
    * hangs down the middle on held frames, and deep down the walls a few eyes open and shut, out of step.
    * Traced, so it moves as you lean. */
   shaft(ctx) {
     return portalCard(ctx, ({ C, R, F, C0 }) => {
       const Rt = normalize(cross(F, vec3(0, 1, 0))), Up = cross(Rt, F);
-      const zf = dot(R, F).max(0.05);
-      const X = dot(R, Rt).div(zf).div(0.07), Y = dot(R, Up).div(zf).div(0.07);
+      // X and Y counted from where the back of the box really is, so the view is centred on it
+      // while the eye catches up; nearer than an open door's view the scale grows, so a close look
+      // does not smear
+      const Pc = vec3(0, 0, ctx.zb), Rc = normalize(Pc.sub(C));
+      const zf = dot(R, F).max(0.05), zq = dot(Rc, F), K = max(float(0.07), float(1.2).div(length(Pc.sub(C))));
+      const X = dot(R, Rt).div(zf).sub(dot(Rc, Rt).div(zq)).div(K);
+      const Y = dot(R, Up).div(zf).sub(dot(Rc, Up).div(zq)).div(K);
       const dC = C.sub(C0), o = vec3(dot(dC, Rt), dot(dC, Up), 0).mul(0.15);
       const st = floor(time.mul(6)).div(6);
       const ph = fract(time.div(11)), ph2 = fract(time.div(29).add(0.6));
       const flash = smoothstep(0.0, 0.003, ph).mul(smoothstep(0.018, 0.008, ph))
         .add(smoothstep(0.03, 0.033, ph).mul(smoothstep(0.055, 0.038, ph)).mul(0.6))
         .add(smoothstep(0.0, 0.002, ph2).mul(smoothstep(0.01, 0.004, ph2)).mul(0.5));
-      // the ray in the shaft's frame: y up the shaft, z across it, tipped down by 0.5 rad
-      const ca = Math.cos(0.5), sa = Math.sin(0.5);
+      // the ray in the shaft's frame: y up the shaft, z across it, tipped down by 0.6 rad, so the
+      // rings below close up towards the glow at the bottom
+      const ca = Math.cos(0.6), sa = Math.sin(0.6);
       const d = vec3(X, Y.mul(ca).sub(sa), Y.mul(sa).add(ca));
       const A = 0.75, DF = 1.7, BN = 0.25;              // half-width; the far wall; the near wall behind
+      const HT = 6, HB = 8;                             // the open top above the window, the bottom below
       const BRICK = color('#4A3428'), MORTAR = color('#100C0A'), IRON = color('#23272A');
       const AMBER = color('#C8742C'), COLD = color('#B8CCD4'), DARK = color('#030405');
       const tZ = select(d.z.greaterThan(0), float(DF).div(d.z.max(1e-4)), float(BN).div(d.z.negate().max(1e-4)));
@@ -847,7 +856,7 @@ const BEYOND = {
       const rv = fract(v.div(1.1).add(0.5)).sub(0.5).abs().mul(1.1);
       const band = smoothstep(px.add(0.07), float(0.07).sub(px), rv);
       const rivet = smoothstep(0.018, 0.01, length(vec2(fract(u.div(0.16)).sub(0.5).mul(0.16), rv.sub(0.035)))).mul(band);
-      wall = mix(wall, IRON.add(COLD.mul(rivet).mul(0.3)).add(AMBER.mul(0.9).mul(smoothstep(0.045, 0.07, rv)).mul(select(fract(v.div(1.1).add(0.5)).lessThan(0.5), float(1), float(0)))), band);
+      wall = mix(wall, IRON.add(COLD.mul(rivet).mul(0.3)).add(AMBER.mul(1.5).mul(smoothstep(0.045, 0.07, rv)).mul(select(fract(v.div(1.1).add(0.5)).lessThan(0.5), float(1), float(0)))), band);
       // a ladder of iron staples down the far wall, each lit on its underside from below
       const sv = fract(v.div(0.3)).sub(0.5).mul(0.3);
       const rung = smoothstep(px.add(0.012), float(0.012).sub(px), abs(sv)).mul(smoothstep(px.add(0.13), float(0.13).sub(px), abs(u.add(0.22)))).mul(select(side, float(0), float(1)));
@@ -867,8 +876,16 @@ const BEYOND = {
       // the shaft goes on: down it turns to the amber dark, up to black, lit by the flash
       const dn = normalize(d).y;
       const fogC = mix(DARK, AMBER.mul(0.22), smoothstep(-0.3, -0.9, dn)).add(COLD.mul(flash).mul(smoothstep(0.2, 0.9, dn)).mul(0.6));
-      const fade = exp(abs(v).div(7).negate()).mul(exp(tt.div(12).negate()));
+      const fade = exp(abs(v).div(6).negate()).mul(exp(tt.div(14).negate()));
       col = mix(fogC, col, fade);
+      // the far ends, where a ray leaves the shaft before it meets a wall: the open top, a small square
+      // of night that whitens with the lightning, and the bottom, a dull amber floor
+      const tTop = float(HT).sub(o.y).div(d.y.max(1e-4)), tBot = float(-HB).sub(o.y).div(d.y.min(-1e-4));
+      const outTop = d.y.greaterThan(0).and(tTop.lessThan(tt)), outBot = d.y.lessThan(0).and(tBot.lessThan(tt));
+      const eTop = o.add(d.mul(tTop)), eBot = o.add(d.mul(tBot));
+      const sq = (e) => smoothstep(0.75, 0.3, max(abs(e.x), abs(e.z.sub(0.72)).mul(0.77)));
+      col = select(outTop, mix(fogC, color('#0B0E12').add(COLD.mul(flash).mul(1.4)), sq(eTop).mul(0.6).add(0.4)), col);
+      col = select(outBot, mix(fogC, AMBER.mul(0.34), sq(eBot).mul(0.7).add(0.3)), col);
       // the chain down the middle, swinging a little on held frames, nearer than the far wall
       const zc = 0.9, xc = sin(st.mul(0.7)).mul(0.04).add(0.16);
       const tc = float(zc).sub(o.z).div(d.z.max(1e-4));
