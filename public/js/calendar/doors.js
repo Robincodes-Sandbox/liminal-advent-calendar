@@ -10,12 +10,16 @@ import { BEAT, SIGNATURES, LOCKED, makeFx, clearFx, play, emits, onsets, lengthO
 import { LAMP_HEX } from './box.js';
 
 /* The swing. A press starts the door's own click at once (knocks.js), which holds the boards shut and
- * worked on from inside while the horror loads. The fold starts once the horror is ready and the click
- * has had MIN_HOLD, or at MAX_HOLD whatever the load is doing. The fold itself: a jolt to a third,
+ * worked on from inside while the horror loads. The fold starts once the horror and its room are built
+ * and compiled and the click has had MIN_HOLD, however long that takes: folded early, the door showed an
+ * empty room for seconds (Robin, 2026-12-05: "It's blank, empty until it loads, so you need to make sure
+ * it's all loaded before it starts"). Doors that can open are built in quiet moments beforehand
+ * (PRELOAD_QUIET), so a press rarely waits at all. The fold itself: a jolt to a third,
  * caught there, then the rest accelerating into a dead stop against the side. Nothing eases out,
  * nothing bounces (Robin, 2026-12-04: "sharper movements, jarring easing - though standardised"). */
 const MIN_HOLD = 0.4;             // seconds of click before the fold may start
-const MAX_HOLD = 2.4;             // seconds after which the door folds even if the horror is still loading
+const COMPILE_WAIT = 12000;       // ms a pipeline compile may take before the horror is shown anyway (one that never settles)
+const PRELOAD_QUIET = 0.8;        // seconds of a still page before the next openable door is built ahead of its press
 const FOLD_TIME = 1.2;            // seconds from the fold starting to the boards stacked
 const FOLD_LEAD = 0.85;           // seconds into the fold before the horror starts (kit.keepOut follows the boards)
 const JOLT = 0.36, JOLT_T = 0.14, CATCH_T = 0.3;
@@ -214,12 +218,35 @@ export function makeDirector({ doors, onEvent = () => {}, compile = null, allowe
         try { h = mod.build(kit); } catch (e) { console.error(`day ${r.day} build:`, e); h = placeholder.build(kit); mod = placeholder; }
         // Build its GPU pipelines before it is drawn: compiled on first draw they stalled the page 300-900 ms.
         // The director only sees the horror once they are ready (render/precompile.js).
-        if (compile && inter) { try { await compile(inter.root, d.anchor); } catch (e) { console.warn(`day ${r.day} interior precompile:`, e); } }
-        if (compile) { try { await compile(h.root, d.anchor); } catch (e) { console.warn(`day ${r.day} precompile:`, e); } }
+        if (compile && inter) { try { await settle(compile(inter.root, d.anchor)); } catch (e) { console.warn(`day ${r.day} interior precompile:`, e); } }
+        if (compile) { try { await settle(compile(h.root, d.anchor)); } catch (e) { console.warn(`day ${r.day} precompile:`, e); } }
         return { mod, kit, h, inter };
       });
     }
     return r.prepP;
+  }
+
+  // a compile that never settles must not hold a door shut for good
+  const settle = (p) => {
+    let timer;
+    const late = new Promise((res) => { timer = setTimeout(() => { console.warn(`precompile still running after ${COMPILE_WAIT} ms`); res(); }, COMPILE_WAIT); });
+    return Promise.race([Promise.resolve(p).finally(() => clearTimeout(timer)), late]);
+  };
+
+  /* Built ahead: once the page has been still for PRELOAD_QUIET, the next door that can open and has not
+   * been built is built and compiled, one at a time, latest day first (today's door, for a visitor).
+   * Nothing is drawn for it until it opens, so a still page costs nothing once they are all done. */
+  let quiet = 0, preloading = null;
+  function preloadStep(dt) {
+    quiet = isActive() || hoverDay ? 0 : quiet + dt;
+    if (preloading || quiet < PRELOAD_QUIET) return;
+    for (let day = 24; day >= 1; day--) {
+      if (!doors.has(day) || !allowed(day)) continue;
+      const r = live.get(day);
+      if (r && (r.phase !== 'closed' || r.prepP)) continue;
+      preloading = prepare(runtimeFor(day), true).catch(() => {}).finally(() => { preloading = null; quiet = 0; });
+      return;
+    }
   }
 
   /** Start loading a door's horror before it is pressed: the pointer is on it, or a finger is down on it. */
@@ -313,8 +340,8 @@ export function makeDirector({ doors, onEvent = () => {}, compile = null, allowe
       rest(r);
     } else {
       r.readyMs = performance.now() - r.pressAt;
-      // the fold waits out the click's opening beats; if the load ran past MAX_HOLD it has already begun
-      if (r.foldAt === null) r.foldAt = Math.max(r.doorT, MIN_HOLD);
+      // the fold waits out the click's opening beats
+      r.foldAt = Math.max(r.doorT, MIN_HOLD);
       r.t = Math.min(0, r.doorT - r.foldAt - FOLD_LEAD);
       onEvent({ type: 'open', day, name: r.module.name });
     }
@@ -451,14 +478,13 @@ export function makeDirector({ doors, onEvent = () => {}, compile = null, allowe
       hoverFor += dt;
       if (hoverFor >= DWELL && !busy()) prefetch(hoverDay, true);
     }
+    preloadStep(dt);
     lurch.x = lurch.y = lurch.z = lurch.rz = 0;
     for (const r of live.values()) {
       const d = doors.get(r.day), fx = r.fx;
       clearFx(fx);
       if (r.phase !== 'closed') {
         r.doorT += dt;
-        // the cap: a load still running at MAX_HOLD no longer holds the door
-        if (r.foldAt === null && r.doorT >= MAX_HOLD) r.foldAt = MAX_HOLD;
         r.door = r.foldAt === null ? 0 : foldCurve(r.doorT - r.foldAt);
         if (!r.horror) r.t = -Math.max(0, (r.foldAt ?? Math.max(MIN_HOLD, r.doorT)) - r.doorT) - FOLD_LEAD;
       }
