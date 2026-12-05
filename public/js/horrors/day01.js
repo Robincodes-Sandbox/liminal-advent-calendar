@@ -7,6 +7,7 @@
  * in (jo-ha-kyu), and they all draw back in the way they came. Motion: docs/MOTION.md.
  * Static form: seven short coiled stubs round an eye that stays half open.
  * Woken by the pointer: the eye turns to it and opens a little further, and the stubs lean after it. */
+import { makeEye } from './eye.js';
 
 const COUNT = 7;
 const POINTS = 14;       // control points per tentacle
@@ -40,24 +41,11 @@ export default {
     const cupGeo = new THREE.LatheGeometry([[0, 0.02], [0.32, 0.05], [0.6, 0.2], [0.86, 0.5], [1, 0.42], [1.02, 0.12], [0.9, -0.2], [0.6, -0.3]]
       .reverse().map(([x, y]) => new THREE.Vector2(x, y)), 14);
 
-    // The eye: a bone ball, a thin amber ring, and a long horizontal slit for a pupil. It does not blink.
-    const eye = new THREE.Group();
+    // The eye (eye.js): a goat's slit under a wet cornea, in thick lids of the knot's own skin. It does
+    // not blink.
+    const theEye = makeEye(kit, { radius: 0.14, pupil: 'slit', seed: 11 });
+    const eye = theEye.group;
     eye.position.set(0, 0, backZ + 0.08);
-    const sclera = kit.mesh(new THREE.SphereGeometry(0.14, 40, 28), kit.mat(PALETTE.bone, { rough: 0.3 }));
-    const iris = kit.mesh(new THREE.RingGeometry(0.05, 0.078, 48), kit.mat(PALETTE.amber, { rough: 0.4, emissive: 0.35 }));
-    iris.position.z = 0.1395;
-    const irisDisc = kit.mesh(new THREE.CircleGeometry(0.05, 40), kit.mat(kit.shade(PALETTE.amber, 0.35), { rough: 0.5 }));
-    irisDisc.position.z = 0.1392;
-    const pupil = kit.mesh(new THREE.CircleGeometry(0.05, 32), kit.mat(PALETTE.ink, { rough: 0.25 }));
-    pupil.scale.set(1.15, 0.16, 1);
-    pupil.position.z = 0.1398;
-    const look = new THREE.Group();
-    look.add(sclera, irisDisc, iris, pupil);
-    const lidMat = kit.mat(kit.shade(PALETTE.purple, 0.2), { rough: 0.6, side: 'double' });
-    const lidGeo = new THREE.SphereGeometry(0.152, 40, 12, 0, Math.PI * 2, 0, Math.PI / 2);
-    const lidTop = kit.mesh(lidGeo, lidMat), lidBot = kit.mesh(lidGeo, lidMat);
-    lidBot.rotation.x = Math.PI;
-    eye.add(look, lidTop, lidBot);
     root.add(eye);
 
     // Tentacles: rooted on a ring round the eye, leaving the opening on every side but the hinge
@@ -149,7 +137,7 @@ export default {
     // when their keys line up) and its seeded variation
     const keyOf = (arm, i, j, o) => {
       const A = ACTS[ORDER[(((3 * j + 5 * i) % 8) + 8) % 8]], h = M.hash(i * 31 + j, 71) - 0.5;
-      o[0] = A[0] * (1 + 0.1 * h); o[1] = A[1] * (1 + 0.3 * h); o[2] = A[2] * (M.hash(i, j + 90) < 0.5 ? -0.22 : 0.22);
+      o[0] = A[0] * (1 + 0.1 * h); o[1] = A[1] * (1 + 0.3 * h); o[2] = A[2] * (M.hash(i, j + 90) < 0.3 ? 0.12 : -0.24) * arm.side;   // mostly away from the way it curls
       o[3] = A[3] * (1 + 0.4 * h); o[4] = A[4]; o[5] = A[5];
       return o;
     };
@@ -219,7 +207,7 @@ export default {
     // it comes in surges and slips back a little between them, each arm out of step with the next
     function freeOf(arm, mt) {
       const L = inLen(arm) + arm.out, p = M.ease.creep((mt - arm.delay) / REACH);
-      return L * (p + 0.05 * Math.sin(6.283 * 2 * p + arm.seed * 0.7) * 4 * p * (1 - p));
+      return L * (p + 0.09 * Math.sin(6.283 * 2.5 * p + arm.seed * 0.7) * 4 * p * (1 - p));
     }
     // An arm's gross state at one moment: how far it has crawled, how hard it hugs or shoves the boards,
     // its turn and its yank. `back` draws it in along its own path (over the lip, then down its line to
@@ -282,8 +270,29 @@ export default {
         for (let k = 1; k < POINTS; k++) { const dz = Math.abs(arm.pts[k].z - zMid); if (dz < bz && arm.pts[k].x < kit.fold.x1 + 0.12) { bz = dz; best = k; } }
         if (best > 0) kit.touch(at.set(kit.fold.x1, arm.pts[best].y, arm.pts[best].z), S.hug * live * (0.3 + 0.7 * S.shoving));
       }
-      setArm(arm, live, mts0(t, live, mt));
       return S;
+    }
+    // Neighbours keep apart as the camera sees them (near enough the face's plane): where a stretch of one
+    // comes within reach of the next, both are eased apart, the push growing steeply as they near, so
+    // the outlines never cross. Before the tubes are built from the points.
+    const sepA = new THREE.Vector2(), sepB = new THREE.Vector2();
+    function separate(live) {
+      if (live <= 0) return;
+      for (let pass = 0; pass < 2; pass++) for (let i = 0; i + 1 < arms.length; i++) {
+        const A = arms[i], B = arms[i + 1];
+        for (let ka = 4; ka < POINTS; ka++) for (let kb = 4; kb < POINTS - 1; kb++) {
+          const p = A.pts[ka], b0 = B.pts[kb], b1 = B.pts[kb + 1];
+          sepB.set(b1.x - b0.x, b1.y - b0.y);
+          const L2 = sepB.lengthSq(), f = L2 > 1e-9 ? clamp01(((p.x - b0.x) * sepB.x + (p.y - b0.y) * sepB.y) / L2) : 0;
+          sepA.set(p.x - (b0.x + sepB.x * f), p.y - (b0.y + sepB.y * f));
+          const d = sepA.length(), need = radAt(A, ka) + radAt(B, kb) + 0.03;
+          if (d >= need || d < 1e-6) continue;
+          const push = 0.5 * (need - d) * live;
+          sepA.multiplyScalar(push / d);
+          p.x += sepA.x; p.y += sepA.y;
+          b0.x -= sepA.x * (1 - f); b0.y -= sepA.y * (1 - f); b1.x -= sepA.x * f; b1.y -= sepA.y * f;
+        }
+      }
     }
     const mts0 = (t, live, mt) => (live < 1 ? mt : motionTime(t));
     const radAt = (arm, k) => arm.radius(k / (POINTS - 1)) * (k / (POINTS - 1) > 0.25 ? arm.gir : 1);
@@ -358,12 +367,10 @@ export default {
     root.userData.probe = () => probe;
     // the parts, for the motion lab and tools/motion/: each one's probes in horror units, with the
     // thickness there (a tentacle's control points; the pupil; the lids' front edges)
-    const wp = (o, x, y, z, r) => { o.localToWorld(at.set(x, y, z)); root.worldToLocal(at); return [at.x, at.y, at.z, r]; };
     root.userData.parts = [
       ...arms.map((arm, i) => ({ name: `tentacle ${i + 1}${arm.hinge ? ' (hinge)' : ''}`, objects: [arm.m, arm.suckers],
         probe: () => arm.pts.map((p, k) => [p.x, p.y, p.z, radAt(arm, k)]) })),
-      { name: 'eye', group: 'eye', objects: [look], probe: () => [wp(pupil, 0, 0, 0, 0.14)] },
-      { name: 'lids', group: 'eye', objects: [lidTop, lidBot], probe: () => [wp(lidTop, 0, 0, 0.152, 0.012), wp(lidBot, 0, 0, 0.152, 0.012)] },
+      ...theEye.parts(root),
     ];
     return {
       root,
@@ -375,25 +382,26 @@ export default {
         const back = M.ease.creep(s.settle / 0.62);
         const uncurl = 1 - M.ease.creep((s.settle - 0.6) / 0.4);
         const states = arms.map((arm, i) => poseArm(arm, i, t, mt, back, uncurl));
+        separate(uncurl);
+        for (const arm of arms) setArm(arm, uncurl, mts0(t, uncurl, mt));
         // The eye cracks open before anything else moves, and stares straight out, never quite still:
         // it drifts and makes tiny jumps (motion.fixate). It does not follow the tentacles. When they
         // jump it is suddenly looking past you, over your left shoulder; after that it fixes, jumps,
         // fixes, on small seeded glances, and comes back to you in a snap.
         const [yaw, pitch] = gaze(t);
         const roving = t >= JUMPED + 0.6 && t < 4.55;
-        look.rotation.y = yaw * live;
-        look.rotation.x = pitch * live;
+        theEye.setGaze(yaw * live, -pitch * live);
         // the slit pupil narrows in one cut when they jump, and stays narrow
-        pupil.scale.y = lerp(0.16, lerp(0.16, 0.09, M.snap(t, JUMPED, 0.05, 2)), live);
+        theEye.setPupil(lerp(0.22, lerp(0.22, 0.05, M.snap(t, JUMPED, 0.05, 2)), live));
         const lids = lidOpen(t), open = lerp(0.5, lids, live);
-        lidTop.rotation.x = -open * 0.75;
-        lidBot.rotation.x = Math.PI + open * 0.75;
+        theEye.setLids(open);
         eye.scale.setScalar(lerp(0.85, 1, live));
         // the eye rides the body's heave, on smooth time
         const mb = motionTime(t - LAG), hv = M.heave(mb, 3, 1.9) - 0.5, hv2 = M.heave(mb, 4, 2.7) - 0.5;
         eye.position.set(0.014 * hv2 * live, 0.018 * hv * live, backZ + 0.08 + 0.02 * hv * live);
         const a0 = arms.find((a) => a.hinge && a.sn < 0), a3 = arms[3];
-        probe = { mt, eyeYaw: look.rotation.y, lid: lidTop.rotation.x, pupil: pupil.scale.y, shove: shove(t),
+        const es = theEye.state();
+        probe = { mt, eyeYaw: es.yaw, lid: es.upper, pupil: es.pupil, shove: shove(t),
           reach0: reachOf(a0, mt), reach3: reachOf(a3, mt),
           tip3: [a3.pts[POINTS - 1].x, a3.pts[POINTS - 1].y, a3.pts[POINTS - 1].z], mid0: [a0.pts[6].x, a0.pts[6].y, a0.pts[6].z] };
 
@@ -452,10 +460,10 @@ export default {
         const yaw = Math.max(-0.55, Math.min(0.55, Math.atan2(p.x - eyeAt.x, p.z - eyeAt.z)));
         const pitch = Math.max(-0.45, Math.min(0.45, Math.atan2(p.y - eyeAt.y, Math.hypot(p.x - eyeAt.x, p.z - eyeAt.z))));
         const g = eyeAim.update(yaw, pitch, s);
-        look.rotation.set(-g.pitch, g.yaw, 0);
-        const open = 0.5 + 0.2 * s.wake;
-        lidTop.rotation.x = -open * 0.75;
-        lidBot.rotation.x = Math.PI + open * 0.75;
+        theEye.setGaze(g.yaw, g.pitch);
+        // it opens a little further and the pupil widens as it fixes on you
+        theEye.setLids(0.5 + 0.2 * s.wake);
+        theEye.setPupil(0.22 + 0.2 * s.wake);
         eye.scale.setScalar(0.85 * (1 + 0.03 * s.wake));
         // the stubs lean their tips towards the pointer and reach a few percent further
         const lean = armAim.update(1, 0, s).yaw;   // held, a step, then slowly all the way

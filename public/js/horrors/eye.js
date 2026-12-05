@@ -87,6 +87,8 @@ export function makeEye(kit, o = {}) {
   /* ---- Uniforms the motion drives ---- */
   const U = {
     pupil: uniform(0.25), shine: uniform(1), membrane: uniform(0),
+    // 1: the eyeshine assumes a lamp just above the viewer (the calendar's pointer lamp); 0: it uses `light`
+    fromView: uniform(o.shineFromView === false ? 0 : 1),
     light: uniform(new THREE.Vector3(0.1, 0.55, 1).normalize()),   // world direction to the light the flecks catch
   };
 
@@ -175,7 +177,7 @@ export function makeEye(kit, o = {}) {
     // eyeshine is retro-reflection: it comes back only along the light's own line, so it shows when
     // the light sits near the viewer and the eye faces them both, and slides green to gold off-axis
     const along = clamp(V.z.negate(), 0, 1);
-    const Lr = normalize(modelWorldMatrixInverse.mul(vec4(U.light, 0)).xyz);
+    const Lr = normalize(mix(normalize(modelWorldMatrixInverse.mul(vec4(U.light, 0)).xyz), V.negate().add(vec3(0, 0.06, 0)), U.fromView));
     const retro = clamp(dot(Lr, V.negate()), 0, 1);
     const line = pow(along, 3).mul(pow(retro, 20));
     const tap = mix(color(pal.shine), color(tint(PALETTE.green, 0.1)), down(0.995, 0.96, retro));
@@ -375,8 +377,8 @@ export function makeEye(kit, o = {}) {
     setMembrane(k) { U.membrane.value = kit.clamp01(k); membrane.visible = k > 0.002; },
     /** how much the eyeshine throws back, 0 to 1 */
     setShine(k) { U.shine.value = k; },
-    /** world direction to the light the flecks catch */
-    setLight(v) { U.light.value.copy(v).normalize(); },
+    /** world direction to the light the flecks catch (and the eyeshine, once this has been called) */
+    setLight(v) { U.light.value.copy(v).normalize(); U.fromView.value = 0; },
     /** for the motion lab and tools/motion: the eye's parts with their probes, in `space`'s coordinates */
     parts(space, name = 'eye') {
       const wp = (obj, x, y, z, r) => { obj.localToWorld(local.set(x, y, z)); space.worldToLocal(local); return [local.x, local.y, local.z, r]; };
