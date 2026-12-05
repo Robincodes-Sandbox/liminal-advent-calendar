@@ -28,6 +28,6 @@ distinct from the rest of this list and update the line here.
 | 19 | 1x2 | The drip | long strands of tar drip down out of the door and stretch to the floor | a hanging stalactite and a drop |
 | 20 | 1x1 | The egg | an egg cracks, something unfolds membrane wings | the broken shell, a wing folded inside |
 | 21 | 1x1 | The choir | small hooded shapes in three rings that turn against each other and click like a lock open round mouths and sing; the one in the middle rises on a long neck, they all stop, and it stares | the hoods closed, heads bowed |
-| 22 | 1x1 | The fold beast | a paper-folded creature unfolds crisp flat facets and stretches | a folded paper bundle |
+| 22 | 1x1 | The fold beast | a paper packet is dragged out and its corners snap open; a creature unfolds limb by limb, three ink eyes a side, locks its stare on you, bows, rears and is caught short by a paper cord tied to an iron ring in the box; it strains with its neck too long, one foreleg reaching for you, the other curled tight, then folds away and is reeled back in | the folded packet against the back wall, the cord to the ring |
 | 23 | 1x1 | The lure | a dark fish swims out under a glowing lure on a stalk | the lure stalk drooping, a faint ember |
 | 24 | 2x2 | The last door | a door inside the door opens onto another void, a vast eye wreathed in tentacles and rings | the inner door left ajar, the eye closed |
