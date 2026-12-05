@@ -1,12 +1,17 @@
 /* Day 11: the shell. A coiled shell knocks against the boards inside the door, then against the
- * jars, and spins out, growing as it comes; red ribs flick up along its whorls from the centre
+ * back wall, and spins out, growing as it comes; red ribs flick up along its whorls from the centre
  * outwards and spines pop out along the keel. The thing that lives in it looks out: seven soft arms
  * unroll from the glowing aperture one after another (never two neighbours together), each with its
  * own job (reaching, flapping, sweeping, coiling), and a slit-pupil eye peeks, opens and follows the
- * pointer. It lurches at the viewer, snatches its arms back in (every other one whipping into a
+ * pointer. It lurches at the viewer, ducks shyly half into its shell and peeks back out, taps the air
+ * at you twice with its reaching arm, preens a wave up its ribs, then snatches its arms back in (every other one whipping into a
  * coil) and is yanked home, rocking to rest. Static form: a small, tight shell standing on its edge
  * on the tray floor, spines short, the aperture closed. Replay blends from the held pose. */
 
+import { color, mix, vec3, float, uv, sin, cos, smoothstep, luminance, normalView, positionLocal, mx_noise_float, viewportSharedTexture, screenUV,
+  normalViewGeometry, faceDirection, positionView, cross, dot, abs, sign } from 'three/tsl';
+
+const TWO_PI = Math.PI * 2;
 const EXPAND = 2.0;                  // each whorl is this much bigger than the one inside it
 const B_RATE = Math.log(EXPAND) / (Math.PI * 2);
 const K_TUBE = 0.33;                 // tube radius as a share of the spiral radius
@@ -65,7 +70,7 @@ function tubes(kit, material, { count, segments, radial }) {
 
 export default {
   name: 'The shell',
-  presentFor: 4.4,
+  presentFor: 7.4,
   replayFrom: 0.46,
 
   build(kit) {
@@ -75,7 +80,41 @@ export default {
     const root = new THREE.Group();
     const floorY = -cavity.h / 2;
 
-    const shellMat = kit.mat(kit.shade(PALETTE.bone, 0.3), { rough: 0.55, print: 'rows', printScale: 150, side: 'double' });
+    const shellMat = kit.mat(kit.shade(PALETTE.bone, 0.3), { rough: 0.3, side: 'double' });
+    {
+      // A nacre shell (Robin, 2026-12-05: "more shell textured ... a proper shimmering translucent kind of
+      // shell"). Growth lines across the tube, fine and in bands, with brown flame bands between them and
+      // faint spiral cords round it; a mother-of-pearl film over that whose hue turns with the angle you
+      // see it from and drifts slowly, brightest towards the rim; and the room behind seen through it,
+      // bent a little (day 2's cheap way: the frame drawn so far, read off where the normal points).
+      const greyOf = (c) => { const l = luminance(c); return mix(c, vec3(l.mul(0.42).add(0.36), l.mul(0.42).add(0.37), l.mul(0.42).add(0.39)), kit.uniforms.grey); };
+      const v = uv().y, w = uv().x, P = positionLocal, tm = kit.uniforms.time;
+      const fine = sin(v.mul(700)).mul(0.5).add(0.5).pow(8);
+      const band = sin(v.mul(130)).mul(0.5).add(0.5).pow(12);
+      // flame stripes across the whorl, wavering, fading out towards the aperture as a nautilus's do
+      const zig = sin(v.mul(95).add(sin(w.mul(TWO_PI)).mul(1.1)).add(mx_noise_float(vec3(v.mul(20), w.mul(2), 3.1)).mul(1.4)));
+      const flame = smoothstep(0.2, 0.55, zig).mul(smoothstep(1.16, 1.0, v));
+      const cord = sin(w.mul(TWO_PI * 9)).mul(0.5).add(0.5).pow(4);
+      let c = mix(color('#F1E9D8'), color('#9A6236'), flame.mul(0.8));
+      c = mix(c, color('#6E4C30'), band.mul(0.45)).mul(fine.mul(-0.3).add(1)).mul(cord.mul(0.08).add(0.96));
+      const facing = normalView.z.abs(), graze = facing.oneMinus();
+      const ph = graze.mul(2.2).add(mx_noise_float(P.mul(5)).mul(0.8)).add(v.mul(4)).add(tm.mul(0.12));
+      const irid = vec3(cos(ph.mul(TWO_PI)), cos(ph.add(0.33).mul(TWO_PI)), cos(ph.add(0.67).mul(TWO_PI))).mul(0.5).add(0.5);
+      c = mix(c, irid.mul(0.55).add(0.5), graze.pow(1.5).mul(0.5).add(0.1).mul(flame.mul(-0.6).add(1)));
+      shellMat.colorNode = greyOf(c);
+      shellMat.roughnessNode = float(0.22).add(fine.mul(0.14)).add(band.mul(0.25)).add(flame.mul(0.1)).add(kit.uniforms.grey.mul(0.35));
+      // the growth lines raised a little, so the light catches every one
+      {
+        const Ng = normalViewGeometry.mul(faceDirection).normalize();
+        const dpx = positionView.dFdx(), dpy = positionView.dFdy();
+        const h = fine.add(band.mul(2.5)).mul(0.004), hx = h.dFdx(), hy = h.dFdy();
+        const r1 = cross(dpy, Ng), r2 = cross(Ng, dpx), det = dot(dpx, r1);
+        shellMat.normalNode = abs(det).mul(Ng).sub(sign(det).mul(r1.mul(hx).add(r2.mul(hy)))).normalize();
+      }
+      shellMat.emissiveNode = irid.mul(graze.pow(3).mul(0.3)).mul(float(1).sub(kit.uniforms.grey));
+      shellMat.backdropNode = viewportSharedTexture(screenUV.add(normalView.xy.mul(-0.035))).rgb.mul(vec3(1.0, 0.92, 0.82));
+      shellMat.backdropAlphaNode = smoothstep(0.2, 0.9, facing).mul(0.34).mul(float(1).sub(band.mul(0.6)).sub(flame.mul(0.6)).max(0)).mul(float(1).sub(kit.uniforms.grey.mul(0.6)));
+    }
     const ribMat = kit.mat(PALETTE.red, { rough: 0.6 });
     const spineMat = kit.mat(PALETTE.redDark, { rough: 0.6 });
     const glowMat = kit.mat(PALETTE.amber, { rough: 0.4, emissive: 0.9 });
@@ -186,22 +225,22 @@ export default {
     const TAU = Math.PI * 2;
 
     // Inside first, while the boards fold across: it rolls left into the folded boards, recoils, rolls back
-    // into the jars, recoils, then lunges out, growing as it comes, the spin it carries stopped in one cut.
+    // into the back wall, recoils, then lunges out, growing as it comes, the spin it carries stopped in one cut.
     // It hangs out front, alive (heave, sway and roll on their own periods) and lurches at you once. The
     // arms are snatched in, it is yanked back and lands home, rocking, on its edge.
-    const KNOCK_L = 0.16, KNOCK_J = 0.36, SPIN_CUT = 0.72, LURCH = 2.4, SNATCH = 3.2, YANK = 3.38, HOME = 3.98;
+    const KNOCK_L = 0.16, KNOCK_J = 0.36, SPIN_CUT = 0.72, LURCH = 2.4, SNATCH = 6.2, YANK = 6.38, HOME = 6.98;
     const MID = V(0.06, 0.04, 0.85);
     const PX = M.track([[0, S_POS.x], [KNOCK_L, S_POS.x - 0.1, 'strike'], [0.26, S_POS.x - 0.06, 'smooth'], [KNOCK_J, S_POS.x + 0.08, 'strike'],
       [0.46, S_POS.x + 0.04, 'smooth'], [0.86, LIVE_POS.x, 'lunge'], [YANK, LIVE_POS.x], [YANK + 0.14, MID.x, 'lunge'], [HOME, S_POS.x, 'smooth']]);
     const PY = M.track([[0, S_POS.y], [KNOCK_L, S_POS.y + 0.03, 'strike'], [0.46, S_POS.y + 0.02, 'smooth'], [0.86, LIVE_POS.y, 'lunge'], [YANK, LIVE_POS.y],
-      [YANK + 0.14, MID.y, 'lunge'], [HOME, S_POS.y + 0.03, 'smooth'], [4.12, S_POS.y, 'smooth'], [4.26, S_POS.y + 0.008, 'smooth'], [4.4, S_POS.y, 'smooth']]);
+      [YANK + 0.14, MID.y, 'lunge'], [HOME, S_POS.y + 0.03, 'smooth'], [7.12, S_POS.y, 'smooth'], [7.26, S_POS.y + 0.008, 'smooth'], [7.4, S_POS.y, 'smooth']]);
     const PZ = M.track([[0, S_POS.z], [KNOCK_L, S_POS.z + 0.42, 'strike'], [0.26, S_POS.z + 0.18, 'smooth'], [KNOCK_J, S_POS.z - 0.24, 'strike'],
-      [0.46, S_POS.z - 0.16, 'smooth'], [0.86, LIVE_POS.z, 'lunge'], [YANK, LIVE_POS.z], [YANK + 0.14, MID.z, 'lunge'], [HOME, S_POS.z + 0.12, 'smooth'], [4.16, S_POS.z, 'smooth']]);
+      [0.46, S_POS.z - 0.16, 'smooth'], [0.86, LIVE_POS.z, 'lunge'], [YANK, LIVE_POS.z], [YANK + 0.14, MID.z, 'lunge'], [HOME, S_POS.z + 0.12, 'smooth'], [7.16, S_POS.z, 'smooth']]);
     const SZ = M.track([[0, S_SCALE], [0.46, S_SCALE], [0.86, L_SCALE, 'lunge'], [YANK, L_SCALE], [YANK + 0.14, 0.56, 'lunge'],
-      [3.72, 0.31, 'smooth'], [HOME, 0.3, 'smooth'], [4.2, S_SCALE, 'smooth']]);
+      [6.72, 0.31, 'smooth'], [HOME, 0.3, 'smooth'], [7.2, S_SCALE, 'smooth']]);
     const SPIN = M.track([[0, S_ROT.z], [KNOCK_L, S_ROT.z + 1.0, 'strike'], [0.26, S_ROT.z + 0.8, 'smooth'], [KNOCK_J, S_ROT.z + 1.9, 'strike'],
       [0.46, S_ROT.z + 1.6, 'smooth'], [SPIN_CUT, -1.0, 'lunge'], [SPIN_CUT + 0.05, -0.55, 'snap'], [0.98, -0.3, 'smooth'], [YANK, -0.3],
-      [YANK + 0.14, 0.4, 'lunge'], [HOME, S_ROT.z + TAU + 0.25, 'smooth'], [4.12, S_ROT.z + TAU - 0.12, 'smooth'], [4.26, S_ROT.z + TAU + 0.05, 'smooth'], [4.4, S_ROT.z + TAU, 'smooth']]);
+      [YANK + 0.14, 0.4, 'lunge'], [HOME, S_ROT.z + TAU + 0.25, 'smooth'], [7.12, S_ROT.z + TAU - 0.12, 'smooth'], [7.26, S_ROT.z + TAU + 0.05, 'smooth'], [7.4, S_ROT.z + TAU, 'smooth']]);
     const YAW = M.track([[0, S_ROT.y], [0.46, S_ROT.y], [0.86, -0.38, 'lunge'], [YANK, -0.38], [HOME, S_ROT.y, 'smooth']]);
     const PITCH = M.track([[0, S_ROT.x], [0.46, S_ROT.x], [0.86, 0.06, 'lunge'], [YANK, 0.06], [HOME, S_ROT.x, 'smooth']]);
     // how much it is hanging out front, alive: the sway, heave and roll ride on this
@@ -209,16 +248,26 @@ export default {
     const LUNGE_AT = M.track([[LURCH, 0], [LURCH + 0.12, 1, 'lunge'], [LURCH + 0.6, 0, 'smooth']]);
     // the animal: out of the aperture from 1.0, snatched in at SNATCH; each arm a little after the last
     const BODY = M.track([[0.98, 0], [1.62, 1, 'smooth'], [SNATCH, 1], [SNATCH + 0.14, 0, 'strike']]);
-    const EYE = M.track([[1.42, 0], [1.5, 0.4, 'lunge'], [1.58, 0.4], [1.72, 1, 'lunge'], [3.1, 1], [3.18, 0, 'strike']]);
-    const BLINKS = [2.05, 2.78];
+    const EYE = M.track([[1.42, 0], [1.5, 0.4, 'lunge'], [1.58, 0.4], [1.72, 1, 'lunge'], [6.1, 1], [6.18, 0, 'strike']]);
+    const BLINKS = [2.05, 2.78, 4.3, 4.48, 5.85];
+    // Three more seconds of it out front, with a little character (Robin, 2026-12-05: "give it a few more
+    // little personality things"). Shy: after the lurch it ducks half into its shell and turns away, the eye
+    // narrowed, then peeks back out and blinks twice. Then the reaching arm stretches out at you and taps
+    // the air twice, as though at glass. Then it preens: a wave runs up the ribs from the centre out, and it
+    // rolls a little on the swell before it is snatched in.
+    const SHY = M.track([[3.0, 0], [3.2, 1, 'lunge'], [3.72, 1], [4.12, 0, 'smooth']]);
+    const TAPK = M.track([[4.55, 0], [4.85, 1, 'smooth'], [5.3, 1], [5.6, 0, 'smooth']]);
+    const JAB = M.track([[4.86, 0], [4.94, 1, 'strike'], [5.03, 0, 'smooth'], [5.1, 1, 'strike'], [5.22, 0, 'smooth']]);
+    const PREEN = M.track([[5.35, 0], [5.72, 1, 'smooth'], [6.05, 0.3, 'smooth']]);
+    const WAVE0 = 5.4, WAVE_SPAN = 0.45;
     // ribs flick up from the centre outwards, overshoot a little and settle; spines pop after them
     const RIB = [], SPN = [];
     for (let i = 0; i < NRIB; i++) {
       const o = (NRIB - 1 - i) / NRIB, at = 0.62 + o * 0.7;
       RIB.push(M.track([[0, 1], [0.12 + o * 0.12, 0.62, 'smooth'], [at, 0.62], [at + 0.08, 1.18, 'lunge'], [at + 0.2, 1.08, 'smooth'],
-        [3.36 + o * 0.25, 1.08], [3.56 + o * 0.25, 1, 'smooth']]));
+        [6.36 + o * 0.25, 1.08], [6.56 + o * 0.25, 1, 'smooth']]));
       const sa = 1.0 + o * 0.6;
-      SPN.push(M.track([[0, 0.45], [sa, 0.45], [sa + 0.07, 1.08, 'lunge'], [sa + 0.18, 1, 'smooth'], [3.4, 1], [3.75, 0.45, 'smooth']]));
+      SPN.push(M.track([[0, 0.45], [sa, 0.45], [sa + 0.07, 1.08, 'lunge'], [sa + 0.18, 1, 'smooth'], [6.4, 1], [6.75, 0.45, 'smooth']]));
     }
     // what each arm does while it is out, one job each, neighbours never the same
     const JOBS = ['reach', 'flap', 'sweep', 'coil', 'reach', 'sweep', 'flap'];
@@ -305,6 +354,7 @@ export default {
     const HIDE = V(0, 0, 0).copy(C0).addScaledVector(T0, -0.12);
     const woke = { on: false, wake: 0, yaw: 0, pitch: 0 };
     const eyeAim = kit.follow({ hold: 0.3, cut: 0.8, rate: 1.4 });
+    const toV = V(0, 0, 1), qi = new THREE.Quaternion();
 
     // Parts for the motion lab and the clip check, in root space: the shell, each arm, the eye.
     const SHELL_PTS = [C0.clone(), V(0, 0, 0), spiral(-Math.PI, V(0, 0, 0))];
@@ -328,13 +378,13 @@ export default {
         const crossed = (at) => heard.t < at && t >= at;
 
         // the shell: designed curves, and while it hangs out front its own heave, sway and roll
-        const hang = HANG(t), lz = LUNGE_AT(t);
-        tmp.set(PX(t) + 0.03 * Math.sin(TAU * t / 1.7) * hang,
-          PY(t) + 0.035 * Math.sin(TAU * t / 1.15 + 1) * hang + 0.06 * lz,
-          PZ(t) + 0.26 * lz);
-        eu.set(PITCH(t) + 0.06 * Math.sin(TAU * t / 1.3) * hang - 0.18 * lz,
-          YAW(t) + 0.12 * Math.sin(TAU * t / 2.1 + 0.5) * hang,
-          SPIN(t) + 0.08 * Math.sin(TAU * t / 0.95 + 2) * hang);
+        const hang = HANG(t), lz = LUNGE_AT(t), shy = SHY(t), tap = TAPK(t), preen = PREEN(t);
+        tmp.set(PX(t) + 0.03 * Math.sin(TAU * t / 1.7) * hang + 0.05 * shy,
+          PY(t) + 0.035 * Math.sin(TAU * t / 1.15 + 1) * hang + 0.06 * lz - 0.04 * shy + 0.03 * preen,
+          PZ(t) + 0.26 * lz - 0.14 * shy + 0.06 * tap);
+        eu.set(PITCH(t) + 0.06 * Math.sin(TAU * t / 1.3) * hang - 0.18 * lz + 0.12 * shy,
+          YAW(t) + 0.12 * Math.sin(TAU * t / 2.1 + 0.5) * hang + 0.5 * shy,
+          SPIN(t) + 0.08 * Math.sin(TAU * t / 0.95 + 2) * hang - 0.2 * shy + 0.35 * preen * Math.sin(TAU * (t - 5.35) / 0.8));
         qL.setFromEuler(eu);
         shell.position.copy(tmp).lerp(S_POS, k).lerp(held.pos, fs);
         shell.quaternion.copy(qL).slerp(qS, k).slerp(held.quat, fs);
@@ -346,7 +396,8 @@ export default {
           const th = ribTh[i];
           spiral(th, C); frame(th, T, N);
           const e = Math.exp(B_RATE * th), rr = K_TUBE * e;
-          const g = lerp(lerp(1, RIB[i](t), live), 1, fs);
+          const wv = clamp01(1 - Math.abs((t - WAVE0 - ((NRIB - 1 - i) / NRIB) * WAVE_SPAN) / 0.1));
+          const g = lerp(lerp(1, RIB[i](t) + 0.24 * wv * wv * (3 - 2 * wv), live), 1, fs);
           m4.makeBasis(N, Bz, T);
           m4.scale(sc.set(rr * g, rr * FLAT * g, rr));
           m4.setPosition(C);
@@ -363,11 +414,19 @@ export default {
         ribs.instanceMatrix.needsUpdate = true; spines.instanceMatrix.needsUpdate = true;
 
         // the arms: unroll from a tight coil, then each does its own job, the tip trailing the root
-        const bodyAll = live * (1 - fs) * BODY(t);
+        const shyIn = 1 - 0.55 * shy;
+        const bodyAll = live * (1 - fs) * BODY(t) * shyIn;
+        // which way the viewer is, in shell space, for the reaching arm's taps
+        toV.copy(VIEW).sub(shell.position).applyQuaternion(qi.copy(shell.quaternion).invert()).normalize();
+        const jab = JAB(t);
         for (let a = 0; a < ARMS; a++) {
           const A = armInfo[a], job = JOBS[a];
           const out = BODY(t - ORDER[a] * (t < 2.5 ? 0.06 : 0.03));
-          const body = live * (1 - fs) * M.ease.smooth(Math.min(out, 1));
+          // shy: the arms go in one after another in their own order, the even ones drawn half in,
+          // the odd ones mostly left out but wound up into coils
+          const shyA = SHY(t - ORDER[a] * 0.07), coy = a % 2;
+          const body = live * (1 - fs) * M.ease.smooth(Math.min(out, 1)) * (1 - (coy ? 0.2 : 0.6) * shyA);
+          const tp = a === 0 ? tap : 0;
           // snatched in, every other arm whips into a coil as it goes; the rest pull straight in
           const whip = t > SNATCH && a % 2 ? 1 + 1.6 * (1 - out) : 1;
           if (body <= 0.001) {
@@ -378,7 +437,7 @@ export default {
             continue;
           }
           const ph = A.ph, w = (x) => Math.sin(x);
-          let ang0 = A.ang, len = A.len, curl = A.curl * (2.2 - 1.2 * body) * whip, flap = 0;
+          let ang0 = A.ang, len = A.len * (1 + 0.45 * tp + 0.22 * jab * tp), curl = A.curl * (2.2 - 1.2 * body) * whip * (1 - 0.75 * tp) * (1 + (coy ? 0.9 : 0.1) * shyA), flap = 0;
           if (job === 'sweep') ang0 += 0.22 * w(TAU * t / 1.3 + ph) * body;
                     const ca = Math.cos(ang0), sa = Math.sin(ang0);
           side.copy(N0).multiplyScalar(-sa).addScaledVector(Bz, ca);
@@ -399,6 +458,7 @@ export default {
               const ang = c * body;
               dir.copy(T0).multiplyScalar(Math.cos(ang)).addScaledVector(N0, ca * Math.sin(ang)).add(tmp2.set(0, 0, sa * Math.sin(ang)));
               dir.addScaledVector(N0, ca * 0.7).add(tmp2.set(0, 0, sa * 0.7)).addScaledVector(side, flap).normalize();
+              if (tp > 0) dir.lerp(toV, tp * Math.min(1, f * 1.6) * 0.85).normalize();
               tmp.addScaledVector(dir, seg);
             }
             AP[i].copy(tmp);
@@ -415,7 +475,7 @@ export default {
         } else { soft.position.copy(C0).addScaledVector(T0, -0.15); soft.scale.setScalar(1e-4); }
 
         // the eye: opens once the arms are out, watches the viewer, and the pointer when there is one
-        let eo = woke.on ? 0.6 * woke.wake : live * EYE(t);
+        let eo = woke.on ? 0.6 * woke.wake : live * EYE(t) * (1 - 0.5 * shy);
         eo = lerp(eo, held.eo, fs);
         eyeState.eo = eo;
         eye.position.copy(HIDE).lerp(EYE_AT, M.ease.smooth(eo / 0.15));
@@ -457,15 +517,21 @@ export default {
           for (let i = 0; i < NRIB; i += 12) if (crossed(0.62 + ((NRIB - 1 - i) / NRIB) * 0.7 + 0.04)) say(t, 'tick', { p: at, strength: 0.3, bulk: 0.15 }, true);
           if (crossed(1.0)) say(t, 'wet', { p: at, strength: 0.45, bulk: 0.4 });
           if (crossed(1.42)) say(t, 'wet', { p: at, strength: 0.7, bulk: 0.35 });
-          if (crossed(3.16)) say(t, 'tick', { p: at, strength: 0.4, bulk: 0.2 });
+          if (crossed(6.16)) say(t, 'tick', { p: at, strength: 0.4, bulk: 0.2 });
           if (crossed(LURCH)) { say(t, 'snap', { p: at, strength: 0.75, bulk: 0.7 }); say(t, 'wet', { p: at, strength: 0.85, bulk: 0.6 }); }
+          if (crossed(3.03)) say(t, 'wet', { p: at, strength: 0.5, bulk: 0.35 });
+          if (crossed(3.9)) say(t, 'wet', { p: at, strength: 0.35, bulk: 0.25 }, true);
+          if (crossed(4.94)) say(t, 'tick', { p: at, strength: 0.55, bulk: 0.15 });
+          if (crossed(5.1)) say(t, 'tick', { p: at, strength: 0.6, bulk: 0.15 });
+          if (crossed(WAVE0 + 0.05)) say(t, 'tick', { p: at, strength: 0.3, bulk: 0.2 }, true);
+          if (crossed(WAVE0 + WAVE_SPAN)) say(t, 'tick', { p: at, strength: 0.35, bulk: 0.25 }, true);
           if (crossed(SNATCH + 0.11)) say(t, 'wet', { p: at, strength: 0.6, bulk: 0.4 });
-          if (crossed(3.49)) say(t, 'wet', { p: at, strength: 0.5, bulk: 0.3 }, true);
-          if (crossed(3.57)) say(t, 'scrape', { p: at, strength: 0.45, bulk: 0.4 });
+          if (crossed(6.49)) say(t, 'wet', { p: at, strength: 0.5, bulk: 0.3 }, true);
+          if (crossed(6.57)) say(t, 'scrape', { p: at, strength: 0.45, bulk: 0.4 });
           if (crossed(YANK)) say(t, 'snap', { p: at, strength: 0.75, bulk: 0.6 * big });
           if (crossed(HOME - 0.02)) say(t, 'thud', { p: at, strength: 0.55, bulk: 0.4 });
-          if (crossed(4.12)) say(t, 'tick', { p: at, strength: 0.3, bulk: 0.2 }, true);
-          if (crossed(4.26)) say(t, 'tick', { p: at, strength: 0.2, bulk: 0.15 }, true);
+          if (crossed(7.12)) say(t, 'tick', { p: at, strength: 0.3, bulk: 0.2 }, true);
+          if (crossed(7.26)) say(t, 'tick', { p: at, strength: 0.2, bulk: 0.15 }, true);
         }
       },
       look(s) {

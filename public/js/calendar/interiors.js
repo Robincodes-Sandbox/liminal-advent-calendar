@@ -22,7 +22,7 @@ import {
   float, vec2, vec3, vec4, color, uniform, mix, smoothstep, clamp, abs, min, max, fract, floor, sin, cos,
   length, normalize, dot, cross, exp, sign, atan, select, mx_noise_float, hash, time, fwidth, step, log2,
   positionLocal, normalLocal, positionWorld, positionView, cameraPosition, cameraNear, cameraFar, uv,
-  viewZToPerspectiveDepth, normalViewGeometry, faceDirection, mrt, packNormalToRGB,
+  viewZToPerspectiveDepth, normalViewGeometry, faceDirection, mrt, packNormalToRGB, mx_worley_noise_vec2,
 } from 'three/tsl';
 import { planarST } from '../world/weathered.js';
 import { beamAz, glareU, place } from '../world/lighthouse.js';
@@ -958,6 +958,86 @@ const BEYOND = {
     });
   },
 
+  /** Day 11, the shell's desert: a vast dry desert under a low, hazy sun. Cracked hardpan close by,
+   * ridged dunes behind it with their slip faces in shadow, two bands of far dunes on the horizon and
+   * the heat shimmering over them. A furrow, the shell's own track, winds in from the far distance to
+   * the window. Dust runs low over the ground on held frames. */
+  desert(ctx) {
+    return portalCard(ctx, ({ C, R, F, C0 }) => {
+      const Rt = normalize(cross(F, vec3(0, 1, 0))), Up = cross(Rt, F);
+      const zf = dot(R, F).max(0.05);
+      const X = dot(R, Rt).div(zf).div(0.03), Y = dot(R, Up).div(zf).div(0.03);
+      const dC = C.sub(C0), sh = vec2(dot(dC, Rt), dot(dC, Up));
+      const st = floor(time.mul(8)).div(8);
+      const HZ = -0.02, EYE = 0.05;
+      // a narrower view than the sea's: the window spans about one unit up and down from close by
+      const q0 = vec2(X, Y).add(sh.mul(0.02)).mul(0.25);
+      // the heat: a shimmer just over the horizon
+      const nearH = exp(abs(q0.y.sub(HZ)).div(0.045).negate());
+      const q = vec2(q0.x, q0.y.add(noise(vec3(q0.x.mul(60), st.mul(4), 9.0)).mul(0.0035).mul(nearH)));
+      const HAZE = color('#D6BE97'), HIGH = color('#6E7C8C'), SUN = color('#FFF0CF');
+      const FAR1 = color('#B99B78'), FAR2 = color('#A57C55');
+      const LIT = color('#C88B52'), SHADE = color('#6E4329'), PAN = color('#B49778'), CRACK = color('#4E3424');
+      // the sky: haze low, a dusty blue high, the sun low on the left inside a wide glare
+      const up = clamp(q.y.sub(HZ).div(0.75), 0, 1);
+      const sd = length(q.sub(vec2(-0.34, HZ + 0.17)));
+      let sky = mix(HAZE, HIGH, up.mul(up.mul(-0.6).add(1.6)).clamp(0, 1));
+      sky = sky.add(SUN.mul(exp(sd.div(0.05).negate()).mul(0.5).add(exp(sd.div(0.3).negate()).mul(0.22))));
+      sky = mix(sky, SUN.mul(1.15), smoothstep(0.034, 0.03, sd));
+      // far dunes: two bands of soft crests on the horizon, the further one paler
+      const r1 = noise(vec3(q.x.mul(2.4), 1.0, 3.0)).mul(0.5).add(0.5).mul(0.045).add(noise(vec3(q.x.mul(9), 1.0, 5.0)).mul(0.006));
+      const r2 = noise(vec3(q.x.mul(5.2).add(3), 2.0, 4.0)).mul(0.5).add(0.5).mul(0.022);
+      const lean = smoothstep(-0.02, 0.02, noise(vec3(q.x.mul(2.4).add(0.08), 1.0, 3.0)).sub(noise(vec3(q.x.mul(2.4), 1.0, 3.0))).mul(10));
+      let col = sky;
+      col = mix(col, mix(FAR1, HAZE, 0.35).mul(lean.mul(0.18).add(0.9)), crisp(0, float(HZ).add(r1).sub(q.y)));
+      col = mix(col, FAR2.mul(lean.mul(0.2).add(0.85)), crisp(0, float(HZ).add(r2).sub(q.y)));
+      // the ground: a plane below the eye, depth in eye heights
+      const dy = float(HZ).sub(q.y).max(1e-3);
+      const depth = float(EYE).div(dy);
+      const wx = q.x.mul(depth), wz = depth;
+      // the plain: pale sand, darker and redder where it lies further off
+      let ground = mix(PAN, mix(LIT, SHADE, 0.25), smoothstep(0.3, 2.5, depth).mul(0.6));
+      // the hardpan close by: dried mud split into plates
+      const cell = mx_worley_noise_vec2(vec2(wx, wz).mul(110));
+      const edge = cell.y.sub(cell.x);
+      const cdet = smoothstep(0.6, 0.15, fwidth(wx.mul(110)));
+      ground = mix(ground, CRACK, smoothstep(0.07, 0.015, edge).mul(cdet).mul(smoothstep(0.9, 0.3, depth)));
+      ground = ground.mul(noise(vec3(wx.mul(9), wz.mul(9), 2.0)).mul(0.08).add(1)).mul(noise(vec3(wx.mul(40), wz.mul(40), 4.0)).mul(0.06).add(1));
+      // the furrow: the shell's track, winding in from far off to the window
+      const path = sin(wz.mul(2.3)).mul(0.07).add(sin(wz.mul(5.1).add(1.3)).mul(0.03)).add(wz.mul(0.04)).sub(0.02);
+      const off = abs(wx.sub(path)), fw = float(0.016);
+      const fdet = smoothstep(0.9, 0.3, fwidth(wx).div(fw));
+      const groove = smoothstep(fw, fw.mul(0.3), off).mul(fdet);
+      const rim = smoothstep(fw.mul(1.8), fw.mul(1.05), off).mul(smoothstep(fw.mul(0.8), fw.mul(1.05), off)).mul(fdet);
+      ground = mix(ground, SHADE.mul(0.75), groove.mul(0.8)).add(LIT.mul(rim.mul(0.18)));
+      // dust running low across the ground
+      const dust = smoothstep(0.1, 0.7, noise(vec3(wx.mul(1.5).sub(st.mul(0.5)), wz.mul(0.6), 7.0)).mul(0.5).add(0.5));
+      ground = mix(ground, HAZE, dust.mul(0.22).mul(exp(depth.div(6).negate())));
+      // haze with distance, into the horizon
+      ground = mix(ground, mix(HAZE, FAR1, 0.3), exp(depth.div(9).negate()).oneMinus().mul(0.85));
+      col = select(q.y.lessThan(HZ), ground, col);
+      // dunes standing on the plain, in rows from far to near: each a crest line above where it meets
+      // the ground (an eye height over its depth below the horizon), the face towards the low sun lit,
+      // the slip face beyond the crest in shadow, and the further rows paler in the haze
+      for (const [Dk, hk, fk, sk] of [[6, 0.08, 3, 21], [3.6, 0.11, 2.2, 22], [2.2, 0.14, 1.6, 23], [1.4, 0.17, 1.1, 24]]) {
+        const base = float(HZ - EYE / Dk), xs = q.x.mul(Dk).mul(fk);
+        // a dune's cross-section: a long windward rise facing the sun, then the short steep slip face
+        const g = xs.add(noise(vec3(xs.mul(0.45), sk, 1.0)).mul(0.9)), f = fract(g), cellN = floor(g);
+        const amp = hash(cellN.add(8192 + sk * 131)).mul(0.55).add(0.45);
+        const prof = select(f.lessThan(0.74), smoothstep(0, 0.74, f).pow(1.3), float(1).sub(smoothstep(0.74, 1, f).pow(0.75)));
+        const ridge = prof.mul(amp).mul(hk / Dk).add(noise(vec3(xs.mul(5), sk, 2.0)).mul(0.04 * hk / Dk));
+        const top = base.add(ridge), inD = crisp(0, top.sub(q.y)).mul(crisp(0, q.y.sub(base).add(0.002)));
+        const lit = smoothstep(0.77, 0.73, f);
+        const down = clamp(top.sub(q.y).div(ridge.max(1e-4)), 0, 1);
+        const rip = sin(q.y.mul(Dk * 900).add(xs.mul(7))).mul(0.5).add(0.5).mul(smoothstep(0.7, 0.2, fwidth(q.y.mul(Dk * 900))));
+        let dc = mix(SHADE.mul(down.mul(0.15).add(0.95)), LIT.mul(f.mul(0.25).add(0.85)).mul(down.mul(-0.12).add(1.04)), lit).mul(rip.mul(0.07).add(0.96));
+        dc = mix(dc, mix(HAZE, FAR1, 0.3), float(1 - Math.exp(-Dk / 6)).mul(0.7));
+        col = mix(col, dc, inD);
+      }
+      return { col: col.mul(ctx.lamp.mul(0.25).add(0.75)), far: float(1) };
+    });
+  },
+
   /** Day 14, the neck's shaft: the window opens high in the side of a square brick shaft, looking
    * across it, up and down at once. It drops far down and climbs far up, banded with iron rings that close
    * up with distance into haze, to a small square of night at the top and a dull amber glow at the
@@ -1421,7 +1501,7 @@ export const INTERIORS = {
   8: { kind: 'beyond', space: ['cavern', {}] },
   9: { kind: 'dressed', surface: ['planks', { woodHex: '#3F3830', seed: 9, board: 0.14 }], props: [['ring', { x: -0.2, z: 0.9 }]] },
   10: { kind: 'beyond', space: ['sea', {}] },
-  11: { kind: 'dressed', surface: ['plaster', { baseHex: '#8F8A7A', dampHex: '#4C5048', seed: 11 }], props: [['jars', { x: 0.14, y: -0.2, count: 3, width: 0.2 }], ['picture', { x: -0.16, y: 0.1 }]] },
+  11: { kind: 'beyond', space: ['desert', {}] },
   12: { kind: 'dressed', surface: ['wallpaper', { paperHex: '#6E5F58', motifHex: '#94857A', seed: 12, pitch: 0.08 }], props: [['chair', { x: 0.33, z: 0.82, size: 0.3, turn: -0.4 }], ['bulb', { x: 0.26, z: 0.31, cord: 0.5 }]] },
   13: { kind: 'dressed', surface: ['paint', { lowHex: '#33474F', highHex: '#A9A48F', seed: 13 }], props: [['chair', { x: 0.36, z: 0.88, size: 0.3, turn: 0.5 }], ['bulb', { x: -0.2, z: 0.75, cord: 0.22 }]] },
   14: { kind: 'beyond', space: ['shaft', {}] },
