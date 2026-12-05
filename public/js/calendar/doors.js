@@ -37,6 +37,10 @@ const REPLAY_K = 0.6;             // a replay's click is this much of the first 
 // that form through the click, starts the performance at the module's `replayFrom` and eases out of the clicked
 // form over this many seconds; the horror reads `s.fromStatic` (HORROR-CONTRACT.md, "Replay").
 const REPLAY_BLEND = 1.2;
+// A replay's click moves the boards and the box this much of the click it plays, through two lags at this rate a
+// second, so the picture eases rather than jumping at the press and springing back under the performance (Robin,
+// 2026-12-05: the replay must start from exactly what he sees). Sound, lamp and dust play in full.
+const REPLAY_FOLD = 0.12, REPLAY_EASE = 6;
 export const SETTLE_TIME = 1.6;   // seconds from present to static
 const STORE = 'liminal-advent:opened';
 // Lamp levels inside an open door: bright while its horror performs, dim once it is static.
@@ -457,6 +461,7 @@ export function makeDirector({ doors, onEvent = () => {}, compile = null, allowe
     unrest(r);
     r.frozen = false; r.phase = 'opening'; r.t = from - REPLAY_LEAD;
     click(r, SIGNATURES[day] || SIGNATURES[1], REPLAY_K);
+    r.click.replay = true;
     onEvent({ type: 'open', day, name: r.module.name, replay: true });
     return true;
   }
@@ -469,6 +474,23 @@ export function makeDirector({ doors, onEvent = () => {}, compile = null, allowe
     for (const r of live.values()) r.hoverTarget = r.day === day ? 1 : 0;
     if (day) runtimeFor(day).hoverTarget = 1;
     if (day !== hoverDay) { hoverDay = day; hoverFor = 0; prefetch(day); }
+  }
+
+  const EASED = ['a', 'bz', 'y', 'sx', 'sy'], LURCH = ['x', 'y', 'z', 'rz'];
+  function easeReplay(r, fx, dt) {
+    const n = fx.n, size = EASED.length * n + 1 + LURCH.length;
+    const e = r.eased ||= { one: new Float32Array(size), two: new Float32Array(size) };
+    const go = r.click && r.click.replay ? REPLAY_FOLD : 0, k = 1 - Math.exp(-REPLAY_EASE * dt);
+    let left = 0, j = 0;
+    const lag = (v) => {
+      e.one[j] += (v * go - e.one[j]) * k; e.two[j] += (e.one[j] - e.two[j]) * k;
+      left = Math.max(left, Math.abs(e.one[j]), Math.abs(e.two[j]));
+      return e.two[j++];
+    };
+    for (const f of EASED) for (let i = 0; i < n; i++) fx[f][i] = lag(fx[f][i]);
+    fx.z = lag(fx.z);
+    for (const f of LURCH) fx.lurch[f] = lag(fx.lurch[f]);
+    if (!go && left < 1e-5) r.eased = null;
   }
 
   const lurch = { x: 0, y: 0, z: 0, rz: 0 };
@@ -500,6 +522,7 @@ export function makeDirector({ doors, onEvent = () => {}, compile = null, allowe
         c.prev = c.t;
         if (!waiting && c.t > c.len + (waitUntil > 0 ? waitUntil : 0)) r.click = null;
       }
+      if (r.eased || (r.click && r.click.replay)) easeReplay(r, fx, dt);
       // on a folded stack the boards cannot fold much further: the click sinks them into the cavity instead
       if (r.door > 0.6) {
         const k = clamp01((r.door - 0.6) / 0.4) * 0.35;
