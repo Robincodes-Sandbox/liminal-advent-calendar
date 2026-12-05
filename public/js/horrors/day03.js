@@ -27,11 +27,14 @@ const LAG = 0.08;          // how late a stalk's thick end is behind its tip, in
 export default {
   name: 'The bouquet',
   presentFor: 4.4,
+  // a replay starts where the crawling bud passes the static form's place, so it carries on from there
+  replayFrom: 0.55,
 
   build(kit) {
     const { THREE, PALETTE, smooth, clamp01, lerp, cavity, motion: M } = kit;
     // the whole bouquet stops dead just before the tilt
-    const TILT = 3.3, clock = M.freeze([[2.85, 0.45, 0]]);
+    const TILT = 3.2, clock = M.freeze([[2.96, 0.22, 0]]);
+    const LUNGE = 1.3;   // the bud's crawl and lunge end here, with its dead stop and thud
     const r = kit.rng(303);
     const root = new THREE.Group();
     const back = -cavity.d;
@@ -43,14 +46,16 @@ export default {
     const stemMat = kit.mat(PALETTE.greenDark, { rough: 0.66, print: 'rows', printScale: 30, under: kit.blend(PALETTE.greenDark, PALETTE.green, 0.55) });
     const budMat = kit.mat(kit.blend(PALETTE.greenDark, PALETTE.redDark, 0.3), { rough: 0.62, print: 'dots', printScale: 34, side: 'double' });
 
-    // ---- A petal: a cupped, pointed blade along +y, its inner face towards +z. Its base is fleshy, a
+    // ---- A petal: a cupped, round-ended blade along +y, its inner face towards +z. Its base is fleshy, a
     // swollen keel down the middle; a midrib runs up it and lateral veins branch off towards the tip and
     // the edge. Built flat once; each frame every row is bent back by its own angle (the tip peels first).
     const PV = (SU + 1) * (SV + 1);
     function petalTemplate(L, W, cup, keel) {
-      const pos = [], idx = [], uvs = [];
+      const pos = [], idx = [], uvs = [], rw = new Float32Array(SU + 1);
       for (let i = 0; i <= SU; i++) {
-        const u = i / SU, w = W * Math.sin(Math.PI * Math.pow(u, 0.72)) * (1 - 0.18 * u) + 0.004;
+        // (a rose petal: a narrow claw at the base, widest past the middle, a broad rounded end)
+        const u = i / SU, PK = 0.6, w = W * (u < PK ? 0.22 + 0.78 * Math.sin(0.5 * Math.PI * u / PK) : Math.sqrt(Math.max(0, 1 - ((u - PK) / (1 - PK)) ** 2))) + 0.004;
+        rw[i] = w;
         for (let j = 0; j <= SV; j++) {
           const v = j / SV * 2 - 1, x = v * w, ax = Math.abs(x);
           let z = -v * v * w * cup;
@@ -67,7 +72,7 @@ export default {
       const g = new THREE.BufferGeometry();
       g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
       g.setIndex(idx); g.computeVertexNormals();
-      return { pos: Float32Array.from(pos), nor: Float32Array.from(g.attributes.normal.array), uv: uvs, idx };
+      return { pos: Float32Array.from(pos), nor: Float32Array.from(g.attributes.normal.array), uv: uvs, idx, rw, cup };
     }
     // a ring of petals as one mesh, posed on the CPU
     function ringMesh(tpl, n, mat) {
@@ -84,15 +89,29 @@ export default {
     const outerT = petalTemplate(outerLen, 0.15, 0.9, 0.018), innerT = petalTemplate(innerLen, 0.12, 1.1, 0.014);
     const outer = ringMesh(outerT, OUTER, petalOut), inner = ringMesh(innerT, INNER, petalIn);
     root.add(outer, inner);
-    // each petal opens on its own beat: part-way at `at`, the rest at `at2`
+    // Each petal opens on its own beat, in one move from the closed bud: the wrap round the bud lets go
+    // first, the tip peels back, then the petal swings open from its fleshy base.
+    // Closed, the petals make a bud with some form: each swells out from its base and turns in towards
+    // the tip, wrapped round the bud (its edges follow the bud's curve, so the ring reads as one rounded
+    // body, not a star of blades), narrower than open, alternate petals a layer further out so they
+    // overlap like scales, the tips leaving a small mouth at the top for the bud's own eye.
     const order = [0, 3, 1, 4, 2, 5];
     const petals = [
       ...Array.from({ length: OUTER }, (_, i) => ({ mesh: outer, tpl: outerT, k: i, a: (i / OUTER) * Math.PI * 2 + 0.2, ring: 0.075, L: outerLen, bend: 0.44,
-        closed: -0.27, open: r.range(1.3, 1.4), curl: r.range(0.7, 0.95), at: 0.95 + 0.17 * order[i] + r.range(0, 0.08), gap: r.range(0.75, 1.05), seed: 80 + i })),
+        closedT: 0.34, mouth: 0.04, layer: i % 2 ? 0.016 : 0, wfC: 0.72, Rb: 0.115, fold: 0.04 * order[i],
+        open: r.range(1.3, 1.4), curl: r.range(0.75, 0.95), at: 0.28 + 0.11 * order[i] + r.range(0, 0.05), dur: r.range(0.8, 0.95), seed: 80 + i })),
       ...Array.from({ length: INNER }, (_, i) => ({ mesh: inner, tpl: innerT, k: i, a: ((i + 0.5) / INNER) * Math.PI * 2 + 0.2, ring: 0.05, L: innerLen, bend: 0.24,
-        closed: -0.32, open: r.range(0.95, 1.1), curl: r.range(0.45, 0.6), at: 1.75 + 0.2 * order[i] + r.range(0, 0.08), gap: r.range(0.6, 0.8), seed: 90 + i })),
+        closedT: 0.2, mouth: 0.03, layer: i % 2 ? 0.01 : 0, wfC: 0.75, Rb: 0.085, fold: 0.3 + 0.03 * order[i],
+        open: r.range(0.95, 1.1), curl: r.range(0.5, 0.62), at: 0.7 + 0.12 * order[i] + r.range(0, 0.05), dur: r.range(0.7, 0.85), seed: 90 + i })),
     ];
-    for (const p of petals) { p.base = new THREE.Vector3(); p.tip = new THREE.Vector3(); }
+    for (const p of petals) {
+      p.base = new THREE.Vector3(); p.tip = new THREE.Vector3();
+      // the closed petal's inward turn: the tip curl that brings its tip to the mouth (bisection, once)
+      const reach = (c) => { let x = p.ring + p.layer; const dl = p.L / SU; for (let i = 0; i < SU; i++) { const um = (i + 0.5) / SU; x += dl * Math.sin(p.closedT + p.bend * um + c * Math.pow(um, 1.6)); } return x; };
+      let lo = -4, hi = 0;
+      for (let n = 0; n < 40; n++) { const mid = (lo + hi) / 2; if (reach(mid) > p.mouth + p.layer) hi = mid; else lo = mid; }
+      p.closedC = (lo + hi) / 2;
+    }
 
     // ---- The receptacle: the fleshy swelling the petals grow from, with five sepals reflexed back down
     // the stem. One mesh, carried by the bud.
@@ -172,7 +191,7 @@ export default {
     const SLOT = ROLE.map((_, i) => i).sort((x, y) => ROLE[x][0] - ROLE[y][0]).reduce((o, i, q) => { o[i] = q; return o; }, []);
     // when each comes out: the stalks whose eyes end up side by side come out most of a second apart, so
     // the sheaf unrolls in two waves that interleave rather than as one movement
-    const DELAY = [1.3, 1.9, 2.55, 2.7, 2.15, 2.0, 2.85, 2.75, 2.1, 2.9, 1.95];
+    const DELAY = [0.85, 1.0, 1.4, 1.15, 1.3, 1.1, 1.6, 1.5, 1.2, 1.7, 1.45];
     const stalks = [];
     for (let i = 0; i < STALKS; i++) {
       const a = (i / STALKS) * Math.PI * 2 + 0.3 * r.range(-0.15, 0.15);
@@ -215,7 +234,7 @@ export default {
       // bud lunges and drags across the folded boards
       if (k.catches) { k.delay -= 0.95; k.T = 1.1; }
       k.start = k.delay - 0.2;
-      k.yopt = { every: 1.1, chance: 0.4, hold: 0.3, back: 0.8, from: k.delay + k.T * 0.5 };
+      k.yopt = { every: 1.1, chance: 0.35, hold: 0.14, back: 0.8, from: k.delay + k.T * 0.5 };
       stalks.push(k);
     }
 
@@ -265,13 +284,15 @@ export default {
 
     // Pose one petal: its hinge angle at the base (theta) and how far its tip has peeled back (curl, radians
     // at the tip, growing along it), written into its ring's buffers.
-    function placePetal(p, theta, curl, at) {
+    function placePetal(p, theta, curl, at, cl) {
       rad.set(Math.cos(p.a), Math.sin(p.a), 0);
       tang.set(Math.sin(p.a), -Math.cos(p.a), 0);           // -t, so (x, y, z) stays right-handed
       by.copy(Z).multiplyScalar(Math.cos(theta)).addScaledVector(rad, Math.sin(theta));
       bz.copy(Z).multiplyScalar(Math.sin(theta)).addScaledVector(rad, -Math.cos(theta));
-      v.copy(at).addScaledVector(rad, p.ring);
+      v.copy(at).addScaledVector(rad, p.ring + cl * p.layer);
       p.base.copy(v);
+      // closed (cl 1): narrower, the cup undone and the blade wrapped round the bud's curve instead
+      const wf = lerp(1, p.wfC, cl), cupK = cl * p.tpl.cup, wrK = cl * wf * wf / (2 * p.Rb), rw = p.tpl.rw;
       const dl = p.L / SU;
       let cy = 0, cz = 0;
       for (let i = 0; i <= SU; i++) {
@@ -283,13 +304,18 @@ export default {
       const off = p.k * PV * 3;
       for (let i = 0; i <= SU; i++) {
         const ca = Math.cos(CA[i]), sa = Math.sin(CA[i]);
+        const w = rw[i];
         for (let j = 0; j <= SV; j++) {
-          const o = (i * (SV + 1) + j) * 3, x = T0[o], z = T0[o + 2];
+          const o = (i * (SV + 1) + j) * 3, x0 = T0[o], x = x0 * wf, z = T0[o + 2] + (cupK / w + wrK) * x0 * x0;
           const ly = CY[i] + z * sa, lz = CZ[i] + z * ca;
           P[off + o] = v.x + tang.x * x + by.x * ly + bz.x * lz;
           P[off + o + 1] = v.y + tang.y * x + by.y * ly + bz.y * lz;
           P[off + o + 2] = v.z + tang.z * x + by.z * ly + bz.z * lz;
-          const nx = N0[o], ny = N0[o + 1] * ca + N0[o + 2] * sa, nz = -N0[o + 1] * sa + N0[o + 2] * ca;
+          // (the normal tilted by the change of slope across the blade)
+          const n0z = N0[o + 2], sx = 2 * x0 * (cupK / w + wrK) / wf;
+          let nx = N0[o] / wf - sx * n0z;
+          const nl = 1 / Math.hypot(nx, N0[o + 1], n0z); nx *= nl;
+          const ny = (N0[o + 1] * ca + n0z * sa) * nl, nz = (-N0[o + 1] * sa + n0z * ca) * nl;
           N[off + o] = tang.x * nx + by.x * ny + bz.x * nz;
           N[off + o + 1] = tang.y * nx + by.y * ny + bz.y * nz;
           N[off + o + 2] = tang.z * nx + by.z * ny + bz.z * nz;
@@ -297,9 +323,27 @@ export default {
       }
       p.tip.copy(v).addScaledVector(by, CY[SU]).addScaledVector(bz, CZ[SU]);
     }
+    // How far the petal's outer half (its edges and midline) is into the boards, as kit.keepOut would push it.
+    const PR = 0.006, pq = new THREE.Vector3();
+    function petalInto(p) {
+      const P = p.mesh.geometry.attributes.position.array, off = p.k * PV * 3;
+      let worst = 0;
+      for (let i = SU >> 1; i <= SU; i++) for (const j of [0, SV >> 1, SV]) {
+        const o = off + (i * (SV + 1) + j) * 3;
+        pq.set(P[o], P[o + 1], P[o + 2]);
+        const x = pq.x, y = pq.y, z = pq.z;
+        kit.keepOut(pq, PR, 0);
+        worst = Math.max(worst, Math.hypot(pq.x - x, pq.y - y, pq.z - z));
+      }
+      return worst;
+    }
 
     // Waking (look): set while the static form is re-posed with the pointer's pull added.
     let woke = null;
+    // The pointer's pull on the pose: the waking's while woken, or the one on screen at a replay's click, eased
+    // out with s.fromStatic (w is how much of its gaze and roll replace the performance's)
+    let pull = null, lastPull = null;
+    const replayPull = { wake: 0, lean: 0, at: new THREE.Vector3(), yaw: 0, pitch: 0, roll: 0, w: 0 };
     const eyeAim = kit.follow({ hold: 0.6, cut: 0.8, rate: 0.9 });
     const lagged = new THREE.Vector3(), T = new THREE.Vector3();
     const yawOf = (u) => Math.atan2(u.x, u.z), pitchOf = (u) => Math.asin(Math.max(-1, Math.min(1, u.y)));
@@ -364,18 +408,18 @@ export default {
     const jhk = (x) => { x = clamp01(x); if (x < 0.55) return 0.2 * (x / 0.55); const k = (x - 0.55) / 0.45; return 0.2 + 0.1636 * k + 0.6364 * k * k * k; };
     // (tb is on the performance's own clock, already lagged: the freeze stops every part on the same frame)
     function budAt(tb, live, o) {
-      const cb = tb, u = tb <= 0 ? 0 : jhk(cb / 2.1);
-      o.set(0.05, -0.04, lerp(-0.82, 0.3, u));
+      const cb = tb, u = tb <= 0 ? 0 : jhk(cb / LUNGE);
+      o.set(0.05, -0.04, lerp(-0.82, 0.42, u));
       o.x += live * 0.03 * (M.heave(cb, 5, 2.3) - 0.5);
       o.y += live * 0.026 * (M.heave(cb, 6, 3.1) - 0.5);
       o.z += live * 0.024 * (M.heave(cb, 7, 2.7) - 0.5);
       o.lerp(STILL_BUD, 1 - live);
-      if (woke) {
+      if (pull) {
         // the bud leans a little towards the pointer
-        T.set(woke.at.x - o.x, woke.at.y - o.y, 0);
+        T.set(pull.at.x - o.x, pull.at.y - o.y, 0);
         const l = T.length();
-        if (l > 1e-4) o.addScaledVector(T, (Math.min(l, 0.5) / l) * 0.06 * woke.lean);
-        o.z += 0.025 * woke.wake;
+        if (l > 1e-4) o.addScaledVector(T, (Math.min(l, 0.5) / l) * 0.06 * pull.lean);
+        o.z += 0.025 * pull.wake;
       }
       return u;
     }
@@ -387,6 +431,61 @@ export default {
     const YW = [14, 8, 5, 3, 2, 2, 1, 1];
     const yankS = (k, t) => { let s = 0; for (let j = 0; j < 8; j++) s += YW[j] * M.yank(t - j / 60, k.seed, k.yopt); return s / 36; };
 
+    // Each stalk's own character, laid over the shared keyed actions once it is out, so no two move alike:
+    // the bud's eye bobs, one scans left and right with its eye going ahead of it, the reacher pushes out
+    // much further, holds, pulls back and pushes again, two coil and uncoil their tips, the one straight
+    // at the viewer nods and cocks its head, the two low ones rise to peer over the cup, the two
+    // drooping ones swing like pendulums and lift their heads at the ends of the swing; the hinge side
+    // keeps to its feeling along the boards. [ext, curl, sweep, lift]; NaN leaves the shared key's value.
+    const CHAR = ['bob', 'scan', 'coil', 'push', 'coil', 'cock', 'peer', 'peer', 'sway', 'sway', null];
+    const CW = [0.5, 0.85, 0.7, 0.9, 0.7, 0.75, 0.8, 0.8, 0.8, 0.8, 0];
+    // (a sine that dwells at its ends and crosses quickly between them: a look one way, then the other)
+    const dwell = (x) => { const y = Math.sin(x); return y * (1.5 - 0.5 * y * y); };
+    // the reacher's push: out, held, recoiling short as if stung (the one fast move, a lunge backwards),
+    // then easing out again (key times after it is out; eased between, the recoil hard)
+    const PUSH = [[0, 0], [0.55, 1], [1.3, 0.92], [1.48, -0.3], [2.0, -0.2], [2.5, 1], [9, 1]];
+    // (it recoils sideways as well as back, since straight back is along the line of sight and barely shows)
+    const RECOIL = 3;
+    let pushSide = 0;
+    const pushAt = (x) => {
+      pushSide = 0;
+      if (x <= 0) return 0;
+      for (let j = 1; j < PUSH.length; j++) if (x < PUSH[j][0]) {
+        const [a, va] = PUSH[j - 1], [b, vb] = PUSH[j], f = (x - a) / (b - a);
+        if (j === RECOIL) pushSide = M.ease.lunge(f);
+        else if (j === RECOIL + 1) pushSide = 1 - f * f * (3 - 2 * f);
+        return lerp(va, vb, j === RECOIL ? M.ease.lunge(f) : f * f * (3 - 2 * f));
+      }
+      return 1;
+    };
+    const CH = [0, 0, 0, 0];
+    function character(k, i, tau) {
+      const kind = CHAR[i], x = Math.max(0, tau - k.delay - 0.5 * k.T), ph = k.ph4;
+      CH[0] = NaN; CH[1] = NaN; CH[2] = NaN; CH[3] = NaN;
+      if (kind === 'bob') CH[3] = 0.25 * Math.sin(6.283 * 0.55 * x + ph);
+      else if (kind === 'scan') { CH[2] = (0.62 / k.side) * dwell(6.283 * 0.4 * x + ph); CH[0] = 1.05; }
+      else if (kind === 'push') { const v = pushAt(x); CH[0] = 1 + 0.42 * v; CH[1] = 0.05 - 0.6 * Math.min(0, v); CH[3] = 0.2 * v; CH[2] = (-0.6 / k.side) * pushSide; }
+      else if (kind === 'coil') { const c = Math.sin(6.283 * 0.42 * x + ph); CH[1] = 0.6 + 0.95 * c; CH[0] = 1 - 0.1 * c; }
+      else if (kind === 'cock') { CH[0] = 1.08 + 0.12 * Math.sin(6.283 * 0.3 * x + ph); CH[3] = 0.25 * Math.sin(6.283 * 0.62 * x + ph); }
+      else if (kind === 'peer') { const r = 0.5 + 0.5 * Math.sin(6.283 * 0.36 * x + ph - 1.57); CH[3] = 0.55 * r; CH[0] = 1 + 0.25 * r; CH[1] = 1.3 * r - 0.2; }   // (rising, its neck hooks over the rim)
+      else if (kind === 'sway') { const w = Math.sin(6.283 * (i % 2 ? 0.27 : 0.34) * x + ph); CH[2] = (0.5 / k.side) * w; CH[3] = 0.35 * w * w; CH[1] = 0.9 * w * w - 0.1; }   // (its head lifting at the ends)
+      return kind ? CW[i] * smooth(0, 0.6, x) : 0;
+    }
+    // where its eye looks while it does it: [yaw, roll, how much of the head stays on its stalk not the viewer]
+    const CG = [0, 0, 0];
+    // (the one straight at the viewer cocks its head like a bird: held, then cut to the next angle in a frame)
+    const COCK = [0.35, -0.75, 0.6, -0.55], COCK_T = 0.8;
+    const cockN = (k, tau) => Math.floor(Math.max(0, tau - k.delay - 0.5 * k.T) / COCK_T);
+    function charGaze(k, i, tau) {
+      const kind = CHAR[i], x = Math.max(0, tau - k.delay - 0.5 * k.T), ph = k.ph4, w = smooth(0, 0.6, x);
+      CG[0] = 0; CG[1] = 0; CG[2] = 0;
+      if (kind === 'scan') { CG[0] = 0.5 * dwell(6.283 * 0.4 * (x + 0.15) + ph) * w; CG[2] = 0.55 * w; }
+      else if (kind === 'cock') CG[1] = COCK[Math.floor(x / COCK_T) % 4] * w;
+      else if (kind === 'sway') { CG[0] = -0.25 * Math.sin(6.283 * (i % 2 ? 0.27 : 0.34) * x + ph) * w; CG[2] = 0.3 * w; }
+      else if (kind === 'peer') CG[0] = 0.3 * Math.sin(6.283 * 0.2 * x + ph) * w;
+      return CG;
+    }
+
     // One stalk point c at time t, into out. Each point is on its own late time.
     const A = [0, 0, 0, 0, 0, 0], Bp = new THREE.Vector3(), dv = new THREE.Vector3();
     const ST = { g: 0, Lv: 0, Lfull: 1, spread: 0, ext: 1 };
@@ -394,8 +493,10 @@ export default {
       let gr = clamp01((ct - k.delay) / k.T);
       if (k.catches) gr = catchAt(gr);
       ST.g = gr;
-      const ub = jhk(ct / 2.1), feel = k.catches ? 1 - clamp01((ub - 0.15) / 0.5) : 0;
+      const ub = jhk(ct / LUNGE), feel = k.catches ? 1 - clamp01((ub - 0.15) / 0.5) : 0;
       actsAt(k, i, ct, A);
+      const cw = character(k, i, ct);
+      if (cw > 0) for (let n = 0; n < 4; n++) if (CH[n] === CH[n]) A[n] = lerp(A[n], CH[n], cw);
       const act = smooth(0.55, 1, gr) * live * k.amp;
       for (let n = 0; n < 6; n++) A[n] = lerp(NEUTRAL[n], A[n], act);
       // still unrolling: the tip is coiled and uncoils as it comes
@@ -403,7 +504,7 @@ export default {
       ST.ext = A[0];
       ST.Lfull = k.len * A[0] * (1 + 0.25 * feel);
       const sL = i === 0 ? 0.33 : 0.08;
-      ST.Lv = lerp(sL, lerp(sL, ST.Lfull, gr), live) * (woke && i === 0 ? 1 + 0.07 * woke.wake : 1);
+      ST.Lv = lerp(sL, lerp(sL, ST.Lfull, gr), live) * (pull && i === 0 ? 1 + 0.07 * pull.wake : 1);
       const tl = smooth(0, 1, (t - TILT) / 0.07) * live;
       ST.spread = lerp(i === 0 ? 0 : 0.2, lerp(lerp(0.2, k.spread, smooth(0, 0.3, gr)), 1.2, feel * Math.min(1, gr * 4)) + 0.1 * tl, live);
     }
@@ -521,7 +622,8 @@ export default {
           if (gg < best) { best = gg; bx = x; byy = y; bs = gapOut[1]; bt = gapOut[2]; bnx = gapOut[3]; bny = gapOut[4]; bzz = sA[2]; }
         }
         if (best >= BAND || best <= -EPS) continue;
-        const extra = (BAND + 0.2 * PX - best) * smooth(-EPS, 0, best) * live;
+        // (a stalk only just poking out is too short to have a steady side to be eased to: it is left be)
+        const extra = (BAND + 0.2 * PX - best) * smooth(-EPS, 0, best) * live * smooth(0.12, 0.45, Math.min(a.g, b ? b.g : 1));
         if (extra <= 0) continue;
         if (b) { push(a.pts, bx, bs, bnx, bny, bzz, extra / 2); push(b.pts, byy, bt, -bnx, -bny, bzz, extra / 2); }
         else push(a.pts, bx, bs, bnx, bny, bzz, extra);
@@ -596,7 +698,7 @@ export default {
     ];
 
     // sound (docs/HORROR-CONTRACT.md, "Sound"): what was heard last frame, to cue each change once
-    const heard = { t: -1e9, minor: -1e9, last: {}, recent: [], peel: petals.map(() => 0), yk: stalks.map(() => 0), grow: stalks.map(() => 0),
+    const heard = { t: -1e9, minor: -1e9, cock: -1, last: {}, recent: [], peel: petals.map(() => 0), yk: stalks.map(() => 0), grow: stalks.map(() => 0),
       held: stalks.map(() => false), tip: stalks.map(() => new THREE.Vector3()), usual: stalks.map(() => -1),
       face: stalks.map(() => new THREE.Vector3()), fusual: stalks.map(() => -1), mem: 0 };
     let nowT = 0;
@@ -624,12 +726,21 @@ export default {
     return {
       root,
       update(s) {
-        // the settle: an even withdrawal, ending exactly on the static form
+        // the settle: an even withdrawal, ending exactly on the static form. A replay runs it the other way: it
+        // starts on the form that was on screen at the click (fromStatic 1, already eased) and comes out of it.
         const staticPose = s.phase === 'static';
-        const live = staticPose ? 0 : 1 - M.ease.creep(s.settle);
+        const fs = staticPose ? 0 : (s.fromStatic || 0);
+        const live = staticPose ? 0 : Math.min(1 - M.ease.creep(s.settle), 1 - fs);
+        if (staticPose && !woke) lastPull = null;
+        pull = woke;
+        if (!woke && fs > 0 && lastPull && s.fromWake > 0) {
+          const P = replayPull; pull = P;
+          P.wake = s.fromWake * fs; P.lean = smooth(0.15, 1, s.fromWake) * fs; P.w = fs;
+          P.at.copy(lastPull.at); P.yaw = lastPull.yaw; P.pitch = lastPull.pitch; P.roll = lastPull.roll;
+        }
         const t = staticPose ? 0 : s.t, ct = clock(t);
         // every head tilts to the same wrong angle at once, in a few quick frames
-        const tilt = smooth(0, 1, (t - TILT) / 0.07) * live;
+        const tilt = smooth(0, 1, (t - TILT) / 0.035) * live;
 
         // The bud, late: it crawls forward from the back of the box, then comes the rest at once and stops dead.
         const tb = ct - LAG, out = budAt(tb, live, bud);
@@ -652,19 +763,30 @@ export default {
         if (!staticPose && kit.interior) for (const p of stemPts) kit.interior.touch(p, 0.5 * live, 0.06);
         stem.setPoints(stemPts);
 
-        // Petals: each on its own beat, its tip curling back a little before the petal swings open from
-        // its base; part-way, a held breath, then the rest. Springs, so each overshoots and settles. Once
+        // Petals: each on its own beat, in one unbroken move: the wrap lets go, the tip peels back, and
+        // the petal swings open from its base, on springs so each overshoots a little and settles. Once
         // open each breathes on its own slow heave, and flinches a few frames after the stalk beside it is
-        // yanked.
+        // yanked. In the settle (live going to 0) every one folds back up into the closed bud.
         for (let j = 0; j < petals.length; j++) {
           const p = petals[j], tp = (p.mesh === outer ? tb : tb - 1 / 60), cp = tp;
-          const h = 0.45 * spring(cp - p.at, 5.5, 0.55) + 0.55 * spring(cp - p.at - p.gap, 6.5, 0.5);
-          const c = 0.5 * spring(cp - p.at + 0.15, 7, 0.45) + 0.5 * spring(cp - p.at - p.gap + 0.12, 8, 0.4);
+          const h = spring(cp - p.at - 0.08, 4.4 / p.dur, 0.62);
+          const c = spring(cp - p.at, 5.6 / p.dur, 0.55);
+          const wx = clamp01((cp - p.at + 0.06) / 0.34), wr = 1 - wx * wx * (3 - 2 * wx);
           const br = 0.035 * (M.heave(cp, p.seed, 2.2) - 0.5) * (0.4 + 0.6 * clamp01(h * 2));
           const near = stalks[p.near];
           const fl = live > 0 ? Math.abs(yankS(near, tp - 4 / 60)) * 0.16 : 0;
-          const wk = woke && p.mesh === outer ? 0.2 * woke.wake : 0;
-          placePetal(p, lerp(p.closed, p.open, h * live) + (br + fl) * live + wk, p.curl * c * live + 0.4 * wk, p.mesh === outer ? bud : budIn);
+          const wk = pull && p.mesh === outer ? 0.2 * pull.wake : 0;
+          // (the settle folds the inner ring a beat behind the outer, so the bud closes from the outside in)
+          const lv = p.mesh === outer ? live : Math.min(1, live * 1.25);
+          const th = lerp(p.closedT, p.open, h * lv) + (br + fl) * lv + wk, cu = lerp(p.closedC, p.curl, c * lv) + 0.4 * wk;
+          const at = p.mesh === outer ? bud : budIn, cl = lerp(1, wr, lv) * (1 - wk);
+          placePetal(p, th, cu, at, cl);
+          // (a petal opening against a board, as the bud comes past the open door, opens only as far as it lets it)
+          if (live > 0 && petalInto(p) > 1e-4) {
+            let lo = 0, hi = 1;
+            for (let n = 0; n < 8; n++) { const f = 0.5 * (lo + hi); placePetal(p, lerp(p.closedT, th, f), lerp(p.closedC, cu, f), at, cl); if (petalInto(p) > 1e-4) hi = f; else lo = f; }
+            placePetal(p, lerp(p.closedT, th, lo), lerp(p.closedC, cu, lo), at, cl);
+          }
           peels[j] = h;
         }
         outer.geometry.attributes.position.needsUpdate = true; outer.geometry.attributes.normal.needsUpdate = true;
@@ -689,7 +811,7 @@ export default {
           // a stalk still folded inside the closed bud, its eye not yet there, is not drawn
           k.hid = !staticPose && live >= 1 && i > 0 && ct < k.start;
         }
-        if (!staticPose) {
+        if (live > 0) {
           apart(live);
           // (the easing round the fan can turn a stalk back into the boards: they win)
           // and a chord round a board's edge cuts the corner, so the midpoints are kept off too
@@ -726,27 +848,29 @@ export default {
           // the head: between the stalk's direction and the viewer; the bud's own eye turns on to the
           // viewer early in one quick move; the shared wrong tilt
           g.copy(VIEW).sub(k.pos).normalize();
-          const look = (i === 0 ? smooth(0, 1, (t - 0.12) / 0.14) : 1) * live;
+          charGaze(k, i, ct);
+          const look = (i === 0 ? smooth(0, 1, (t - 0.12) / 0.14) : 1) * live * (1 - CG[2]);
           d.copy(k.dir).multiplyScalar(1 - 0.7 * look).addScaledVector(g, 0.7 * look);
           if (d.lengthSq() < 1e-6) d.copy(g);
-          let roll = 0.62 * tilt;
-          if (woke && i === 0) roll = woke.roll;
+          let roll = 0.62 * tilt + CG[1] * live;
+          if (pull && i === 0) roll = lerp(roll, pull.roll, pull.w);
           headTowards(e, d, roll);
           k.face.copy(d).normalize().multiplyScalar(R).add(k.pos);
           // the globe: on the viewer (or the pointer), with a staring eye's drift; a few look about
           gazeOf(e, g, GZ);
           let yaw = Math.max(-0.6, Math.min(0.6, GZ[0])) * look, pitch = Math.max(-0.45, Math.min(0.45, GZ[1])) * look;
           const mt = ct - LAG;
+          yaw += CG[0] * live;
           yaw += 0.02 * M.fixate(mt, k.seed) * live; pitch += 0.015 * M.fixate(mt, k.seed + 3) * live;
           if (k.darts && t > k.delay + 0.6) {
-            const off = 1 - smooth(2.7, 2.85, ct);
+            const off = 1 - smooth(2.8, 2.95, ct);
             yaw += 0.35 * glanceS(mt, k.seed) * off * live; pitch += 0.2 * glanceS(mt, k.seed + 50) * off * live;
           }
-          if (woke && i === 0) { yaw = woke.yaw; pitch = woke.pitch; }
+          if (pull && i === 0) { yaw = lerp(yaw, pull.yaw, pull.w); pitch = lerp(pitch, pull.pitch, pull.w); }
           e.setGaze(yaw, pitch);
           // heavy lids, never blinking; the bud's eye opens a little as it wakes
           let open = i === 0 ? lerp(0.34, 0.5, live) : 0.5;
-          if (woke && i === 0) open += 0.15 * woke.wake;
+          if (pull && i === 0) open += 0.15 * pull.wake;
           e.setLids(open);
           // the slit narrows as the heads tilt
           e.setPupil(lerp(0.28, 0.1, tilt) + (k.darts ? 0.08 * live : 0));
@@ -761,12 +885,15 @@ export default {
         nowT = t;
         const sound = !woke && !staticPose && s.settle < 1 && s.dt > 0 && t > heard.t;
         if (sound && heard.t > -1e8) {
-          if (crossed(2.1, clock(heard.t) - LAG, tb)) cue('thud', { p: bud, strength: 0.85, bulk: 1 }, false, true);
+          if (crossed(LUNGE, clock(heard.t) - LAG, tb)) cue('thud', { p: bud, strength: 0.85, bulk: 1 }, false, true);
+          if (crossed(0.16, heard.t, t)) cue('snap', { p: stalks[0].pos, strength: 0.3, bulk: 0.3 }, false, true);
           if (crossed(TILT, heard.t, t)) cue('snap', { p: stalks[0].pos, strength: 0.6, bulk: 0.5 }, false, true);
           if (crossed(TILT + 0.12, heard.t, t)) cue('wet', { p: stalks[0].pos, strength: 0.25, bulk: 0.05 }, true);
           for (let j = 0; j < petals.length; j++) if (peels[j] > 0.02 && heard.peel[j] <= 0.02) cue('creak', { p: petals[j].tip, strength: 0.18, bulk: 0.1 }, true);
           for (let i = 0; i < STALKS; i++) {
             const k = stalks[i];
+            if (CHAR[i] === 'push' && crossed(k.delay + 0.5 * k.T + PUSH[RECOIL - 1][0], clock(heard.t) - LAG, ct - LAG)) cue('snap', { p: k.pos, strength: 0.45, bulk: 0.4 }, false, true);
+            if (CHAR[i] === 'cock' && cockN(k, ct) !== heard.cock && heard.cock >= 0) cue('snap', { p: k.face, strength: 0.3, bulk: 0.2 });
             if (Math.abs(k.yk) > 0.15 && Math.abs(heard.yk[i]) <= 0.15) cue('snap', { p: k.pos, strength: 0.35, bulk: k.thick * 10 });
             if (k.held && !heard.held[i]) cue('creak', { p: k.pts[CP - 1], strength: 0.35, bulk: 0.3 });
             if (!k.held && heard.held[i]) { cue('scrape', { p: k.pts[CP - 1], strength: 0.4, bulk: 0.3 }); cue('snap', { p: k.pts[CP - 1], strength: 0.35, bulk: 0.3 }); }
@@ -784,9 +911,10 @@ export default {
           }
         }
         if (!woke) {
-          if (t < heard.t) { heard.minor = -1e9; heard.last = {}; heard.usual.fill(-1); heard.fusual.fill(-1); heard.recent.length = 0; }   // replayed from the start
+          if (t < heard.t || (heard.t <= -1e8 && !staticPose)) { heard.minor = -1e9; heard.last = {}; heard.usual.fill(-1); heard.fusual.fill(-1); heard.recent.length = 0; heard.cock = -1; }   // replayed from the start, or starting from the static form
           heard.t = staticPose || s.settle >= 1 ? -1e9 : t;
           for (let j = 0; j < petals.length; j++) heard.peel[j] = peels[j];
+          heard.cock = cockN(stalks[CHAR.indexOf('cock')], ct);
           for (let i = 0; i < STALKS; i++) { const k = stalks[i]; heard.yk[i] = k.yk; heard.held[i] = k.held; heard.grow[i] = k.grow; heard.tip[i].copy(k.pts[CP - 1]); heard.face[i].copy(k.face); }
           probe = PROBE; PROBE.ct = ct; PROBE.out = out; PROBE.live = live; PROBE.tilt = tilt; PROBE.budZ = bud.z;
         }
@@ -803,8 +931,8 @@ export default {
         // the head rolls to the performance's wrong angle in the same cut that re-aims it
         const amp = clamp01(s.wake / 0.35);
         const rolled = Math.min(1, Math.floor(clamp01((s.t - 0.6) / 0.1) * 3 + 1e-6) / 3);
-        woke = { wake: s.wake, lean: smooth(0.15, 1, s.wake), at: lagged, yaw: a.yaw, pitch: a.pitch, roll: 0.5 * rolled * amp };
-        try { this.update({ phase: 'static', settle: 1, t: 0, dt: s.dt }); } finally { woke = null; }
+        woke = { wake: s.wake, lean: smooth(0.15, 1, s.wake), at: lagged, yaw: a.yaw, pitch: a.pitch, roll: 0.5 * rolled * amp, w: 1 };
+        try { this.update({ phase: 'static', settle: 1, t: 0, dt: s.dt }); } finally { lastPull = woke; lastPull.at = lagged.clone(); woke = null; }
       },
     };
   },
