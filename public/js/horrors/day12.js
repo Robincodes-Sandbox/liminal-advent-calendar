@@ -10,6 +10,8 @@
  * hand (BEND) so they clear the boards and the walls before they come out of the opening.
  * Replay starts from the clicked cluster: everything blends out of the held static pose. */
 
+import { color, mix, vec3, float, uv, sin, cos, abs, fract, fwidth, smoothstep, luminance, mx_noise_float } from 'three/tsl';
+
 const N = 9;              // mushrooms
 const S_ROWS = 65;
 const RING_ROW = Math.round((S_ROWS - 1) * 0.72);        // points per stem
@@ -17,6 +19,9 @@ const PO = 13, PU = 10;   // cap rows: outer (apex to margin), underside (margin
 const COLS = 64;
 const GILLS = 16;
 const WARTS = 7;          // per cap
+const WARTS_MORE = 9;     // smaller scales between them
+const WT = WARTS + WARTS_MORE;
+const BUTTONS = 26;       // young closed caps round the feet, fixed
 const THREADS = 12, TH_ROWS = 26, TH_DENSE = 64;
 const SPORES = 198, GLOWS = 72;
 
@@ -86,6 +91,45 @@ export default {
     const lumpMat = kit.mat(kit.shade(PALETTE.amber, 0.45), { rough: 0.8, print: 'dots', printScale: 10 });
     const sporeMat = kit.mat(PALETTE.bone, { rough: 0.6, transient: true });
     const sporeGlowMat = kit.mat(PALETTE.amber, { rough: 0.4, emissive: 1.2, transient: true });
+    const buttonMat = kit.mat(kit.shade(PALETTE.green, 0.3), { rough: 0.5, print: 'dots', printScale: 40 });
+    const r2 = kit.rng(1213);   // the added detail draws from its own stream, so nothing above moves
+    {
+      // Surface detail, all in the shaders. Caps (uv.y from the apex to the margin, then under to the stem):
+      // dark at the crown, paler towards the edge, mottled, finely streaked outwards, blotched, a pale lip.
+      // Gills: 32 plates with short ones between them near the margin, dark grooves, the glow in the plates.
+      // Stems: fibres running along, chevron bands below the ring, the foot stained amber by the threads.
+      const TAU = Math.PI * 2, VO = (PO - 1) / (PO + PU - 1);
+      const greyOf = (c) => { const l = luminance(c); return mix(c, vec3(l.mul(0.42).add(0.36), l.mul(0.42).add(0.37), l.mul(0.42).add(0.39)), kit.uniforms.grey); };
+      const U = uv().x, Vc = uv().y;
+      const vo = Vc.div(VO).clamp(0, 1);
+      const px = cos(U.mul(TAU)).mul(vo), py = sin(U.mul(TAU)).mul(vo);
+      const mott = mx_noise_float(vec3(px.mul(5), py.mul(5), 1.3)).mul(0.5).add(0.5);
+      const blot = smoothstep(0.6, 0.72, mx_noise_float(vec3(px.mul(14), py.mul(14), 4.1)).mul(0.5).add(0.5));
+      const fib = sin(U.mul(TAU * 120).add(mx_noise_float(vec3(px.mul(9), py.mul(9), 2.2)).mul(5))).mul(0.5).add(0.5).pow(3)
+        .mul(smoothstep(0.5, 0.15, fwidth(U.mul(120))));
+      let cc = mix(color('#1F4A3A'), color(kit.shade(PALETTE.green, 0.25)), smoothstep(0.0, 0.4, vo));
+      cc = mix(cc, color('#6FB291'), smoothstep(0.6, 0.97, vo).mul(0.4));
+      cc = cc.mul(mott.mul(0.3).add(0.85)).mul(fib.mul(smoothstep(0.25, 0.9, vo)).mul(-0.16).add(1));
+      cc = mix(cc, color('#17362B'), blot.mul(0.3));
+      cc = mix(cc, color('#D9CBA0'), smoothstep(0.955, 0.995, vo).mul(0.55));
+      capMat.colorNode = greyOf(cc);
+      const wv = Vc.sub(VO).div(1 - VO).clamp(0, 1);
+      const det = smoothstep(0.5, 0.15, fwidth(U.mul(64)));
+      const lam = abs(fract(U.mul(32)).sub(0.5)), lam2 = abs(fract(U.mul(64)).sub(0.5));
+      const groove = smoothstep(0.28, 0.46, lam).max(smoothstep(0.28, 0.46, lam2).mul(smoothstep(0.45, 0.2, wv))).mul(det);
+      let gc = mix(color(kit.tint(PALETTE.amber, 0.18)), color('#5E3412'), groove.mul(0.85));
+      gc = mix(gc, color('#F6E2B0'), smoothstep(0.75, 1, wv).mul(0.4));
+      gillMat.colorNode = greyOf(gc);
+      gillMat.emissiveNode = color(PALETTE.amber).mul(groove.mul(-0.9).add(1).mul(wv.mul(0.5).add(0.6)).mul(0.35)).mul(float(1).sub(kit.uniforms.grey));
+      const along = uv().y, round = uv().x;
+      const str = sin(round.mul(TAU * 14).add(mx_noise_float(vec3(along.mul(40), round.mul(3), 0.7)).mul(1.5))).mul(0.5).add(0.5);
+      const snake = smoothstep(0.55, 0.8, sin(along.mul(170).add(sin(round.mul(TAU * 3)).mul(1.4))).mul(0.5).add(0.5))
+        .mul(smoothstep(0.7, 0.55, along)).mul(smoothstep(0.5, 0.15, fwidth(along.mul(170 / TAU))));
+      let sc = color(kit.shade(PALETTE.bone, 0.3)).mul(str.mul(0.1).add(0.93));
+      sc = mix(sc, color('#8E7C55'), snake.mul(0.5));
+      sc = mix(sc, color('#C48E4A'), smoothstep(0.12, 0.0, along).mul(0.45));
+      stemMat.colorNode = greyOf(sc);
+    }
 
     // The nine: base in the tray, live tip out round the door, cap size, static tip.
     // what each does once it is up; screen neighbours never share one, and every other one punches up while
@@ -152,12 +196,13 @@ export default {
     for (let j = 0; j < cCols; j++) gill.push(Math.pow(Math.abs(Math.cos((j / COLS) * Math.PI * GILLS)), 6));
 
     // Warts on the caps, stem rings, lumps at the bases.
-    const warts = kit.instanced(new THREE.SphereGeometry(1, 10, 7), wartMat, N * WARTS);
+    const warts = kit.instanced(new THREE.SphereGeometry(1, 10, 7), wartMat, N * WT);
     const rings = kit.instanced(new THREE.TorusGeometry(1, 0.28, 6, 22), stemMat, N);
     const lumps = kit.instanced(new THREE.SphereGeometry(1, 14, 9, 0, Math.PI * 2, 0, Math.PI / 2), lumpMat, N + 4);
     root.add(warts, rings, lumps);
     const wartAt = [];
-    for (let c = 0; c < N; c++) for (let w = 0; w < WARTS; w++) wartAt.push({ phi: r.range(0.15, 0.75), j: Math.floor(r.range(0, COLS)), s: r.range(0.06, 0.11) });
+    for (let c = 0; c < N; c++) for (let w = 0; w < WARTS; w++) wartAt[c * WT + w] = { phi: r.range(0.15, 0.75), j: Math.floor(r.range(0, COLS)), s: r.range(0.06, 0.11) };
+    for (let c = 0; c < N; c++) for (let w = WARTS; w < WT; w++) wartAt[c * WT + w] = { phi: r2.range(0.1, 0.85), j: Math.floor(r2.range(0, COLS)), s: r2.range(0.025, 0.05) };
 
     // Threads: dense paths across the floor, over the sill and down the front; static curls.
     const threads = tubes(kit, threadMat, { count: THREADS, segments: TH_ROWS - 1, radial: 5 });
@@ -308,8 +353,8 @@ export default {
         cNor[k] = dn.x; cNor[k + 1] = dn.y; cNor[k + 2] = dn.z;
       }
       // warts on the top
-      for (let w = 0; w < WARTS; w++) {
-        const wi = c * WARTS + w, wa = wartAt[wi];
+      for (let w = 0; w < WT; w++) {
+        const wi = c * WT + w, wa = wartAt[wi];
         outer(wa.phi, wa.j, tmp).applyMatrix4(M4);
         const kk = (base + Math.round(wa.phi * (PO - 1)) * cCols + wa.j) * 3;
         dn.set(cNor[kk], cNor[kk + 1], cNor[kk + 2]);
@@ -341,6 +386,23 @@ export default {
       mi.compose(tmp, q, sc); lumps.setMatrixAt(c, mi);
     }
     lumps.instanceMatrix.needsUpdate = true;
+
+    // young closed caps round the feet (fixed): a short stalk and a squat dome each, leaning a little
+    const bStalk = kit.instanced(new THREE.CylinderGeometry(1, 1.25, 1, 8), wartMat, BUTTONS);
+    const bCap = kit.instanced(new THREE.SphereGeometry(1, 14, 8, 0, Math.PI * 2, 0, Math.PI * 0.55), buttonMat, BUTTONS);
+    root.add(bStalk, bCap);
+    for (let i = 0; i < BUTTONS; i++) {
+      const m = M[i % N], a = r2.range(0, Math.PI * 2), rr = m.stemR * 2.4 + r2.range(0.015, 0.06);
+      const x = Math.max(-halfW + 0.05, Math.min(halfW - 0.05, m.B.x + Math.cos(a) * rr));
+      const z = Math.max(-D + 0.06, Math.min(-0.3, m.B.z + Math.sin(a) * rr * 0.8));
+      const hgt = r2.range(0.016, 0.048), cr = r2.range(0.011, 0.024) * (0.7 + hgt * 8);
+      q.setFromEuler(new THREE.Euler(r2.range(-0.25, 0.25), 0, r2.range(-0.25, 0.25)));
+      tmp.set(0, hgt / 2, 0).applyQuaternion(q).add(V(x, floorY, z));
+      sc.set(cr * 0.32, hgt, cr * 0.32); mi.compose(tmp, q, sc); bStalk.setMatrixAt(i, mi);
+      tmp.set(0, hgt - cr * 0.15, 0).applyQuaternion(q).add(V(x, floorY, z));
+      sc.set(cr, cr * r2.range(0.75, 1.1), cr); mi.compose(tmp, q, sc); bCap.setMatrixAt(i, mi);
+    }
+    bStalk.instanceMatrix.needsUpdate = true; bCap.instanceMatrix.needsUpdate = true;
 
     const tipK = V(0, 0, 0), dTip = V(0, 0, 0), sq = V(0, 0, 0);
     let prevT = -1;

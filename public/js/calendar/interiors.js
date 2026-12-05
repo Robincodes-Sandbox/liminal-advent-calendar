@@ -1038,6 +1038,83 @@ const BEYOND = {
     });
   },
 
+  /** Day 12, the bloom's forest: a forest of giant mushrooms, far taller than the eye, standing in rows
+   * that fade back into a green fog. Pale fibrous stems swelling at the foot, broad brown caps with pale
+   * scales, the gills underneath lit from within. Moss and loam underfoot, pricked with tiny glowing caps;
+   * faint shafts of light from a canopy out of sight, and spores drifting down through them. */
+  fungus(ctx) {
+    return portalCard(ctx, ({ C, R, F, C0 }) => {
+      const Rt = normalize(cross(F, vec3(0, 1, 0))), Up = cross(Rt, F);
+      const zf = dot(R, F).max(0.05);
+      const X = dot(R, Rt).div(zf).div(0.03), Y = dot(R, Up).div(zf).div(0.03);
+      const dC = C.sub(C0), sh = vec2(dot(dC, Rt), dot(dC, Up));
+      const st = floor(time.mul(8)).div(8);
+      const HZ = -0.05, EYE = 0.06;
+      const q = vec2(X, Y).add(sh.mul(0.02)).mul(0.25);
+      const FOG = color('#3E5A50'), DEEP = color('#0D1715'), MOSS = color('#34502C'), LOAM = color('#221C15');
+      const STALK = color('#C9BEA2'), FOOT = color('#8A7A5C'), CAP = color('#7A4A2E'), SCALE = color('#D8C9A6');
+      const GILL = color('#F0D79A'), GLOW = color('#A6F2CF');
+      // the air: fog glowing low down where the trunks thin out, dark higher up under the canopy
+      const up = clamp(q.y.sub(HZ).div(0.8), 0, 1);
+      let col = mix(FOG, DEEP, up.pow(0.55));
+      // shafts of light falling from out of sight, leaning a little, stronger high up
+      const shaft = smoothstep(0.55, 0.85, noise(vec3(q.x.mul(7).add(q.y.mul(1.6)), 3.0, 1.0)).mul(0.5).add(0.5));
+      col = col.add(FOG.mul(shaft.mul(0.35).mul(up.mul(0.6).add(0.4))));
+      // the floor: a plane below the eye, depth in eye heights
+      const dy = float(HZ).sub(q.y).max(1e-3), depth = float(EYE).div(dy), wx = q.x.mul(depth), wz = depth;
+      let ground = mix(MOSS, LOAM, smoothstep(0.35, 0.65, noise(vec3(wx.mul(7), wz.mul(7), 3.0)).mul(0.5).add(0.5)));
+      ground = ground.mul(noise(vec3(wx.mul(40), wz.mul(40), 5.0)).mul(0.12).add(1));
+      // tiny glowing caps in the moss close by
+      const dots = mx_worley_noise_vec2(vec2(wx, wz).mul(90));
+      const ddet = smoothstep(0.6, 0.15, fwidth(wx.mul(90)));
+      const patch = smoothstep(0.15, 0.55, noise(vec3(wx.mul(4), wz.mul(4), 8.0)));
+      ground = ground.add(GLOW.mul(smoothstep(0.06, 0.015, dots.x).mul(ddet).mul(patch).mul(0.9)));
+      ground = mix(ground, FOG, exp(depth.div(4).negate()).oneMinus().mul(0.92));
+      col = select(q.y.lessThan(HZ), ground, col);
+      // the trunks, in rows from far to near: each row a line of cells along the floor at its depth, most of
+      // them holding one mushroom (a stem leaning and swelling at the foot, a domed cap, glowing gills)
+      for (const [Dk, sk] of [[9, 30], [6, 31], [4, 32], [2.7, 33], [1.8, 34], [1.2, 35]]) {
+        const base = float(HZ - EYE / Dk), cw = 0.5;
+        const g = q.x.mul(Dk).div(cw).add(sk * 0.37), cid = floor(g), cv = vec2(cid, float(sk));
+        const h0 = hash2(cv, 1), h1 = hash2(cv, 2), h2 = hash2(cv, 3), h3 = hash2(cv, 4);
+        const hh = q.y.sub(base).mul(Dk);                       // height over the floor, world units
+        const H = h2.mul(0.7).add(0.35), cR = h3.mul(0.14).add(0.09), sR = h3.mul(0.016).add(0.016);
+        const lean = h1.sub(0.5).mul(0.22), hk = clamp(hh.div(H), 0, 1);
+        const x = fract(g).sub(0.5).mul(cw).sub(h1.sub(0.5).mul(cw * 0.45)).sub(lean.mul(hk).mul(hk).mul(H));
+        const there = step(0.22, h0);
+        // the stem, with a swollen foot
+        const w = sR.mul(smoothstep(0.18, 0, hk).mul(0.9).add(1));
+        const inS = crisp(0, w.sub(abs(x))).mul(crisp(0, hh)).mul(crisp(0, H.sub(hh)));
+        const round = clamp(x.div(w), -1, 1);
+        const fib = sin(x.div(w).mul(9).add(noise(vec3(hh.mul(30), cid, sk)).mul(2))).mul(0.5).add(0.5);
+        let sc = mix(FOOT, STALK, smoothstep(0, 0.25, hk)).mul(round.mul(0.35).add(0.85)).mul(fib.mul(0.12).add(0.92));
+        // the cap: a dome above, a shallow lip of gills underneath
+        const cy = hh.sub(H), cx = x.div(cR), ch = cR.mul(0.55);
+        const dome = cx.mul(cx).add(cy.div(ch).mul(cy.div(ch)));
+        const lip = ch.mul(0.28).mul(float(1).sub(cx.mul(cx)).max(0));
+        const inTop = crisp(0, float(1).sub(dome)).mul(crisp(0, cy));
+        const inGill = crisp(0, cy.add(lip)).mul(crisp(0, cy.negate())).mul(crisp(0, float(1).sub(abs(cx))));
+        const scl = smoothstep(0.62, 0.8, noise(vec3(cx.mul(5), cy.div(ch).mul(5), cid.add(sk * 7))).mul(0.5).add(0.5));
+        let cc = CAP.mul(cx.mul(0.25).add(0.9)).mul(cy.div(ch).mul(0.25).add(0.85));
+        cc = mix(cc, SCALE, scl.mul(0.7));
+        const gl = sin(cx.mul(60)).mul(0.5).add(0.5);
+        const gc = mix(GILL.mul(0.55), GILL, gl).mul(abs(cx).mul(-0.4).add(1)).add(GLOW.mul(0.45));
+        let tc = mix(mix(sc, cc, inTop), gc, inGill);
+        const inM = max(inS, max(inTop, inGill)).mul(there);
+        // fog takes the further rows; the glow of the gills carries further than the rest
+        const fog = float(1 - Math.exp(-Dk / 3.2));
+        tc = mix(tc, FOG, fog.mul(float(0.92).sub(inGill.mul(0.5))));
+        col = mix(col, tc, inM);
+      }
+      // spores drifting down, a few catching the light
+      const sq = q.add(vec2(st.mul(0.004), st.mul(0.01)));
+      const sp = mx_worley_noise_vec2(sq.mul(30));
+      const few = smoothstep(0.35, 0.6, noise(vec3(sq.mul(11), 6.0)));
+      col = col.add(GLOW.mul(smoothstep(0.03, 0.01, sp.x).mul(few).mul(0.45)));
+      return { col: col.mul(ctx.lamp.mul(0.25).add(0.75)), far: float(1) };
+    });
+  },
+
   /** Day 14, the neck's shaft: the window opens high in the side of a square brick shaft, looking
    * across it, up and down at once. It drops far down and climbs far up, banded with iron rings that close
    * up with distance into haze, to a small square of night at the top and a dull amber glow at the
@@ -1502,7 +1579,7 @@ export const INTERIORS = {
   9: { kind: 'dressed', surface: ['planks', { woodHex: '#3F3830', seed: 9, board: 0.14 }], props: [['ring', { x: -0.2, z: 0.9 }]] },
   10: { kind: 'beyond', space: ['sea', {}] },
   11: { kind: 'beyond', space: ['desert', {}] },
-  12: { kind: 'dressed', surface: ['wallpaper', { paperHex: '#6E5F58', motifHex: '#94857A', seed: 12, pitch: 0.08 }], props: [['chair', { x: 0.33, z: 0.82, size: 0.3, turn: -0.4 }], ['bulb', { x: 0.26, z: 0.31, cord: 0.5 }]] },
+  12: { kind: 'beyond', space: ['fungus', {}] },
   13: { kind: 'dressed', surface: ['paint', { lowHex: '#33474F', highHex: '#A9A48F', seed: 13 }], props: [['chair', { x: 0.36, z: 0.88, size: 0.3, turn: 0.5 }], ['bulb', { x: -0.2, z: 0.75, cord: 0.22 }]] },
   14: { kind: 'beyond', space: ['shaft', {}] },
   15: { kind: 'dressed', surface: ['planks', { woodHex: '#54483A', seed: 15, board: 0.09 }], props: [['ring', { x: -0.22, z: 0.8 }], ['jars', { x: -0.25, y: 0.24, count: 4, width: 0.34 }]] },
