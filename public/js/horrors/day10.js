@@ -70,7 +70,7 @@ export default {
     const floorY = -cavity.h / 2, halfW = cavity.w / 2 - 0.03;
     const zBack = -cavity.d + 0.04;
 
-    const waterMat = kit.mat(kit.blend(PALETTE.slate, PALETTE.blue, 0.55), { rough: 0.45, print: 'rows', printScale: 1, side: 'double' });
+    const waterMat = kit.mat(kit.shade(kit.blend(PALETTE.slate, PALETTE.blue, 0.7), 0.45), { rough: 0.3, print: 'rows', printScale: 40, side: 'double' });
     const foamMat = kit.mat(PALETTE.bone, { rough: 0.5 });
     const finMat = kit.mat(PALETTE.green, { rough: 0.55, print: 'hatch', printScale: 30 });
     const backMat = kit.mat(PALETTE.green, { rough: 0.6, print: 'dots', printScale: 14 });
