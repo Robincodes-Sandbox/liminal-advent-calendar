@@ -1,7 +1,7 @@
 /* An eye, built properly: a globe with its cornea as a real bulge, an iris seen through that cornea
  * (refracted, two layers deep, so it shifts as you move), a pupil cut in the iris (a goat's horizontal
- * slit, round, or a keyhole), a retro-reflecting layer behind the pupil that throws the light back
- * when the eye looks straight down the line of it (a cat's eyeshine), iridescent flecks in the iris
+ * slit, round, or a keyhole), black, with a retro-reflecting layer behind it that throws a lamp's
+ * light back only when the lamp sits on the line from the viewer to the eye (a cat's eyeshine), iridescent flecks in the iris
  * that catch the light as the eye turns, and lids that are thick folds of the creature's own skin
  * with a wet rim, a tear line along it and a caruncle in the inner corner. A nictitating membrane
  * slides across from the inner corner.
@@ -21,13 +21,62 @@ import {
   vec2, vec3, vec4, float, mix, smoothstep, step, max, min, abs, length, normalize, dot, pow, sqrt, clamp,
   fwidth, refract, positionLocal, modelWorldMatrixInverse, cameraPosition, mx_noise_float, uniform, uv, color,
   luminance, select, attribute, sin, cross, sign, normalView, positionView, faceDirection, cos, acos,
-  positionGeometry, varying,
+  positionGeometry, varying, positionWorld, uniformArray, hue,
 } from 'three/tsl';
+import { Vector3, Vector4 } from 'three/webgpu';
 
 const IOR = 1.336;   // aqueous humour; the cornea's own index barely bends it more
 const TILT = 0.05;   // the canthal tilt: the outer corner sits higher than the inner
 
 /* ---- Shared between the full eye and the light one ---- */
+
+/* Eyeshine. A tapetum throws light back along the line it came in on, so an eye shines only when a
+ * light sits close to the line from the viewer to the eye: the pointer lamp held over it, say. The
+ * eyes find the scene's lit point and spot lights themselves (the pointer lamp, a door's lamp, the
+ * beam's stand-in), the brightest four, and each globe tests them against its own view line. */
+const SHINE_N = 4;
+const shineLights = uniformArray(Array.from({ length: SHINE_N }, () => new Vector4()), 'vec4');
+const CONE = 0.08;  // radians off the view line at which the shine is gone; full inside about a quarter of that
+let shineFound = [], shineScan = -1e9, shineScene = null;
+const _lp = new Vector3();
+const shineTick = uniform(0).onRenderUpdate((frame) => {
+  const scene = frame.scene;
+  if (!scene) return 0;
+  if (scene !== shineScene || frame.frameId - shineScan > 60) {
+    shineFound = [];
+    scene.traverse((o) => { if (o.isPointLight || o.isSpotLight) shineFound.push(o); });
+    shineScene = scene; shineScan = frame.frameId;
+  }
+  const lit = shineFound.filter((l) => l.visible && l.intensity > 0).sort((a, b) => b.intensity - a.intensity);
+  for (let i = 0; i < SHINE_N; i++) {
+    const l = lit[i], v = shineLights.array[i];
+    if (l) { l.getWorldPosition(_lp); v.set(_lp.x, _lp.y, _lp.z, Math.min(1, l.intensity / 2)); } else v.set(0, 0, 0, 0);
+  }
+  return 0;
+});
+/** how much light comes back along the view line here (k), and how far off the line the nearest lit
+ * lamp is, 0 on it and 1 at the edge of the cone (t), which turns the tapetum's colour */
+function shineLine() {
+  const pw = positionWorld, Vw = normalize(cameraPosition.sub(pw));
+  let k = float(0), t = float(1);
+  for (let i = 0; i < SHINE_N; i++) {
+    const Lp = shineLights.element(i);
+    const a = clamp(float(1).sub(dot(normalize(Lp.xyz.sub(pw)), Vw)).div(1 - Math.cos(CONE)), 0, 1);
+    k = k.add(pow(float(1).sub(a), 3).mul(Lp.w));
+    t = min(t, select(Lp.w.greaterThan(0), a, float(1)));
+  }
+  return { k: min(k, 1).add(shineTick), t };
+}
+/** a wedge of the iris in another colour, as in sectoral heterochromia: a clean radial sector from the
+ * collarette out to the limbus, its edges running with the fibres (the same noise), brown on amber */
+function sectorOf(iris, dir, rho, collar, s, seed, n3) {
+  const sa = float(seed).mul(2.399);
+  const off = acos(clamp(dot(dir, vec2(cos(sa), sin(sa))), -1, 1));
+  const half = float(0.1).add(n3(vec3(dir.mul(26), rho.mul(1.3).add(s))).mul(0.025));
+  const aa = fwidth(off).add(0.004);
+  const k = down(half.add(aa), half.sub(aa), off).mul(smoothstep(0.0, 0.03, collar)).mul(down(0.96, 0.92, rho));
+  return mix(iris, hue(iris, -0.18).mul(0.64), k.mul(0.92));
+}
 
 /** a unit globe with its cornea: the limbus at irisK, the apex BULGE in front, as fractions of the radius */
 function corneaOf(irisK, R = 1) {
@@ -133,7 +182,7 @@ function tapetum(PALETTE, tint, blend, k) {
  * @param {number} [o.radius=0.14]       the globe's radius, horror units
  * @param {number} [o.iris=0.6]          limbus radius as a fraction of the globe's
  * @param {'slit'|'round'|'keyhole'} [o.pupil='slit']
- * @param {object} [o.palette]           {iris, inner, deep, limbus, sclera, vein, skin, wet, caruncle, membrane, shine, sector, fleckA, fleckB}
+ * @param {object} [o.palette]           {iris, inner, deep, limbus, sclera, vein, skin, wet, caruncle, membrane, shine, fleckA, fleckB}
  * @param {number} [o.width=1.0]         half-width of the opening (the canthi), radians round the globe
  * @param {number} [o.lidOpen=0.72]      how far the upper lid lifts at setLids(1), radians
  * @param {number} [o.thick=0.17]        lid thickness, fraction of the radius
@@ -142,6 +191,8 @@ function tapetum(PALETTE, tint, blend, k) {
  * @param {number} [o.inner=-1]          which side the inner corner (caruncle, membrane) is on: -1 left, 1 right
  * @param {number} [o.seed=7]
  * @param {number} [o.detail=1]          1 full, 0.5 for many small eyes
+ * @param {number} [o.shine=0]           eyeshine forced on whatever the lights (setShine); the lamps add their own
+ * @param {boolean} [o.sector=true]      the one wedge of the iris in another colour
  */
 export function makeEye(kit, o = {}) {
   const { THREE, PALETTE, blend, tint, shade, motion: M } = kit;
@@ -159,7 +210,7 @@ export function makeEye(kit, o = {}) {
     limbus: blend(PALETTE.slate, PALETTE.ink, 0.35), sclera: PALETTE.bone, vein: blend(PALETTE.purple, PALETTE.redDark, 0.55),
     skin: blend(PALETTE.purple, PALETTE.slate, 0.25), wet: blend(PALETTE.redDark, PALETTE.purple, 0.5),
     caruncle: blend(blend(PALETTE.red, PALETTE.purple, 0.3), PALETTE.bone, 0.2), membrane: blend(PALETTE.bone, PALETTE.purple, 0.18),
-    shine: blend(PALETTE.green, PALETTE.amber, 0.25), sector: blend(PALETTE.greenDark, PALETTE.slate, 0.45), fleckA: tint(PALETTE.green, 0.25), fleckB: tint(PALETTE.amber, 0.4),
+    shine: blend(PALETTE.green, PALETTE.amber, 0.25), fleckA: tint(PALETTE.green, 0.25), fleckB: tint(PALETTE.amber, 0.4),
     ...(o.palette || {}),
   };
   const u = kit.uniforms;
@@ -187,11 +238,9 @@ export function makeEye(kit, o = {}) {
 
   /* ---- Uniforms the motion drives ---- */
   const U = {
-    pupil: uniform(0.25), shine: uniform(1), flecks: uniform(1), membrane: uniform(0),
+    pupil: uniform(0.25), shine: uniform(o.shine ?? 0), flecks: uniform(1), membrane: uniform(0),
     // the lids as the globe's shader sees them: margin heights (radians) and the gaze they are posed for
     hu: uniform(0.36), hl: uniform(0.22), yaw: uniform(0), pitch: uniform(0), lidK: uniform(o.lids === false ? 0 : 1),
-    // 1: the eyeshine assumes a lamp just above the viewer (the calendar's pointer lamp); 0: it uses `light`
-    fromView: uniform(o.shineFromView === false ? 0 : 1),
     light: uniform(new THREE.Vector3(0.1, 0.55, 1).normalize()),   // world direction to the light the flecks catch
   };
 
@@ -259,7 +308,7 @@ export function makeEye(kit, o = {}) {
       pd = pd.add(nod.mul(0.06));
       nodK = nod.mul(down(0.07, 0.0, pd));
     }
-    const aaP = fwidth(pd).mul(0.8).add(0.004);
+    const aaP = fwidth(pd).mul(1.2).add(0.004);
     const inPupil = down(aaP, aaP.negate(), pd);
 
     // stroma. Fibres are noise round a circle of the iris's direction, so they run radially; each set
@@ -292,10 +341,7 @@ export function makeEye(kit, o = {}) {
     iris = mix(iris, color(blend(pal.inner, pal.iris, 0.35)).mul(1.04), collarLift);
     const outer = smoothstep(0.45, 0.97, rho);
     iris = mix(iris, vec3(luminance(iris)).mul(0.62).add(iris.mul(0.18)), outer.mul(0.6));
-    const sa = seed * 2.399;   // the wedge's direction, its edge ragged
-    const wedge = smoothstep(Math.cos(0.3), Math.cos(0.17), dot(dir, vec2(Math.cos(sa), Math.sin(sa))).add(n3(vec3(P.mul(6), s.add(61))).mul(0.06)))
-      .mul(smoothstep(0.16, 0.3, rho)).mul(down(0.95, 0.85, rho));
-    iris = mix(iris, color(pal.sector).mul(mix(0.85, 1.05, fibre)), wedge.mul(0.55));
+    if (o.sector !== false) iris = sectorOf(iris, dir, rho, collar, s, seed, n3);
     const fibs = fibre.mul(0.45).add(fibre2.mul(0.35)).add(fibre3.mul(0.2));
     iris = iris.mul(mix(0.84, 1.1, fibs));
     iris = mix(iris, color(tint(pal.inner, 0.1)), ridge.mul(0.12));
@@ -311,22 +357,21 @@ export function makeEye(kit, o = {}) {
     // beyond the iris (only at grazing angles through the cornea): the limbus, then sclera
     iris = mix(iris, color(pal.limbus), smoothstep(0.98, 1.02, rho));
 
-    // the pupil: dark, with the eyeshine at the back when the eye looks straight down the view line
-    // eyeshine is retro-reflection: it comes back only along the light's own line, so it shows when
-    // the light sits near the viewer and the eye faces them both, and slides green to gold off-axis
+    // the pupil: black, unless a lamp sits on the view line (shineLine) or the day asks for the shine
+    // (setShine). Then the tapetum shows at the back: gold dead on the line, green then blue off it
+    // and out across the fundus, speckled, and sliding behind the pupil as the eye turns
     const along = clamp(V.z.negate(), 0, 1);
-    const Lr = normalize(mix(normalize(modelWorldMatrixInverse.mul(vec4(U.light, 0)).xyz), V.negate().add(vec3(0, 0.06, 0)), U.fromView));
-    const retro = clamp(dot(Lr, V.negate()), 0, 1);
-    const line = pow(along, 3).mul(pow(retro, 20));
-    // the tapetum is speckled, and seen on the back plane it slides behind the pupil as the eye turns;
-    // its colour runs gold to green to blue with the angle off the line and out across the fundus
+    const sl = shineLine();
+    const line = max(pow(along, 3).mul(sl.k), pow(along, 2).mul(U.shine));
     const fundusN = n3(vec3(P3.mul(9), s.add(51)));
     const fundus = down(1.1, 0.2, length(P3)).mul(0.7).add(0.3).mul(mix(0.6, 1.15, smoothstep(-0.4, 0.5, fundusN)));
-    const tapK = float(1).sub(along.mul(retro)).mul(9).add(length(P3).mul(0.55)).add(fundusN.mul(0.25));
+    const tapK = sl.t.mul(1.6).add(float(1).sub(along).mul(3)).add(length(P3).mul(0.55)).add(fundusN.mul(0.25));
     const tap = mix(tapetum(PALETTE, tint, blend, tapK), color(pal.shine), 0.15);
     // deep in the pupil only: its edge stays dark, so the shine sits back inside the eye, not on it
-    const shineK = line.mul(U.shine).mul(fundus).mul(down(-0.01, -0.09, pd));
-    const pupilCol = mix(color(PALETTE.ink).mul(0.25), tap.mul(0.1), shineK);
+    const shineK = line.mul(fundus).mul(down(-0.01, -0.09, pd));
+    // and seen at a grazing angle, a faint blue-green rim of it just inside the pupil's edge
+    const rimK = smoothstep(0.35, 0.8, float(1).sub(along)).mul(smoothstep(-0.09, -0.025, pd)).mul(0.1);
+    const pupilCol = mix(color(PALETTE.ink).mul(0.18), tap.mul(0.1), shineK);
 
     // flecks: scattered plates in the stroma, each tilted its own way, flashing when it lines up
     // with the light; broad enough (a few pixels at the size the eye is seen) to flash, not crawl
@@ -366,6 +411,7 @@ export function makeEye(kit, o = {}) {
     globeMat.colorNode = greyed(mix(mix(sclera, inside, cornea).mul(ao), wetLine, men.mul(0.85)));
     globeMat.roughnessNode = mix(mix(float(0.24), float(0.07), cornea), float(0.03), men);
     globeMat.emissiveNode = tap.mul(shineK.mul(inPupil).mul(cornea).mul(0.55))
+      .add(tapetum(PALETTE, tint, blend, float(1.7)).mul(rimK.mul(inPupil).mul(cornea)))
       .add(fleckCol.mul(flash.mul(cornea).mul(0.3).mul(U.flecks)))
       .add(wetLine.mul(men.mul(0.22)))
       .mul(alive);
@@ -623,12 +669,12 @@ export function makeEye(kit, o = {}) {
     setPupil(d) { U.pupil.value = kit.clamp01(d); },
     /** 0 drawn back into the inner corner, 1 right across */
     setMembrane(k) { U.membrane.value = kit.clamp01(k); membrane.visible = k > 0.002; },
-    /** how much the eyeshine throws back, 0 to 1 */
+    /** eyeshine forced on, 0 to 1, whatever the lights (0 by default: only a lamp on the view line shows it) */
     setShine(k) { U.shine.value = k; },
     /** the iris flecks' flashes, 0..1 (1 by default) */
     setFlecks(k) { U.flecks.value = k; },
-    /** world direction to the light the flecks catch (and the eyeshine, once this has been called) */
-    setLight(v) { U.light.value.copy(v).normalize(); U.fromView.value = 0; },
+    /** world direction to the light the flecks catch (the eyeshine finds the scene's lamps itself) */
+    setLight(v) { U.light.value.copy(v).normalize(); },
     /** for the motion lab and tools/motion: the eye's parts with their probes, in `space`'s coordinates */
     parts(space, name = 'eye') {
       const wp = (obj, x, y, z, r) => { obj.localToWorld(local.set(x, y, z)); space.worldToLocal(local); return [local.x, local.y, local.z, r]; };
@@ -683,7 +729,7 @@ export function makeEyes(kit, count, o = {}) {
     iris: PALETTE.amber, inner: tint(PALETTE.amber, 0.16), deep: blend(PALETTE.redDark, PALETTE.ink, 0.45),
     limbus: blend(PALETTE.slate, PALETTE.ink, 0.35), sclera: PALETTE.bone, vein: blend(PALETTE.purple, PALETTE.redDark, 0.55),
     skin: blend(PALETTE.purple, PALETTE.slate, 0.25), wet: blend(PALETTE.redDark, PALETTE.purple, 0.5),
-    shine: blend(PALETTE.green, PALETTE.amber, 0.25), sector: blend(PALETTE.greenDark, PALETTE.slate, 0.45),
+    shine: blend(PALETTE.green, PALETTE.amber, 0.25),
     ...(o.palette || {}),
   };
   const u = kit.uniforms;
@@ -743,7 +789,7 @@ export function makeEyes(kit, count, o = {}) {
       pd = length(max(qv, vec2(0))).add(min(max(qv.x, qv.y), 0)).sub(rr);
     }
     pd = pd.add(n3(vec3(P.mul(3.5), s)).mul(0.02));
-    const aaP = fwidth(pd).mul(0.8).add(0.006);
+    const aaP = fwidth(pd).mul(1.2).add(0.006);
     const inPupil = down(aaP, aaP.negate(), pd);
     // the iris: fibres (one set, faded before it aliases), collarette, a greyed wash darkening and
     // dulling to the rim, the wrong-coloured wedge, the ruff and the limbal ring
@@ -755,20 +801,19 @@ export function makeEyes(kit, count, o = {}) {
     iris = mix(iris, vec3(luminance(iris)).mul(vec3(0.97, 0.9, 0.84)).mul(0.92), 0.38);
     iris = mix(iris, color(blend(pal.inner, pal.iris, 0.35)).mul(1.04), down(0.06, -0.05, collar).mul(0.4).add(down(0.08, 0.0, abs(collar.sub(0.02))).mul(0.25)));
     iris = mix(iris, vec3(luminance(iris)).mul(0.62).add(iris.mul(0.18)), smoothstep(0.45, 0.97, rho).mul(0.6));
-    const sa = s.mul(2.399);
-    const wedge = smoothstep(Math.cos(0.3), Math.cos(0.17), dot(dir, vec2(cos(sa), sin(sa))).add(n3(vec3(P.mul(6), s.add(61))).mul(0.06)))
-      .mul(smoothstep(0.16, 0.3, rho)).mul(down(0.95, 0.85, rho));
-    iris = mix(iris, color(pal.sector), wedge.mul(0.55));
+    if (o.sector !== false) iris = sectorOf(iris, dir, rho, collar, s, s, n3);
     iris = iris.mul(mix(0.86, 1.08, fibre));
     iris = mix(iris, color(pal.deep).mul(0.6), down(0.04, 0.0, pd).mul(0.75));
     iris = mix(iris, color(pal.limbus).mul(0.55), smoothstep(0.82, 0.96, rho).mul(0.9));
     iris = mix(iris, color(pal.limbus), smoothstep(0.98, 1.02, rho));
-    // eyeshine, the lamp taken as by the viewer: dead on it is gold, then green, then blue
+    // eyeshine as the full eye's: black unless a lamp is on the view line or setShine asks for it
     const along = clamp(V.z.negate(), 0, 1);
+    const sl = shineLine();
     const fundusN = n3(vec3(P3.mul(9), s.add(51)));
-    const shineK = pow(along, 3).mul(ST.y).mul(down(1.1, 0.2, length(P3)).mul(0.7).add(0.3)).mul(down(-0.01, -0.09, pd));
-    const tap = mix(tapetum(PALETTE, tint, blend, float(1).sub(along).mul(9).add(length(P3).mul(0.55)).add(fundusN.mul(0.25))), color(pal.shine), 0.15);
-    const pupilCol = mix(color(PALETTE.ink).mul(0.25), tap.mul(0.1), shineK);
+    const shineK = max(pow(along, 3).mul(sl.k), pow(along, 2).mul(ST.y)).mul(down(1.1, 0.2, length(P3)).mul(0.7).add(0.3)).mul(down(-0.01, -0.09, pd));
+    const tap = mix(tapetum(PALETTE, tint, blend, sl.t.mul(1.6).add(float(1).sub(along).mul(3)).add(length(P3).mul(0.55)).add(fundusN.mul(0.25))), color(pal.shine), 0.15);
+    const rimK = smoothstep(0.35, 0.8, float(1).sub(along)).mul(smoothstep(-0.09, -0.025, pd)).mul(0.1);
+    const pupilCol = mix(color(PALETTE.ink).mul(0.18), tap.mul(0.1), shineK);
     // against the lids: their shadow, the tear line, the conjunctiva's pink
     const ps = toSocket(p, LID.z, LID.w), ws = toSocket(V.negate(), LID.z, LID.w);
     const op = openingAt(seenAngles(ps, ws, cn, irisK, 0.03), LID.x.add(0.01), LID.y.add(0.015), W, side);
@@ -780,7 +825,7 @@ export function makeEyes(kit, count, o = {}) {
     const wetLine = color(tint(blend(pal.sclera, pal.wet, 0.1), 0.55)).mul(1.2);
     globeMat.colorNode = greyed(mix(mix(sclera, mix(iris, pupilCol, inPupil), cornea).mul(cue.ao), wetLine, cue.men.mul(0.85)));
     globeMat.roughnessNode = mix(mix(float(0.24), float(0.07), cornea), float(0.03), cue.men);
-    globeMat.emissiveNode = tap.mul(shineK.mul(inPupil).mul(cornea).mul(0.55)).add(wetLine.mul(cue.men.mul(0.22))).mul(alive);
+    globeMat.emissiveNode = tap.mul(shineK.mul(inPupil).mul(cornea).mul(0.55)).add(tapetum(PALETTE, tint, blend, float(1.7)).mul(rimK.mul(inPupil).mul(cornea))).add(wetLine.mul(cue.men.mul(0.22))).mul(alive);
   }
   const globes = kit.instanced(gGeo, globeMat, N);
   globes.frustumCulled = false;
@@ -835,7 +880,7 @@ export function makeEyes(kit, count, o = {}) {
   const m4 = new THREE.Matrix4(), sc = new THREE.Vector3(), gq = new THREE.Quaternion(), qG = new THREE.Quaternion();
   const eul = new THREE.Euler(), local = new THREE.Vector3(), qi = new THREE.Quaternion();
   const st = Array.from({ length: N }, (_, i) => ({
-    pos: new THREE.Vector3(), quat: new THREE.Quaternion(), r: 0, yaw: 0, pitch: 0, open: 0.5, pupil: 0.25, shine: 1,
+    pos: new THREE.Vector3(), quat: new THREE.Quaternion(), r: 0, yaw: 0, pitch: 0, open: 0.5, pupil: 0.25, shine: o.shine ?? 0,
     seed: seed0 + i * 1.37, shown: false,
   }));
   function write(i) {

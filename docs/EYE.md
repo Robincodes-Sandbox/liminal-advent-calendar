@@ -19,10 +19,12 @@ The eye draws three meshes at most: the globe, the lids (one mesh with the carun
   - small crypts in two bands, near the collarette and further out, showing the dark layer through them;
   - concentric contraction furrows in the outer zone;
   - a dark pupillary ruff and a dark limbal ring.
-- **Iris colour:** the house amber is greyed by about a third towards a warm grey and broken up by a broad wash towards the deep colour. It is lighter at the collarette, and darker and duller towards the rim. One wedge of it, placed by the seed, is a different colour (`sector`, a dull green-grey by default), as in sectoral heterochromia: a small wrong note.
+- **Iris colour:** the house amber is greyed by about a third towards a warm grey and broken up by a broad wash towards the deep colour. It is lighter at the collarette, and darker and duller towards the rim. One wedge of it, placed by the seed, is another colour, as in sectoral heterochromia: a narrow radial sector (about 11 degrees each side of its axis) from the collarette out to the limbus. Its edges are cut by the fibre noise, so they run with the fibres, and the fibres carry on through it. The colour is a hue shift at the same saturation (amber to brown, the hue turned 0.18 rad and darkened to 0.64), not a separate palette colour. `sector: false` leaves it out.
 - **Corpora nigra (slit pupil only):** dark lumps hanging along the upper edge of the slit, as on a goat or horse.
 - **Pupil:** a distance field, `slit` (goat: a long bar with blunt ends and a slight sag), `round` or `keyhole`, with a ragged edge. `setPupil(0..1)` runs it from a line to blown wide.
-- **Eyeshine (tapetum):** retro-reflection, so it shows only when the light is near the viewer's line and the eye faces both. By default the shader assumes a lamp just above the viewer (the calendar's pointer lamp); `setLight(dir)` switches it to a given world direction.
+- **Pupil:** near-black by default. The depth and the menace come from that black.
+- **Eyeshine (tapetum):** retro-reflection, so it shows only when a lamp sits close to the line from the viewer to the eye. The eyes find the scene's lamps themselves: every visible point and spot light, the brightest four, rescanned once a second (a shared `onRenderUpdate` uniform reads `frame.scene`). Each globe tests them against its own view line in world space. The shine is full within about 1 degree of the line and gone at 4.6 degrees (`CONE`, 0.08 rad). At a grazing angle a faint blue-green rim shows just inside the pupil's edge whatever the lights. `setShine(k)` forces it on for a day that wants it, whatever the lights.
+  - In the calendar the lamp that lines up is the pointer lamp, held over the eye. The lighthouse beam's stand-in light sits about 25 degrees off the view and never lines up, and the lantern itself is behind the calendar. A day that wants the beam to set the eyes off should call `setShine` as the beam passes.
   - It sits deep in the pupil and never at the pupil's edge.
   - Its colour is the tapetum's angle shift: gold dead on the line, green just off it, then blue, varied across the pupil by depth and a noise in the fundus.
   - It is kept under the bloom threshold.
@@ -57,12 +59,14 @@ eye.setGaze(yaw, pitchUp);       // radians; or eye.aim(worldPoint, t) with micr
 eye.setLids(open01);             // 0 shut, about 0.5 half, 1 wide
 eye.setPupil(d01);               // 0 a line, 1 blown
 eye.setMembrane(k01);
-eye.setShine(k01);               // eyeshine strength
+eye.setShine(k01);               // eyeshine forced on (0 by default: only a lamp on the view line shows it)
 eye.setFlecks(k01);              // the iris flecks' flashes (1 by default)
 root.userData.parts.push(...eye.parts(root));   // motion lab and tools/motion probes
 ```
 
-Options: `radius`, `iris` (limbus fraction), `pupil`, `palette` (any of iris, inner, deep, limbus, sclera, vein, skin, wet, caruncle, membrane, shine, fleckA, fleckB, sector), `width` (the half-width of the opening, in radians), `lidOpen`, `thick`, `lids`, `membrane`, `inner` (-1 for the left corner, 1 for the right), `seed`, `detail` (0.5 for many small eyes), `shineFromView`.
+Options: `radius`, `iris` (limbus fraction), `pupil`, `palette` (any of iris, inner, deep, limbus, sclera, vein, skin, wet, caruncle, membrane, shine, fleckA, fleckB), `width` (the half-width of the opening, in radians), `lidOpen`, `thick`, `lids`, `membrane`, `inner` (-1 for the left corner, 1 for the right), `seed`, `detail` (0.5 for many small eyes), `shine` (forced eyeshine, 0 by default), `sector` (false for no wedge). `setLight(dir)` now aims only the flecks.
+
+In the lab, "Lamp on the view line" puts the pointer lamp on the camera, which lights the eyeshine; "Eyeshine, forced" is `setShine`.
 
 In day 1 the lid track and the jump timing are unchanged:
 - The pupil goes from 0.22 to 0.05 in one cut at the jump.
@@ -96,11 +100,11 @@ Moving from makeEye: where a horror makes an eye and moves `eye.group`, place th
 
 The lab's Kind picker shows one light eye at the full eye's size and eleven in a cluster.
 
-## Numbers (2026-12-05, third round)
+## Numbers (2026-12-05, fourth round)
 
 - `node tools/clip.mjs 1`: 0 hits over 460 frames; `--wake`: 0 hits over 893, the static pose back to within 9e-6. Days 3 and 13: 0 hits over 436 frames each.
-- `tools/motion/run.mjs` on days 1 and 3: 25 of 25 standards pass on each.
-- Day 1 in the calendar: 542 draws and 282k triangles while present, unchanged.
+- `tools/motion/run.mjs` on days 1 and 3: no failures; S24 (settle) is information only.
+- Day 1 in the calendar: 542 to 548 draws and 282k triangles while present, unchanged.
 - Eye lab: 10 to 22 ms a frame at 1300 x 900, DPR 2, headless, 29 draws, 34.9k triangles for the whole lab scene, unchanged. With one light eye in place of the full one: 27 draws and 4.6k triangles. With eleven light eyes: still 27 draws, 49.9k triangles.
 - 0 console errors.
 
@@ -117,12 +121,14 @@ At calendar size (the eye about 70 px across):
 | Raw, still | 0 | 0 |
 | Raw, sweep | 0.0016 | 0 |
 | TRAA off, still | 0.018 | 0.019 |
-| TRAA on, still | 0.0041 | 0.0042 |
-| TRAA on, sweep | 0.0058 | 0.0040 |
+| TRAA on, still | 0.0048 | 0.0041 |
+| TRAA on, sweep | 0.0066 | 0.0041 |
 
-Close up (the eye about 730 px across): TRAA on, still 0.0005 against 0.0020 on the wall; TRAA on, sweep 0.0036.
+Close up (the eye about 730 px across): TRAA on, still 0.0005 against 0.0020 on the wall; TRAA on, sweep 0.0034; raw sweep 0.0038.
 
-These are the third round's readings. With the tear line drawn at every size, a still eye at calendar size read 0.0049 against 0.0042: the line is thinner than a pixel there and TRAA's jitter made it crawl. Fading it out once a pixel is wider than the line brought it back to the second round's figures.
+These are the fourth round's readings. They are up on the third round's (0.0041 still, 0.0058 sweep) because the pupil is now black against amber: TRAA leaves a little more on a harder edge. With the shine forced on, as the third round's pupil was, the readings go back to 0.0041 and 0.0058; with the wedge or the lab lamp off they do not change. Widening the pupil edge's antialiasing to about 2.4 pixels took the sweep from 0.0069 to 0.0066. The rest is the cost of the black pupil, which was asked for.
+
+The third round's note: With the tear line drawn at every size, a still eye at calendar size read 0.0049 against 0.0042: the line is thinner than a pixel there and TRAA's jitter made it crawl. Fading it out once a pixel is wider than the line brought it back to the second round's figures.
 
 What it shows:
 
