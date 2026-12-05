@@ -345,7 +345,8 @@ renderer.setAnimationLoop((ms) => {
     // On an upright phone a door is a tenth of the screen, so the camera comes right in: close
     // enough that the door, with room round it for anything that reaches out, fills the width.
     const { w, h } = doors.get(lean.day).hole;
-    const span = Math.max((w * 1.9) / camera.aspect, h * 1.9);
+    // room for a horror that reaches past its door: day 20 goes 1.1 beyond the edge
+    const span = Math.max((w + 2.4) / camera.aspect, h + 2.0);
     const dist = span / 2 / Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
     camera.position.copy(CAM_HOME).lerp(focus.clone().setZ(focus.z + dist), focusK);
     lookAt.copy(LOOK_HOME).lerp(focus, focusK);
