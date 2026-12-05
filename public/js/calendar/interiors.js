@@ -20,11 +20,12 @@
 import * as THREE from 'three/webgpu';
 import {
   float, vec2, vec3, vec4, color, uniform, mix, smoothstep, clamp, abs, min, max, fract, floor, sin, cos,
-  length, normalize, dot, cross, exp, sign, atan, select, mx_noise_float, hash, time, fwidth, step,
+  length, normalize, dot, cross, exp, sign, atan, select, mx_noise_float, hash, time, fwidth, step, log2,
   positionLocal, normalLocal, positionWorld, positionView, cameraPosition, cameraNear, cameraFar,
   viewZToPerspectiveDepth, normalViewGeometry, faceDirection, mrt, packNormalToRGB,
 } from 'three/tsl';
 import { planarST } from '../world/weathered.js';
+import { beamAz, glareU, place } from '../world/lighthouse.js';
 
 /* ---------------------------------------------------------------- shared nodes */
 
@@ -424,7 +425,10 @@ function portalCard(ctx, shade) {
     if (!camera) return;
     cam.setFromMatrixPosition(camera.matrixWorld).applyMatrix4(toLocal.value);
     aim.set(0, 0, zb).sub(cam).normalize();
-    const now = performance.now() / 1000, k = last < 0 ? 1 : 1 - Math.exp(-Math.min(0.1, now - last) / 6);
+    // a slow lag (6 s) for the camera's small drifts, so the space keeps some parallax; a large move,
+    // such as the camera going to a door just opened, is caught up within a second or so
+    const off = F.value.angleTo(aim), tau = Math.max(0.6, 6 / (1 + (off / 0.012) ** 2));
+    const now = performance.now() / 1000, k = last < 0 ? 1 : 1 - Math.exp(-Math.min(0.1, now - last) / tau);
     last = now;
     F.value.lerp(aim, k).normalize();
     C0.value.lerp(cam, k);
@@ -544,61 +548,84 @@ const BEYOND = {
     });
   },
 
-  /** A whole other sky inside the box: dense far stars, a dust lane across it, and a planet so
-   * large that only its lit edge shows, low in the opening; a small dark moon in front. All of it
-   * ray-traced, so it shifts as the calendar leans. */
+  /** Another world's night, seen from its ground. The horizon curves up at both ends, as if the land
+   * were the inside of a bowl, and is pricked with lights to the edge. Over it stands an arch too big
+   * to be anything, its ribs creeping along it, and grey pillars whose tops are lost in the haze. The
+   * stars go out all at once, for a breath, every few seconds. Low on the right a lamp turns, and its
+   * two beams sweep this sky in time with the lighthouse outside the calendar. All of it laid out in
+   * the direction of the line of sight, so it sits at infinity. */
   universe(ctx) {
-    return portalCard(ctx, ({ C, R, F, C0 }) => {
-      // seen from across the room the opening is about two degrees wide, so everything here is laid
-      // out in fractions of a degree around F, the line of sight through it
+    const rel = uniform(0).onRenderUpdate(() => beamAz.value - place.faceAz);
+    return portalCard(ctx, ({ R, F }) => {
+      // window coordinates: from across the room the opening spans about -1..1 in x and y
       const Rt = normalize(cross(F, vec3(0, 1, 0))), Up = cross(Rt, F);
-      // stars: one per cell of a fine grid in direction space, most cells empty
-      const star = (K, keep, seed) => {
-        const g = R.mul(K), cell = floor(g), fr = fract(g).sub(0.5);
-        const hv = hash3(cell, seed);
-        const jit = vec3(hash3(cell, seed + 1), hash3(cell, seed + 2), hash3(cell, seed + 3)).sub(0.5).mul(0.5);
-        const d = length(fr.sub(jit));
-        const px = fwidth(g.x).add(fwidth(g.y)).mul(0.7).max(0.03);
-        const on = smoothstep(px.add(0.05), float(0), d).mul(hv.greaterThan(1 - keep).select(1, 0));
-        const tw = sin(time.mul(hash3(cell, seed + 4).mul(2).add(0.4)).add(hv.mul(40))).mul(0.3).add(0.7);
-        const tone = mix(color('#AFC3D9'), color('#E8C79A'), hash3(cell, seed + 5));
-        return tone.mul(on).mul(tw).mul(hv.sub(1 - keep).div(keep).mul(1.6).add(0.3));
+      const zf = dot(R, F).max(0.05);
+      const x = dot(R, Rt).div(zf).div(0.02), y = dot(R, Up).div(zf).div(0.02);
+      const px = fwidth(x).add(fwidth(y)).max(0.004);
+      const yh = x.mul(x).mul(0.3).sub(0.45);
+      const g = y.sub(yh);
+      const sky = g.greaterThan(0).select(1, 0);
+      // a dark teal sky, a little lighter just above the land, with slow banks of haze
+      const haze = noise(vec3(x.mul(0.7).add(time.mul(0.006)), y.mul(1.8), 3.1)).mul(0.5).add(0.5);
+      let col = mix(color('#1C3A37'), color('#050B0C'), smoothstep(0.0, 1.4, g)).mul(haze.mul(0.6).add(0.7));
+      // the stars, all blinking together: out for about a third of a second every 7.3 s
+      const sc = vec2(x, y).mul(14), cell = floor(sc), sf = fract(sc).sub(0.5);
+      const sh = hash2(cell, 3);
+      const sj = vec2(hash2(cell, 4), hash2(cell, 5)).sub(0.5).mul(0.6);
+      const sd = length(sf.sub(sj)).div(14);
+      const blink = float(1).sub(smoothstep(0.0, 0.006, fract(time.div(7.3))).mul(smoothstep(0.05, 0.044, fract(time.div(7.3)))));
+      const stars = smoothstep(px.mul(0.9), px.mul(0.2), sd).mul(sh.greaterThan(0.93).select(1, 0)).mul(sh.sub(0.93).mul(12).add(0.3));
+      col = col.add(color('#D2E2DE').mul(stars).mul(blink).mul(smoothstep(0.05, 0.4, g)).mul(1.3));
+      // the arch: part of a ring centred far below, its ribs creeping along it very slowly
+      const ac = vec2(x.sub(0.25), y.add(4.2)), ar = length(ac), ath = atan(ac.y, ac.x);
+      const band = smoothstep(0.12, 0.1, abs(ar.sub(4.85)));
+      const ribs = smoothstep(0.35, 0.5, abs(fract(ath.mul(70).add(time.mul(0.012))).sub(0.5)));
+      const edge = smoothstep(0.08, 0.1, ar.sub(4.85)).mul(smoothstep(0.125, 0.105, ar.sub(4.85)));
+      const arch = band.mul(ribs.mul(0.4).add(0.6)).mul(smoothstep(-0.05, 0.5, g));
+      const archCol = color('#6F837D').mul(0.55).add(color('#C3D3CC').mul(edge).mul(0.5));
+      col = mix(col, archCol.mul(haze.mul(0.4).add(0.8)), arch.mul(sky));
+      // a second, thinner arch beyond the first, fainter, tilted the other way
+      const bc = vec2(x.add(1.4), y.add(6.5)), br = length(bc);
+      const arch2 = smoothstep(0.03, 0.018, abs(br.sub(7.35))).mul(smoothstep(0.0, 0.8, g)).mul(sky);
+      col = mix(col, color('#4C5E5A').mul(0.5), arch2.mul(0.7));
+      // pillars, standing beyond the land and fading up into the haze
+      const pillar = (cx, w, h) => smoothstep(w, w * 0.6, abs(x.sub(cx))).mul(smoothstep(h, 0.0, g)).mul(sky);
+      const pil = pillar(-1.05, 0.07, 2.6).add(pillar(-0.42, 0.035, 1.8)).add(pillar(1.2, 0.1, 3.2)).clamp(0, 1);
+      col = mix(col, color('#62736E').mul(0.42), pil.mul(0.9));
+      // the lamp low on the right, and its two beams; it turns with the lighthouse outside
+      const L = vec2(0.62, -0.325), v = vec2(x, y).sub(L);
+      const beam = (sgn) => {
+        const dir = vec2(sin(rel), cos(rel).mul(-0.3)).mul(sgn);
+        const tp = dot(v, dir).div(dot(dir, dir).max(1e-4));
+        const perp = length(v.sub(dir.mul(tp)));
+        const wdt = float(0.012).add(tp.mul(length(dir)).mul(0.07));
+        return exp(perp.div(wdt).pow(2).negate()).mul(exp(tp.mul(-0.45))).mul(tp.greaterThan(0).select(1, 0));
       };
-      let col = star(1400, 0.05, 1).add(star(520, 0.04, 11).mul(1.6));
-      // the dust lane, a band crossing the opening on a slant, dark along its middle and faintly lit
-      const axis = normalize(Up.mul(0.8).add(Rt.mul(0.6)));
-      const lat = dot(R, axis).sub(0.004);
-      const dn = noise(R.mul(260)).mul(0.5).add(noise(R.mul(800)).mul(0.25));
-      const band = exp(lat.add(dn.mul(0.004)).div(0.006).pow(2).negate());
-      col = col.mul(float(1).sub(band.mul(0.9)));
-      col = col.add(mix(color('#202B3A'), color('#4A2C22'), noise(R.mul(90)).mul(0.5).add(0.5)).mul(exp(lat.div(0.016).pow(2).negate())).mul(dn.mul(0.6).add(0.5)).mul(0.5));
-      // spheres, placed by direction and distance from where the eye first stood
-      const at = (down, right, dist) => C0.add(F.mul(Math.cos(Math.hypot(down, right))).sub(Up.mul(Math.sin(down))).add(Rt.mul(Math.sin(right))).normalize().mul(dist));
-      const sphere = (c, r) => {
-        const oc = C.sub(c), b = dot(oc, R), h = b.mul(b).sub(dot(oc, oc).sub(r * r));
-        const tHit = b.negate().sub(h.max(0).sqrt());
-        return { hit: h.greaterThan(0).and(tHit.greaterThan(0)), n: C.add(R.mul(tHit)).sub(c).normalize(), h, q: C.add(R.mul(b.negate())).sub(c).normalize() };
-      };
-      // the giant: a little wider than the opening, low and to the left, lit from behind and to the
-      // right so that only a crescent and its air show
-      const sun = normalize(F.mul(0.62).add(Up.mul(0.55)).add(Rt.mul(0.56)));
-      const aG = 0.034, distG = 900;
-      const G = sphere(at(0.026, -0.004, distG), distG * Math.sin(aG));
-      const lit = dot(G.n, sun);
-      const bands = sin(dot(G.n, Up).mul(13).add(noise(G.n.mul(5)).mul(1.6))).mul(0.5).add(0.5);
-      const surf = mix(color('#3A3027'), color('#A8987C'), bands.mul(0.6)).mul(smoothstep(-0.03, 0.35, lit)).mul(0.75);
-      const rimG = float(1).sub(abs(dot(G.n, R))).pow(4).mul(smoothstep(-0.25, 0.25, lit));
-      const gcol = surf.add(color('#8FA7C4').mul(rimG).mul(0.9)).add(color('#07080A'));
-      // the planet's air, a thin glow beyond the lit edge
-      const halo = exp(G.h.negate().max(0).sqrt().div(distG * aG * 0.12).negate()).mul(smoothstep(-0.1, 0.5, dot(G.q, sun)));
-      col = select(G.hit, gcol, col.add(color('#6E88AA').mul(halo).mul(0.6)));
-      // a small dark moon, high and to the right, with a hair of light along one side
-      const M = sphere(at(-0.008, 0.005, 300), 300 * 0.0024);
-      const mcol = color('#0E0D0C').add(color('#C9BEA6').mul(smoothstep(0.55, 0.9, dot(M.n, sun))).mul(1.1));
-      col = select(M.hit, mcol, col);
-      return { col, far: select(M.hit, float(0.4), float(1)) };
+      const beams = beam(1).add(beam(-1)).mul(sky.mul(0.8).add(0.2));
+      col = col.add(color('#D8E6DA').mul(beams).mul(0.3));
+      const lampDot = exp(length(v).div(0.018).pow(2).negate());
+      col = col.add(color('#E9F2E4').mul(lampDot).mul(glareU.mul(1.6).add(0.35)));
+      col = col.add(color('#9FB3A9').mul(exp(length(v).div(0.25).pow(2).negate())).mul(glareU).mul(0.25));
+      // the land: near black, a pale line along its rim, and lights to the edge, closer together as
+      // they near the horizon
+      const q = g.negate().max(1e-3);
+      const row = log2(q).mul(-5);
+      const lc = vec2(x.mul(9).div(q.mul(1.6).add(0.25)), row);
+      const lcell = floor(lc), lf = fract(lc).sub(0.5);
+      const lh = hash2(lcell, 9);
+      const ld = length(lf.mul(vec2(1, 1.6)));
+      const cw = q.mul(1.6).add(0.25).div(9), rh = q.mul(0.139);
+      const ldw = length(lf.mul(vec2(cw, rh)));
+      const lightOn = lh.greaterThan(0.8).select(1, 0).mul(smoothstep(px.mul(1.1), px.mul(0.3), ldw)).mul(smoothstep(0.45, 0.25, ld));
+      const lightCol = mix(color('#E8D6A8'), color('#9FC6C0'), hash2(lcell, 10));
+      let land = mix(color('#132422'), color('#040707'), smoothstep(0.0, 0.7, q)).add(lightCol.mul(lightOn).mul(smoothstep(0.0, 0.04, q)).mul(1.1));
+      land = land.add(color('#9DB2AA').mul(exp(q.div(0.01).pow(2).negate())).mul(0.6));
+      col = mix(land, col, sky);
+      col = col.add(color('#4E6460').mul(exp(abs(g).div(0.12).negate())).mul(0.25));
+      return { col, far: float(1) };
     });
   },
+
   /** Day 8, the long one's cavern, seen from a little above its lake. Rock overhead and to the
    * sides, hung with points of stone that sit nearer than the rest and slide across as you lean; a
    * cold light very far off, low; the lake a black mirror of all of it. Now and then the whole cave is

@@ -1,7 +1,7 @@
 // Frame crops of open doors. node tools/interiors/crops.mjs DAYS OUT-PREFIX [waitMs] [dx:dy]
 // Opens the doors, waits, optionally swings the camera's home by dx, dy (an angled view), then writes
 // OUT-full.png and OUT-dN.png (each door's opening and a margin) and lists console errors and warnings.
-// sheet.py lays several runs out as one sheet.
+// NOHORROR=1 in the environment hides the horrors. sheet.py lays several runs out as one sheet.
 import { chromium } from '/Users/robin/Projects/node_modules/playwright/index.mjs';
 const [, , daysArg, out, waitArg = '6000', yawArg = ''] = process.argv;
 const days = daysArg.split(',').map(Number);
@@ -19,6 +19,8 @@ if (yawArg) {
   await p.evaluate(([dx, dy]) => { const h = __advent.camHome; h.set(h.x + dx, h.y + dy, h.z); }, [dx, dy]);
   await p.waitForTimeout(9000);
 }
+// NOHORROR=1 hides the horrors, to judge the interiors alone
+if (process.env.NOHORROR) await p.evaluate((days) => { for (const d of days) __advent.doors.get(d).anchor.children.forEach((c) => { if (!c.userData.interior && !c.children.some((k) => k.userData.portal)) c.visible = false; }); }, days);
 await p.screenshot({ path: `${out}-full.png` });
 const rects = await p.evaluate((days) => days.map((d) => {
   const A = __advent, door = A.doors.get(d), v = new A.camera.position.constructor();
