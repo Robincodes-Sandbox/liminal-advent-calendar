@@ -1,9 +1,10 @@
-/* Day 10: the tide. Dark water swells up in the cavity, pours over the sill and runs down the face
- * of the calendar in a lobed sheet. Three long backs ride the flow out of the box and down the
- * falls, each with a curved fin and a row of amber lights; halfway through a great tail fluke rises
- * out of the falling water, lifts towards the viewer and slaps back down in a burst of spray. Then
- * the tide goes out, back up over the sill. Static form: a still, shallow pool across the tray
- * floor with one fin standing in it. */
+/* Day 10: the tide, now a sea, in the bottom long door. Storm-grey water heaves up in the cavity in
+ * crossing swells with sharp crests, pours over the sill and runs down the face of the calendar to
+ * its bottom edge in a lobed sheet. Three silver fish, half see-through, ride the flow out of the box
+ * and down the falls, wriggling hard against it, a row of pale lights down each flank; halfway through
+ * a great charcoal tail fluke rises out of the falling water, lifts towards the viewer and slaps back
+ * down in a burst of spray. Then the tide goes out, back up over the sill. Everything in black and
+ * white (Robin, 5 Dec). Static form: a still, shallow pool across the tray floor with one fin in it. */
 
 const NU = 64;          // columns across the sheet
 const NV = 96;          // rows along the flow
@@ -71,12 +72,15 @@ export default {
     const floorY = -cavity.h / 2, halfW = cavity.w / 2 - 0.03;
     const zBack = -cavity.d + 0.04;
 
-    const waterMat = kit.mat(kit.shade(kit.blend(PALETTE.slate, PALETTE.blue, 0.7), 0.45), { rough: 0.3, print: 'rows', printScale: 40, side: 'double' });
-    const foamMat = kit.mat(PALETTE.bone, { rough: 0.5 });
-    const finMat = kit.mat(PALETTE.green, { rough: 0.55, print: 'hatch', printScale: 30 });
-    const backMat = kit.mat(PALETTE.green, { rough: 0.6, print: 'dots', printScale: 14 });
-    const lightMat = kit.mat(PALETTE.amber, { rough: 0.4, emissive: 1.0 });
-    const sprayMat = kit.mat(kit.tint(PALETTE.slate, 0.55), { rough: 0.5, transient: true });
+    // A grey sea in black and white (Robin, 5 Dec): storm-grey water lit from within enough to read
+    // in the dark, white foam, silver fish you can half see through, a charcoal tail.
+    const waterMat = kit.mat('#6B6D70', { rough: 0.2, metal: 0.2, print: 'rows', printScale: 40, side: 'double', emissive: 0.14, glow: '#8C9096' });
+    const foamMat = kit.mat('#F1F1EC', { rough: 0.45, emissive: 0.25, glow: '#FFFFFF' });
+    const finMat = kit.mat('#B7BCC2', { rough: 0.22, metal: 0.6, print: 'hatch', printScale: 30 });
+    const backMat = kit.mat('#2B2C2F', { rough: 0.45, print: 'dots', printScale: 14 });
+    const fishMat = kit.mat('#CDD3D9', { rough: 0.15, metal: 0.65, opacity: 0.6, side: 'double', print: 'dots', printScale: 26, emissive: 0.12, glow: '#E4EAF0' });
+    const lightMat = kit.mat('#EEF3F6', { rough: 0.4, emissive: 1.0 });
+    const sprayMat = kit.mat('#D2D4D6', { rough: 0.5, transient: true });
 
     // The water: one sheet laid along a profile (pool surface, over the sill, down the face).
     const cols = NU + 1, rows = NV + 1;
@@ -130,7 +134,11 @@ export default {
     finGeo.translate(0, 0, -0.006);
     const fins = kit.instanced(finGeo, finMat, BACKS + 1);   // the last one is the pool fin, kept in the static
     const lights = kit.instanced(new THREE.SphereGeometry(1, 10, 8), lightMat, BACKS * LIGHTS);
-    root.add(humps, fins, lights);
+    // the backs are fish now: a tapering body that wriggles from side to side as it rides the flow
+    const FSEG = 14;
+    const fish = tubes(kit, fishMat, { count: BACKS, segments: FSEG, radial: 10 });
+    const FP = Array.from({ length: FSEG + 1 }, () => V(0, 0, 0)), FRad = new Float32Array(FSEG + 1);
+    root.add(humps, fins, lights, fish);
     const backs = [];
     for (let b = 0; b < BACKS; b++) backs.push({ x: [-0.55, 0.15, 0.6][b], t0: [0.3, 0.85, 1.4][b], s0: cavity.d * 0.55, speed: r.range(0.72, 0.8), len: r.range(0.28, 0.34), wob: r.range(0, 6.28) });
 
@@ -166,10 +174,11 @@ export default {
     // Live timing.
     // The water is the bulk: it moves on smooth time, but in surges (a lunge, a short hold, a creep),
     // never an even ease. The fall's front comes down the face in three pushes and goes back up in jerks.
-    const LEVEL = M.track([[0, 0.015], [0.18, 0.07, 'lunge'], [0.3, 0.075], [0.55, 0.09, 'lunge'], [3.7, 0.088, 'creep'], [4.6, 0.04, 'creep']]);
+    const LEVEL = M.track([[0, 0.03], [0.18, 0.15, 'lunge'], [0.3, 0.16], [0.55, 0.21, 'lunge'], [3.7, 0.2, 'creep'], [4.6, 0.07, 'creep']]);
     const levelAt = (t) => floorY + LEVEL(t);
     const FALL = M.track([[0.1, 0], [0.32, 0.34, 'lunge'], [0.48, 0.36], [0.68, 0.62, 'lunge'], [0.86, 0.64], [1.1, 0.84, 'lunge'],
       [3.35, 0.86, 'creep'], [3.42, 0.6, 'snap'], [3.7, 0.56, 'creep'], [3.78, 0.3, 'snap'], [4.1, 0.26, 'creep'], [4.5, 0, 'lunge']]);
+    // the bottom door: the fall pours off the bottom edge of the box towards the sea below
     const fallAt = (t) => FALL(t);
     const PUSHES = [0.1, 0.48, 0.86];                 // where each push of the fall starts (a wet cue)
     const SWELL = M.track([[0, 0], [0.2, 0.26, 'lunge'], [0.5, 0.2, 'creep'], [0.95, 0, 'smooth'], [2.95, 0], [3.1, 0.06, 'lunge'], [3.55, 0, 'creep']]);
@@ -223,8 +232,14 @@ export default {
           let x = xn * halfW;
           let h = 0;
           if (live > 0) {
-            const amp = seg === 0 ? 0.016 : 0.011;
-            h = amp * (0.6 * Math.sin(9 * s - 7 * t + 3 * x) + 0.4 * Math.sin(14 * s - 10 * t - 5 * x + 1.3));
+            // a storm: long rolling swells crossing each other, chop on top, and the crests pinched sharp
+            if (seg === 0) {
+              const w1 = Math.sin(5.2 * s - 3.9 * t + 2.3 * x), w2 = Math.sin(7.7 * s - 5.6 * t - 3.4 * x + 1.3);
+              const crest = 1 - Math.abs(Math.sin(4.1 * s - 3.2 * t + 1.7 * x + 0.6));
+              // as deep as the water allows: a shallow pool can't trough through the floor
+              const deep = smooth(0.02, 0.17, pf.level - floorY);
+              h = deep * (0.04 * w1 + 0.024 * w2 + 0.03 * crest * crest * crest - 0.012 + 0.008 * Math.sin(19 * s - 12 * t + 7 * x));
+            } else h = 0.011 * (0.6 * Math.sin(9 * s - 7 * t + 3 * x) + 0.4 * Math.sin(14 * s - 10 * t - 5 * x + 1.3));
             if (seg === 0) h += swellAt(t) * Math.exp(-(x * x) / 0.45) * Math.exp(-((p.z + 0.4) ** 2) / 0.12);
             if (seg === 2) {
               const d = s - segA() - segB();
@@ -305,7 +320,7 @@ export default {
     const at4 = (A, i) => [A[i * 4], A[i * 4 + 1], A[i * 4 + 2], A[i * 4 + 3]];
     root.userData.parts = [
       { name: 'water', objects: [water, bead], probe: () => [10, 32, 54].map((j) => [BP[j].x, BP[j].y, BP[j].z, BR[j]]) },
-      ...Array.from({ length: BACKS }, (_, b) => ({ name: 'back' + b, group: 'backs', objects: [humps, fins, lights], probe: () => [at4(backStore, b * 2), at4(backStore, b * 2 + 1)] })),
+      ...Array.from({ length: BACKS }, (_, b) => ({ name: 'back' + b, group: 'backs', objects: [fish, fins, lights], probe: () => [at4(backStore, b * 2), at4(backStore, b * 2 + 1)] })),
       // the fluke is the tail's tip: one limb, so its tips are the last probes
       { name: 'tail', objects: [stock, fluke], probe: () => [...[0, 4, 8, 12, 17].map((i) => [SP[i].x, SP[i].y, SP[i].z, SR[i]]), at4(flukeStore, 0), at4(flukeStore, 1)] },
       { name: 'poolfin', objects: [fins, humps], probe: () => [at4(finStore, 0)] },
@@ -346,33 +361,42 @@ export default {
           const tb = t;
           const age = tb - B.t0, dur = 1.9;
           const e = live > 0 ? Math.sin(Math.PI * clamp01(age / dur)) : 0;
+          m4.compose(HIDE, qq.identity(), sc.set(1e-5, 1e-5, 1e-5));
+          humps.setMatrixAt(b, m4);
           if (e <= 0.001) {
-            m4.compose(HIDE, qq.identity(), sc.set(1e-5, 1e-5, 1e-5));
-            humps.setMatrixAt(b, m4); fins.setMatrixAt(b, m4);
+            fins.setMatrixAt(b, m4);
             for (let l = 0; l < LIGHTS; l++) lights.setMatrixAt(b * LIGHTS + l, m4);
+            for (let i = 0; i <= FSEG; i++) { FP[i].copy(HIDE); FP[i].x += i * 1e-3; FRad[i] = 0.0005; }
+            fish.set(b, FP, FRad, up);
             hideStore(backStore, b * 2); hideStore(backStore, b * 2 + 1);
             continue;
           }
           const sAlong = B.s0 + Math.max(0, age) * B.speed;
           const Lx = pf.L * (1 - 0.22 * (B.x / halfW) ** 2);
           rideAt(B.x + Math.sin(age * 2.2 + B.wob) * 0.05 + Math.sin(t * 7.3 + b * 2.1) * 0.003, Math.min(sAlong, segA() + segB() + Lx - 0.2), Lx);
-          const hgt = 0.11 * e, rise = lerp(-0.05, 0.0, e);
+          const rad = 0.058 * e, rise = lerp(-0.06, 0.012, e), FL = B.len * 1.9 * (0.7 + 0.3 * e);
           p.addScaledVector(n, rise);
-          m4.makeBasis(X, n, tg); m4.scale(sc.set(0.12 * (0.6 + 0.4 * e), hgt, B.len)); m4.setPosition(p);
-          humps.setMatrixAt(b, m4);
+          // the wave runs head to tail and grows towards the tail, quick, like a fish holding station in a current
+          for (let i = 0; i <= FSEG; i++) {
+            const f = i / FSEG, w = Math.sin(f * 7.5 - t * 11 - B.wob) * (0.012 + 0.075 * f * f) * (0.4 + 0.6 * e);
+            FP[i].copy(p).addScaledVector(tg, (0.42 - f) * FL).addScaledVector(X, w);
+            FRad[i] = rad * (f < 0.22 ? Math.pow(Math.sin((f / 0.22) * Math.PI / 2), 0.6) : 1 - 0.9 * Math.pow((f - 0.22) / 0.78, 1.3)) + 0.0004;
+          }
+          fish.set(b, FP, FRad, up);
+          const hgt = rad;
           putStore(backStore, b * 2, p, 0.07 * e);
           // fin on the crown, swept back: shape x runs against the flow
           e3.crossVectors(tg, n).negate();
           tmp.copy(tg).negate();
           m5.makeBasis(tmp, n, e3.crossVectors(tmp, n));
           m5.scale(sc.set(1.35 * e, 1.35 * e, 1));
-          m5.setPosition(tmp.copy(p).addScaledVector(n, hgt * 0.85).addScaledVector(tg, 0.02));
+          m5.setPosition(tmp.copy(FP[5]).addScaledVector(n, hgt * 0.8));
           fins.setMatrixAt(b, m5);
           putStore(backStore, b * 2 + 1, tmp.set(0.09, 0.17, 0).applyMatrix4(m5), 0.03 * e);
           for (let l = 0; l < LIGHTS; l++) {
-            const side = l % 2 ? 1 : -1, along = (Math.floor(l / 2) - 1) * 0.42;
-            const ls = 0.016 * e * (0.8 + 0.15 * (1 + Math.sin(t * 5.1 + l * 1.9 + b * 3)));
-            tmp.copy(p).addScaledVector(X, side * 0.12 * 0.72 * (0.6 + 0.4 * e)).addScaledVector(n, hgt * 0.62).addScaledVector(tg, along * B.len);
+            const side = l % 2 ? 1 : -1, fi = 3 + Math.floor(l / 2) * 3;
+            const ls = 0.011 * e * (0.8 + 0.15 * (1 + Math.sin(t * 5.1 + l * 1.9 + b * 3)));
+            tmp.copy(FP[fi]).addScaledVector(X, side * FRad[fi] * 0.85).addScaledVector(n, FRad[fi] * 0.35);
             m4.compose(tmp, qq.identity(), sc.set(ls, ls, ls));
             lights.setMatrixAt(b * LIGHTS + l, m4);
           }
@@ -397,6 +421,7 @@ export default {
           m4.makeBasis(X, n, tg); m4.scale(sc.set(0.1 * fs, 0.04 * fs, 0.22 * fs)); m4.setPosition(tmp.set(lx, pf.level - 0.01, lz));
           humps.setMatrixAt(BACKS, m4);
         }
+        fish.done();
         humps.instanceMatrix.needsUpdate = true; fins.instanceMatrix.needsUpdate = true; lights.instanceMatrix.needsUpdate = true;
 
         // the tail
