@@ -328,6 +328,9 @@ picture and rock the chair. Props do not keep the horror out; place them beside 
 - Frame time, five doors open (days 1, 2, 3, 4, 17) at the high tier, 1512 x 945 at 2x, six interleaved
   rounds against an empty interiors module: mean 15.7 ms before, 15.5 ms after; p95 17.7 and 17.6 ms.
   No measurable cost; the page is vsync-bound there.
+- Again on 2026-12-05 with the wall liners and six doors open (1, 2, 3, 4, 8, 17), same method: p50 8.4 ms
+  before and after (120 Hz vsync), mean 9.8 to 11.3 ms, p95 16.7 to 17.2 ms. The tier adapted down to
+  medium and low during that run and other agents' browsers shared the GPU, so the means are noisy.
 - `scene.getObjectByName('interior-N').userData.interior` is the same object as `kit.interior`, for tests.
 - Checks live in `tools/interiors/`: `leak.mjs [out] [days]` (the leak check above, counted by
   `leakcount.py`), `contact.mjs DAY` (how close the performance comes to each prop and how many touches
