@@ -273,14 +273,19 @@ scene pass's depth has none, and SSGI and TRAA read that pass):
 - `depthNode` presses the whole space into a thin slice just behind the tray's back plane, so the tray
   walls, the folded door and the horror always cover it.
 - The MRT normal faces the camera and `diffuseColor` is 0, so SSGI neither darkens nor bounces off it.
-- The tray drops its back face (`setDrawRange(0, 24)`); its walls stay.
+- The tray is hidden. A liner of four walls (no front, no back) takes its place with the card's material,
+  so from a steep angle the walls, floor and ceiling show the space too and the opening reads as a way
+  through, not an empty box. The walls keep their own depth (the card's is pressed into the slice), so
+  they still cover the neighbouring trays as the iron did. Both meshes carry `userData.portal`.
 - The space is laid out round the line from the camera to the back of the box. The opening covers about
-  2.3 degrees of view from the camera's home, so whatever matters sits within a degree of that line. The
-  line follows the camera with a lag of about 6 s: a lean shows parallax, and the space slowly turns back
-  to face the viewer.
+  2.3 degrees of view from the camera's home (about 3 once the camera has gone to an open door), so
+  whatever matters sits within a degree of that line. The line follows the camera with a lag of about
+  6 s for small drifts, so a lean shows parallax and the space slowly turns back to face the viewer; a
+  large move, such as the camera going to a door just opened, is caught up in about a second.
 
-Leak check (2026-12-04): with every card painted magenta and the camera at the front,
-right, left and high, no magenta pixel lands outside an opening or on its edge.
+Leak check (2026-12-05, days 4, 8 and 17 open, walls lined): with every portal mesh painted magenta and
+the camera at the front, right, left and high, nothing lands outside an opening or on its edge, except
+a dotted row of 10 single pixels on door 8's top edge in the high view, within a pixel of the edge.
 
 ### Touching the props
 
@@ -317,12 +322,18 @@ picture and rock the chair. Props do not keep the horror out; place them beside 
 
 ### Budget and checks
 
-- Dressed: one liner plus one to four draw calls of props, instanced where repeated. Beyond: one card.
+- Dressed: one liner plus one to four draw calls of props, instanced where repeated. Beyond: one card
+  and one wall liner.
   No textures, no files, no per-frame allocation.
 - Frame time, five doors open (days 1, 2, 3, 4, 17) at the high tier, 1512 x 945 at 2x, six interleaved
   rounds against an empty interiors module: mean 15.7 ms before, 15.5 ms after; p95 17.7 and 17.6 ms.
   No measurable cost; the page is vsync-bound there.
 - `scene.getObjectByName('interior-N').userData.interior` is the same object as `kit.interior`, for tests.
+- Checks live in `tools/interiors/`: `leak.mjs [out] [days]` (the leak check above, counted by
+  `leakcount.py`), `contact.mjs DAY` (how close the performance comes to each prop and how many touches
+  each answers, then a direct press of each), `crops.mjs DAYS OUT [wait] [dx:dy]` (crops of each open door,
+  front or with the camera's home moved; `NOHORROR=1` hides the horrors) and `sheet.py` (lays crop runs
+  out as one sheet). They drive the dev site in headless Chrome with WebGPU and write to the paths given.
 
 ### The twenty-four
 
@@ -333,7 +344,7 @@ Sixteen dressed, eight beyond (two built, six specified).
 | 1 | The knot | Dressed: cracked white tiles, standing water to a tidemark, an iron pipe, a bulb on a cord | A flooded washroom the eye has been waiting in; its tentacles trail rings across the water. |
 | 2 | The bubbling mass | Dressed: wet blistered plaster, a low shelf of specimen jars, a thin pipe | A cellar it has been fermenting in; it wells up beside the jars and they rattle. |
 | 3 | The bouquet | Dressed: faded wallpaper torn back to rust, a portrait gone dark, a doll's-house chair | A parlour where the bud is the only thing looking back; the portrait swings as it pulls away. |
-| 4 | The fold | Beyond, built: an iron corridor far longer than the calendar, lamps going out in a slow wave, two amber eyes at the far end | More inside than out; the box it comes from is the same. |
+| 4 | The fold | Beyond, built: a cold grey iron corridor far longer than the calendar under tube lights, a blue haze thickening down it; every 17 s the lamps stutter and go out one box at a time towards the viewer, and come back together; two amber eyes at the far end | More inside than out; the box it comes from is the same. |
 | 5 | The maw-flower | Dressed: dark ship's planking | A bloom out of a ship's hold, where nothing should grow. |
 | 6 | Moths | Beyond, specified: sky below. The box opens downward onto a night sky seen from above, cloud lit from beneath, one lit window far down | The moths come up from a light that is under the world. |
 | 7 | The fingers | Dressed: two-tone institutional paint with a dado stripe | A waiting room; the fingers drum on its walls as if waiting too. |
@@ -346,7 +357,7 @@ Sixteen dressed, eight beyond (two built, six specified).
 | 14 | The neck | Beyond, specified: shaft. A square shaft rising far above the tall door, rungs, a small square of light at the top | The neck comes down from much higher than the box. |
 | 15 | The nest | Dressed: narrow attic boards | An attic corner, where things spin nests unseen. |
 | 16 | The coral | Dressed: pale green tiles, dry | An emptied swimming bath, with coral growing where the water was. |
-| 17 | The hole | Beyond, built: open space, a dense star field and a dust lane, a giant planet backlit to a thin crescent, a small moon | The hole pulls in light; behind it is the dark it came from. |
+| 17 | The hole | Beyond, built: another world's night seen from its ground. The horizon curves up at both ends like the inside of a bowl and is lit to its edge; a ribbed arch too big to be anything crosses the sky, its ribs creeping, with grey pillars lost in the haze; the stars all go out at once for a third of a second every 7.3 s; a far lamp low on the right turns its two beams in time with the lighthouse outside | The hole pulls in light; behind it is a place that is almost ours and is not. |
 | 18 | The antlers | Dressed: green wallpaper | A hunting lodge where the trophy grows its own eyes. |
 | 19 | The drip | Dressed: white tiles, a low tidemark | Tar dripping onto a tiled floor that has been mopped before. |
 | 20 | The egg | Dressed: warm pale plaster | A bare incubation room, kept for one egg. |
