@@ -79,7 +79,7 @@ export default {
     const bodyR = (u) => 0.016 + 0.11 * Math.pow(1 - u, 1.35) + 0.012 * Math.sin(Math.PI * Math.min(1, u / 0.4));
 
     // the head: a skull and a jaw, hemispheres hinged at the back, each lined inside
-    const HINGE_Z = -0.15;
+    const HINGE_Z = -0.15, JAW = 0.78;
     const hemi = (top, sx, sy, sz, dz = 0) => {
       const g = new THREE.SphereGeometry(1, 26, 12, 0, Math.PI * 2, top ? 0 : Math.PI / 2, Math.PI / 2);
       g.scale(sx, sy, sz); g.translate(0, 0, dz - HINGE_Z);   // pivot at the hinge
@@ -91,6 +91,10 @@ export default {
       [hemi(false, 0.166, 0.12, 0.2, 0.014), jawSkin, 'jaw'],
       [hemi(false, 0.158, 0.112, 0.19, 0.014), lining, 'jaw'],
     ].map(([g, m, which]) => { const x = kit.mesh(g, m); x.matrixAutoUpdate = false; root.add(x); return { mesh: x, which }; });
+    // the throat: a dark gullet between the two halves, so an open mouth reads as one mouth with depth
+    const throat = kit.mesh(new THREE.SphereGeometry(1, 22, 12), kit.mat(shade(PALETTE.ink, 0.6), { rough: 1 }));
+    throat.matrixAutoUpdate = false;
+    root.add(throat);
     // needle teeth along the jaw's rim, standing outside the shut mouth
     const TEETH = 7;
     const toothGeo = new THREE.ConeGeometry(0.006, 0.05, 5); toothGeo.translate(0, 0.025, 0);
@@ -246,7 +250,7 @@ export default {
     };
     // the skull, hinged up as the jaw opens; the jaw hinged down
     const hingeM = (gape, up, out) => {
-      part.makeRotationX(up ? -0.28 * gape : 0.78 * gape).setPosition(0, 0, HINGE_Z);
+      part.makeRotationX(up ? -0.28 * gape : JAW * gape).setPosition(0, 0, HINGE_Z);
       return out.multiplyMatrices(headM, part);
     };
 
@@ -313,6 +317,10 @@ export default {
       hingeM(X.gape, true, skullM);
       hingeM(X.gape, false, jawM);
       for (const hp2 of headParts) { hp2.mesh.matrix.copy(hp2.which === 'skull' ? skullM : jawM); hp2.mesh.matrixWorldNeedsUpdate = true; }
+      part.makeRotationX((JAW - 0.28) / 2 * X.gape).setPosition(0, 0, HINGE_Z);
+      m4.compose(sc3.set(0, 0, 0.07), qa.identity(), dv.set(0.14, 0.03 + 0.1 * X.gape, 0.14));
+      throat.matrix.multiplyMatrices(headM, part).multiply(m4);
+      throat.matrixWorldNeedsUpdate = true;
       toothAt.forEach((th, i) => {
         part.compose(sc3.set(th.x, 0, th.z), qa.setFromAxisAngle(xAxis, th.up > 0 ? 0 : Math.PI), dv.set(1, th.len, 1));
         teeth.setMatrixAt(i, m4.multiplyMatrices(th.up > 0 ? jawM : skullM, part));
