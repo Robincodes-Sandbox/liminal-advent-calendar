@@ -1,0 +1,460 @@
+/**
+ * The sound: a procedural bed (a low drone that breathes and never repeats) and the effects (door clicks,
+ * horror cues, contact), on any BaseAudioContext. Every call takes an explicit time `at` in the context's
+ * clock, so the live page (sound.js) and an offline replay of a recorded tape (render.js) run the same
+ * code. Nothing here reads the scene: sound.js turns the scene into calls. docs/SOUND.md has the design.
+ *
+ * Levels: the bed sits near -27 LUFS, effects a few dB above it, through a limiter at -3 dBFS.
+ */
+
+export const dB = (d) => 10 ** (d / 20);
+const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
+
+/** A small seeded generator (mulberry32): the same seed and calls give the same sound. */
+export function rng(seed) {
+  return () => {
+    seed = (seed + 0x6d2b79f5) | 0;
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+/* ---- Buffers made here: noise and the room ---- */
+
+function noise(ctx, seconds, brown, rand) {
+  const sr = ctx.sampleRate, n = Math.round(seconds * sr), b = ctx.createBuffer(1, n, sr), d = b.getChannelData(0);
+  let y = 0, peak = 0;
+  for (let i = 0; i < n; i++) { const w = rand() * 2 - 1; y = brown ? 0.998 * y + w * 0.06 : w; d[i] = y; }
+  // the wrap: take out the walk's drift so the loop point has no step
+  const drift = d[n - 1] - d[0];
+  for (let i = 0; i < n; i++) { d[i] -= (drift * i) / n; peak = Math.max(peak, Math.abs(d[i])); }
+  for (let i = 0; i < n; i++) d[i] *= 0.9 / peak;
+  return b;
+}
+
+/** A dark room: decaying noise that loses its top end as it dies, a little wider than the speakers. */
+function room(ctx, seconds, decay, rand) {
+  const sr = ctx.sampleRate, n = Math.round(seconds * sr), b = ctx.createBuffer(2, n, sr), pre = Math.round(0.018 * sr);
+  for (let c = 0; c < 2; c++) {
+    const d = b.getChannelData(c);
+    let lp = 0, e = 0;
+    for (let i = pre; i < n; i++) {
+      const t = (i - pre) / sr, k = 0.55 + 0.42 * Math.min(1, t / seconds);
+      lp += (1 - k) * ((rand() * 2 - 1) - lp);
+      d[i] = lp * Math.exp(-t / decay);
+      e += d[i] * d[i];
+    }
+    const g = 1 / Math.sqrt(e);
+    for (let i = 0; i < n; i++) d[i] *= g;
+  }
+  return b;
+}
+
+/* ---- The engine ---- */
+
+// The bed's stage levels in dB; makeEngine({ mix }) overrides them (tools/audio/tape.mjs uses it to solo a part).
+export const MIX = { bed: -1.5, drone: -30, saw: -29, sea: -15, band: -14, hi: -44, layers: -11, fx: -4 };
+
+export function makeEngine(ctx, { seed = 7, bank = {}, mix = {} } = {}) {
+  const M = { ...MIX, ...mix };
+  const rand = rng(seed);
+  const pickR = (a, b) => a + rand() * (b - a);
+
+  // master: bed and effects into a limiter, then the on/off gain
+  const master = ctx.createGain(); master.gain.value = 0;
+  const limiter = ctx.createDynamicsCompressor();
+  limiter.threshold.value = -3; limiter.knee.value = 0; limiter.ratio.value = 20; limiter.attack.value = 0.001; limiter.release.value = 0.12;
+  const sum = ctx.createGain(); sum.gain.value = 1;
+  sum.connect(limiter).connect(master).connect(ctx.destination);
+  const meter = ctx.createAnalyser(); meter.fftSize = 2048; master.connect(meter);
+
+  const verb = ctx.createConvolver(); verb.normalize = false; verb.buffer = room(ctx, 3.4, 0.75, rand);
+  const verbOut = ctx.createGain(); verbOut.gain.value = dB(-9);
+  verb.connect(verbOut).connect(sum);
+
+  const bed = makeBed();
+  const fxBus = ctx.createGain(); fxBus.gain.value = dB(M.fx); fxBus.connect(sum);
+
+  function makeBed() {
+    const out = ctx.createGain(); out.gain.value = 0;              // the bed's fade and breathing
+    const tone = ctx.createBiquadFilter(); tone.type = 'lowpass'; tone.frequency.value = 520; tone.Q.value = 0.4;
+    const trim = ctx.createGain(); trim.gain.value = dB(M.bed);
+    // nothing under 28 Hz: brown noise piles its energy there, no speaker plays it, and it eats the headroom
+    const floor = ctx.createBiquadFilter(); floor.type = 'highpass'; floor.frequency.value = 28; floor.Q.value = 0.6;
+    out.connect(floor).connect(tone).connect(trim).connect(sum);
+    const lfos = [];
+    // An LFO on a gain: value = base + depth * sin, period in seconds (all periods share no common factor)
+    const lfo = (param, period, depth, shape = null) => {
+      const o = ctx.createOscillator(); o.frequency.value = 1 / period;
+      const g = ctx.createGain(); g.gain.value = depth;
+      if (shape) { const w = ctx.createWaveShaper(); w.curve = shape; o.connect(w).connect(g); } else o.connect(g);
+      g.connect(param); lfos.push(o); return g;
+    };
+    // only the top of the sine: silent most of the time, then a slow swell
+    const swell = new Float32Array(257).map((_, i) => { const x = i / 128 - 1; return x < 0.35 ? 0 : ((x - 0.35) / 0.65) ** 2; });
+    const voice = (type, f, level, to, { period = 0, depth = 0, detune = 0 } = {}) => {
+      const o = ctx.createOscillator(); o.type = type; o.frequency.value = f; o.detune.value = detune;
+      const g = ctx.createGain(); g.gain.value = level;
+      o.connect(g).connect(to); lfos.push(o);
+      if (period) lfo(g.gain, period, level * depth);
+      return { o, g };
+    };
+
+    // the low drone: E1 against itself a third of a hertz sharp (a 3 s beat), a fifth, a rub at the octave
+    const low = ctx.createGain(); low.gain.value = dB(M.drone); low.connect(out);
+    voice('sine', 41.2, 1, low, { period: 23.7, depth: 0.25 });
+    voice('sine', 41.53, dB(-3), low, { period: 37.1, depth: 0.5 });
+    voice('sine', 61.74, dB(-14), low, { period: 51.3, depth: 0.7 });
+    voice('triangle', 82.41, dB(-20), low, { period: 29.9, depth: 0.6 });
+    voice('sine', 87.31, dB(-26), low, { period: 71.9, depth: 0.9 });
+    // the fundamental's harmonics, so the drone still reads on a laptop's speakers (docs/SOUND.md, Lustmord)
+    const sawG = ctx.createGain(); sawG.gain.value = dB(M.saw); sawG.connect(out);
+    const sawLp = ctx.createBiquadFilter(); sawLp.type = 'lowpass'; sawLp.frequency.value = 190; sawLp.Q.value = 1.6; sawLp.connect(sawG);
+    const saw = voice('sawtooth', 41.2, 1, sawLp, { period: 43.3, depth: 0.5, detune: -4 });
+    lfo(sawLp.frequency, 33.7, 50);
+
+    // the sea under it: brown noise, low-passed, its speed wandering so the loop never lines up
+    const rumble = (secs, f, type, level, period, q = 0.5) => {
+      const s = ctx.createBufferSource(); s.buffer = noise(ctx, secs, true, rand); s.loop = true;
+      const flt = ctx.createBiquadFilter(); flt.type = type; flt.frequency.value = f; flt.Q.value = q;
+      const g = ctx.createGain(); g.gain.value = level;
+      s.connect(flt).connect(g).connect(out); lfos.push(s);
+      lfo(g.gain, period, level * 0.6);
+      lfo(s.playbackRate, period * 0.731, 0.06);
+      return { s, flt, g };
+    };
+    const sea = rumble(17.3, 105, 'lowpass', dB(M.sea), 51.3);
+    rumble(23.9, 240, 'bandpass', dB(M.band), 71.9, 0.8);
+
+    // thin high partials (a tritone and a ninth), each surfacing rarely, outside the bed's low-pass
+    const hiOut = ctx.createGain(); hiOut.gain.value = 0; hiOut.connect(sum); hiOut.connect(verb);
+    const hi = ctx.createGain(); hi.gain.value = dB(M.hi) * dB(M.bed); hi.connect(hiOut);
+    const partials = [[1318.5, 61.7, 0.1], [1864.7, 83.3, 0.43], [2489.0, 47.9, 0.71], [1174.7, 97.1, 0.29]].map(([f, period, phase]) => {
+      const o = ctx.createOscillator(); o.frequency.value = f;
+      const g = ctx.createGain(); g.gain.value = 0;
+      o.connect(g).connect(hi);
+      const l = ctx.createOscillator(); l.frequency.value = 1 / period;
+      const w = ctx.createWaveShaper(); w.curve = swell;
+      const lg = ctx.createGain(); lg.gain.value = 1;
+      const d = ctx.createDelay(period); d.delayTime.value = phase * period;  // a different point in each swell
+      l.connect(d).connect(w).connect(lg).connect(g.gain);
+      lfos.push(o, l);
+      lfo(o.detune, period * 0.137, 4);
+      return o;
+    });
+    // air: a narrow band of noise near 2.3 kHz, far down
+    const air = ctx.createBufferSource(); air.buffer = noise(ctx, 13.1, false, rand); air.loop = true;
+    const airF = ctx.createBiquadFilter(); airF.type = 'bandpass'; airF.frequency.value = 2300; airF.Q.value = 9;
+    const airG = ctx.createGain(); airG.gain.value = dB(-8);
+    air.connect(airF).connect(airG).connect(hi); lfos.push(air);
+    lfo(airG.gain, 39.1, dB(-8) * 0.9);
+    lfo(airF.frequency, 57.7, 400);
+
+    // recorded layers, when loaded: the hold's air and the sea through the hull, drifting
+    const layers = ctx.createBiquadFilter(); layers.type = 'lowpass'; layers.frequency.value = 420; layers.Q.value = 0.3;
+    const layersG = ctx.createGain(); layersG.gain.value = dB(M.layers);
+    layers.connect(layersG).connect(out);
+    const loops = [drift(['sea-hull'], layers, dB(-2), [8, 14]), drift(['drone-hold'], layers, dB(0), [10, 18])];
+
+    return { out, hiOut, tone, lfos, partials, saw, sea, layers, loops };
+  }
+
+  /** Long crossfades between random points of a loop at slightly different speeds: never the same twice. */
+  function drift(names, to, level, len, fade = 4) {
+    let next = -1;
+    const curveIn = new Float32Array(64).map((_, i) => Math.sin((i / 63) * Math.PI / 2) * level);
+    const curveOut = new Float32Array(64).map((_, i) => Math.cos((i / 63) * Math.PI / 2) * level);
+    return {
+      schedule(at) {
+        const bufs = names.flatMap((n) => bank[n] || []);
+        if (!bufs.length) return;
+        if (next < at) next = at;
+        while (next < at + 6) {
+          const b = bufs[Math.floor(rand() * bufs.length)], dur = pickR(len[0], len[1]);
+          const s = ctx.createBufferSource(); s.buffer = b.buffer; s.loop = true; s.playbackRate.value = pickR(0.93, 1.02);
+          const g = ctx.createGain(); g.gain.value = 0;
+          g.gain.setValueCurveAtTime(curveIn, next, fade);
+          g.gain.setValueCurveAtTime(curveOut, next + fade + dur, fade);
+          s.connect(g).connect(to);
+          s.start(next, rand() * b.buffer.duration);
+          s.stop(next + 2 * fade + dur + 0.05);
+          next += dur + fade;
+        }
+      },
+    };
+  }
+
+  /* ---- Scene: lightning, the beam, an open door ---- */
+  const walk = { at: -1, tone: 520, level: 0 };
+  let fadeAt = -1, lit = false, started = false;
+
+  function start(at, fade = 4) {
+    if (!started) { for (const o of bed.lfos) o.start(at); started = true; }
+    master.gain.cancelScheduledValues(at);
+    master.gain.setValueAtTime(master.gain.value, at);
+    master.gain.linearRampToValueAtTime(1, at + 0.08);
+    if (fadeAt < 0) {
+      for (const g of [bed.out.gain, bed.hiOut.gain]) { g.setValueAtTime(0, at); g.linearRampToValueAtTime(1, at + fade); }
+      fadeAt = at + fade;
+    }
+  }
+  function stop(at, fade = 0.6) {
+    master.gain.cancelScheduledValues(at);
+    master.gain.setValueAtTime(master.gain.value, at);
+    master.gain.linearRampToValueAtTime(0, at + fade);
+  }
+
+  /** Ten times a second. L: the light in the cloud (0..1), G: the lantern glaring at the viewer (0..1),
+   *  open: a door open with its horror live (0..1), az: pan of the light in the cloud (-1..1). */
+  function scene(at, { L = 0, G = 0, open = 0, az = 0 } = {}) {
+    for (const l of bed.loops) l.schedule(at);
+    // a random walk under everything, a new step every few seconds
+    if (at >= walk.at) {
+      walk.tone = clamp(walk.tone + pickR(-90, 90), 360, 700);
+      walk.level = clamp(walk.level + pickR(-1.5, 1.5), -3, 2);
+      walk.at = at + pickR(2.5, 6);
+    }
+    if (at < fadeAt) return; // the fade-in owns the gain until it is done
+    const tone = walk.tone * (1 + 1.4 * L) * (1 + 0.3 * G) * (1 - 0.45 * open);
+    bed.tone.frequency.setTargetAtTime(tone, at, 1.2);
+    bed.out.gain.setTargetAtTime(dB(walk.level + 4 * L - 5 * open), at, open > 0 ? 1.0 : 2.5);
+    bed.hiOut.gain.setTargetAtTime(dB(walk.level + 2 * G - 6 * open), at, 2);
+    bed.sea.flt.frequency.setTargetAtTime(105 + 90 * L + 40 * G, at, 1.5);
+    bed.layers.frequency.setTargetAtTime(420 + 500 * G + 300 * L, at, 1.5);
+    for (const p of bed.partials) p.detune.setTargetAtTime(14 * G - 20 * open, at, 2);
+    // the light in the cloud swells, and its thunder comes a while after
+    if (!lit && L > 0.3) { lit = true; thunder(at + pickR(1.4, 3.2), L, az); }
+    if (lit && L < 0.08) lit = false;
+  }
+
+  function thunder(at, k, pan) {
+    if (!play('thunder', at, { gain: dB(-3) * (0.5 + 0.5 * k), pan: pan * 0.6, lp: 320, send: 0 })) {
+      // no recording yet: a slow swell of filtered noise
+      const s = ctx.createBufferSource(); s.buffer = noise(ctx, 6, true, rand);
+      const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 70;
+      const g = ctx.createGain(); g.gain.value = 0;
+      g.gain.setValueAtTime(0, at); g.gain.linearRampToValueAtTime(dB(-4) * k, at + 1.6); g.gain.setTargetAtTime(0, at + 2, 1.2);
+      s.connect(f).connect(g).connect(sum); s.start(at); s.stop(at + 6);
+    }
+  }
+
+  /* ---- Effects ---- */
+  // voices sounding, by end time (onended never fires before an offline render starts)
+  let ends = [];
+  const cap = 28;
+  const last = {};
+
+  /** Play a variant of a recorded sound. Returns false when it is not loaded (the caller synthesises). */
+  function play(name, at, { gain = 1, pan = 0, rate = 1, lp = 0, hp = 0, send = 0.15, from = null, len = 0, fadeOut = 0.05 } = {}) {
+    const bufs = bank[name];
+    if (!bufs || !bufs.length) return false;
+    ends = ends.filter((e) => e > at);
+    if (ends.length >= cap) return true;
+    // a different variant from last time
+    let i = Math.floor(rand() * bufs.length);
+    if (bufs.length > 1 && i === last[name]) i = (i + 1) % bufs.length;
+    last[name] = i;
+    const b = bufs[i];
+    let off = 0;
+    if (from === 'slice' && b.slices.length) off = b.slices[Math.floor(rand() * b.slices.length)];
+    else if (typeof from === 'number') off = from;
+    const s = ctx.createBufferSource(); s.buffer = b.buffer; s.playbackRate.value = rate;
+    let node = s;
+    if (lp) { const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = lp; node.connect(f); node = f; }
+    if (hp) { const f = ctx.createBiquadFilter(); f.type = 'highpass'; f.frequency.value = hp; node.connect(f); node = f; }
+    const g = ctx.createGain(); g.gain.value = gain; node.connect(g);
+    const dur = len || (b.buffer.duration - off) / rate;
+    if (len) { g.gain.setValueAtTime(gain, at + Math.max(0, len - fadeOut)); g.gain.linearRampToValueAtTime(0, at + len); }
+    out(g, pan, send);
+    s.start(at, off); s.stop(at + dur + 0.02);
+    ends.push(at + dur);
+    return true;
+  }
+
+  function out(node, pan, send) {
+    const p = ctx.createStereoPanner(); p.pan.value = clamp(pan, -1, 1);
+    node.connect(p).connect(fxBus);
+    if (send > 0) { const g = ctx.createGain(); g.gain.value = send; p.connect(g).connect(verb); }
+  }
+
+  // synthesised one-shots: the fallbacks, and the sounds that are better made than recorded
+  function thud(at, k, pan, f = 58, decay = 0.32) {
+    const o = ctx.createOscillator(); o.frequency.setValueAtTime(f * 1.7, at); o.frequency.exponentialRampToValueAtTime(f, at + 0.07);
+    const g = ctx.createGain(); g.gain.setValueAtTime(0, at); g.gain.linearRampToValueAtTime(k, at + 0.004); g.gain.setTargetAtTime(0, at + 0.01, decay / 3);
+    o.connect(g); out(g, pan, 0.1); o.start(at); o.stop(at + decay * 2 + 0.05);
+    const n = ctx.createBufferSource(); n.buffer = clickNoise;
+    const nf = ctx.createBiquadFilter(); nf.type = 'lowpass'; nf.frequency.value = 900;
+    const ng = ctx.createGain(); ng.gain.value = k * 0.35;
+    n.connect(nf).connect(ng); out(ng, pan, 0.05); n.start(at);
+  }
+  function tick(at, k, pan, f = 1800, ring = 0.03) {
+    const n = ctx.createBufferSource(); n.buffer = clickNoise;
+    const bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = f; bp.Q.value = 6;
+    const g = ctx.createGain(); g.gain.value = k;
+    n.connect(bp).connect(g); out(g, pan, 0.2); n.start(at);
+    // a low knock under it, so even a tick has weight
+    const o = ctx.createOscillator(); o.frequency.value = 140;
+    const og = ctx.createGain(); og.gain.setValueAtTime(k * 0.5, at); og.gain.setTargetAtTime(0, at + 0.004, ring);
+    o.connect(og); out(og, pan, 0); o.start(at); o.stop(at + ring * 6);
+  }
+  function hum(at, k, pan, dur) {
+    const g = ctx.createGain(); g.gain.setValueAtTime(0, at); g.gain.linearRampToValueAtTime(k, at + 0.03); g.gain.setTargetAtTime(0, at + dur * 0.4, dur / 3);
+    for (const [f, l] of [[50, 1], [100, 0.5], [150, 0.25]]) { const o = ctx.createOscillator(); o.frequency.value = f; const og = ctx.createGain(); og.gain.value = l; o.connect(og).connect(g); o.start(at); o.stop(at + dur * 2); }
+    out(g, pan, 0.1);
+  }
+  function hush(at, k, pan, { from = 300, to = 900, dur = 0.5, q = 2 } = {}) {
+    const n = ctx.createBufferSource(); n.buffer = puffNoise;
+    const bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.Q.value = q;
+    bp.frequency.setValueAtTime(from, at); bp.frequency.exponentialRampToValueAtTime(to, at + dur);
+    const g = ctx.createGain(); g.gain.setValueAtTime(0, at); g.gain.linearRampToValueAtTime(k, at + dur * 0.6); g.gain.linearRampToValueAtTime(0, at + dur);
+    n.connect(bp).connect(g); out(g, pan, 0.25); n.start(at); n.stop(at + dur + 0.05);
+  }
+  const clickNoise = (() => { const sr = ctx.sampleRate, n = Math.round(0.012 * sr), b = ctx.createBuffer(1, n, sr), d = b.getChannelData(0); for (let i = 0; i < n; i++) d[i] = (rand() * 2 - 1) * Math.exp(-i / (0.0025 * sr)); return b; })();
+  const puffNoise = noise(ctx, 1.5, false, rand);
+
+  /** A rattle on held frames: ticks at fps for dur, falling away. */
+  function rattle(at, k, pan, dur, fps, f) {
+    const n = Math.max(1, Math.round(dur * fps));
+    for (let i = 0; i < n; i++) {
+      if (rand() < 0.3) continue;
+      const kk = k * (1 - i / n) * pickR(0.5, 1);
+      if (!play('tick', at + i / fps, { gain: kk, pan, rate: pickR(0.7, 1.1), lp: 3000 })) tick(at + i / fps, kk * 0.6, pan, f * pickR(0.8, 1.2));
+    }
+  }
+
+  /** A door move from its signature (calendar/knocks.js), at its onset. k: its strength, n: boards. */
+  function move(at, kind, prm = {}, k = 1, pan = 0, n = 6, delays = null) {
+    const amt = (d) => k * clamp((prm.amt ?? d) / d, 0.4, 2.2);
+    switch (kind) {
+      case 'give': {
+        const s = amt(0.1);
+        if (!play('knock', at, { gain: dB(-4) * Math.min(1.4, s), pan, rate: pickR(0.85, 1), lp: 2200 })) thud(at, dB(-6) * s, pan, 70);
+        thud(at, dB(-14) * s, pan, 48, 0.4);
+        break;
+      }
+      case 'push': {
+        const s = k * clamp((prm.depth ?? 0.03) / 0.03, 0.4, 2);
+        thud(at, dB(-8) * s, pan, 38, 0.6);
+        play('thud', at, { gain: dB(-8) * s, pan, rate: 0.8, lp: 600 });
+        break;
+      }
+      case 'jerk': {
+        const s = amt(0.22);
+        if (!play('tick', at, { gain: dB(-6) * s, pan, rate: 0.75, lp: 2500 })) tick(at, dB(-10) * s, pan, 1100);
+        play('creak', at + 0.01, { gain: dB(-14) * s, pan, from: 'slice', len: 0.35, rate: 0.9, lp: 1800 });
+        break;
+      }
+      case 'wave': {
+        const s = amt(0.14), gap = prm.gap ?? 0.06;
+        for (let i = 0; i < n; i++) {
+          const d = delays ? delays[i] : i;
+          const p = pan + ((i / Math.max(1, n - 1)) - 0.5) * 0.35;
+          // on 12 fps cuts, like the boards
+          const t = at + Math.ceil(d * gap * 12 - 1e-6) / 12;
+          if (!play('knock', t, { gain: dB(-15) * s, pan: p, rate: pickR(1.1, 1.35), lp: 1800 })) tick(t, dB(-14) * s, p, 900);
+        }
+        break;
+      }
+      case 'knock': {
+        const s = amt(0.008);
+        if (!play('knock', at, { gain: dB(-2) * Math.min(1.5, s), pan, rate: pickR(0.9, 1.05) })) thud(at, dB(-4) * s, pan, 80, 0.2);
+        break;
+      }
+      case 'lift': {
+        const s = amt(0.025);
+        if (!play('latch', at, { gain: dB(-10) * s, pan, rate: pickR(0.8, 0.95), lp: 4000 })) tick(at, dB(-10) * s, pan, 2600);
+        break;
+      }
+      case 'shiver': rattle(at, dB(-24) * k, pan, prm.dur ?? 0.3, 24, 2400); break;
+      case 'tremble': rattle(at, dB(-18) * k * clamp((prm.amt ?? 0.04) / 0.04, 0.5, 2), pan, prm.dur ?? 0.5, prm.fps ?? 12, 1400); break;
+      case 'flare': hum(at, dB(-26) * k * clamp(prm.amt ?? 0.8, 0.2, 1.5), pan, (prm.hold ?? 0.08) + (prm.back ?? 0.36) + 0.3); break;
+      case 'flicker': rattle(at, dB(-30) * k, pan, prm.dur ?? 0.5, 12, 3500); break;
+      case 'lurch': {
+        const m = Math.abs(prm.x || 0) + Math.abs(prm.y || 0) + Math.abs(prm.z || 0) + Math.abs(prm.rz || 0) * 4;
+        const s = k * clamp(m / 0.025, 0.4, 2);
+        if (!play('thud', at, { gain: dB(-4) * s, pan, rate: pickR(0.75, 0.9) })) thud(at, dB(-4) * s, pan, 45, 0.5);
+        play('hull-groan', at + 0.05, { gain: dB(-16) * s, pan, rate: pickR(0.8, 1), lp: 500, len: 1.6, fadeOut: 0.8, from: pickR(0, 2) });
+        break;
+      }
+      case 'emit': emit(at, prm, k, pan); break;
+    }
+  }
+
+  function emit(at, prm, k, pan) {
+    const s = k * clamp((prm.count ?? 10) / 12, 0.3, 1.6);
+    switch (prm.kind) {
+      case 'rust': case 'paint': play('grit', at + 0.03, { gain: dB(-18) * s, pan, rate: pickR(0.8, 1), len: 0.7, fadeOut: 0.3 }); break;
+      case 'drip': play('drip', at + pickR(0.1, 0.3), { gain: dB(-16) * s, pan, rate: pickR(0.8, 0.95), from: 'slice', len: 0.6, fadeOut: 0.2 }); break;
+      case 'dust': case 'spore': hush(at, dB(-28) * s, pan, { from: 500, to: 260, dur: 0.6, q: 1 }); break;
+      case 'suck': hush(at, dB(-22) * s, pan, { from: 280, to: 1100, dur: 0.7, q: 3 }); break;
+      case 'fibre': tick(at, dB(-28) * s, pan, 3200, 0.06); break;
+    }
+  }
+
+  /* ---- Horror cues (docs/HORROR-CONTRACT.md, "Sound") ---- */
+  const scrapes = new Map();
+  function cue(at, name, { strength = 0.5, bulk = 0.3, pan = 0, depth = 0, key = 0 } = {}) {
+    const s = clamp(strength, 0, 1.5), big = clamp(bulk);
+    const rate = 1.15 - 0.45 * big, lp = 5000 * (1 - 0.7 * clamp(depth)) + 300;
+    const g = (d) => dB(d) * s * (0.6 + 0.6 * big);
+    switch (name) {
+      case 'tick': if (!play('tick', at, { gain: g(-8), pan, rate: rate * pickR(0.9, 1.1), lp })) tick(at, g(-12), pan, 1600 / rate); break;
+      case 'snap':
+        if (!play('tick', at, { gain: g(-4), pan, rate: rate * 0.8, lp })) tick(at, g(-8), pan, 1000);
+        thud(at, g(-14), pan, 70 - 25 * big, 0.2);
+        break;
+      case 'thud': if (!play('thud', at, { gain: g(-4), pan, rate, lp: Math.min(lp, 1500) })) thud(at, g(-6), pan, 70 - 30 * big, 0.25 + 0.3 * big); break;
+      case 'wet': play('wet-click', at, { gain: g(-6), pan, rate: rate * pickR(0.85, 1.1), from: 'slice', len: 0.22, lp }); break;
+      case 'creak': play('creak', at, { gain: g(-12), pan, rate: rate * 0.85, from: 'slice', len: 0.5, fadeOut: 0.2, lp: 2200 }); break;
+      case 'scrape': {
+        // a held voice: started on the first call, kept while the calls keep coming, let go 0.12 s after the last
+        let v = scrapes.get(key);
+        if (!v || v.until < at) {
+          const bufs = bank['rust-scrape'] || bank['scratch'];
+          if (!bufs) break;
+          const b = bufs[Math.floor(rand() * bufs.length)];
+          const src = ctx.createBufferSource(); src.buffer = b.buffer; src.loop = true; src.playbackRate.value = rate;
+          const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = Math.min(lp, 2600);
+          const gn = ctx.createGain(); gn.gain.value = 0;
+          src.connect(f).connect(gn); out(gn, pan, 0.15);
+          src.start(at, rand() * b.buffer.duration);
+          v = { src, gn, until: at }; scrapes.set(key, v);
+        }
+        v.gn.gain.setTargetAtTime(g(-14), at, 0.03);
+        v.until = at + 0.12;
+        v.gn.gain.setTargetAtTime(0, v.until, 0.05);
+        v.src.stop(v.until + 0.4);
+        break;
+      }
+    }
+  }
+
+  /* ---- Contact: a press on the boards (doors.js touch) ---- */
+  const contacts = new Map();
+  function contact(at, day, pressure, pan) {
+    let c = contacts.get(day);
+    if (!c) contacts.set(day, (c = { p: 0, peak: 0, creakAt: -9, pressAt: -9, lastAt: -9 }));
+    if (at - c.lastAt > 0.1) { c.p = 0; c.peak = 0; } // doors.js stops calling once the boards are still
+    c.lastAt = at;
+    if (pressure > 0.12 && c.p < 0.05 && at - c.pressAt > 0.25) {
+      play('press', at, { gain: dB(-10) * clamp(pressure * 1.5, 0.3, 1.2), pan, rate: pickR(0.8, 1), lp: 2000 });
+      c.pressAt = at; c.peak = pressure;
+    }
+    // a board bending further under a growing weight creaks, rarely
+    if (pressure > c.peak + 0.25 && at - c.creakAt > 1.4) {
+      play('creak', at, { gain: dB(-20) * clamp(pressure, 0.3, 1), pan, rate: pickR(0.7, 0.85), from: 'slice', len: 0.6, fadeOut: 0.3, lp: 1600 });
+      c.creakAt = at; c.peak = pressure;
+    }
+    if (pressure < 0.05) c.peak = 0;
+    c.p = pressure;
+  }
+
+  /** The boards fold open (doors.js foldCurve): wood bending, then the stack settling. */
+  function fold(at, pan, k = 1) {
+    play('creak', at, { gain: dB(-17) * k, pan, rate: pickR(0.6, 0.72), from: 'slice', len: 1.1, fadeOut: 0.5, lp: 1400 });
+    thud(at + 1.05, dB(-14) * k, pan, 52, 0.35);
+  }
+
+  return { ctx, start, stop, scene, move, cue, contact, fold, master, meter, limiter, bank };
+}

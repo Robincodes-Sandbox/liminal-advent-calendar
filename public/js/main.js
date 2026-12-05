@@ -156,11 +156,15 @@ const allowAll = params.has('all') || today.getMonth() !== 11;
 const allowed = (day) => allowAll || day <= today.getDate();
 
 let precompile = null;
+let sound = null; // audio/sound.js, loaded once the scene is up
 const director = makeDirector({
   doors,
   allowed, // only a door that can open is fetched ahead of its press
   // A horror's pipelines are built before its first draw (render/precompile.js); ?nocompile to compare.
   compile: params.has('nocompile') ? null : (root, anchor) => (precompile && frames.length ? precompile(root, anchor) : undefined),
+  onCue: (day, name, o) => sound?.cue(day, name, o),
+  onKnock: (day, kind, prm, k, delays) => sound?.knock(day, kind, prm, k, delays),
+  onContact: (day, pressure) => sound?.contact(day, pressure),
   onEvent(e) {
     if (e.type === 'open') live.textContent = `Day ${e.day}: ${e.name}.`;
     updateCount();
@@ -318,6 +322,7 @@ renderer.setAnimationLoop((ms) => {
   world.update(t, camera);
   elders.update(t, dt, pipe.tier);
   pipe.render();
+  sound?.update(t, dt);
 
   frames.push(dt);
   if (frames.length < 3) window.__progress?.(0.95 + 0.02 * frames.length);
@@ -354,3 +359,9 @@ if (params.has('day')) {
   if (n >= 1 && n <= 24) director.open(n);
 }
 document.body.classList.add('ready');
+
+// Sound, after the scene: it starts on the first press (audio/sound.js, docs/SOUND.md).
+import('./audio/sound.js').then((m) => {
+  sound = m.makeSound({ director, doors, camera, elders, params, button: document.querySelector('#sound') });
+  window.__advent.sound = sound;
+}).catch((e) => console.warn('sound not loaded', e));

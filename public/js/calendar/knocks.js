@@ -281,6 +281,22 @@ export function emits(events, t0, t1, out, { k = 1, waitUntil = 0 } = {}) {
   }
 }
 
+/** For sound (audio/sound.js): every move whose moment falls in (t0, t1], echoes included, as
+ *  out(kind, prm, k, delays). k leaves out PUNCH; delays is a wave's order per board, in gaps. */
+export function onsets(events, t0, t1, n, out, { k = 1, waitUntil = 0 } = {}) {
+  const fire = (at, kind, prm, kk) => {
+    if (at > t0 && at <= t1) out(kind, prm, kk, kind === 'wave' ? Array.from({ length: n }, (_, i) => order(prm.from || 'right', i, n, prm.seed ?? 1)) : null);
+  };
+  for (const [beat, kind, prm] of events) fire(beat * BEAT, kind, prm, k);
+  if (waitUntil > ECHO_FROM) {
+    for (let c = 0; ; c++) {
+      const at = ECHO_FROM + c * ECHO_EVERY;
+      if (at > t1 || at >= waitUntil) break;
+      for (const [beat, kind, prm] of events) if (beat === 0) fire(at, kind, prm, k * ECHO_K);
+    }
+  }
+}
+
 /* ---- Particles: rust flakes, dust, paint chips, water, spores, fibres. ---- */
 const RUST = ['#6E321C', '#8E4424', '#A2582E', '#4E2618'];
 const DUST = ['#CFC6B4', '#B8B0A0', '#E2DACA'];

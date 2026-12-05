@@ -6,7 +6,7 @@ import { Vector3, Matrix4, Ray, Box3, Color } from 'three/webgpu';
 import { makeKit, ease, smooth, clamp01 } from '../horrors/kit.js';
 import { buildInterior } from './interiors.js';
 import { ease as motion } from '../horrors/motion.js';
-import { BEAT, SIGNATURES, LOCKED, makeFx, clearFx, play, emits, lengthOf, makeDust } from './knocks.js';
+import { BEAT, SIGNATURES, LOCKED, makeFx, clearFx, play, emits, onsets, lengthOf, makeDust } from './knocks.js';
 import { LAMP_HEX } from './box.js';
 
 /* The swing. A press starts the door's own click at once (knocks.js), which holds the boards shut and
@@ -98,7 +98,7 @@ function spring(x, v, target, dt) {
   return [x, v];
 }
 
-export function makeDirector({ doors, onEvent = () => {}, compile = null, allowed = () => true, onCue = null }) {
+export function makeDirector({ doors, onEvent = () => {}, compile = null, allowed = () => true, onCue = null, onKnock = null, onContact = null }) {
   const opened = loadOpened();
   const live = new Map(); // day -> runtime
   const first = doors.values().next().value;
@@ -155,6 +155,7 @@ export function makeDirector({ doors, onEvent = () => {}, compile = null, allowe
     moving += Math.abs(r.depth) + Math.abs(r.depthV) * 0.1;
     [r.dip, r.dipV] = spring(r.dip, r.dipV, LAMP_DIP * r.lip, dt);
     moving += Math.abs(r.dip) + Math.abs(r.dipV) * 0.1;
+    if (onContact) onContact(r.day, r.pressMax);
     r.lip = 0;
     r.press.fill(0); r.pressMax = 0;
     r.touched = moving > 1e-4 ? 1 : 0;
@@ -390,6 +391,7 @@ export function makeDirector({ doors, onEvent = () => {}, compile = null, allowe
         const waitUntil = waiting ? Infinity : r.phase === 'opening' && r.doorT > 0 && r.foldAt !== null && c.k === 1 ? r.foldAt : 0;
         play(c.events, c.t, fx, { k: c.k, waitUntil });
         emits(c.events, c.prev, c.t, (kind, seam, count, colour) => dust.emit(r.day, kind, seam, count, colour), { k: c.k, waitUntil });
+        if (onKnock) onsets(c.events, c.prev, c.t, fx.n, (kind, prm, k, delays) => onKnock(r.day, kind, prm, k, delays), { k: c.k, waitUntil });
         c.prev = c.t;
         if (!waiting && c.t > c.len + (waitUntil > 0 ? waitUntil : 0)) r.click = null;
       }
