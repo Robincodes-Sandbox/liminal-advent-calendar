@@ -285,6 +285,92 @@ export function analyse(data) {
   /* settle: the withdrawal's own stills */
   const settleStill = runs(still, settle[0] ?? N, (settle.at(-1) ?? N - 2) + 1);
 
+  /* smoothness (round 3): a well-made stop-motion is smooth in intent, each frame a chosen pose on an
+     arc. Measured at the 30 fps an animator poses to, so on twos counts as smooth when the poses lie on
+     an arc. Frames within 3 of a snap, and the dead stop, are left out: they are the accents. */
+  const accentNear = new Set();
+  for (const p of parts) for (const s0 of p.snaps) for (let k = -3; k <= 3; k++) accentNear.add(s0 + k);
+  const quiet = live.filter((i) => !accentNear.has(i) && i - 2 >= P0 && i + 2 < P1);
+  const roughs = [], flips = [];
+  for (const p of parts) for (let j = 0; j < p.probes; j++) {
+    if (p.probes > 3 && j === 0) continue;
+    let acc = 0, sp = 0, mv = 0, fl = 0;
+    for (const i of quiet) {
+      if (p.hidden[i - 2] || p.hidden[i + 2]) continue;
+      const a = scr[p.k][i - 2][j], b = scr[p.k][i][j], c = scr[p.k][i + 2][j];
+      const ux = b[0] - a[0], uy = b[1] - a[1], wx = c[0] - b[0], wy = c[1] - b[1];
+      const v = (Math.hypot(ux, uy) + Math.hypot(wx, wy)) / 2;
+      acc += Math.hypot(wx - ux, wy - uy); sp += Math.max(v, 0.5);
+      if (v > 0.5) { mv++; if (ux * wx + uy * wy < 0) fl++; }
+    }
+    roughs.push(acc / Math.max(1e-9, sp)); flips.push(mv ? fl / mv : 0);
+  }
+
+  /* variety (round 3): what each limb is doing, read from its shape in its own frame, every 6 frames
+     over a 0.2 s window: reach or withdraw (the tip's distance from the root), curl or uncurl (bend,
+     1 - chord over length), sweep (the tip travelling across the chord), flap (the tip's sideways
+     motion reversing 3+ times in half a second), or rest. */
+  const limbs = parts.filter((p) => p.probes > 3);
+  const shape = (p, i) => {
+    const f = data.probes[p.k][i]; let arc = 0;
+    for (let j = 1; j < f.length; j++) arc += Math.hypot(f[j][0] - f[j - 1][0], f[j][1] - f[j - 1][1], f[j][2] - f[j - 1][2]);
+    const r = f[0], t = f.at(-1), c = Math.hypot(t[0] - r[0], t[1] - r[1], t[2] - r[2]);
+    return { arc: Math.max(arc, 1e-6), c, k: 1 - c / Math.max(arc, 1e-6), tip: t, root: r };
+  };
+  const W = 12, ACT = ['reach', 'withdraw', 'curl', 'uncurl', 'sweep', 'flap'];
+  const label = (p, i) => {
+    if (i - W < P0 || i >= P1 || p.hidden[i] || p.hidden[i - W]) return null;
+    const A = shape(p, i - W), B = shape(p, i);
+    const dc = (B.c - A.c) / B.arc, dk = B.k - A.k;
+    const dx = [B.tip[0] - A.tip[0] - (B.root[0] - A.root[0]), B.tip[1] - A.tip[1] - (B.root[1] - A.root[1]), B.tip[2] - A.tip[2] - (B.root[2] - A.root[2])];
+    const ch = [B.tip[0] - B.root[0], B.tip[1] - B.root[1], B.tip[2] - B.root[2]], cl = Math.hypot(...ch) || 1;
+    const along = (dx[0] * ch[0] + dx[1] * ch[1] + dx[2] * ch[2]) / cl, across = Math.sqrt(Math.max(0, dx[0] ** 2 + dx[1] ** 2 + dx[2] ** 2 - along * along)) / B.arc;
+    // flap: the tip's sideways velocity reverses 3+ times over 30 frames
+    let rev = 0, prev = 0;
+    for (let k = Math.max(P0 + 1, i - 30); k <= i; k++) {
+      const s0 = shape(p, k - 1), s1 = shape(p, k);
+      const v = (s1.tip[0] - s0.tip[0]) * -ch[1] / cl + (s1.tip[1] - s0.tip[1]) * ch[0] / cl;
+      if (Math.abs(v) > 2e-4) { const sg = Math.sign(v); if (prev && sg !== prev) rev++; prev = sg; }
+    }
+    const cand = [[dc, 'reach'], [-dc, 'withdraw'], [2 * dk, 'curl'], [-2 * dk, 'uncurl'], [across, 'sweep']];
+    const [mag, name] = cand.reduce((a, b) => (b[0] > a[0] ? b : a));
+    if (rev >= 3) return 'flap';
+    return mag > 0.02 ? name : 'rest';
+  };
+  const samples = present.filter((i) => (i - P0) % 6 === 0);
+  const acts = limbs.map((p) => samples.map((i) => label(p, i)));
+  const perSecond = [];
+  for (let s0 = 0; s0 < samples.length; s0 += 10) {
+    const set = new Set();
+    for (const a of acts) for (const x of a.slice(s0, s0 + 10)) if (x && x !== 'rest') set.add(x);
+    perSecond.push(set.size);
+  }
+  const allActs = new Set(acts.flat().filter((x) => x && x !== 'rest'));
+  // neighbours: each limb and the limb whose tip sits nearest it on screen on average
+  const tipAt = (p, i) => scr[p.k][i][p.probes - 1];
+  const nb = limbs.map((p, a) => {
+    let best = -1, bd = Infinity;
+    limbs.forEach((q, b) => { if (b === a) return; let d = 0, n = 0; for (const i of samples) { if (p.hidden[i] || q.hidden[i]) continue; const u = tipAt(p, i), v = tipAt(q, i); d += Math.hypot(u[0] - v[0], u[1] - v[1]); n++; } if (n && d / n < bd) { bd = d / n; best = b; } });
+    return best;
+  });
+  let same = 0, both = 0, corrS = 0, corrN = 0;
+  limbs.forEach((p, a) => {
+    const b = nb[a]; if (b < 0) return;
+    acts[a].forEach((x, n) => { const y = acts[b][n]; if (x && y && x !== 'rest' && y !== 'rest') { both++; if (x === y) same++; } });
+    // tip velocities in the root frame, relative to each limb's own root
+    let dot = 0, na = 0, nbb = 0;
+    for (const i of live) {
+      if (i < 1) continue;
+      const P = data.probes[p.k], Q = data.probes[limbs[b].k];
+      const u = [0, 1, 2].map((c) => (P[i].at(-1)[c] - P[i][0][c]) - (P[i - 1].at(-1)[c] - P[i - 1][0][c]));
+      const v = [0, 1, 2].map((c) => (Q[i].at(-1)[c] - Q[i][0][c]) - (Q[i - 1].at(-1)[c] - Q[i - 1][0][c]));
+      dot += u[0] * v[0] + u[1] * v[1] + u[2] * v[2]; na += u[0] ** 2 + u[1] ** 2 + u[2] ** 2; nbb += v[0] ** 2 + v[1] ** 2 + v[2] ** 2;
+    }
+    if (na && nbb) { corrS += dot / Math.sqrt(na * nbb); corrN++; }
+  });
+  const kRange = limbs.map((p) => { const ks = present.filter((i) => !p.hidden[i]).map((i) => shape(p, i).k); return ks.length ? Math.max(...ks) - Math.min(...ks) : 0; });
+  const enough = limbs.length >= 3;
+
   const layer = (c) => probeRows.filter((r) => r.cls === c).length / probeRows.length;
   const holdsAll = parts.flatMap((p) => p.holds);
   const stepped = probeRows.filter((r) => r.cls === 'stepped');
@@ -294,9 +380,8 @@ export function analyse(data) {
   const fr = (n) => `${n} fr (${(n / fps).toFixed(2)} s)`;
 
   const heldAll = mean(probeRows.map((r) => r.held));
-  add('S1', 'Held share: frames a point holds between steps', '25% to 60% over every point', `${(heldAll * 100).toFixed(0)}%`, heldAll >= 0.25 && heldAll <= 0.6);
-  add('S2', 'Layers: smooth probes', '20% to 60%', `${(layer('smooth') * 100).toFixed(0)}%`, layer('smooth') >= 0.2 && layer('smooth') <= 0.6);
-  add('S3', 'Layers: stepped probes', 'at least 30%', `${(layer('stepped') * 100).toFixed(0)}%`, layer('stepped') >= 0.3);
+  add('S1', 'Held share: frames a point holds (holds are accents, not texture)', 'at most 20% over every point', `${(heldAll * 100).toFixed(0)}%`, heldAll <= 0.2);
+  add('S2', 'Layers: smooth probes (hold under 10% of frames)', 'at least 50%', `${(layer('smooth') * 100).toFixed(0)}%`, layer('smooth') >= 0.5);
   add('S4', 'Layers: probes held most of the time', 'at most 10% held over 80% of frames', `${(layer('still') * 100).toFixed(0)}%`, layer('still') <= 0.1);
   add('S5', 'Dead stops (everything still 6+ frames)', 'at most 1, lasting 12 to 36 frames', deadStops.length ? deadStops.map((r) => fr(r[1])).join(', ') : 'none',
     deadStops.length <= 1 && (!theDead || (theDead[1] >= 12 && theDead[1] <= 36)));
@@ -304,18 +389,20 @@ export function analyse(data) {
     otherStills.every((r) => r[1] <= 3));
   add('S7', 'Lulls (whole creature under 10% of its median motion, 0.2 s+)', 'none outside the dead stop', lulls.length ? lulls.map((r) => `${fr(r[1])} at ${(r[0] / fps).toFixed(2)} s`).join(', ') : 'none', lulls.length === 0);
   add('S8', 'Longest hold of any part, dead stop aside', 'at most 10 frames', fr(Math.max(0, ...parts.map((p) => p.longest))), Math.max(0, ...parts.map((p) => p.longest)) <= 10);
-  add('S9', 'Holds, 95th percentile', 'at most 6 frames', fr(pct(holdsAll, 0.95)), pct(holdsAll, 0.95) <= 6);
-  add('S10', 'Mass: thinner steps more often', 'Spearman rho(radius, step onsets) at most -0.5', f2(rhoOnsets), rhoOnsets <= -0.5);
-  add('S11', 'Mass: thinner moves rougher', 'rho(radius, roughness) at most -0.5', f2(rhoRough), rhoRough <= -0.5);
   add('S12', 'Mass: thick end lags the tip', 'lag of 2+ frames on at least 5 of 7 limbs', lags.map((l) => l.lag).join(' '), lags.filter((l) => l.lag >= 2).length >= Math.min(5, lags.length));
-  add('S13', 'Stagger: steps shared between parts', 'mean pairwise overlap of step onsets at most 0.3', f2(mean(jac)), mean(jac) <= 0.3);
   add('S14', 'Stagger: frames where most parts step together', 'at most 3', `${sync}`, sync <= 3);
   add('S15', 'Counterpoint: overlapping parts accent one at a time', 'at least 75% of accent frames', cpEither ? `${((cpOne / cpEither) * 100).toFixed(0)}% over ${pairs.length} pairs` : 'no overlaps', !cpEither || cpOne / cpEither >= 0.75);
   add('S16', 'Front leads', 'the front part accents first in at least half the overlapping pairs', leadPairs ? `${leads} of ${leadPairs}` : 'n/a', !leadPairs || leads / leadPairs >= 0.5);
   add('S17', 'Silhouette: limbs crossing on screen', 'at most 2% of frames', `${((crossFrames / present.length) * 100).toFixed(1)}%`, crossFrames / present.length <= 0.02);
   add('S18', 'Silhouette: limbs kissing edge to edge (within 3 px)', 'at most 8% of frames', `${((tangentFrames / present.length) * 100).toFixed(1)}%`, tangentFrames / present.length <= 0.08);
   add('S19', 'Snaps (a part jumps 6x its usual step and 8 px+)', '3 to 10', `${snapEvents.length}`, snapEvents.length >= 3 && snapEvents.length <= 10);
-  add('S20', 'Spacing of stepped probes is uneven', 'median coefficient of variation of step size at least 0.35', f2(median(stepped.map((r) => r.cv))), stepped.length === 0 || median(stepped.map((r) => r.cv)) >= 0.35);
+  add('J1', 'Smooth: roughness of every point at 30 fps (change in step over step), accents aside', 'median at most 0.35', f2(median(roughs)), median(roughs) <= 0.35);
+  add('J2', 'Smooth: the roughest points', '90th percentile at most 0.7', f2(pct(roughs, 0.9)), pct(roughs, 0.9) <= 0.7);
+  add('J3', 'Jitter: a moving point reversing direction from one 30 fps step to the next', 'median at most 5% of its moving frames', `${(median(flips) * 100).toFixed(1)}%`, median(flips) <= 0.05);
+  add('V1', 'Variety: kinds of action across the limbs in each second', 'mean at least 3, and 5 of 6 kinds over the performance', enough ? `${f2(mean(perSecond))} a second, ${allActs.size} kinds (${[...allActs].join(', ')})` : 'n/a (under 3 limbs)', !enough || (mean(perSecond) >= 3 && allActs.size >= 5));
+  add('V2', 'Variety: neighbouring limbs doing the same thing at once', 'at most 35% of the time both act', enough ? `${both ? ((same / both) * 100).toFixed(0) : 0}%` : 'n/a', !enough || !both || same / both <= 0.35);
+  add('V3', 'Variety: neighbouring limbs moving alike (tip velocity correlation)', 'mean at most 0.2', enough ? f2(corrN ? corrS / corrN : 0) : 'n/a', !enough || (corrN ? corrS / corrN : 0) <= 0.2);
+  add('V4', 'Curl: bend range down a limb (1 - chord over length)', 'at least 0.25 on half the limbs', enough ? kRange.map(f2).join(' ') : 'n/a', !enough || kRange.filter((k) => k >= 0.25).length >= limbs.length / 2);
   add('S21', 'Contact: the boards and the room are touched', 'touch frames and interior frames above 0', `${touchFrames} board, ${interiorFrames} room, peak ${f2(touchMax)}`, touchFrames > 0 && interiorFrames > 0);
   add('S22', 'Sound: snaps are cued', 'the horror cues, and at least 80% of snaps are cued', cueTotal ? `${cuedSnaps} of ${snapEvents.length}` : 'no cues', cueTotal > 0 && (!snapEvents.length || cuedSnaps / snapEvents.length >= 0.8));
   add('S23', 'Sound: not too busy', 'at most 8 cues in any second', `${busiest}`, busiest <= 8);
@@ -327,6 +414,7 @@ export function analyse(data) {
     snapList: parts.flatMap((p) => p.snaps.map((i) => [i, p.name, +p.m[i].toFixed(1), +p.medMove.toFixed(2)])).sort((x, y) => x[0] - y[0]),
     parts: parts.map((p) => ({ name: p.name, cls: p.cls, held: +(p.heldShare * 100).toFixed(0), longest: p.longest, onsetsPerS: +(p.onsets.length / (present.length / fps)).toFixed(1), snaps: p.snaps.length, medMovePx: +p.medMove.toFixed(2) })),
     lags, deadStop: theDead ? { at: +(theDead[0] / fps).toFixed(2), frames: theDead[1] } : null,
+    actions: limbs.map((p, a) => ({ part: p.name, neighbour: nb[a] >= 0 ? limbs[nb[a]].name : null, acts: acts[a].map((x) => x ?? '-').join(' ') })),
     snaps: snapEvents.map((i) => +(i / fps).toFixed(3)), cues: cueTotal, layers: { smooth: layer('smooth'), stepped: layer('stepped'), mixed: layer('mixed'), still: layer('still') },
     probes: probeRows.map((r) => ({ part: r.part, j: r.j, r: +r.r.toFixed(4), cls: r.cls, held: +r.held.toFixed(2), onsets: +r.onsets.toFixed(1), rough: +r.rough.toFixed(2) })),
   };

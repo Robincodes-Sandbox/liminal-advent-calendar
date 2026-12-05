@@ -233,29 +233,43 @@ the settle is reported only.
 
 | | Standard | Pass when |
 |---|---|---|
-| S1 | Held share over every point | 25% to 60% |
-| S2 | Smooth points (hold under 10% of frames) | 20% to 60% of points |
-| S3 | Stepped points (hold 30% to 80%) | at least 30% |
+| S1 | Held share over every point (holds are accents, not texture) | 20% or less |
+| S2 | Smooth points (hold under 10% of frames) | 50% of points or more |
 | S4 | Points that hold over 80% of frames | at most 10% |
 | S5 | Dead stops: every part still 6+ frames | at most one, 12 to 36 frames |
 | S6 | Any other moment with everything still | none longer than 3 frames |
 | S7 | Lulls: the whole creature under 10% of its median motion for 0.2 s+ | none outside the dead stop |
 | S8 | Longest a whole part holds, dead stop aside | 10 frames |
-| S9 | 95th percentile of those holds | 6 frames |
-| S10 | Mass: Spearman rho of radius against step onsets a second | -0.5 or lower (thin steps more often) |
-| S11 | Mass: rho of radius against roughness (frame-to-frame change in velocity over speed) | -0.5 or lower |
 | S12 | Mass: the thick end lags the tip (screen velocity cross-correlated) | 2+ frames on 5 of 7 limbs |
-| S13 | Stagger: mean pairwise overlap of parts' step onsets (Jaccard) | 0.3 or lower |
 | S14 | Frames where most parts step together | 3 or fewer |
 | S15 | Counterpoint: parts overlapping on screen accent one at a time | 75% of accent frames |
 | S16 | The front part accents first | in half the overlapping pairs or more |
 | S17 | Limbs crossing on screen | 2% of frames or fewer |
 | S18 | Limbs kissing edge to edge (within 3 px) | 8% of frames or fewer |
 | S19 | Snaps: a part jumps 6x its usual step and 8 px or more | 3 to 10 in the performance |
-| S20 | Uneven spacing: coefficient of variation of step size on stepped points | 0.35 or more |
+| J1 | Smooth: roughness of every point at 30 fps (change in step over step), accents left out | median 0.35 or less |
+| J2 | Smooth: the roughest points | 90th percentile 0.7 or less |
+| J3 | Jitter: a moving point reversing direction from one 30 fps step to the next | median 5% of moving frames or less |
+| V1 | Variety: kinds of action across the limbs in each second | mean 3 or more, and 5 of the 6 kinds over the performance |
+| V2 | Variety: neighbouring limbs doing the same kind of action at once | 35% of the time both act, or less |
+| V3 | Variety: neighbouring limbs moving alike (tip velocity correlation, root frame) | mean 0.2 or less |
+| V4 | Curl: range of bend down a limb (1 - chord over length) | 0.25 or more on half the limbs |
 | S21 | Contact: the boards and the room are touched | both above 0 |
 | S22 | Sound: the horror cues, and snaps are cued within 2 frames | 80% of snaps |
 | S23 | Sound: cues in any one second | 8 or fewer |
+
+Round 3 (2026-12-05, Robin: *"too jittering right now, looks almost intentionally broken. still needs to
+look smooth in terms of 'someone artistic has thought about how best to move this at every 1/30th of a
+second'"* and *"more degrees of motion ... tips of arms kinda reaching out, flapping around, some arms
+reaching round, others curling"*) retired the checks that rewarded stepping and boil: S3 (stepped points
+at least 30%), S9 (hold percentile), S10 and S11 (thin parts step more often and move rougher), S13
+(step-onset overlap) and S20 (uneven spacing of stepped points). Held frames and snaps stay, as accents.
+J1 to J3 measure smoothness at the 30 fps an animator poses to: positions two frames apart, so a part
+on twos counts as smooth when its poses lie on an arc, and frames within 3 of a snap and the dead stop
+are left out. V1 to V4 read what each limb (a part with more than three probes) is doing from its own
+shape every 6 frames over a 0.2 s window: reach or withdraw (the tip's distance from the root), curl or
+uncurl (the bend), sweep (the tip crossing the chord), flap (the tip's sideways motion reversing three
+or more times in half a second), or rest. With fewer than three limbs, V1 to V4 read n/a.
 
 How some of these are measured, since the numbers depend on it:
 
