@@ -266,6 +266,13 @@ How some of these are measured, since the numbers depend on it:
   parts' mean depth. Only accents on overlap frames count, and a pair counts for S16 only after three
   or more exchanges, since one or two are a coincidence rather than an order. With no such pair, S16
   reads n/a and passes.
+- **Joined limbs (S17, S18).** Where two limbs grow from one point (day 3's stalks from the bud, the
+  stalks and the stem), the half of each next to the joint is left out: they meet there by construction,
+  which is anatomy, not a silhouette fault. Day 3 scores the outer halves of the stalks and the stem's
+  first segment only.
+- **Limbs seen end on (S17, S18).** A limb is scored for crossing and kissing only where its scored
+  length on screen is at least twice its width. A short stub pointing at the camera reads as a disc,
+  not a line, so it has no edge to run alongside another.
 - **Parts that are not there yet.** A part whose probes all have a radius under 0.004 on a frame is
   hidden (an eye not yet open, a drip not yet welled up). Hidden frames neither hold nor move, appearing
   is not a step, a hidden part is in no overlapping pair, and a probe's radius is taken where the part
@@ -362,3 +369,19 @@ calendar on that door.
   drop, a thud and a creak on the dead stop, a tick on any big jump of a body ball, a budget of 8 cues
   in a second and one minor cue per 9 frames. The build's random stream is unchanged (new randomness
   comes from `hash`), so the static form is exactly as before. Contact: pipe 25 touches, jars 9.
+- 2026-12-05: day 3 from 14 to 24 of 24 (iterations in `tools/motion/out/day03/`, `iter-18-final` with
+  video). What changed: each stalk is posed whole twice, once on the body's smooth, late time and once
+  on its own grid of twos or threes, and each point is weighted between the two poses by its thickness
+  (`mass`), so the bend passes along the stalk in one piece instead of zigzagging; the thin end boils
+  and twitches in its own radial plane, so it never twitches across a neighbour. The bud's crawl and
+  lunge run as jo-ha-kyu with the crawl carried on under the break, and through the lunge the bud and
+  its petals are shot on twos (the inner ring a frame behind the outer) in front of a stem and stalks on
+  ones, so the head lurches in held steps while the body pours after it. The petals snap open in
+  volleys (the outer ring in two, the inner in one). A silhouette pass measures the stalks as the
+  camera sees them (a fixed viewpoint, so the lab and the page agree) and eases apart any two whose
+  outlines come within 3.6 px, steeply from the touching point; a push that would make two stalks
+  cross is undone. Folded stalks that have not started yet are hidden rather than drawn as stubs.
+  Sound: one snap cue per petal volley, a snap for a tip thrown far in one frame and a tick for a
+  smaller jump, the same cue within 4 frames counted once, and the scrape (sounded every frame a stalk
+  drags) kept out of the budget. The analyser gained the joined-limbs and end-on rules above. Static
+  form unchanged (max difference 0), `tools/clip.mjs 3` and `--wake` at 0 hits.

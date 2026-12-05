@@ -54,6 +54,25 @@ function segDist(a, b, c, d) {
   return [Math.min(pd(a, c, d), pd(b, c, d), pd(c, a, b), pd(d, a, b)), false];
 }
 
+// Where two limbs (more than three probes each) are joined end to end, in root space: [end of A, end of B]
+// as 0 (first probe) or 1 (last), or null. Joined is closer than their radii there, plus a hair.
+function joint(P, Q) {
+  if (P.length <= 3 || Q.length <= 3) return null;
+  for (const ea of [0, P.length - 1]) for (const eb of [0, Q.length - 1]) {
+    const p = P[ea], q = Q[eb];
+    if (Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]) < p[3] + q[3] + 0.02) return [ea ? 1 : 0, eb ? 1 : 0];
+  }
+  return null;
+}
+
+// whether a run of screen probes [x, y, depth, px per unit] from x0 to x1 is at least twice as long as it is wide
+function span(L, x0, x1, radius) {
+  let len = 0, w = 0;
+  for (let x = x0; x < x1; x++) len += Math.hypot(L[x + 1][0] - L[x][0], L[x + 1][1] - L[x][1]);
+  for (let x = x0; x <= x1; x++) w = Math.max(w, 2 * radius[x] * L[x][3]);
+  return len >= 2 * w;
+}
+
 export function analyse(data) {
   const proj = projector(data.camera), N = data.frames, fps = data.fps;
   const present = [], settle = [];
@@ -194,9 +213,18 @@ export function analyse(data) {
     for (let a = 0; a < parts.length; a++) for (let b = a + 1; b < parts.length; b++) {
       if (groups[a] === groups[b]) continue;   // one organ (an eye and its lids) is not a pair
       if (parts[a].hidden[i] || parts[b].hidden[i]) continue;
-      const A = lines[a], B = lines[b], ja = A.length > 3 ? 1 : 0, jb = B.length > 3 ? 1 : 0;
+      const A = lines[a], B = lines[b];
+      let [xa, xb] = [A.length > 3 ? 1 : 0, Math.max(1, A.length - 1)], [ya, yb] = [B.length > 3 ? 1 : 0, Math.max(1, B.length - 1)];
+      // two limbs that grow from one point (a bouquet's stalks, a stem and the stalks on its end) meet
+      // there by construction: the half of each next to the joint is not scored against the other
+      const J = joint(data.probes[parts[a].k][i], data.probes[parts[b].k][i]);
+      if (J) {
+        const ha = (A.length - 1) >> 1, hb = (B.length - 1) >> 1;
+        if (J[0] === 0) xa = Math.max(xa, ha); else xb = Math.min(xb, A.length - 1 - ha);
+        if (J[1] === 0) ya = Math.max(ya, hb); else yb = Math.min(yb, B.length - 1 - hb);
+      }
       let dMin = Infinity, cross = false, rr = 0, za = 0, zb = 0;
-      for (let x = ja; x < Math.max(1, A.length - 1) + (A.length === 1 ? 0 : 0); x++) for (let y = jb; y < Math.max(1, B.length - 1); y++) {
+      for (let x = xa; x < xb; x++) for (let y = ya; y < yb; y++) {
         const a0 = A[x], a1 = A.length > 1 ? A[x + 1] : A[x], b0 = B[y], b1 = B.length > 1 ? B[y + 1] : B[y];
         const [dd, c] = segDist(a0, a1, b0, b1);
         const r = parts[a].radius[x] * a0[3] + parts[b].radius[y] * b0[3];
@@ -204,8 +232,11 @@ export function analyse(data) {
         if (c && A.length > 3 && B.length > 3) cross = true;
       }
       const overlap = dMin < rr;
-      if (cross) crossed = true;
-      else if (A.length > 3 && B.length > 3 && dMin >= rr && dMin < rr + 3) tangent = true;   // edges kissing: within 3 px
+      // a limb seen end on (its scored length on screen under twice its width) reads as a disc: it has no
+      // edge to cross or kiss along, so it is not scored for either
+      const edged = A.length > 3 && B.length > 3 && span(A, xa, xb, parts[a].radius) && span(B, ya, yb, parts[b].radius);
+      if (cross && edged) crossed = true;
+      else if (edged && dMin >= rr && dMin < rr + 3) tangent = true;   // edges kissing: within 3 px
       if (overlap) {
         const [front, back] = za < zb ? [a, b] : [b, a];
         const key = `${front}>${back}`;
