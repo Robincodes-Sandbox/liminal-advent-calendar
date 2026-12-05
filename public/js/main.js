@@ -383,6 +383,21 @@ if (params.has('day')) {
   const n = +params.get('day');
   if (n >= 1 && n <= 24) director.open(n);
 }
+// Open all: every door that can open, straight into its static form, nothing animated. Reset: close them all.
+{
+  const bar = document.querySelector('#state');
+  document.querySelector('#openall').addEventListener('click', async () => {
+    for (let d = 1; d <= 24; d++) if (allowed(d) && !director.opened.has(d)) await director.open(d, { instant: true });
+    updateCount();
+  });
+  document.querySelector('#reset').addEventListener('click', () => {
+    localStorage.removeItem('liminal-advent:opened');
+    const u = new URL(location.href);
+    for (const k of ['reset', 'day']) u.searchParams.delete(k);
+    location.replace(u);
+  });
+  bar.hidden = false;
+}
 document.body.classList.add('ready');
 
 // Sound, after the scene: it starts on the first press (audio/sound.js, docs/SOUND.md).
