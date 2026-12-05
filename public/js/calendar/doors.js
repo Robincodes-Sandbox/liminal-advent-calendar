@@ -615,8 +615,15 @@ export function makeDirector({ doors, onEvent = () => {}, compile = null, allowe
     return best ? { day: best.day, lamp: best.lampOut } : null;
   }
 
+  /** How far a horror asks for the room to darken (root.userData.dim, 0 to 1), the strongest of those out. */
+  function dim() {
+    let k = 0;
+    for (const r of live.values()) if (r.horror && !r.frozen) k = Math.max(k, r.horror.root.userData.dim || 0);
+    return k;
+  }
+
   /** For checks and tools: press on day's boards at p (horror units) this frame, as a horror would. */
   function touchDay(day, p, pressure) { const r = live.get(day); if (r) touch(r, p, pressure); }
 
-  return { open, replay, rattle, hover, prefetch, gaze, wakeAt, update, state, opened, isActive, activeDay, litDay, runtimeFor, touch: touchDay, dust };
+  return { open, replay, rattle, hover, prefetch, gaze, wakeAt, update, state, opened, isActive, activeDay, litDay, dim, runtimeFor, touch: touchDay, dust };
 }

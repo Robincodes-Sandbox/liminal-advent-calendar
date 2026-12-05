@@ -316,6 +316,9 @@ renderer.setAnimationLoop((ms) => {
   director.update(dt);
   updateTorch(dt);
   setReliefTier(pipe.tier);
+  // a horror can darken the room round it (day 9's bell, whose own purple light then carries the scene)
+  const dark = 1 - 0.75 * director.dim();
+  hemi.intensity = 0.95 * DIM * dark; key.intensity = 2.9 * DIM * dark;
   const lit = director.litDay();
   if (lit) { lamp.position.copy(doors.get(lit.day).lampAt); lamp.intensity = 7 * Math.max(0, (lit.lamp - LAMP_OLD) / (1 - LAMP_OLD)) * doors.get(lit.day).scale; }
   else lamp.intensity = 0;
