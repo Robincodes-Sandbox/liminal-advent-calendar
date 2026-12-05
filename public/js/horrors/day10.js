@@ -60,6 +60,7 @@ function tubes(kit, material, { count, segments, radial }) {
 export default {
   name: 'The tide',
   presentFor: 4.6,
+  replayFrom: 0,
 
   build(kit) {
     const { THREE, PALETTE, ease, smooth, clamp01, lerp, cavity } = kit;
@@ -174,10 +175,24 @@ export default {
     const SWELL = M.track([[0, 0], [0.2, 0.26, 'lunge'], [0.5, 0.2, 'creep'], [0.95, 0, 'smooth'], [2.95, 0], [3.1, 0.06, 'lunge'], [3.55, 0, 'creep']]);
     const swellAt = (t) => SWELL(t);
     const TAIL_UP = 1.95, SLAP = 2.92, SLAP_DUR = 0.11;
-    const tailOut = (t) => M.steps((t - TAIL_UP) / 0.4, 5) * (1 - M.steps((t - 3.3) / 0.36, 4));
-    // the tail lifts in held steps (heavy, late), hangs, then slaps down in one strike
+    const tailOut = (t) => M.ease.lunge((t - TAIL_UP) / 0.45) * (1 - smooth(SLAP + SLAP_DUR + 0.04, 3.62, t));
+    // the tail lifts heavily, hangs dead still at the top, then slaps down in one strike
     const LIFT = M.track([[TAIL_UP, 0.1], [TAIL_UP + 0.5, 0.9, 'creep'], [TAIL_UP + 0.62, 0.95], [SLAP - 0.12, 1.35, 'lunge'], [SLAP, 1.38]]);
-    const tailAngle = (t) => (t < SLAP ? LIFT(M.onGrid(t, 3, 1)) : lerp(1.38, -0.55, M.ease.strike((t - SLAP) / SLAP_DUR)));
+    // after the slap the tail rebounds off the water and wags down as it sinks
+    const recoil = (u) => (u > 0 ? 0.32 * Math.sin(u * 13) * Math.exp(-u * 4.5) : 0);
+    const tailAngle = (t) => (t < SLAP ? LIFT(t) : lerp(1.38, -0.55, M.ease.strike((t - SLAP) / SLAP_DUR)) + recoil(t - SLAP - SLAP_DUR));
+    /* The one dead stop: with the fluke at the top, everything (water, backs, tail) stops for 0.3 s; the
+     * rest of the performance then runs a little quicker to end on time. Everything runs on this clock. */
+    const H0 = SLAP - 0.12, HL = 0.3, TE = 4.6, HA = 0.08;            // the clock eases into and out of the stop over HA
+    const HK = (TE - H0 + HA / 2) / (TE - H0 - HL - HA / 2), HC = H0 - HA / 2;
+    const ramp = (x) => HA * (x * x * x - (x * x * x * x) / 2);   // integral of a smoothstep over HA, x in 0..1
+    const clock = (t) => {
+      if (t < H0 - HA) return t;
+      if (t < H0) { const x = (t - H0 + HA) / HA; return H0 - HA + HA * x - ramp(x); }
+      if (t < H0 + HL) return HC;
+      if (t < H0 + HL + HA) return HC + HK * ramp((t - H0 - HL) / HA);
+      return HC + HK * (HA / 2 + t - H0 - HL - HA);
+    };
 
     // Static state.
     const S_LEVEL = floorY + 0.1, S_ZEND = -0.11;
@@ -259,8 +274,6 @@ export default {
       X.crossVectors(n, tg).normalize();
     }
 
-    // the pool fin circles on twos and stops dead twice, then is further round
-    const FIN_CLOCK = M.freeze([[1.1, 0.1, 0.35], [2.6, 0.08, 0.3]]);
 
     // Sound, at the moments that carry weight.
     const cp = V(0, 0, 0);
@@ -270,7 +283,7 @@ export default {
       if (live <= 0 || !(t > prev)) return;
       const passed = (at) => prev < at && t >= at;
       if (passed(0.02)) kit.cue('wet', { p: cp.set(0, levelAt(0.2), -0.35), strength: 0.6, bulk: 0.9 });
-      for (const at of PUSHES) if (passed(at + 0.05)) kit.cue('wet', { p: cp.set(0, levelAt(at), 0.06), strength: 0.45, bulk: 0.7 });
+      for (const at of PUSHES) if (passed(at + 0.03)) kit.cue('wet', { p: cp.set(0, levelAt(at), 0.06), strength: 0.45, bulk: 0.7 });
       for (const B of backs) if (passed(B.t0 + 0.08)) kit.cue('tick', { p: cp.set(B.x, levelAt(B.t0), -0.3), strength: 0.2, bulk: 0.25 });
       if (passed(TAIL_UP + 0.05)) kit.cue('creak', { p: cp.set(TAIL_X, levelAt(2) - 0.4, 0.1), strength: 0.4, bulk: 0.7 });
       if (passed(SLAP + SLAP_DUR)) {
@@ -282,42 +295,70 @@ export default {
 
     // woken: the fin turns on the spot to face the pointer and the pool lifts a little round it
     const finAim = kit.follow({ hold: 0.4, cut: 0.8, rate: 1.2 });
-    const woke = { on: false, wake: 0, yaw: 0 };
+    const woke = { on: false, wake: 0, yaw: 0 }, held = { wake: 0, yaw: 0 };
+    let aimX = 0, prevAim = -1;
+    let stillLevel = NaN, stillFold = null;
+
+    // For the motion lab: the water's leading edge, each back, the tail with its fluke as one limb, and the pool fin.
+    const backStore = new Float32Array(BACKS * 8), finStore = new Float32Array(4), flukeStore = new Float32Array(12);
+    const at4 = (A, i) => [A[i * 4], A[i * 4 + 1], A[i * 4 + 2], A[i * 4 + 3]];
+    root.userData.parts = [
+      { name: 'water', objects: [water, bead], probe: () => [10, 32, 54].map((j) => [BP[j].x, BP[j].y, BP[j].z, BR[j]]) },
+      ...Array.from({ length: BACKS }, (_, b) => ({ name: 'back' + b, group: 'backs', objects: [humps, fins, lights], probe: () => [at4(backStore, b * 2), at4(backStore, b * 2 + 1)] })),
+      // the fluke is the tail's tip: one limb, so its tips are the last probes
+      { name: 'tail', objects: [stock, fluke], probe: () => [...[0, 4, 8, 12, 17].map((i) => [SP[i].x, SP[i].y, SP[i].z, SR[i]]), at4(flukeStore, 0), at4(flukeStore, 1)] },
+      { name: 'poolfin', objects: [fins, humps], probe: () => [at4(finStore, 0)] },
+    ];
+    const hideStore = (A, i) => { A[i * 4] = HIDE.x; A[i * 4 + 1] = HIDE.y; A[i * 4 + 2] = HIDE.z; A[i * 4 + 3] = 0; };
+    const putStore = (A, i, v, rad) => { A[i * 4] = v.x; A[i * 4 + 1] = v.y; A[i * 4 + 2] = v.z; A[i * 4 + 3] = rad; };
 
     const self = {
       root,
       update(s) {
-        const t = s.phase === 'static' ? 0 : s.t;
-        // the settle goes in held steps: the water drains back to the still pool a pose at a time
-        const live = 1 - M.steps(s.settle, 7), k = 1 - live;
+        const isStatic = s.phase === 'static';
+        const t = isStatic ? 0 : clock(s.t);
+        // the settle drains the water back to the still pool; a replay rises out of the pool it was
+        const fsr = isStatic ? 0 : (s.fromStatic || 0);
+        const live = 1 - Math.max(smooth(0, 1, s.settle), fsr), k = 1 - live;
+        if (isStatic) { held.wake = woke.on ? woke.wake : 0; held.yaw = woke.on ? woke.yaw : 0; }
+        const wk = woke.on ? woke.wake : held.wake * fsr, wy = woke.on ? woke.yaw : held.yaw * fsr;
 
-        pf.level = lerp(S_LEVEL, levelAt(t), live) + (woke.on ? 0.008 * woke.wake : 0);
+        // the tail leans its fluke towards the pointer
+        const ax = s.pointerNow ? Math.max(-0.3, Math.min(0.3, s.pointerNow.x - TAIL_X)) : 0;
+        if (isStatic || prevAim < 0 || s.t < prevAim) aimX = ax; else aimX += (ax - aimX) * (1 - Math.exp(-(s.t - prevAim) * 6));
+        prevAim = isStatic ? -1 : s.t;
+
+        pf.level = lerp(S_LEVEL, levelAt(t), live) + 0.008 * wk;
         pf.zEnd = lerp(S_ZEND, 0, live);
         pf.rl = 0.07 * live * (1 - 0.6 * smooth(3.8, 4.6, t));
         pf.L = fallAt(t) * live;
         // the bulk (level, fall) on smooth time; the surface's ripples on twos
-        rebuildWater(M.onGrid(t, 2), live);
+        // the still pool only needs building again when the wake lifts it
+        if (!(live <= 0 && pf.level === stillLevel && kit.fold === stillFold)) rebuildWater(t, live);
+        stillLevel = live <= 0 ? pf.level : NaN; stillFold = kit.fold;
         cues(t, live);
 
         // backs
         for (let b = 0; b < BACKS; b++) {
           const B = backs[b];
-          const tb = M.onGrid(t, 2 + (b % 2), b * 2 + 1);       // each back on its own grid, out of step
+          const tb = t;
           const age = tb - B.t0, dur = 1.9;
           const e = live > 0 ? Math.sin(Math.PI * clamp01(age / dur)) : 0;
           if (e <= 0.001) {
             m4.compose(HIDE, qq.identity(), sc.set(1e-5, 1e-5, 1e-5));
             humps.setMatrixAt(b, m4); fins.setMatrixAt(b, m4);
             for (let l = 0; l < LIGHTS; l++) lights.setMatrixAt(b * LIGHTS + l, m4);
+            hideStore(backStore, b * 2); hideStore(backStore, b * 2 + 1);
             continue;
           }
           const sAlong = B.s0 + Math.max(0, age) * B.speed;
           const Lx = pf.L * (1 - 0.22 * (B.x / halfW) ** 2);
-          rideAt(B.x + Math.sin(age * 2.2 + B.wob) * 0.05 + M.boil(t, 40 + b, 3, b) * 0.003, Math.min(sAlong, segA() + segB() + Lx - 0.2), Lx);
+          rideAt(B.x + Math.sin(age * 2.2 + B.wob) * 0.05 + Math.sin(t * 7.3 + b * 2.1) * 0.003, Math.min(sAlong, segA() + segB() + Lx - 0.2), Lx);
           const hgt = 0.11 * e, rise = lerp(-0.05, 0.0, e);
           p.addScaledVector(n, rise);
           m4.makeBasis(X, n, tg); m4.scale(sc.set(0.12 * (0.6 + 0.4 * e), hgt, B.len)); m4.setPosition(p);
           humps.setMatrixAt(b, m4);
+          putStore(backStore, b * 2, p, 0.07 * e);
           // fin on the crown, swept back: shape x runs against the flow
           e3.crossVectors(tg, n).negate();
           tmp.copy(tg).negate();
@@ -325,9 +366,10 @@ export default {
           m5.scale(sc.set(1.35 * e, 1.35 * e, 1));
           m5.setPosition(tmp.copy(p).addScaledVector(n, hgt * 0.85).addScaledVector(tg, 0.02));
           fins.setMatrixAt(b, m5);
+          putStore(backStore, b * 2 + 1, tmp.set(0.09, 0.17, 0).applyMatrix4(m5), 0.03 * e);
           for (let l = 0; l < LIGHTS; l++) {
             const side = l % 2 ? 1 : -1, along = (Math.floor(l / 2) - 1) * 0.42;
-            const ls = 0.016 * e * (0.8 + 0.3 * (M.boil(t, 60 + l + b * 7, 3, l) * 0.5 + 0.5));
+            const ls = 0.016 * e * (0.8 + 0.15 * (1 + Math.sin(t * 5.1 + l * 1.9 + b * 3)));
             tmp.copy(p).addScaledVector(X, side * 0.12 * 0.72 * (0.6 + 0.4 * e)).addScaledVector(n, hgt * 0.62).addScaledVector(tg, along * B.len);
             m4.compose(tmp, qq.identity(), sc.set(ls, ls, ls));
             lights.setMatrixAt(b * LIGHTS + l, m4);
@@ -336,10 +378,10 @@ export default {
 
         // the pool fin: circles the pool while live, stands still in the static
         {
-          const ang = FIN_CLOCK(M.onGrid(t, 2, 1)) * 1.6;
+          const ang = t * 1.6;
           const lx = lerp(poolFinStatic.x, Math.cos(ang) * 0.55, live);
           const lz = lerp(poolFinStatic.z, -cavity.d * 0.55 + Math.sin(ang) * 0.25, live);
-          const yaw = lerp(poolFinStatic.yaw + (woke.on ? woke.yaw : 0), -ang, live);
+          const yaw = lerp(poolFinStatic.yaw + wy, -ang, live);
           const vis = lerp(1, smooth(0.0, 0.3, t) * (1 - smooth(1.0, 1.4, t)) + smooth(3.4, 4.2, t), live);
           tg.set(Math.sin(yaw), 0, Math.cos(yaw)); n.set(0, 1, 0);
           tmp.copy(tg).negate();
@@ -348,6 +390,7 @@ export default {
           m5.scale(sc.set(fs, fs, 1));
           m5.setPosition(tmp.set(lx, pf.level + 0.025 * fs, lz));
           fins.setMatrixAt(BACKS, m5);
+          putStore(finStore, 0, tmp.set(-0.09, 0.17, 0).applyMatrix4(m5), 0.05 * fs);
           X.crossVectors(n, tg);
           m4.makeBasis(X, n, tg); m4.scale(sc.set(0.1 * fs, 0.04 * fs, 0.22 * fs)); m4.setPosition(tmp.set(lx, pf.level - 0.01, lz));
           humps.setMatrixAt(BACKS, m4);
@@ -360,6 +403,7 @@ export default {
           for (let i = 0; i < 18; i++) { SP[i].copy(HIDE); SP[i].x += i * 1e-3; SR[i] = 0.0005; }
           stock.set(0, SP, SR, up);
           fluke.position.copy(HIDE); fluke.scale.setScalar(1e-5);
+          for (let i = 0; i < 3; i++) hideStore(flukeStore, i);
         } else {
           const base = V(TAIL_X, pf.level - pf.rl - 0.42, pf.zEnd + pf.rl - 0.02);
           const len = 0.62 * out;
@@ -367,7 +411,7 @@ export default {
           for (let i = 0; i < 18; i++) {
             // the thick root is late; the fluke end leads (motion.mass)
             const f = i / 17, ms = M.mass(1 - f, { lag: 0.06 }), a = tailAngle(t - ms.lag) * f * f * 1.1;
-            if (i > 0) tmp.add(e3.set(Math.sin(t * 3 + f * 2) * 0.004, Math.sin(a), Math.cos(a)).multiplyScalar(len / 17));
+            if (i > 0) tmp.add(e3.set(Math.sin(t * 3 + f * 2) * 0.004 + aimX * 0.09 * f * f, Math.sin(a), Math.cos(a)).multiplyScalar(len / 17));
             SP[i].copy(tmp);
             SR[i] = (0.055 - 0.03 * f) * (0.4 + 0.6 * out);
           }
@@ -379,6 +423,8 @@ export default {
           fluke.quaternion.setFromRotationMatrix(m4);
           fluke.position.copy(SP[17]).addScaledVector(tg, -0.02);
           fluke.scale.setScalar(1.25 * out);
+          fluke.updateMatrix();
+          for (let i = 0; i < 3; i++) putStore(flukeStore, i, tmp.set([0, 0.36, -0.36][i], [0.06, 0.2, 0.2][i], 0).applyMatrix4(fluke.matrix), 0.05 * out);
         }
         stock.done();
 
