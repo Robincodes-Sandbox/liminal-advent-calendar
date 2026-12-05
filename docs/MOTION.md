@@ -257,6 +257,7 @@ the settle is reported only.
 | S21 | Contact: the boards and the room are touched | both above 0 |
 | S22 | Sound: the horror cues, and snaps are cued within 2 frames | 80% of snaps |
 | S23 | Sound: cues in any one second | 8 or fewer |
+| G1 | Growth, for a part named or grouped `mass`: its volume (the probes' radii cubed, summed) from the start to 95% of its peak | 3+ surges of different sizes (largest 1.5x the smallest), 2+ stalls of 0.1 s+ between them, 60% of the growth in surges, R² against a straight ramp under 0.98 |
 
 Round 3 (2026-12-05, Robin: *"too jittering right now, looks almost intentionally broken. still needs to
 look smooth in terms of 'someone artistic has thought about how best to move this at every 1/30th of a
@@ -297,6 +298,11 @@ How some of these are measured, since the numbers depend on it:
   tip). Either passes. The same is done a second at a time (60-frame windows, 30 apart, normalised, -8 to
   8 frames) over the seconds where both points move, and a limb also passes when half of those seconds
   show 2 frames or more. A lag of 0 or 1 frame is the limb moving rigidly, all at once, and fails.
+- **Growth (G1).** Only for a horror with a part named or grouped `mass`. The rate is taken over 5
+  frames against the mean rate of the whole growth: a surge is 4+ frames over 1.5 times the mean, a
+  stall 6+ frames under 0.35 times it, counted only between the first and last surge. An eased ramp
+  (one big surge) and a straight ramp both fail; a seeded run of jo-ha-kyū surges with holds between
+  passes. The report's `growth` carries the surges, the stalls and the volume every 6 frames.
 - **Layers (S2 to S4)** leave out the dead stop and 9 frames either side of it, so the cascade into and
   out of the one stop does not count against the smooth layer.
 - **Cues (S22, S23)** leave out `scrape`, which runs every frame a part drags. A snap is cued when a cue
@@ -439,3 +445,7 @@ calendar on that door.
   latest saved runs: day 17 diver2 now passes S12 (its third limb travels both ways); days 2, 3, 15, 16
   and 21 still pass; days 20 and 22 still fail; day 1 iter-29 now passes (6 of 7). Pull before your next
   lab run.
+- 2026-12-05, standard (motion): new check G1 for day 2's bubbling mass (any part named or grouped
+  `mass`): the volume must grow in 3+ surges of different sizes with 2+ stalls between, 60% of the
+  growth in the surges, and R² against a straight ramp under 0.98. Day 2's iter-18-final fails it (one
+  eased surge, R² 0.94); a synthetic four-step staircase passes. Other days are unaffected.

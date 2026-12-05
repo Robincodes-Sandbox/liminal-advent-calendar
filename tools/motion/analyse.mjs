@@ -427,13 +427,50 @@ export function analyse(data) {
   add('S23', 'Sound: not too busy', 'at most 8 cues in any second', `${busiest}`, busiest <= 8);
   add('S24', 'Settle: everything still 6+ frames before the end', 'none (info)', settleStill.filter((r) => r[1] >= 6).map((r) => fr(r[1])).join(', ') || 'none', true, 'info');
 
+  /* growth (round 3): a part named or grouped 'mass' is measured by its volume, the sum of its probes'
+     radii cubed, from the first present frame to the frame it first reaches 95% of its peak. A mass that
+     grows in seeded surges with stalls between passes; a straight or eased ramp fails. */
+  const massK = data.parts.map((n, k) => k).filter((k) => data.parts[k] === 'mass' || groups[k] === 'mass');
+  let growth = null;
+  if (massK.length) {
+    const V = present.map((i) => massK.reduce((a, k) => a + data.probes[k][i].reduce((b, q) => b + q[3] ** 3, 0), 0));
+    const peak = Math.max(...V), v0 = V[0];
+    let end = V.findIndex((v) => v >= v0 + 0.95 * (peak - v0)); if (end < 12) end = V.length - 1;
+    const G = V.slice(0, end + 1), n = G.length, span = (peak - v0) || 1;
+    // straight-ramp fit
+    const xm = (n - 1) / 2, ym = mean(G);
+    let sxy = 0, sxx = 0; G.forEach((y, x) => { sxy += (x - xm) * (y - ym); sxx += (x - xm) ** 2; });
+    const slope = sxy / (sxx || 1); let ssr = 0, sst = 0;
+    G.forEach((y, x) => { ssr += (y - (ym + slope * (x - xm))) ** 2; sst += (y - ym) ** 2; });
+    const r2 = sst ? 1 - ssr / sst : 1;
+    // rate over 5 frames, against the mean rate over the growth
+    const rate = G.map((_, x) => { const a = Math.max(0, x - 2), b = Math.min(n - 1, x + 2); return (G[b] - G[a]) / ((b - a) || 1); });
+    const meanRate = span / n;
+    const runs = []; let cur = null;
+    rate.forEach((r, x) => {
+      const kind = r > 1.5 * meanRate ? 'surge' : r < 0.35 * meanRate ? 'stall' : 'mid';
+      if (cur && cur.kind === kind) { cur.len++; cur.gain += G[x] - (G[x - 1] ?? G[x]); } else { cur = { kind, at: x, len: 1, gain: 0 }; runs.push(cur); }
+    });
+    const surges = runs.filter((r) => r.kind === 'surge' && r.len >= 4);
+    const stalls = runs.filter((r) => r.kind === 'stall' && r.len >= 6 && r.at > (surges[0]?.at ?? n) && r.at < (surges.at(-1)?.at ?? 0));
+    const sizes = surges.map((r) => r.gain).filter((g) => g > 0);
+    const spread = sizes.length >= 2 ? Math.max(...sizes) / Math.min(...sizes) : 1;
+    const inSurge = surges.reduce((a, r) => a + r.gain, 0) / span;
+    growth = { frames: n, r2: +r2.toFixed(3), surges: surges.map((r) => ({ at: +((r.at + present[0]) / fps).toFixed(2), frames: r.len, share: +(r.gain / span).toFixed(2) })),
+      stalls: stalls.map((r) => ({ at: +((r.at + present[0]) / fps).toFixed(2), frames: r.len })), spread: +spread.toFixed(2), inSurge: +inSurge.toFixed(2),
+      volume: V.filter((_, x) => x % 6 === 0).map((v) => +(v / (peak || 1)).toFixed(3)) };
+    add('G1', 'Growth: the mass grows in surges with stalls between, not a ramp', '3+ surges of different sizes (largest 1.5x the smallest), 2+ stalls of 0.1 s between them, 60% of the growth in surges, R² against a straight ramp under 0.98',
+      `${surges.length} surges, ${stalls.length} stalls, sizes x${f2(spread)}, ${Math.round(inSurge * 100)}% in surges, R² ${f2(r2)}`,
+      surges.length >= 3 && stalls.length >= 2 && spread >= 1.5 && inSurge >= 0.6 && r2 < 0.98);
+  }
+
   return {
     day: data.day, name: data.name, frames: N, standards: S, passed: S.filter((s) => s.pass).length, total: S.length,
     pairs: pairs.map((q) => ({ front: parts[q.front].name, back: parts[q.back].name, frames: q.frames, one: q.one, either: q.either, both: q.both, frontFirst: q.fFirst, backFirst: q.bFirst, at: [...q.at].map((i) => i + present[0]).join(',') })),
     snapList: parts.flatMap((p) => p.snaps.map((i) => [i, p.name, +p.m[i].toFixed(1), +p.medMove.toFixed(2)])).sort((x, y) => x[0] - y[0]),
     parts: parts.map((p) => ({ name: p.name, cls: p.cls, held: +(p.heldShare * 100).toFixed(0), longest: p.longest, onsetsPerS: +(p.onsets.length / (present.length / fps)).toFixed(1), snaps: p.snaps.length, medMovePx: +p.medMove.toFixed(2) })),
     lags, deadStop: theDead ? { at: +(theDead[0] / fps).toFixed(2), frames: theDead[1] } : null,
-    crossPairs,
+    crossPairs, growth,
     actions: limbs.map((p, a) => ({ part: p.name, neighbour: nb[a] >= 0 ? limbs[nb[a]].name : null, acts: acts[a].map((x) => x ?? '-').join(' ') })),
     snaps: snapEvents.map((i) => +(i / fps).toFixed(3)), cues: cueTotal, layers: { smooth: layer('smooth'), stepped: layer('stepped'), mixed: layer('mixed'), still: layer('still') },
     probes: probeRows.map((r) => ({ part: r.part, j: r.j, r: +r.r.toFixed(4), cls: r.cls, held: +r.held.toFixed(2), onsets: +r.onsets.toFixed(1), rough: +r.rough.toFixed(2) })),
