@@ -239,7 +239,7 @@ export default {
     const inv = new THREE.Matrix4(), Z = V(0, 0, 1), lookL = V(0, 0, 0), neckDir = V(0, 0, 0);
     const e1 = new THREE.Euler(), heldQ = new THREE.Quaternion(), probe = [V(0, 0, 0), V(0, 0, 0), V(0, 0, 0)], shove = V(0, 0, 0);
     const cueP = V(0, 0, 0);
-    let heldFrame = -1, prevT = -1, prevYank = 0, prevGlance = 0, prevGlance2 = 0;
+    let prevStep = 0, heldFrame = -1, prevT = -1, prevYank = 0, prevGlance = 0, prevGlance2 = 0;
     const woke = { on: false, wake: 0, yaw: 0, pitch: 0 };
     const headAim = kit.follow({ hold: 0.4, cut: 0.7, rate: 1.0 });
     // the form a replay starts from: the head turn and eye openings of the last static or woken call
@@ -462,6 +462,10 @@ export default {
           if (passed(GLITCH_AT)) kit.cue('snap', { p: head.position, strength: 0.65, bulk: 0.45 });
           if (passed(BACK_AT)) kit.cue('creak', { p: head.position, strength: 0.4, bulk: 0.7 });
         }
+        // the withdrawal's held steps land on every other one with a tick (t has stopped, so not above)
+        const step = Math.round(kSet * 10);
+        if (s.phase === 'settle' && fs < 0.5 && step > prevStep && step % 2 === 1) kit.cue('tick', { p: head.position, strength: 0.16, bulk: 0.12 });
+        prevStep = isStatic ? 0 : step;
         if (!isStatic) { prevT = t; prevYank = yk; prevGlance2 = prevGlance; prevGlance = gy; } else { prevT = -1; heldFrame = -1; }
       },
 
