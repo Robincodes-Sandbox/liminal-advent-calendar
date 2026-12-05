@@ -962,7 +962,7 @@ export const INTERIORS = {
   10: { kind: 'beyond', space: ['sea', {}] },
   11: { kind: 'dressed', surface: ['plaster', { baseHex: '#8F8A7A', dampHex: '#4C5048', seed: 11 }], props: [['jars', { x: 0.14, y: -0.2, count: 3, width: 0.2 }], ['picture', { x: -0.16, y: 0.1 }]] },
   12: { kind: 'dressed', surface: ['wallpaper', { paperHex: '#6E5F58', motifHex: '#94857A', seed: 12, pitch: 0.08 }], props: [['chair', { x: 0.33, z: 0.82, size: 0.3, turn: -0.4 }], ['bulb', { x: 0.26, z: 0.31, cord: 0.5 }]] },
-  13: { kind: 'dressed', surface: ['paint', { lowHex: '#33474F', highHex: '#A9A48F', seed: 13 }], props: [] },
+  13: { kind: 'dressed', surface: ['paint', { lowHex: '#33474F', highHex: '#A9A48F', seed: 13 }], props: [['chair', { x: 0.36, z: 0.88, size: 0.3, turn: 0.5 }], ['bulb', { x: -0.2, z: 0.75, cord: 0.22 }]] },
   14: { kind: 'beyond', space: ['shaft', {}] },
   15: { kind: 'dressed', surface: ['planks', { woodHex: '#54483A', seed: 15, board: 0.09 }], props: [['ring', { x: -0.22, z: 0.8 }], ['jars', { x: -0.25, y: 0.24, count: 4, width: 0.34 }]] },
   16: { kind: 'dressed', surface: ['tiles', { waterY: 10, tileHex: '#9FB0A8', seed: 16 }], props: [] },
