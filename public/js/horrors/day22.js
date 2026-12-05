@@ -13,6 +13,9 @@
 export default {
   name: 'The fold beast',
   presentFor: 4.6,
+  // the static form is where the performance starts (the packet against the back), so a replay starts at 0
+  // and eases out of the clicked form: the corner shut again and the head drawn back in
+  replayFrom: 0,
 
   build(kit) {
     const { THREE, PALETTE, clamp01, lerp, shade } = kit;
@@ -255,6 +258,7 @@ export default {
     const eu = new THREE.Euler(), q = new THREE.Quaternion(), qL = new THREE.Quaternion(), v = new THREE.Vector3(), e = new THREE.Vector3();
     const hp = new THREE.Vector3(), sc = new THREE.Vector3(), aim = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0), Lm = new THREE.Matrix4();
     const VIEW = new THREE.Vector3(0, 0.25, 4.5);         // where it stares: out of the door, at you
+    const AIMV = VIEW.clone();                            // and where it stares this frame: at you, by the pointer
     const tmp = new Float32Array(9);
     const legOf = new Map();
     legs.forEach((lg) => lg.chain.forEach((id, k) => legOf.set(id, { lg, k })));
@@ -262,6 +266,43 @@ export default {
 
     // a limb's action read with the tip leading: the joint k of n (0 at the root) is `lag` seconds late
     const led = (track, t, k, n, lag) => track(t - lag * (n - 1 - k));
+    // mass: every joint of a limb points a little towards where its end was a moment ago, so when the
+    // body swings, sinks or is yanked the limbs trail after it, out from the root to the tip.
+    // A short record of each joint's end, by time; cleared when time runs back (a replay) or stands still
+    const chainK = new Map();
+    for (const ids of Object.values(chains)) ids.forEach((id, k) => chainK.set(id, k));
+    const DRAG = 0.05, HIST = 48, PULL = 0.75, BEND = 0.6;
+    const hist = new Map([...chainK.keys()].map((id) => [id, { t: new Float64Array(HIST), p: new Float32Array(3 * HIST), n: 0, at: 0 }]));
+    const eOld = new THREE.Vector3(), eA = new THREE.Vector3(), eB = new THREE.Vector3(), dNow = new THREE.Vector3(), qF = new THREE.Quaternion(), q1 = new THREE.Quaternion();
+    const endAgo = (i, t, end, D) => {
+      const h = hist.get(i);
+      h.at = (h.at + 1) % HIST; h.t[h.at] = t; end.toArray(h.p, 3 * h.at); h.n = Math.min(HIST, h.n + 1);
+      const want = t - D;
+      for (let b = 0; b < h.n - 1; b++) {
+        const j = (h.at - b - 1 + HIST) % HIST, jn = (j + 1) % HIST;
+        if (h.t[j] <= want) {
+          eA.fromArray(h.p, 3 * j); eB.fromArray(h.p, 3 * jn);
+          const span = h.t[jn] - h.t[j];
+          return eOld.lerpVectors(eA, eB, span > 1e-6 ? (want - h.t[j]) / span : 1);
+        }
+      }
+      return eOld.fromArray(h.p, 3 * ((h.at - h.n + 1 + HIST) % HIST));
+    };
+    let histT = -1, trailOn = false;
+    const trail = (i, t, qNow, D) => {
+      const h = hist.get(i);
+      h.at = (h.at + 1) % HIST; h.t[h.at] = t; qNow.toArray(h.q, 4 * h.at); h.n = Math.min(HIST, h.n + 1);
+      const want = t - D;
+      for (let b = 0; b < h.n - 1; b++) {
+        const j = (h.at - b - 1 + HIST) % HIST, jn = (j + 1) % HIST;
+        if (h.t[j] <= want) {
+          qD.fromArray(h.q, 4 * j); qE.fromArray(h.q, 4 * jn);
+          const span = h.t[jn] - h.t[j];
+          return qNow.copy(qD).slerp(qE, span > 1e-6 ? (want - h.t[j]) / span : 1);
+        }
+      }
+      return qNow.fromArray(h.q, 4 * ((h.at - h.n + 1 + HIST) % HIST));
+    };
 
     // pose the beast in its own frame; fills Mx (joints), D (draw), S, LEN for beast bones
     const poseBeast = (t, live, out) => {
@@ -316,10 +357,25 @@ export default {
           Mx[i].copy(Mx[p]).multiply(T.makeTranslation(v.x, v.y, v.z));
         }
         Mx[i].multiply(Rm.makeRotationFromQuaternion(q));
+        const ck = chainK.get(i);
+        if (trailOn && ck !== undefined) {
+          const w = live * (0.35 + 0.65 * kk);   // a limb still folded on the body trails a little as it grows
+          // where this joint's end would be now, and where it was DRAG ago: turn part of the way back to it
+          Mx[i].decompose(hp, q, sc);
+          eB.set(0, 0, bones[i].L * LEN[i]).applyMatrix4(Mx[i]);
+          dNow.subVectors(eB, hp).normalize();
+          endAgo(i, t, eB, bb.tail ? 0.6 * DRAG : DRAG);
+          eOld.sub(hp).normalize();
+          qF.setFromUnitVectors(dNow, eOld);
+          const ang = 2 * Math.acos(Math.min(1, Math.abs(qF.w)));
+          q1.identity().slerp(qF, PULL * w * Math.min(1, BEND / Math.max(1e-6, ang)));
+          q.premultiply(q1);
+          Mx[i].compose(hp, q, sc);
+        }
         if (i === head && A.lock > 0) {
           // the head keeps its aim on the viewer whatever the body does: fixed attention
           Mx[i].decompose(hp, q, sc);
-          aim.copy(VIEW).applyMatrix4(PI);
+          aim.copy(AIMV).applyMatrix4(PI);
           Lm.lookAt(aim, hp, up);
           qL.setFromRotationMatrix(Lm);
           q.slerp(qL, A.lock);
@@ -363,10 +419,63 @@ export default {
       { name: 'cord', objects: [cord], probe: () => [0, 4, 8].map((k) => [cordPts[k].x, cordPts[k].y, cordPts[k].z, CR]) },
     ];
 
+    // It watches you (s.pointerNow): once the head has locked on, it stares out at you on the side of the
+    // pointer, holds, and re-aims in a three-frame cut when the pointer has moved far enough and the hold
+    // is up; without a pointer it stares straight out.
+    const pAim = { x0: 0, y0: 0, x1: 0, y1: 0, at: -1e9, hold: 0, t: -1e9, n: 0 };
+    const pAimAt = (t) => { const k = Math.min(1, Math.floor(Math.max(0, t - pAim.at) * 60 + 1e-6) / 3); return [lerp(pAim.x0, pAim.x1, k), lerp(pAim.y0, pAim.y1, k)]; };
+    const pointerAim = (s, t) => {
+      if (t < pAim.t) { pAim.x0 = pAim.y0 = pAim.x1 = pAim.y1 = 0; pAim.at = -1e9; }
+      pAim.t = t;
+      const pt = s.pointerNow;
+      const wx = pt ? Math.max(-1.8, Math.min(1.8, pt.x * 3.2)) : 0, wy = pt ? Math.max(-1.4, Math.min(1.4, pt.y * 3.2)) : 0;
+      const far = Math.abs(wx - pAim.x1) + Math.abs(wy - pAim.y1);
+      if (t > LOCK && far > 0.15 && (t - pAim.at > pAim.hold || (!pt && far > 0.5))) {
+        [pAim.x0, pAim.y0] = pAimAt(t);
+        pAim.x1 = wx; pAim.y1 = wy; pAim.at = t; pAim.n++;
+        pAim.hold = 0.28 + 0.3 * M.hash(pAim.n, 53);
+      }
+      return pAimAt(t);
+    };
+
+    // woken (look): the packet leans a few degrees to the pointer, its top corner lifts a crack and the
+    // head looks out from under it at the pointer. W is set by look; H is what was on screen at the
+    // last static frame, which a replay eases out of.
+    const PEEK_PETAL = 3, PEEK_AT = [0.0, 0.09, -0.24], PEEK_S = 1.0;
+    const W = { yaw: 0, pitch: 0, lid: 0, peek: 0, ay: 0, ap: 0, jaw: 0 };
+    const H = { ...W };
+    const E = { ...W };
+    const aimW = kit.follow({ hold: 0.5, cut: 0.7, rate: 0.9 });
+    const hq = new THREE.Quaternion(), hs = new THREE.Vector3(), hq2 = new THREE.Quaternion(), hp2 = new THREE.Vector3(), hs2 = new THREE.Vector3();
+    const peekHead = (k) => {
+      // the head out under the lifted corner, at its own size, turned towards where it looks
+      hp2.fromArray(PEEK_AT);
+      v.copy(hp2).applyMatrix4(packet.matrix);
+      const cy = Math.cos(E.ap);
+      aim.set(v.x + Math.sin(E.ay) * cy, v.y + Math.sin(E.ap), v.z + Math.cos(E.ay) * cy).applyMatrix4(PI);
+      Lm.lookAt(aim, hp2, up);
+      hq2.setFromRotationMatrix(Lm);
+      hs2.setScalar(PEEK_S);
+      Mx[head].decompose(hp, hq, hs);
+      hp.lerp(hp2, k); hq.slerp(hq2, k); hs.lerp(hs2, k);
+      Mx[head].compose(hp, hq, hs);
+      S[head] = lerp(S[head], 1, k); LEN[head] = lerp(LEN[head], 1, k);
+      D[head].copy(Mx[head]).multiply(Sm.makeScale(S[head], S[head], S[head] * LEN[head]));
+      const jb = bones[jaw];
+      v.set(jb.off[0] * S[head], jb.off[1] * S[head], jb.off[2] * S[head] * LEN[head]);
+      Mx[jaw].copy(Mx[head]).multiply(T.makeTranslation(v.x, v.y, v.z)).multiply(Rm.makeRotationX(lerp(jb.stand[0] + 0.75 * A.jaw, jb.stand[0] + 0.5 * E.jaw, k)));
+      S[jaw] = lerp(S[jaw], 1, k);
+      D[jaw].copy(Mx[jaw]).multiply(Sm.makeScale(S[jaw], S[jaw], S[jaw]));
+      kB[head] = Math.max(kB[head], k); kB[jaw] = Math.max(kB[jaw], k);
+    };
+
     const pose = (s) => {
-      const stat = s.settle >= 1;
+      const stat = s.settle >= 1 || s.phase === 'static';
       const t = stat ? 0 : s.t;
-      const st = s.settle;
+      const st = stat ? 1 : s.settle;
+      // the woken offsets: set by look in the static form; on a replay, what was on screen, easing out
+      const fs = stat ? 0 : (s.fromStatic || 0);
+      for (const key in E) E[key] = stat ? W[key] : H[key] * fs;
       const fold = (a, b, how = 'smooth') => M.ease[how]((st - a) / (b - a));
       const kC = 1 - fold(0.28, 0.6, 'smooth');                        // the beast shrinks back in
       for (const bb of beastBones) {
@@ -396,11 +505,12 @@ export default {
         pkLerp(pkB, pkB, 0, P);
       }
       packet.position.fromArray(P.p);
-      packet.rotation.set(P.r[0], P.r[1], P.r[2]);
+      packet.rotation.set(P.r[0] - E.pitch, P.r[1] + E.yaw, P.r[2]);
       packet.scale.setScalar(P.s);
       // in the box, the folded packet is shoved by the boards as they fold, and leans on them
       let press = 0;
-      if (!stat && kit.fold && ((t < 0.75 && a2 < 0.5) || reel > 0)) {
+      // (the static form is the same reeled-in packet, so it is kept out the same way: no jump either side)
+      if (kit.fold && (stat || (t < 0.75 && a2 < 0.5) || reel > 0)) {
         const r = 0.3 * P.s / 0.6;
         v.copy(packet.position);
         kit.keepOut(v, r, 0);
@@ -419,7 +529,7 @@ export default {
       for (const pi of petalBones) {
         const pb = bones[pi];
         const o = M.snap(t, PETAL[pb.i], 0.04, 2) * (1 - fold(0.3 + 0.04 * pb.i, 0.38 + 0.04 * pb.i, 'strike'));
-        hingeRot(D[pi], pb.hinge.m, pb.hinge.e, lerp(pb.closed, 0.2 + 0.06 * (pb.i % 2), o) + 0.05 * (M.heave(t, 260 + pb.i, 2.2) - 0.5) * o * hov);
+        hingeRot(D[pi], pb.hinge.m, pb.hinge.e, lerp(pb.closed, 0.2 + 0.06 * (pb.i % 2), o) + 0.05 * (M.heave(t, 260 + pb.i, 2.2) - 0.5) * o * hov - (pb.i === PEEK_PETAL ? E.lid * (1 - o) : 0));
       }
 
       // the beast: unfolds and grows, bows, rears, is caught by the cord, strains
@@ -427,12 +537,19 @@ export default {
       const tB = t - bones[pelvis].late;
       A.bow = bowT(tB) * live; A.rear = rearT(tB) * live; A.stretch = stretchT(tB) * live; A.jaw = jawT(t) * live;
       A.lock = M.ease.lunge((t - LOCK) / 0.07) * kC;
+      const [ox, oy] = stat ? [0, 0] : pointerAim(s, t);
+      AIMV.set(VIEW.x + ox, VIEW.y + oy, VIEW.z);
       const grow = M.ease.jhk((t - 1.3) / 0.45) * kC;
       const cs = lerp(0.18, 1.0, grow);
       const yaw = -Math.PI / 2 + 0.38 + A.rear * 0.35 - A.bow * 0.1;
       C.makeTranslation(0.02, 0.003 + HIP * cs * (1 - 0.2 * A.bow), -0.04);
       C.multiply(Rm.makeRotationY(yaw)).multiply(Sm.makeScale(cs, cs, cs)).multiply(T.makeTranslation(0, 0, -0.2));
+      // the trail runs only while the performance runs forward; anything else starts it afresh
+      if (stat || t < histT || t - histT > 0.25) for (const h of hist.values()) h.n = 0;
+      trailOn = !stat && live > 0;
+      if (trailOn) histT = t;
       poseBeast(t, live, C);
+      if (E.peek > 0) peekHead(E.peek);
       cur.k = P.s; cur.beast = cs * P.s;
 
       // fins flip up on their creases with their bone, and flare as it rears and strains
@@ -466,6 +583,7 @@ export default {
       }
       cord.setPoints(cordPts);
 
+      if (stat) Object.assign(H, W);
       return { t, st, stat, live, a1, a2, reel, press, taut };
     };
 
@@ -510,10 +628,11 @@ export default {
       }
     };
 
-    const heard = { t: -1, st: 0, win: [], last: -1e9, prev: {}, step: {}, ema: {}, lastP: {}, reel: 0 };
+    const woke = { lid: 0, jaw: 0 };
+    const heard = { aimN: 0, minor: -1, t: -1, st: 0, win: [], last: -1e9, prev: {}, step: {}, ema: {}, lastP: {}, reel: 0 };
     const BULK = [0.5, 0.7, 0.3, 0.2, 0.15, 0.15, 0.15, 0.15, 0.2];   // sheet, body, neck, tail, legs, cord
 
-    return {
+    const api = {
       root,
       update(s) {
         const P = pose(s);
@@ -540,10 +659,13 @@ export default {
         }
         if (sound) {
           const crossed = (x) => heard.t < x && t >= x;
+          if (t < heard.t) heard.minor = -1;   // a replay: time ran back
           heard.win = heard.win.filter((x) => t - x < 1);
-          const say = (name, o) => { if (name !== 'scrape') { if (heard.win.length >= 8) return; heard.win.push(t); heard.last = t; } kit.cue(name, o); };
+          const say = (name, o) => { if (name !== 'scrape') { if (heard.win.length >= 6) return; heard.win.push(t); heard.last = t; } kit.cue(name, o); };
           const pc = packet.position;
           if (st === 0 && P.a1 > 0 && P.a2 === 0 && pc.z < 0) say('scrape', { p: pc, strength: 0.1, bulk: 0.6 });
+          // the head's stepped turns after you: a dry click of paper, not more than four a second
+          if (pAim.n !== heard.aimN && t - heard.minor > 0.25) { heard.minor = t; say('tick', { p: pc, strength: 0.18, bulk: 0.05 }); }
           if (crossed(0.74)) say('snap', { p: pc, strength: 0.45, bulk: 0.7 });   // torn off the lip
           if (crossed(OUT1)) say('thud', { p: pc, strength: 0.55, bulk: 0.8 });
           PETAL.forEach((x, i) => { if (crossed(x)) say('snap', { p: pc, strength: 0.4 - 0.04 * i, bulk: 0.4 }); });
@@ -574,9 +696,27 @@ export default {
           if (P.reel >= 0.6 && heard.reel < 0.6) say('thud', { p: pc, strength: 0.25, bulk: 0.6 });
         }
         if (!stat) {
-          heard.t = t; heard.st = st; heard.reel = P.reel;
+          heard.t = t; heard.st = st; heard.reel = P.reel; heard.aimN = pAim.n;
         }
       },
+      look(s) {
+        // woken: the packet leans to the pointer, the top corner lifts a crack and the head looks out at it
+        const pt = s.pointer, c = PK[0].p;
+        const g = aimW.update(Math.max(-0.6, Math.min(0.6, Math.atan2(pt.x - c[0], 1.1))), Math.max(-0.45, Math.min(0.45, Math.atan2(pt.y - c[1], 1.1))), s);
+        W.yaw = g.yaw * 0.12; W.pitch = g.pitch * 0.1;
+        W.lid = 1.5 * M.ease.smooth(s.wake / 0.7);
+        W.peek = M.ease.smooth((s.wake - 0.25) / 0.6);
+        W.ay = g.yaw * 1.3; W.ap = g.pitch * 1.3;
+        W.jaw = M.ease.smooth((s.wake - 0.6) / 0.4);
+        api.update({ ...s, phase: 'static', settle: 1, t: 0, dt: 0 });
+        // heard once each waking: the corner unsticks, then the jaw parts
+        const cue = s.cue || kit.cue;
+        if (W.lid > 0.1 && woke.lid <= 0.1) cue('creak', { p: packet.position, strength: 0.35, bulk: 0.3 });
+        if (W.jaw > 0.3 && woke.jaw <= 0.3) cue('snap', { p: packet.position, strength: 0.4, bulk: 0.15 });
+        woke.lid = W.lid; woke.jaw = W.jaw;
+        for (const key in W) W[key] = 0;
+      },
     };
+    return api;
   },
 };
