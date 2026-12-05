@@ -1,8 +1,11 @@
-/* Day 11: the shell. A coiled shell spins out of the door, growing as it comes; red ribs flick up
- * along its whorls from the centre outwards and spines pop out along the keel. Then the thing that
- * lives in it looks out: a fringe of soft arms unrolls from the glowing aperture and one slit-pupil
- * eye opens and watches the viewer. It draws back in and the shell rolls home. Static form: a
- * small, tight shell standing on its edge on the tray floor, spines short, the aperture closed. */
+/* Day 11: the shell. A coiled shell knocks against the boards inside the door, then against the
+ * jars, and spins out, growing as it comes; red ribs flick up along its whorls from the centre
+ * outwards and spines pop out along the keel. The thing that lives in it looks out: seven soft arms
+ * unroll from the glowing aperture one after another (never two neighbours together), each with its
+ * own job (reaching, flapping, sweeping, coiling), and a slit-pupil eye peeks, opens and follows the
+ * pointer. It lurches at the viewer, snatches its arms back in (every other one whipping into a
+ * coil) and is yanked home, rocking to rest. Static form: a small, tight shell standing on its edge
+ * on the tray floor, spines short, the aperture closed. Replay blends from the held pose. */
 
 const EXPAND = 2.0;                  // each whorl is this much bigger than the one inside it
 const B_RATE = Math.log(EXPAND) / (Math.PI * 2);
@@ -63,6 +66,7 @@ function tubes(kit, material, { count, segments, radial }) {
 export default {
   name: 'The shell',
   presentFor: 4.4,
+  replayFrom: 0.46,
 
   build(kit) {
     const { THREE, PALETTE, ease, smooth, clamp01, lerp, cavity } = kit;
@@ -93,6 +97,7 @@ export default {
     root.add(shell);
 
     // The tube, built once.
+    let tubeMesh = null;
     {
       const cols = RADIAL + 1, rows = ROWS + 1;
       const pos = new Float32Array(rows * cols * 3), nor = new Float32Array(rows * cols * 3), uvs = new Float32Array(rows * cols * 2);
@@ -118,7 +123,7 @@ export default {
       g.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
       g.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
       g.setIndex(idx);
-      shell.add(kit.mesh(g, shellMat));
+      tubeMesh = kit.mesh(g, shellMat); shell.add(tubeMesh);
     }
 
     // Ribs (red collars round the tube) and spines on the keel of every other rib.
@@ -170,37 +175,55 @@ export default {
     const EYE_AT = V(0, 0, 0).copy(C0).addScaledVector(T0, 0.1).addScaledVector(N0, -0.02);
     EYE_AT.z = K_TUBE * FLAT * 0.7;
 
+
     // Poses.
     const M = kit.motion;
-    const LIVE_POS = V(0.05, 0.12, 1.25);
+    const LIVE_POS = V(0.05, 0.12, 1.25), L_SCALE = 0.66;
     const S_POS = V(0.06, floorY + 0.302, -cavity.d * 0.55), S_SCALE = 0.25;
     const S_ROT = new THREE.Euler(0.08, 0.32, 0.55);
     const qS = new THREE.Quaternion().setFromEuler(S_ROT), qL = new THREE.Quaternion(), eu = new THREE.Euler();
     const VIEW = V(0, 0.3, 8);
+    const TAU = Math.PI * 2;
 
-    // Inside first, while the boards are still folding across the opening: it turns over twice on held
-    // frames, back towards the shelf, and knocks the jars; one cut back; then it lunges out at full speed,
-    // stops dead and grows in steps. It hangs there on the puppet's held frames, then is yanked back.
-    const BUMP_T = 0.33, OUT_T = 0.55, BACK_T = 3.55;
-    const PX = M.track([[0, S_POS.x], [0.1, S_POS.x], [0.18, S_POS.x + 0.04, 'snap'], [0.28, S_POS.x + 0.04], [BUMP_T, S_POS.x + 0.1, 'snap'],
-      [0.4, S_POS.x + 0.1], [0.44, S_POS.x + 0.07, 'snap'], [OUT_T, S_POS.x + 0.07], [0.9, LIVE_POS.x, 'lunge'], [BACK_T, LIVE_POS.x],
-      [3.62, 0.06, 'snap'], [4.15, S_POS.x, 'lunge']]);
-    const PY = M.track([[0, S_POS.y], [OUT_T, S_POS.y], [0.9, LIVE_POS.y, 'lunge'], [BACK_T, LIVE_POS.y], [3.62, 0.04, 'snap'],
-      [4.15, S_POS.y + 0.02, 'lunge'], [4.4, S_POS.y, 'creep']]);
-    const PZ = M.track([[0, S_POS.z], [0.1, S_POS.z], [0.18, S_POS.z - 0.08, 'snap'], [0.28, S_POS.z - 0.08], [BUMP_T, S_POS.z - 0.2, 'snap'],
-      [0.4, S_POS.z - 0.2], [0.44, S_POS.z - 0.14, 'snap'], [OUT_T, S_POS.z - 0.14], [0.9, LIVE_POS.z, 'lunge'], [BACK_T, LIVE_POS.z],
-      [3.62, 0.85, 'snap'], [3.75, 0.85], [4.15, S_POS.z + 0.12, 'lunge'], [4.4, S_POS.z, 'creep']]);
-    const SZ = M.track([[0, S_SCALE], [OUT_T, S_SCALE], [0.62, 0.36, 'snap'], [0.75, 0.5, 'snap'], [0.9, 0.66, 'lunge'], [BACK_T, 0.66],
-      [3.62, 0.56, 'snap'], [4.15, 0.3, 'lunge'], [4.4, S_SCALE, 'creep']]);
-    // roll about its own axis: two turns inside, the spin it comes out with stopping in cuts, the turn home
-    const SPIN = M.track([[0, S_ROT.z], [0.1, S_ROT.z], [0.18, S_ROT.z + 0.9, 'snap'], [0.28, S_ROT.z + 0.9], [BUMP_T, S_ROT.z + 1.8, 'snap'],
-      [0.4, S_ROT.z + 1.8], [0.44, S_ROT.z + 1.5, 'snap'], [OUT_T, S_ROT.z + 1.5], [0.72, -1.2, 'lunge'], [0.8, -0.7, 'snap'], [0.9, -0.3, 'snap'],
-      [BACK_T, -0.3], [3.62, 0.4, 'snap'], [4.15, S_ROT.z + 2 * Math.PI, 'lunge'], [4.4, S_ROT.z + 2 * Math.PI, 'creep']]);
-    const YAW = M.track([[0, S_ROT.y], [OUT_T, S_ROT.y], [0.9, -0.38, 'lunge'], [BACK_T, -0.38], [4.15, S_ROT.y, 'lunge']]);
-    const PITCH = M.track([[0, S_ROT.x], [OUT_T, S_ROT.x], [0.9, 0.06, 'lunge'], [BACK_T, 0.06], [4.15, S_ROT.x, 'lunge']]);
-    const BODY = M.track([[1.05, 0], [1.7, 1, 'lunge'], [3.3, 1], [3.38, 0.45, 'snap'], [3.5, 0.45], [3.58, 0, 'strike']]);
-    const EYE = M.track([[1.5, 0], [1.56, 0.45, 'snap'], [1.75, 0.45], [1.8, 1, 'snap'], [3.18, 1], [3.24, 0, 'snap']]);
-    const BLINKS = [2.32, 2.62, 3.0];
+    // Inside first, while the boards fold across: it rolls left into the folded boards, recoils, rolls back
+    // into the jars, recoils, then lunges out, growing as it comes, the spin it carries stopped in one cut.
+    // It hangs out front, alive (heave, sway and roll on their own periods) and lurches at you once. The
+    // arms are snatched in, it is yanked back and lands home, rocking, on its edge.
+    const KNOCK_L = 0.16, KNOCK_J = 0.36, SPIN_CUT = 0.72, LURCH = 2.4, SNATCH = 3.2, YANK = 3.38, HOME = 3.98;
+    const MID = V(0.06, 0.04, 0.85);
+    const PX = M.track([[0, S_POS.x], [KNOCK_L, S_POS.x - 0.1, 'strike'], [0.26, S_POS.x - 0.06, 'smooth'], [KNOCK_J, S_POS.x + 0.08, 'strike'],
+      [0.46, S_POS.x + 0.04, 'smooth'], [0.86, LIVE_POS.x, 'lunge'], [YANK, LIVE_POS.x], [YANK + 0.14, MID.x, 'lunge'], [HOME, S_POS.x, 'smooth']]);
+    const PY = M.track([[0, S_POS.y], [KNOCK_L, S_POS.y + 0.03, 'strike'], [0.46, S_POS.y + 0.02, 'smooth'], [0.86, LIVE_POS.y, 'lunge'], [YANK, LIVE_POS.y],
+      [YANK + 0.14, MID.y, 'lunge'], [HOME, S_POS.y + 0.03, 'smooth'], [4.12, S_POS.y, 'smooth'], [4.26, S_POS.y + 0.008, 'smooth'], [4.4, S_POS.y, 'smooth']]);
+    const PZ = M.track([[0, S_POS.z], [KNOCK_L, S_POS.z + 0.42, 'strike'], [0.26, S_POS.z + 0.18, 'smooth'], [KNOCK_J, S_POS.z - 0.24, 'strike'],
+      [0.46, S_POS.z - 0.16, 'smooth'], [0.86, LIVE_POS.z, 'lunge'], [YANK, LIVE_POS.z], [YANK + 0.14, MID.z, 'lunge'], [HOME, S_POS.z + 0.12, 'smooth'], [4.16, S_POS.z, 'smooth']]);
+    const SZ = M.track([[0, S_SCALE], [0.46, S_SCALE], [0.86, L_SCALE, 'lunge'], [YANK, L_SCALE], [YANK + 0.14, 0.56, 'lunge'],
+      [HOME, 0.3, 'smooth'], [4.2, S_SCALE, 'smooth']]);
+    const SPIN = M.track([[0, S_ROT.z], [KNOCK_L, S_ROT.z + 1.0, 'strike'], [0.26, S_ROT.z + 0.8, 'smooth'], [KNOCK_J, S_ROT.z + 1.9, 'strike'],
+      [0.46, S_ROT.z + 1.6, 'smooth'], [SPIN_CUT, -1.0, 'lunge'], [SPIN_CUT + 0.05, -0.55, 'snap'], [0.98, -0.3, 'smooth'], [YANK, -0.3],
+      [YANK + 0.14, 0.4, 'lunge'], [HOME, S_ROT.z + TAU + 0.25, 'smooth'], [4.12, S_ROT.z + TAU - 0.12, 'smooth'], [4.26, S_ROT.z + TAU + 0.05, 'smooth'], [4.4, S_ROT.z + TAU, 'smooth']]);
+    const YAW = M.track([[0, S_ROT.y], [0.46, S_ROT.y], [0.86, -0.38, 'lunge'], [YANK, -0.38], [HOME, S_ROT.y, 'smooth']]);
+    const PITCH = M.track([[0, S_ROT.x], [0.46, S_ROT.x], [0.86, 0.06, 'lunge'], [YANK, 0.06], [HOME, S_ROT.x, 'smooth']]);
+    // how much it is hanging out front, alive: the sway, heave and roll ride on this
+    const HANG = M.track([[0.8, 0], [1.1, 1, 'smooth'], [SNATCH, 1], [YANK, 0, 'smooth']]);
+    const LUNGE_AT = M.track([[LURCH, 0], [LURCH + 0.12, 1, 'lunge'], [LURCH + 0.6, 0, 'smooth']]);
+    // the animal: out of the aperture from 1.0, snatched in at SNATCH; each arm a little after the last
+    const BODY = M.track([[0.98, 0], [1.62, 1, 'smooth'], [SNATCH, 1], [SNATCH + 0.14, 0, 'strike']]);
+    const EYE = M.track([[1.42, 0], [1.5, 0.4, 'lunge'], [1.58, 0.4], [1.72, 1, 'lunge'], [3.1, 1], [3.18, 0, 'strike']]);
+    const BLINKS = [2.05, 2.78];
+    // ribs flick up from the centre outwards, overshoot a little and settle; spines pop after them
+    const RIB = [], SPN = [];
+    for (let i = 0; i < NRIB; i++) {
+      const o = (NRIB - 1 - i) / NRIB, at = 0.62 + o * 0.7;
+      RIB.push(M.track([[0, 1], [0.12 + o * 0.12, 0.62, 'smooth'], [at, 0.62], [at + 0.08, 1.18, 'lunge'], [at + 0.2, 1.08, 'smooth'],
+        [3.36 + o * 0.25, 1.08], [3.56 + o * 0.25, 1, 'smooth']]));
+      const sa = 1.0 + o * 0.6;
+      SPN.push(M.track([[0, 0.45], [sa, 0.45], [sa + 0.07, 1.08, 'lunge'], [sa + 0.18, 1, 'smooth'], [3.4, 1], [3.75, 0.45, 'smooth']]));
+    }
+    // what each arm does while it is out, one job each, neighbours never the same
+    const JOBS = ['reach', 'flap', 'sweep', 'coil', 'reach', 'sweep', 'flap'];
+    // the order they come out and are snatched back in: never two neighbours together
+    const ORDER = [0, 4, 1, 5, 2, 6, 3];
 
     // The body's outline in shell space, sampled on the rim of the tube and the spine tips, so the whole
     // shell (not just its centre) is kept off the boards, the lip and the walls.
@@ -213,145 +236,238 @@ export default {
         c.clone().add(V(0, 0, rr * FLAT)), c.clone().add(V(0, 0, -rr * FLAT)));
     }
     const ow = V(0, 0, 0), op = V(0, 0, 0), mS = new THREE.Matrix4();
-    const keepShell = () => {
+    const keepShell = (press) => {
       for (let pass = 0; pass < 3; pass++) {
         mS.compose(shell.position, shell.quaternion, shell.scale);
         let best = 0; op.set(0, 0, 0);
         for (const o of OUTLINE) {
           ow.copy(o).applyMatrix4(mS); const x = ow.x, y = ow.y, z = ow.z;
-          kit.keepOut(ow, 0.012);
+          kit.keepOut(ow, 0.012, pass === 0 ? press : 0);
           const d2 = (ow.x - x) ** 2 + (ow.y - y) ** 2 + (ow.z - z) ** 2;
           if (d2 > best) { best = d2; op.set(ow.x - x, ow.y - y, ow.z - z); }
         }
         if (best < 1e-10) break;
         shell.position.add(op);
       }
+      mS.compose(shell.position, shell.quaternion, shell.scale);
+    };
+
+    // The eye watches you while it plays (s.pointerNow, day 1's way): it fixes where the pointer is, holds,
+    // and re-aims in a three-frame cut once the pointer has moved far enough and the hold is up.
+    const eyeRoot = V(0, 0, 0);
+    const pAim = { y0: 0, p0: 0, y1: 0, p1: 0, at: -1e9, hold: 0, t: -1e9, n: 0, w0: 0, w1: 0 };
+    const cutK = (t) => Math.min(1, Math.floor(Math.max(0, t - pAim.at) * 60 + 1e-6) / 3);
+    function pointerAim(s, t, ownY, ownP) {
+      if (t < pAim.t || s.phase === 'static') { pAim.y0 = pAim.y1 = ownY; pAim.p0 = pAim.p1 = ownP; pAim.w0 = pAim.w1 = 0; pAim.at = -1e9; }
+      pAim.t = t;
+      const p = s.pointerNow;
+      let wy = ownY, wp = ownP, ww = 0;
+      if (p) {
+        wy = Math.max(-0.7, Math.min(0.7, Math.atan2(p.x - eyeRoot.x, p.z - eyeRoot.z)));
+        wp = Math.max(-0.5, Math.min(0.5, Math.atan2(p.y - eyeRoot.y, Math.hypot(p.x - eyeRoot.x, p.z - eyeRoot.z))));
+        ww = 1;
+      }
+      const far = Math.abs(wy - pAim.y1) + Math.abs(wp - pAim.p1) + Math.abs(ww - pAim.w1);
+      if (far > 0.05 && (t - pAim.at > pAim.hold || ww !== pAim.w1)) {
+        const k = cutK(t);
+        pAim.y0 = lerp(pAim.y0, pAim.y1, k); pAim.p0 = lerp(pAim.p0, pAim.p1, k); pAim.w0 = lerp(pAim.w0, pAim.w1, k);
+        pAim.y1 = wy; pAim.p1 = wp; pAim.w1 = ww; pAim.at = t; pAim.n++;
+        pAim.hold = 0.28 + 0.3 * M.hash(pAim.n, 47);
+      }
+      const k = cutK(t);
+      return [lerp(pAim.y0, pAim.y1, k), lerp(pAim.p0, pAim.p1, k), lerp(pAim.w0, pAim.w1, k)];
+    }
+
+    // The form a replay starts from (s.fromStatic): whatever was last on screen at rest, the static form or
+    // the woken one look() posed, kept as drawn, so the replay blends out of it without a jump.
+    const held = { pos: S_POS.clone(), quat: qS.clone(), scale: S_SCALE, eo: 0, lookQ: new THREE.Quaternion(), lidA: 0 };
+    const hold = (lidA) => {
+      held.pos.copy(shell.position); held.quat.copy(shell.quaternion); held.scale = shell.scale.x;
+      held.eo = eyeState.eo; held.lookQ.copy(look.quaternion); held.lidA = lidA;
+    };
+    const eyeState = { eo: 0 };
+
+    // Sound: snaps and contacts, at most seven cues in any second (five of them minor).
+    const heard = { t: -1, log: [] };
+    const say = (t, name, o, minor = false) => {
+      while (heard.log.length && heard.log[0].t <= t - 1) heard.log.shift();
+      if (heard.log.length >= 7 || (minor && heard.log.filter((x) => x.minor).length >= 5)) return;
+      heard.log.push({ t, minor });
+      kit.cue(name, o);
     };
 
     const m4 = new THREE.Matrix4(), sc = V(1, 1, 1), C = V(0, 0, 0), T = V(0, 0, 0), N = V(0, 0, 0), Bz = V(0, 0, 1);
-    const tmp = V(0, 0, 0), tmp2 = V(0, 0, 0), dir = V(0, 0, 0), q = new THREE.Quaternion(), qa = new THREE.Quaternion(), inv = new THREE.Matrix4();
-    let prevT = -1;
+    const tmp = V(0, 0, 0), tmp2 = V(0, 0, 0), dir = V(0, 0, 0), side = V(0, 0, 0), q = new THREE.Quaternion(), qa = new THREE.Quaternion(), invS = new THREE.Matrix4();
+    const HIDE = V(0, 0, 0).copy(C0).addScaledVector(T0, -0.12);
     const woke = { on: false, wake: 0, yaw: 0, pitch: 0 };
     const eyeAim = kit.follow({ hold: 0.3, cut: 0.8, rate: 1.4 });
+
+    // Parts for the motion lab and the clip check, in root space: the shell, each arm, the eye.
+    const SHELL_PTS = [C0.clone(), V(0, 0, 0), spiral(-Math.PI, V(0, 0, 0))];
+    const armProbe = Array.from({ length: ARMS }, () => []);
+    const PICK = [0, 4, 8, 12, 16, A_ROWS - 1];
+    const probeOf = (p, r) => { tmp.copy(p).applyMatrix4(mS); return [tmp.x, tmp.y, tmp.z, r]; };
+    root.userData.parts = [
+      { name: 'shell', objects: [tubeMesh, ribs, spines, lip, glow, soft], probe: () => SHELL_PTS.map((p, k) => probeOf(p, (k === 1 ? 0.25 : 0.35) * shell.scale.x)) },
+      ...armInfo.map((A, a) => ({ name: `arm ${a + 1}`, objects: a === 0 ? [arms] : [], probe: () => armProbe[a] })),
+      { name: 'eye', group: 'shell', objects: [eye], probe: () => [probeOf(eye.position, 0.1 * eye.scale.x * shell.scale.x)] },
+    ];
 
     const self = {
       root,
       update(s) {
-        const t = s.phase === 'static' ? 0 : s.t;
-        const live = 1 - M.steps(s.settle, 6), k = 1 - live;
-        const passed = (at) => prevT < at && t >= at;
+        const staticPose = s.phase === 'static';
+        const t = staticPose ? 0 : s.t;
+        const live = staticPose ? 0 : 1 - M.ease.smooth(s.settle), k = 1 - live;
+        const fs = staticPose ? 0 : (s.fromStatic || 0);
+        if (t < heard.t) heard.log.length = 0;
+        const crossed = (at) => heard.t < at && t >= at;
 
-        // the shell: keyed poses, with a held-frame boil on top while it hangs out front
-        const tg = M.onGrid(t, 3, 1);
-        const hang = M.steps((t - 0.9) / 0.2, 2) * (1 - M.steps((t - BACK_T) / 0.1, 2));
-        tmp.set(PX(t) + M.boil(t, 3, 3, 1) * 0.006 * hang, PY(t) + (M.heave(t, 4, 2.2) - 0.5) * 0.05 * hang, PZ(t));
-        eu.set(PITCH(t) + M.boil(t, 5, 3, 1) * 0.03 * hang, YAW(t) + M.glance(tg, 6, { every: 0.9 }) * 0.1 * hang, SPIN(t) + M.boil(t, 7, 3, 2) * 0.02 * hang);
+        // the shell: designed curves, and while it hangs out front its own heave, sway and roll
+        const hang = HANG(t), lz = LUNGE_AT(t);
+        tmp.set(PX(t) + 0.03 * Math.sin(TAU * t / 1.7) * hang,
+          PY(t) + 0.035 * Math.sin(TAU * t / 1.15 + 1) * hang + 0.06 * lz,
+          PZ(t) + 0.26 * lz);
+        eu.set(PITCH(t) + 0.06 * Math.sin(TAU * t / 1.3) * hang - 0.18 * lz,
+          YAW(t) + 0.12 * Math.sin(TAU * t / 2.1 + 0.5) * hang,
+          SPIN(t) + 0.08 * Math.sin(TAU * t / 0.95 + 2) * hang);
         qL.setFromEuler(eu);
-        shell.position.copy(tmp).lerp(S_POS, k);
-        shell.quaternion.copy(qL).slerp(qS, k);
-        shell.scale.setScalar(lerp(S_SCALE, SZ(t), live));
-        keepShell();
+        shell.position.copy(tmp).lerp(S_POS, k).lerp(held.pos, fs);
+        shell.quaternion.copy(qL).slerp(qS, k).slerp(held.quat, fs);
+        shell.scale.setScalar(lerp(lerp(S_SCALE, SZ(t) * (1 + 0.1 * lz), live), held.scale, fs));
+        // it shoves the folded boards on its way about, inside and on the way out
+        keepShell(!staticPose && t < 1.0 ? 0.8 : 0);
 
-        // ribs flick up from the centre outwards, each in a three-frame cut, no overshoot
         for (let i = 0; i < NRIB; i++) {
           const th = ribTh[i];
           spiral(th, C); frame(th, T, N);
-          const e = Math.exp(B_RATE * th), rr = K_TUBE * e * 1.0;
-          const order = (NRIB - 1 - i) / NRIB;
-          const g = lerp(1, lerp(0.55, 1.12, M.snap(t, 0.6 + order * 0.8, 0.06, 3)), live);
+          const e = Math.exp(B_RATE * th), rr = K_TUBE * e;
+          const g = lerp(lerp(1, RIB[i](t), live), 1, fs);
           m4.makeBasis(N, Bz, T);
-          m4.scale(sc.set(rr * Math.max(1e-4, g), rr * FLAT * Math.max(1e-4, g), rr));
+          m4.scale(sc.set(rr * g, rr * FLAT * g, rr));
           m4.setPosition(C);
           ribs.setMatrixAt(i, m4);
           if (i % 2 === 0) {
-            const sg = lerp(0.45, M.snap(t, 1.0 + order * 0.6, 0.05, 2), live);
-            const len = rr * 1.1 * Math.max(1e-4, sg);
+            const sg = lerp(lerp(0.45, SPN[i](t), live), 0.45, fs);
             tmp.copy(C).addScaledVector(N, rr * 0.92);
             m4.makeBasis(T, N, Bz);
-            m4.scale(sc.set(rr * 0.9, len, rr * 0.9));
+            m4.scale(sc.set(rr * 0.9, rr * 1.1 * sg, rr * 0.9));
             m4.setPosition(tmp);
             spines.setMatrixAt(i / 2, m4);
           }
         }
         ribs.instanceMatrix.needsUpdate = true; spines.instanceMatrix.needsUpdate = true;
 
-        // the animal: arms unroll from the aperture, curl and wave
-        const body = live * BODY(t);
+        // the arms: unroll from a tight coil, then each does its own job, the tip trailing the root
+        const bodyAll = live * (1 - fs) * BODY(t);
         for (let a = 0; a < ARMS; a++) {
-          const A = armInfo[a];
+          const A = armInfo[a], job = JOBS[a];
+          const out = BODY(t - ORDER[a] * (t < 2.5 ? 0.06 : 0.03));
+          const body = live * (1 - fs) * M.ease.smooth(Math.min(out, 1));
+          // snatched in, every other arm whips into a coil as it goes; the rest pull straight in
+          const whip = t > SNATCH && a % 2 ? 1 + 1.6 * (1 - out) : 1;
           if (body <= 0.001) {
             for (let i = 0; i < A_ROWS; i++) AP[i].copy(C0).addScaledVector(T0, -0.08 - i * 1e-3);
             AR.fill(1e-4);
             arms.set(a, AP, AR, Bz);
+            armProbe[a] = PICK.map((i) => probeOf(AP[i], 1e-4));
             continue;
           }
-          const ca = Math.cos(A.ang), sa = Math.sin(A.ang);
+          const ph = A.ph, w = (x) => Math.sin(x);
+          let ang0 = A.ang, len = A.len, curl = A.curl * (2.2 - 1.2 * body) * whip, flap = 0;
+          if (job === 'sweep') ang0 += 0.22 * w(TAU * t / 1.3 + ph) * body;
+                    const ca = Math.cos(ang0), sa = Math.sin(ang0);
+          side.copy(N0).multiplyScalar(-sa).addScaledVector(Bz, ca);
           tmp.copy(C0).addScaledVector(N0, ca * K_TUBE * 0.45).add(tmp2.set(0, 0, sa * K_TUBE * 0.45 * FLAT)).addScaledVector(T0, -0.04);
-          const seg = (A.len * body) / (A_ROWS - 1);
-          let ang = 0;
+          const seg0 = (len * body) / (A_ROWS - 1);
           for (let i = 0; i < A_ROWS; i++) {
             const f = i / (A_ROWS - 1);
             if (i > 0) {
-              const ta = M.onGrid(t, 2 + (a % 2), a) - M.lead(f, 0.22, 'tip', a);
-              ang = A.curl * f * f * (0.6 + 0.4 * Math.sin(ta * A.sp + A.ph)) * body;
-              // grow out along the aperture direction, splaying and curling in the plane of its root
+              // a slow wave down every arm (the tip a beat behind the root), and the arm's own job on top
+              // (phase lags here put the tip about four frames behind the thick of the arm)
+              const wp = 4.5 / A.sp, ta = TAU * t / wp + ph - f * 0.42 * 1.6 / wp;
+              let c = curl * f * f * (0.75 + 0.25 * w(ta));
+              if (job === 'coil') c *= 1 + 0.45 * w(TAU * t / 1.1 + ph - f * 0.62);
+              if (job === 'flap') flap = 0.8 * f * f * w(TAU * t * 1.6 + ph - f * 1.08) * body;
+              else if (job === 'sweep') flap = -0.25 * f * f * w(TAU * t / 1.3 + ph - f * 0.55) * body;
+              else flap = 0.1 * f * w(ta);
+              const seg = job === 'reach' ? seg0 * (1 + 0.3 * w(TAU * t / 0.9 + ph - f * 0.75)) : seg0;
+              const ang = c * body;
               dir.copy(T0).multiplyScalar(Math.cos(ang)).addScaledVector(N0, ca * Math.sin(ang)).add(tmp2.set(0, 0, sa * Math.sin(ang)));
-              dir.addScaledVector(N0, ca * 0.5).add(tmp2.set(0, 0, sa * 0.5)).normalize();
+              dir.addScaledVector(N0, ca * 0.7).add(tmp2.set(0, 0, sa * 0.7)).addScaledVector(side, flap).normalize();
               tmp.addScaledVector(dir, seg);
             }
             AP[i].copy(tmp);
             AR[i] = (0.1 * (1 - 0.8 * f) + 0.008) * (0.4 + 0.6 * body);
           }
           arms.set(a, AP, AR, Bz);
+          armProbe[a] = PICK.map((i) => probeOf(AP[i], AR[i] * shell.scale.x));
         }
         arms.done();
-        if (body > 0.001) {
-          m4.makeBasis(N0, Bz, T0); m4.scale(sc.set(K_TUBE * 0.85, K_TUBE * FLAT * 0.85, K_TUBE * (0.4 + 0.5 * body)));
-          m4.setPosition(tmp.copy(C0).addScaledVector(T0, -0.06 + 0.05 * body));
+        if (bodyAll > 0.001) {
+          m4.makeBasis(N0, Bz, T0); m4.scale(sc.set(K_TUBE * 0.85, K_TUBE * FLAT * 0.85, K_TUBE * (0.4 + 0.5 * bodyAll)));
+          m4.setPosition(tmp.copy(C0).addScaledVector(T0, -0.06 + 0.05 * bodyAll));
           soft.matrix.copy(m4); soft.matrix.decompose(soft.position, soft.quaternion, soft.scale);
         } else { soft.position.copy(C0).addScaledVector(T0, -0.15); soft.scale.setScalar(1e-4); }
 
-        // the eye opens once the arms are out and follows the viewer
-        const eo = woke.on ? 0.6 * woke.wake : live * EYE(t);
-        eye.position.copy(EYE_AT);
-        eye.scale.setScalar(Math.max(1e-4, lerp(0.5, 1.5, eo)) * (eo > 0 ? 1 : 0.6));
-        if (eo <= 0.001) eye.position.copy(C0).addScaledVector(T0, -0.12);
+        // the eye: opens once the arms are out, watches the viewer, and the pointer when there is one
+        let eo = woke.on ? 0.6 * woke.wake : live * EYE(t);
+        eo = lerp(eo, held.eo, fs);
+        eyeState.eo = eo;
+        eye.position.copy(HIDE).lerp(EYE_AT, M.ease.smooth(eo / 0.15));
+        eye.scale.setScalar(lerp(0.3, 1.5, eo));
         let blink = 0;
-        for (const b of BLINKS) blink = Math.max(blink, M.snap(t, b, 0.05, 2) * (1 - M.snap(t, b + 0.1, 0.05, 2)));
-        const open = eo * (1 - blink);
-        // aim the eye at the viewer, through the shell's transform
-        root.updateMatrixWorld(true);
-        inv.copy(shell.matrixWorld).invert();
-        tmp.copy(VIEW);
-        if (woke.on) tmp.set(Math.sin(woke.yaw) * 8, 0.3 + Math.sin(woke.pitch) * 8, Math.cos(woke.yaw) * 8);
-        else tmp.x += M.fixate(t, 8) * 0.25, tmp.y += M.fixate(t, 9) * 0.2;
-        root.localToWorld(tmp);
-        tmp.applyMatrix4(inv).sub(EYE_AT).normalize();
+        for (const b of BLINKS) blink = Math.max(blink, Math.sin(Math.PI * clamp01((t - b) / 0.16)));
+        const open = eo * (1 - blink * live);
+        eyeRoot.copy(eye.position).applyMatrix4(mS);
+        if (woke.on) tmp.set(Math.sin(woke.yaw) * Math.cos(woke.pitch), Math.sin(woke.pitch), Math.cos(woke.yaw) * Math.cos(woke.pitch)).multiplyScalar(8).add(eyeRoot);
+        else {
+          tmp.copy(VIEW); tmp.x += M.fixate(t, 8) * 0.25; tmp.y += M.fixate(t, 9) * 0.2;
+          const oy = Math.atan2(tmp.x - eyeRoot.x, tmp.z - eyeRoot.z), op2 = Math.atan2(tmp.y - eyeRoot.y, Math.hypot(tmp.x - eyeRoot.x, tmp.z - eyeRoot.z));
+          const [py, pp, pw] = pointerAim(s, t, oy, op2);
+          const ww = pw * live * 0.85, gy = lerp(oy, py, ww), gp = lerp(op2, pp, ww);
+          tmp.set(Math.sin(gy) * Math.cos(gp), Math.sin(gp), Math.cos(gy) * Math.cos(gp)).multiplyScalar(8).add(eyeRoot);
+        }
+        invS.copy(mS).invert();
+        tmp.applyMatrix4(invS).sub(eye.position).normalize();
         q.setFromUnitVectors(Bz, tmp);
-        look.quaternion.identity().slerp(q, eo);
-        const lidA = lerp(0, 1.25, open);
+        look.quaternion.identity().slerp(q, eo).slerp(held.lookQ, fs);
+        const lidA = lerp(lerp(0, 1.25, open), held.lidA, fs);
         lidTop.quaternion.copy(look.quaternion).multiply(qa.setFromEuler(eu.set(-lidA, 0, 0)));
         lidBot.quaternion.copy(look.quaternion).multiply(qa.setFromEuler(eu.set(Math.PI + lidA, 0, 0)));
 
-        if (!woke.on && s.phase !== 'static') cues(t);
-        prevT = s.phase === 'static' ? -1 : t;
+        if (staticPose) { hold(lidA); heard.t = -1; return; }
+        if (!woke.on && t > heard.t && fs < 0.9) cues(t);
+        heard.t = t;
 
         function cues(t) {
-          const at = shell.position;
-          if (passed(0.18)) kit.cue('tick', { p: at, strength: 0.35, bulk: 0.25 });
-          if (passed(BUMP_T)) {
-            kit.cue('thud', { p: at, strength: 0.45, bulk: 0.3 });
-            if (kit.interior) { const j = kit.interior.prop('jars'); kit.interior.touch(j ? j.p : at, 0.9, 0.1); }
+          const at = shell.position, big = shell.scale.x / L_SCALE;
+          if (crossed(KNOCK_L - 0.03)) say(t, 'thud', { p: at, strength: 0.4, bulk: 0.25 });
+          if (crossed(KNOCK_J - 0.03)) {
+            say(t, 'thud', { p: at, strength: 0.5, bulk: 0.3 });
+            if (kit.interior) { const j = kit.interior.prop?.('jars'); kit.interior.touch(j ? j.p : at, 0.9, 0.1); }
           }
-          if (passed(0.9)) kit.cue('snap', { p: at, strength: 0.6, bulk: 0.6 });
-          for (let i = 0; i < NRIB; i += 6) if (passed(0.6 + ((NRIB - 1 - i) / NRIB) * 0.8)) kit.cue('tick', { p: at, strength: 0.3, bulk: 0.15 });
-          if (passed(1.56)) kit.cue('wet', { p: at, strength: 0.4, bulk: 0.3 });
-          if (passed(3.62)) kit.cue('snap', { p: at, strength: 0.7, bulk: 0.6 });
-          if (passed(4.15)) kit.cue('thud', { p: at, strength: 0.5, bulk: 0.4 });
+          if (crossed(0.46)) say(t, 'scrape', { p: at, strength: 0.4, bulk: 0.4 });
+          if (crossed(0.5)) say(t, 'tick', { p: at, strength: 0.35, bulk: 0.2 }, true);
+          if (crossed(SPIN_CUT)) say(t, 'snap', { p: at, strength: 0.6, bulk: 0.6 });
+          for (let i = 0; i < NRIB; i += 12) if (crossed(0.62 + ((NRIB - 1 - i) / NRIB) * 0.7 + 0.04)) say(t, 'tick', { p: at, strength: 0.3, bulk: 0.15 }, true);
+          if (crossed(1.0)) say(t, 'wet', { p: at, strength: 0.45, bulk: 0.4 });
+          if (crossed(1.42)) say(t, 'wet', { p: at, strength: 0.7, bulk: 0.35 });
+          if (crossed(3.16)) say(t, 'tick', { p: at, strength: 0.4, bulk: 0.2 });
+          if (crossed(LURCH)) { say(t, 'snap', { p: at, strength: 0.75, bulk: 0.7 }); say(t, 'wet', { p: at, strength: 0.85, bulk: 0.6 }); }
+          if (crossed(SNATCH + 0.11)) say(t, 'wet', { p: at, strength: 0.6, bulk: 0.4 });
+          if (crossed(3.49)) say(t, 'wet', { p: at, strength: 0.5, bulk: 0.3 }, true);
+          if (crossed(3.57)) say(t, 'scrape', { p: at, strength: 0.45, bulk: 0.4 });
+          if (crossed(YANK)) say(t, 'snap', { p: at, strength: 0.75, bulk: 0.6 * big });
+          if (crossed(HOME - 0.02)) say(t, 'thud', { p: at, strength: 0.55, bulk: 0.4 });
+          if (crossed(4.12)) say(t, 'tick', { p: at, strength: 0.3, bulk: 0.2 }, true);
+          if (crossed(4.26)) say(t, 'tick', { p: at, strength: 0.2, bulk: 0.15 }, true);
         }
       },
       look(s) {
-        const g = eyeAim.update(Math.max(-0.7, Math.min(0.7, s.pointer.x * 0.8)), Math.max(-0.5, Math.min(0.5, s.pointer.y * 0.8)), s);
+        // at the pointer, from where the eye sits in the static shell (the last pose drawn)
+        const p = s.pointer, dx = p.x - eyeRoot.x, dy = p.y - eyeRoot.y, dz = Math.max(0.3, p.z + 0.6 - eyeRoot.z);
+        const g = eyeAim.update(Math.max(-0.8, Math.min(0.8, Math.atan2(dx, dz))), Math.max(-0.6, Math.min(0.6, Math.atan2(dy, Math.hypot(dx, dz)))), s);
         woke.on = true; woke.wake = s.wake; woke.yaw = g.yaw; woke.pitch = g.pitch;
         try { self.update({ phase: 'static', settle: 1, t: 0 }); } finally { woke.on = false; }
       },
