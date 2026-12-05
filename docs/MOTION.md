@@ -418,3 +418,13 @@ calendar on that door.
   the arms at 2.7 to 3.45 s), then the root web, Gutfreund's bend-front reach (T 0.8 to 1.6 s, front
   width 0.15 to 0.25) as one move in the repertoire, and the before and after videos. Clip and wake 0
   hits, static pose unchanged (max difference 0).
+- 2026-12-05, round 3, day 1 (42c2cad, `iter-29`): 21 of 25. Neighbouring arms are eased apart in the
+  face's plane before the tubes are built (`separate`), sweeps lean away from the way an arm curls, and
+  yanks are smaller. V2 now passes (sweeps no longer shared). Still failing: S12 (4 of 7 limbs show the
+  thick end lagging; the base-to-tip bend wave pulls the other way, which the skill asks for, so S12
+  may want rewording to "a travelling lag either way"), S17 3.1% (tentacles 4 and 5, frames 230 to 244,
+  not cured by the separation, so look at the inner points or the depth), S19 13 snaps (the five lip
+  flops, the jump, the shove and six more), S22 7 of 13 snaps cued. The analyser's report now carries
+  `crossPairs`, the frames each pair crosses. Days 2 and 3 are not started under round 3; day 2's brief
+  is the skill's "The bubbling mass" (surges and stalls, not a ramp) and a volume-over-time measure
+  that fails a straight ramp.
