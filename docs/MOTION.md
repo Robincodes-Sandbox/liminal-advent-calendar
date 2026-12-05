@@ -493,3 +493,26 @@ calendar on that door.
   and each eye lags the skin under it (`dragOf`, a critically damped look back over half a second,
   so it is still a pure function of the clock). Clip and wake 0 hits, wake max difference 0, contact
   errors 0. Day 2 alone: about 20k tris and 7 draws at most, update mean 0.9 ms, p95 1.2 ms.
+- 2026-12-05, round 3, day 3 (`tools/motion/out/day03/r3-iter-10`, video beside it): 25 of 25, from 17 of
+  25 (`r3-before`). Rebuilt to the round 3 brief. Each stalk's outer length is drawn by integrating its
+  curvature from the bud on smooth time, every point late by its thickness (LAG 0.08 s after the
+  freeze, so the dead stop holds whole): a curl rolling in from the tip and split by a per-stalk twist
+  between the stalk's own plane and sideways, two bend waves, a damped flap, a temporary elbow and the
+  tip's own clock. Each stalk keys through the same eight actions as day 1 on a Catmull-Rom spline,
+  neighbours offset, with alternating start delays so they unroll in two waves; hinge-side stalks catch
+  on the folded boards and are dragged. A screen-space wedge pass eases each stalk into its own angular
+  slice round the bud as the camera sees it (so they fan rather than cross), then `kit.keepOut` runs
+  again on the points and on the midpoints between them, since the easing can swing a stalk back into
+  the boards and a chord round a board's edge cuts the corner. The roots stay within the analyser's
+  joint distance of each other (a ring of 0.02, 0.015 for stalk 1), so stalks are scored as joined at
+  the bud; before that they were scored along their whole length and S18 failed at 15%. Petals are
+  modelled leaves (midrib, five lateral veins, a keel at the base, cupped and rolled back at the tip),
+  one merged mesh per ring, opened on staggered springs with the curl leading the hinge, breathing from
+  t = 0 and flinching when the nearest stalk is yanked. The stalks and the stem's thorns are one merged
+  mesh; a thorn against the boards folds flat. The eyes are the shared `makeEye` (slit pupil, detail 1
+  for stalk 1 with its membrane, 0.5 for the rest). The one tilt (3.3 s) and the wake are as before.
+  Numbers: J1 0.23, J2 0.4, J3 2.1%, S18 4.9%, S19 5 snaps, S22 4 of 5 cued, V1 5.4 a second with six
+  kinds, V2 33% (margin thin: re-run after any change), V3 0.05. Clip and wake 0 hits, wake max
+  difference 1.25e-6, contact errors 0 (picture 23, chair 16 answered). Day 3 alone: 27 draws and about
+  71k tris open; no allocation in update. `safeProbe` in day03 covers `rr` being undefined in eye.js's
+  lids probe at 864b9a7 (fixed in the eye agent's working copy); it can go once that lands.
