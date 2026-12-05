@@ -230,7 +230,9 @@ export function makeEngine(ctx, { seed = 7, bank = {}, mix = {} } = {}) {
   }
 
   function thunder(at, k, pan) {
-    if (!play('thunder', at, { gain: dB(-3) * (0.5 + 0.5 * k), pan: pan * 0.6, lp: 320, send: 0 })) {
+    // a sub swell under the roll, arriving a little first: felt more than heard
+    play('sub-rumble', at - 0.4, { gain: dB(-12) * (0.5 + 0.5 * k), pan: pan * 0.3, lp: 140, send: 0, rate: pickR(0.85, 1) });
+    if (!play('thunder', at, { gain: dB(-7) * (0.5 + 0.5 * k), pan: pan * 0.6, lp: 320, send: 0 })) {
       // no recording yet: a slow swell of filtered noise
       const s = ctx.createBufferSource(); s.buffer = noise(ctx, 6, true, rand);
       const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 70;
