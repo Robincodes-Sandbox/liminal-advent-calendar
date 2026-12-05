@@ -20,7 +20,7 @@
 import * as THREE from 'three/webgpu';
 import {
   float, vec2, vec3, vec4, color, uniform, mix, smoothstep, clamp, abs, min, max, fract, floor, sin, cos,
-  length, normalize, dot, cross, exp, sign, atan, select, mx_noise_float, hash, time, fwidth,
+  length, normalize, dot, cross, exp, sign, atan, select, mx_noise_float, hash, time, fwidth, step,
   positionLocal, normalLocal, positionWorld, positionView, cameraPosition, cameraNear, cameraFar,
   viewZToPerspectiveDepth, normalViewGeometry, faceDirection, mrt, packNormalToRGB,
 } from 'three/tsl';
@@ -494,27 +494,35 @@ const BEYOND = {
       // rust on iron, and at each join a raised rib whose front edge catches the light
       const st = vec2(across, along);
       const b = noise(vec3(st.mul(2.1), seg.mul(1.7))).add(noise(vec3(st.mul(6.5), seg)).mul(0.35));
-      let col = mix(mix(color('#5A514A'), RUST_DEEP, crisp(0.05, b)), RUST, crisp(0.5, b).mul(0.7));
+      // cold grey iron, rust only in patches
+      let col = mix(mix(color('#5C646B'), color('#3A3634'), crisp(0.05, b)), RUST, crisp(0.62, b).mul(0.45));
       col = mix(col, IRON_DARK, crisp(0.93, f));
-      col = mix(col, RUST_PALE, crisp(0.93, f).sub(crisp(0.955, f)).mul(0.7));
+      col = mix(col, color('#9AA6AE'), crisp(0.93, f).sub(crisp(0.955, f)).mul(0.8));
       const wet = side.oneMinus().mul(Hp.y.lessThan(0).select(1, 0));
-      col = mix(col, col.mul(0.5), wet);
-      // each box has a bulb hanging near its ceiling; they go out in a slow wave down the line
+      col = mix(col, col.mul(0.45), wet);
+      // each box has a tube light at its ceiling. Every 17 s the lamps go out one by one from far
+      // down the line towards the viewer, each with a stutter first, a box every third of a second;
+      // the dark stays about four seconds and they come back all together.
       const lampOf = (sg) => {
-        const wave = smoothstep(0.0, 0.1, fract(time.mul(0.031).sub(sg.mul(0.083))));
-        const dead = hash(sg.add(17)).greaterThan(0.8).select(0.04, 1);
-        const flick = sin(time.mul(hash(sg.add(3)).mul(30).add(9))).mul(0.07).add(0.93);
-        return wave.mul(dead).mul(flick);
+        const ph = fract(time.div(17)).sub(0.42).add(sg.mul(0.02));
+        const out = smoothstep(0.0, 0.006, ph).mul(smoothstep(0.0, 0.006, float(0.24).sub(ph.sub(sg.mul(0.02)))));
+        const stutter = smoothstep(-0.03, -0.004, ph).mul(smoothstep(0.004, -0.004, ph)).mul(step(0.5, fract(time.mul(23).add(hash(sg.add(5))))));
+        const dead = hash(sg.add(17)).greaterThan(0.86).select(0.03, 1);
+        const flick = sin(time.mul(hash(sg.add(3)).mul(30).add(9))).mul(0.04).add(0.96);
+        return float(1).sub(out).sub(stutter.mul(0.85)).max(0).mul(dead).mul(flick);
       };
       const bulbAt = (sg) => vec3(0, yb, float(zb).sub(sg.add(0.5).mul(L)));
-      const fallTo = (p) => float(1).div(float(1).add(length(Hp.sub(p)).div(0.7).pow(2)));
+      const fallTo = (p) => float(1).div(float(1).add(length(Hp.sub(p)).div(0.75).pow(2)));
       const light = fallTo(bulbAt(seg)).mul(lampOf(seg)).add(fallTo(bulbAt(seg.add(1))).mul(lampOf(seg.add(1))))
-        .add(fallTo(bulbAt(seg.sub(1))).mul(lampOf(seg.sub(1))).mul(seg.greaterThan(0).select(1, 0))).mul(3.2).add(0.04);
-      const base = ctx.lamp.mul(0.35).add(0.65);
+        .add(fallTo(bulbAt(seg.sub(1))).mul(lampOf(seg.sub(1))).mul(seg.greaterThan(0).select(1, 0))).mul(4.2).add(0.03);
+      const base = ctx.lamp.mul(0.3).add(0.7);
       const Rn = D.normalize();
       const dist = t.mul(length(D));
-      const fogAt = (z) => exp(float(zb).sub(z).max(0).mul(-0.04));
-      let lit = col.mul(ctx.lampColour.mul(base).mul(light)).mul(fogAt(Hp.z));
+      // a cold blue-grey haze that thickens down the line, so the far boxes sink into it
+      const fogAt = (z) => exp(float(zb).sub(z).max(0).mul(-0.06));
+      const TUBE = color('#CFE2EC');
+      let lit = col.mul(TUBE.mul(base).mul(light)).mul(fogAt(Hp.z));
+      lit = lit.add(color('#1B2A33').mul(float(1).sub(fogAt(Hp.z))).mul(base));
       // the bulbs themselves: the one nearest where the ray passes their line, and its neighbours
       const tl = C.x.mul(Rn.x).add(C.y.sub(yb).mul(Rn.y)).negate().div(Rn.x.mul(Rn.x).add(Rn.y.mul(Rn.y)).max(1e-8));
       const zl = C.z.add(Rn.z.mul(tl));
@@ -526,7 +534,7 @@ const BEYOND = {
         return g.mul(lampOf(sg)).mul(tp.lessThan(dist).select(1, 0)).mul(sg.greaterThanEqual(0).select(1, 0)).mul(fogAt(p.z));
       };
       const glow = glowOf(i0).add(glowOf(i0.sub(1))).add(glowOf(i0.add(1)));
-      lit = lit.add(color('#F1C77A').mul(glow).mul(base));
+      lit = lit.add(color('#E4F2FA').mul(glow).mul(base));
       // at the end of the light, two small points, a hand apart: something down there looking back
       const E = vec3(0, hh * -0.25, float(zb).sub(eyesAt * L));
       const eye = (o) => { const v = E.add(vec3(o, 0, 0)).sub(C); const te = dot(v, Rn); return smoothstep(0.035, 0.015, length(v.sub(Rn.mul(te)))).mul(te.lessThan(dist).select(1, 0)); };

@@ -6,7 +6,7 @@ import { chromium } from '/Users/robin/Projects/node_modules/playwright/index.mj
 const [, , daysArg, out, waitArg = '6000', yawArg = ''] = process.argv;
 const days = daysArg.split(',').map(Number);
 const b = await chromium.launch({ headless: true, args: ['--enable-unsafe-webgpu', '--enable-gpu', '--use-angle=metal', '--ignore-gpu-blocklist'] });
-const p = await b.newPage({ viewport: { width: 1440, height: 900 } });
+const p = await b.newPage({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2 });
 const errs = []; p.on('console', (m) => { if (m.type() === 'error' || m.type() === 'warning') errs.push(m.type() + ': ' + m.text().slice(0, 300)); });
 p.on('pageerror', (e) => errs.push('pageerror: ' + e.message.slice(0, 300)));
 await p.goto('https://liminal-advent-calendar.projects.localhost/?reset&all&still');
