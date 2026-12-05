@@ -405,6 +405,30 @@ const PROPS = {
     pivot.add(frame, pic);
     return addProp(ctx, 'picture', pivot, new THREE.Vector3(x, y, zb + 0.02), Math.max(w, h) * 1.3, swing(pivot, 'z', 14, 0.8, 1.6));
   },
+
+  /** An iron ring on a plate bolted to the floor, the kind a beast is tied to. It lies flat; pulled, it
+   * jerks up and rattles back down on its staple. */
+  ring(ctx, { x = -0.2, z = 0.9, r = 0.03 } = {}) {
+    const { W, H, zb, zf } = ctx;
+    const xx = W * x, zz = zf + (zb - zf) * z;
+    const mat = ironMat(ctx, 9);
+    const plate = new THREE.Mesh(new THREE.CylinderGeometry(r * 1.2, r * 1.3, 0.008, 10), mat);
+    plate.position.set(xx, -H / 2 + 0.004, zz);
+    const staple = new THREE.Mesh(new THREE.TorusGeometry(r * 0.35, r * 0.12, 6, 10, Math.PI), mat);
+    staple.position.set(xx, -H / 2 + 0.008, zz);
+    const pivot = new THREE.Group();
+    pivot.position.set(xx, -H / 2 + 0.012, zz);
+    pivot.rotation.x = -1.45;
+    const loop = new THREE.Mesh(new THREE.TorusGeometry(r, r * 0.16, 8, 20), mat);
+    loop.position.y = r;
+    pivot.add(loop);
+    for (const m of [plate, staple, loop]) { m.castShadow = true; m.receiveShadow = true; }
+    ctx.w.add(plate, staple);
+    const prop = addProp(ctx, 'ring', pivot, new THREE.Vector3(xx, -H / 2 + 0.014, zz + r), r * 3, swing(pivot, 'x', 26, 8, 0));
+    // always lifted, never pushed into the floor; heavily damped so it drops back without bouncing through
+    prop.onTouch = (p, k) => { prop.spring.v += 9 * k; };
+    return prop;
+  },
 };
 
 /* ---------------------------------------------------------------- beyond
@@ -732,7 +756,7 @@ export const INTERIORS = {
   6: { kind: 'plain', spec: 'sky below' },
   7: { kind: 'dressed', surface: ['paint', { lowHex: '#5A4A3C', highHex: '#B2AA93', seed: 7 }], props: [] },
   8: { kind: 'beyond', space: ['cavern', {}] },
-  9: { kind: 'dressed', surface: ['planks', { woodHex: '#3F3830', seed: 9, board: 0.14 }], props: [] },
+  9: { kind: 'dressed', surface: ['planks', { woodHex: '#3F3830', seed: 9, board: 0.14 }], props: [['ring', { x: -0.2, z: 0.9 }]] },
   10: { kind: 'plain', spec: 'open sea' },
   11: { kind: 'dressed', surface: ['plaster', { baseHex: '#8F8A7A', dampHex: '#4C5048', seed: 11 }], props: [] },
   12: { kind: 'dressed', surface: ['wallpaper', { paperHex: '#6E5F58', motifHex: '#94857A', seed: 12, pitch: 0.08 }], props: [] },
