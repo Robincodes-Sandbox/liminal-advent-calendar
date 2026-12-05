@@ -16,6 +16,7 @@ const COLS = 48;          // round the bell
 const PROWS = 18;         // apex to margin, per surface
 const PU = [0.8, 1.5, 2.15];  // the three contractions
 const YANK_AT = 3.45;     // the tie goes taut
+const HOLD = 0.42;        // everything stops dead after the yank, then it strains
 const PRESENT = 4.6;
 
 /* Several tubes in one geometry (one draw call), each swept through given points with a radius
@@ -68,6 +69,7 @@ function tubes(kit, material, { count, segments, radial }) {
 export default {
   name: 'The bell',
   presentFor: PRESENT,
+  replayFrom: 0,
 
   build(kit) {
     const { THREE, PALETTE, ease, smooth, clamp01, lerp, cavity } = kit;
@@ -164,13 +166,18 @@ export default {
     /* ---- The performance as pure functions of t ---- */
     const Q = [V(0.12, floorY + 0.02, -0.7), V(0.12, -0.2, -0.42), V(0.1, 0.0, 0.1), V(0.2, 0.5, 0.78), V(0.25, 0.7, 0.98)];
     const Q5 = Q[4].clone().add(V(-0.02, -0.06, -0.08)), Q6 = Q5.clone().add(V(0.02, 0.02, 0.04));
-    const axis = (k) => M.track([[0, Q[0][k]], [PU[0], Q[0][k]], [PU[0] + 0.42, Q[1][k], 'lunge'], [PU[1], Q[1][k]], [PU[1] + 0.42, Q[2][k], 'lunge'],
-      [PU[2], Q[2][k]], [PU[2] + 0.5, Q[3][k], 'lunge'], [YANK_AT, Q[4][k], 'creep'], [YANK_AT + 0.1, Q5[k], 'snap'], [PRESENT, Q6[k], 'creep']]);
+    // between contractions it drifts on a little way, so it is never quite still
+    const Qd = [Q[1].clone().lerp(Q[2], 0.1), Q[2].clone().lerp(Q[3], 0.08)], Q0d = Q[0].clone().add(V(0.01, 0.015, 0.03));
+    const YS = YANK_AT + 0.034;
+    const axis = (k) => M.track([[0, Q[0][k]], [PU[0], Q0d[k], 'creep'], [PU[0] + 0.42, Q[1][k], 'lunge'], [PU[1], Qd[0][k], 'creep'], [PU[1] + 0.42, Q[2][k], 'lunge'],
+      [PU[2], Qd[1][k], 'creep'], [PU[2] + 0.5, Q[3][k], 'lunge'], [YANK_AT, Q[4][k], 'creep'], [YS, Q5[k], 'snap'], [YS + HOLD, Q5[k]], [PRESENT, Q6[k], 'creep']]);
     const PX = axis('x'), PY = axis('y'), PZ = axis('z');
-    const RX = M.track([[0, 0.05], [PU[0], 0.05], [PU[0] + 0.42, 0.18, 'lunge'], [PU[1], 0.18], [PU[1] + 0.42, 0.3, 'lunge'], [PU[2], 0.3],
-      [PU[2] + 0.5, -0.12, 'lunge'], [YANK_AT, -0.18, 'creep'], [YANK_AT + 0.1, 0.16, 'snap'], [PRESENT, 0.2, 'creep']]);
-    const RZ = M.track([[0, 0], [PU[2], 0], [PU[2] + 0.5, 0.06, 'lunge'], [YANK_AT, 0.08], [YANK_AT + 0.1, -0.4, 'snap'], [PRESENT, -0.47, 'creep']]);
-    const GROW = M.track([[PU[2], 0], [PU[2] + 0.5, 1, 'step6']]);
+    const RX = M.track([[0, 0.05], [PU[0], 0.08, 'creep'], [PU[0] + 0.42, 0.18, 'lunge'], [PU[1], 0.21, 'creep'], [PU[1] + 0.42, 0.3, 'lunge'], [PU[2], 0.26, 'creep'],
+      [PU[2] + 0.5, -0.12, 'lunge'], [YANK_AT, -0.18, 'creep'], [YS, 0.16, 'snap'], [YS + HOLD, 0.16], [PRESENT, 0.2, 'creep']]);
+    const RZ = M.track([[0, 0], [PU[2], 0], [PU[2] + 0.5, 0.06, 'lunge'], [YANK_AT, 0.08], [YS, -0.4, 'snap'], [YS + HOLD, -0.4], [PRESENT, -0.47, 'creep']]);
+    const GROW = M.track([[PU[2], 0], [PU[2] + 0.5, 1, 'lunge']]);
+    /** A clock that stops for the hold after the yank: the sway, the glances and the strain run on it. */
+    const still = (t) => t - clamp01((t - YS) / HOLD) * HOLD;
     /** The squeeze: arrives at full force, holds a moment, lets go evenly. A spasm when it is pulled up. */
     const squeeze = (t) => {
       let c = 0;
@@ -179,8 +186,8 @@ export default {
         if (x < 0) continue;
         c = Math.max(c, x < 0.07 ? M.ease.lunge(x / 0.07) : x < 0.15 ? 1 : 1 - clamp01((x - 0.15) / 0.55));
       }
-      const y = t - YANK_AT;
-      if (y >= 0) c = Math.max(c, 0.55 * (y < 0.06 ? 1 : 1 - clamp01((y - 0.06) / 0.4)));
+      const y = t - YS;
+      if (y >= 0) c = Math.max(c, 0.55 * (y < HOLD ? 1 : 1 - clamp01((y - HOLD) / 0.4)));
       return c;
     };
     const eu = new THREE.Euler();
@@ -188,19 +195,19 @@ export default {
       p.set(PX(t), PY(t), PZ(t));
       q.setFromEuler(eu.set(RX(t), 0, RZ(t)));
     }
-    /** The bell's shape at t; the squeeze is on held frames (12 a second), the travel is not. */
+    /** The bell's shape at t: it fills fast and slows, then grows once more as it rises. */
     function shapeAt(t, sh) {
-      const fill = M.steps(t / 0.55, 5), grow = GROW(t);
+      const fill = M.ease.lunge(t / 0.75), grow = GROW(t);
       sh.R = 0.2 + 0.13 * fill + 0.15 * grow;
       sh.H = 0.05 + 0.23 * fill + 0.11 * grow;
-      sh.c = squeeze(M.frames(t, 12));
+      sh.c = squeeze(t);
       sh.wr = 0;
       return sh;
     }
 
     // The tray: the sill a rope passes over, and the ring the tie is fastened to.
     const ANCHOR0 = V(-0.2, floorY + 0.022, -cavity.d + 0.12);
-    const anchor = () => kit.interior?.prop('ring')?.p ?? ANCHOR0;
+    const anchor = () => (kit.interior?.prop ? kit.interior.prop('ring')?.p : null) ?? ANCHOR0;
     const fy = (rad) => floorY + rad + 0.004;
     const stackX = () => (kit.fold ? kit.fold.x1 : -0.35);
 
@@ -330,11 +337,28 @@ export default {
     const retract = [V(0, 0, 0), V(0.1, 0.0, 0.08), V(0.12, -0.28, -0.6)];
     const eyeAim = kit.follow({ hold: 0.35, cut: 0.75, rate: 1.4 });
     const woke = { on: false, wake: 0, at: V(0, 0, 0) };
-    let prevT = -1, prevSqz = 0, tieDrawn = 0, tieLenNow = 0;
+    let ropesAtRest = false, prevRopeT = -1, prevT = -1, prevSqz = 0, tieDrawn = 0, tieLenNow = 0, lastTick = -1, lastScrape = -1, scrapeAcc = 0, lastAimT = -1;
+    const prevYk = new Float32Array(ropes.length), heldOpen = new Float32Array(RIM_EYES), heldLook = new Float32Array(RIM_EYES);
+    const held = { wake: 0, at: V(0, 0, 0) }, aimAt = V(0, 0.3, 8), want = V(0, 0, 0), aimT = V(0, 0, 0), perp = V(0, 0, 0);
+    /** Ticks are kept apart, so a run of them never chatters. */
+    const tick = (t, p, strength, bulk) => { if (t - lastTick < 0.14) return; lastTick = t; kit.cue('tick', { p, strength, bulk }); };
     const prevOpen = new Float32Array(RIM_EYES), prevGl = new Float32Array(RIM_EYES), prevRem = new Float32Array(ropes.length);
     const bellPts = [];
     for (let e = 0; e < 12; e++) bellPts.push({ j: Math.round((e / 12) * COLS) % COLS, phi: 0.98 });
     bellPts.push({ j: 0, phi: 0 });
+
+    // For the motion lab: the bell, three rim eyes, and eight ropes as limbs.
+    const store = ropes.map((rope) => new Float32Array(rope.rows * 4));
+    const eyeStore = new Float32Array(RIM_EYES * 4), bellStore = new Float32Array(3 * 4);
+    const ropeProbe = (n, rows) => () => rows.map((i) => [store[n][i * 4], store[n][i * 4 + 1], store[n][i * 4 + 2], store[n][i * 4 + 3]]);
+    const TR = [0, 6, 12, 18, 24, 29], AR = [0, 5, 10, 15, 21];
+    root.userData.parts = [
+      { name: 'bell', objects: [bellMesh, glows], probe: () => [0, 1, 2].map((i) => [bellStore[i * 4], bellStore[i * 4 + 1], bellStore[i * 4 + 2], bellStore[i * 4 + 3]]) },
+      { name: 'eyes', objects: [sclera, pupils], probe: () => [0, 3, 6].map((e) => [eyeStore[e * 4], eyeStore[e * 4 + 1], eyeStore[e * 4 + 2], eyeStore[e * 4 + 3]]) },
+      ...[0, 3, 8, 11, 14].map((n) => ({ name: 'tendril' + n, group: 'tendrils', objects: [tend], probe: ropeProbe(n, TR) })),
+      { name: 'tie', group: 'tendrils', objects: [tend], probe: ropeProbe(TETHER, TR) },
+      ...[0, 2].map((k) => ({ name: 'arm' + k, group: 'arms', objects: [arms], probe: ropeProbe(TENDRILS + k, AR) })),
+    ];
 
     const self = {
       root,
@@ -342,14 +366,17 @@ export default {
         const isStatic = s.phase === 'static' || s.settle >= 1;
         const sK = isStatic ? 1 : s.settle;
         const t = isStatic ? 0 : Math.min(s.t, PRESENT);
-        const live = 1 - sK;
+        // a replay starts from the held form and blends out of it as it begins to fill
+        const fs = isStatic ? 0 : (s.fromStatic || 0);
+        const live = 1 - Math.max(sK, fs);
+        const tc = still(t);
         const cueing = !isStatic && s.phase === 'present';
         const passed = (at) => cueing && prevT >= 0 && prevT < at && s.t >= at;
 
         // settle: the ropes draw up, the bell backs into the box along the way it came, then deflates
-        const shorten = M.steps(sK / 0.35, 5);
-        const back = M.steps((sK - 0.25) / 0.55, 8);
-        const down = isStatic ? 1 : M.steps((sK - 0.78) / 0.22, 4);
+        const shorten = smooth(0, 0.35, sK);
+        const back = smooth(0.25, 0.8, sK);
+        const down = isStatic ? 1 : Math.max(fs, smooth(0.78, 1, sK));
 
         poseAt(t, bp, bq);
         shapeAt(t, sh);
@@ -367,11 +394,13 @@ export default {
         }
         if (isStatic) { bp.copy(SB); bq.copy(sq); Object.assign(sh, SHAPE0); }
         if (woke.on) sh.H += 0.035 * woke.wake;   // it draws a little breath under the pointer
+        if (isStatic) { held.wake = woke.on ? woke.wake : 0; if (woke.on) held.at.copy(woke.at); }
+        else if (fs > 0) sh.H += 0.035 * held.wake * fs;
 
-        // the yank: a strain on held frames while the tie is taut
-        if (!isStatic && t >= YANK_AT) {
-          const ft = M.frames(t, 12) * 37.1;
-          bp.x += Math.sin(ft) * 0.004 * live; bp.y += Math.cos(ft * 1.3) * 0.004 * live;
+        // the yank: once the hold is over it strains against the tie, a shudder that comes and goes
+        if (!isStatic && t >= YS + HOLD) {
+          const u = t - YS - HOLD, amp = 0.005 * Math.min(1, u * 6) * live;
+          bp.x += Math.sin(u * 31) * Math.sin(u * 4.3 + 1) * amp; bp.y += Math.cos(u * 23) * amp * 0.8;
         }
         bell.position.copy(bp); bell.quaternion.copy(bq);
         // keep the bell's margin, eyes and crown off the walls, the lip and the folded boards: the whole bell
@@ -392,6 +421,10 @@ export default {
         bell.updateMatrix();
         invBell.copy(bell.matrix).invert();
         rebuildBell(sh);
+        for (let i = 0; i < 3; i++) {
+          surf(sh, i ? 0.98 : 0, i === 2 ? COLS / 2 : 0, false, tmp).applyMatrix4(bell.matrix);
+          bellStore[i * 4] = tmp.x; bellStore[i * 4 + 1] = tmp.y; bellStore[i * 4 + 2] = tmp.z; bellStore[i * 4 + 3] = i ? 0.05 : sh.R * 0.5;
+        }
 
         // glows under the dome, breathing out of step with the squeeze
         for (let g = 0; g < 4; g++) {
@@ -405,7 +438,13 @@ export default {
 
         // rim eyes: open one at a time, each snapping onto the viewer; then quick small jumps, and the odd
         // one keeps looking back into the box until the yank snaps it round
-        const target = woke.on ? woke.at : VIEW;
+        // the eyes look where the pointer meets the opening, seen from the front; at the viewer without one
+        if (s.pointerNow) want.subVectors(s.pointerNow, VIEW).multiplyScalar(4 / Math.max(0.5, VIEW.z - s.pointerNow.z)).add(VIEW);
+        else want.copy(VIEW);
+        if (isStatic || lastAimT < 0 || t < lastAimT) aimAt.copy(want);
+        else aimAt.lerp(want, 1 - Math.exp(-(t - lastAimT) * 10));
+        lastAimT = isStatic ? -1 : t;
+        const target = woke.on ? woke.at : fs > 0 && held.wake > 0 ? aimT.copy(aimAt).lerp(held.at, fs) : aimAt;
         for (let e = 0; e < RIM_EYES; e++) {
           const j = eyeJ[e];
           surf(sh, 0.9, j, false, rimLocal);
@@ -414,129 +453,165 @@ export default {
           const order = OPEN_ORDER.indexOf(e), openAt = 0.42 + order * 0.05;
           let open, look;
           if (isStatic) { open = woke.on ? 0.5 * woke.wake * (e === 1 || e === 2 ? 1 : 0.3) : 0; look = woke.on ? woke.wake : 0; }
-          else { open = M.snap(t, openAt, 0.06, 2) * (1 - down); look = M.snap(t, openAt + 0.04, 0.05, 2) * (1 - down); }
+          else {
+            open = M.snap(t, openAt, 0.06, 2) * (1 - down); look = M.snap(t, openAt + 0.04, 0.05, 2) * (1 - down);
+            if (fs > 0) { open = Math.max(open, heldOpen[e] * fs); look = Math.max(look, heldLook[e] * fs); }
+          }
+          if (isStatic) { heldOpen[e] = open; heldLook[e] = look; }
           tmp2.lerp(da, look * 0.9).normalize();
           if (!isStatic) {
-            const odd = e === ODD && t < YANK_AT + 0.1;
-            const gx = M.glance(t, 60 + e, { every: 1.3, jitter: 0.6 }), gy = M.glance(t, 80 + e, { every: 1.3, jitter: 0.6 });
-            const amt = odd ? 0 : 0.12 * smooth(1.0, 1.3, t) * (t > YANK_AT && t < YANK_AT + 0.5 ? 0 : 1);
+            const odd = e === ODD && t < YS;
+            const gx = M.glance(tc, 60 + e, { every: 1.3, jitter: 0.6 }), gy = M.glance(tc, 80 + e, { every: 1.3, jitter: 0.6 });
+            const amt = odd ? 0 : 0.12 * smooth(1.0, 1.3, t);
             tmp2.x += gx * amt; tmp2.y += gy * amt * 0.6;
             if (odd && t > openAt + 0.3) { tmp.copy(anchor()).applyMatrix4(invBell).sub(rimLocal).normalize(); tmp2.copy(tmp); }
             tmp2.normalize();
             if (cueing && prevT >= 0) {
-              if (prevOpen[e] < 0.5 && open >= 0.5) kit.cue('tick', { p: bell.position, strength: 0.18, bulk: 0.04 });
-              if (Math.abs(gx - prevGl[e]) > 0.25 && amt > 0.05) kit.cue('tick', { p: bell.position, strength: 0.08, bulk: 0.02 });
+              if (prevOpen[e] < 0.5 && open >= 0.5 && order % 3 === 0) tick(s.t, bell.position, 0.18, 0.04);
+              if (Math.abs(gx - prevGl[e]) > 0.25 && amt > 0.05 && e % 3 === 0) tick(s.t, bell.position, 0.08, 0.02);
             }
             prevOpen[e] = open; prevGl[e] = gx;
           }
-          const es = 0.04 * lerp(0.6, 1, live + (woke.on ? 0.3 * woke.wake : 0));
+          const es = 0.04 * lerp(0.6, 1, live + (woke.on ? 0.3 * woke.wake : 0.3 * held.wake * fs));
           tmp.copy(rimLocal).addScaledVector(tmp2, es * 0.3);
           qe.setFromUnitVectors(Z, tmp2);
           m4.compose(tmp, qe, sc.set(es, es * lerp(0.25, 1, open), es));
           sclera.setMatrixAt(e, m4);
+          push.copy(tmp).applyMatrix4(bell.matrix);
+          eyeStore[e * 4] = push.x; eyeStore[e * 4 + 1] = push.y; eyeStore[e * 4 + 2] = push.z; eyeStore[e * 4 + 3] = es * open;
           tmp.addScaledVector(tmp2, es * 1.003);
           m4.compose(tmp, qe, sc.set(es * 0.45 * open + 1e-5, es * 0.6 * open + 1e-5, 1));
           pupils.setMatrixAt(e, m4);
         }
         sclera.instanceMatrix.needsUpdate = true; pupils.instanceMatrix.needsUpdate = true;
 
-        // the ropes
+        // the ropes (at rest they lie where they lay: a woken frame only moves the bell and its eyes)
+        const ropesStill = isStatic && ropesAtRest;
+        ropesAtRest = isStatic;
         let scrape = 0;
-        const tf = M.frames(t, 12), ta = M.frames(t, 8);
         const A = anchor();
-        for (let n = 0; n < ropes.length; n++) {
-          const rope = ropes[n], isArm = rope.kind === 'arm', P = isArm ? PB.slice(0, A_ROWS) : PB, R = RB;
-          const rowsN = rope.rows, tie = !isArm && rope.k === TETHER;
-          const L = rope.L * (1 - 0.7 * shorten);
-          rootAt(rope, sh, bell.matrix, Rt);
-          if (down >= 1) {
-            for (let i = 0; i < rowsN; i++) P[i].copy(staticP[n][i]);
-          } else if (tie) {
-            // the tie: from the margin (over the sill when out) to the ring; its slack lies on the floor in an S
-            let m = 0;
-            K[m++].copy(Rt);
-            if (Rt.z >= 0) { sillPoints(Rt, rope.rad); K[m++].copy(C1); K[m++].copy(C2); }
-            else { K[m++].set(Rt.x, fy(rope.rad), Rt.z); }
-            K[m++].copy(A);
-            let len = 0;
-            for (let i = 0; i < m - 1; i++) len += K[i].distanceTo(K[i + 1]);
-            sampleKeys(m, len, P, rowsN);
-            tieLenNow = len;
-            const slack = Math.max(0, tieLen.L - len), lastFloor = m - 2;
-            if (slack > 0) {
-              const amp = Math.min(0.12, Math.sqrt(slack * K[lastFloor].distanceTo(A)) * 0.35);
-              const s0 = len - K[lastFloor].distanceTo(A);
-              for (let i = 0; i < rowsN; i++) {
-                const sAt = (len * i) / (rowsN - 1);
-                if (sAt <= s0) continue;
-                const u = (sAt - s0) / (len - s0);
-                P[i].x += Math.sin(u * Math.PI * 2) * Math.sin(u * Math.PI) * amp;
+        if (!ropesStill) {
+          const tf = tc, ta = tc;
+          const dragDt = t - prevRopeT, dragOn = !isStatic && prevRopeT >= 0 && dragDt > 0 && dragDt < 0.1;
+          prevRopeT = isStatic ? -1 : t;
+          for (let n = 0; n < ropes.length; n++) {
+            const rope = ropes[n], isArm = rope.kind === 'arm', P = isArm ? PB.slice(0, A_ROWS) : PB, R = RB;
+            const rowsN = rope.rows, tie = !isArm && rope.k === TETHER;
+            const L = rope.L * (1 - 0.7 * shorten);
+            rootAt(rope, sh, bell.matrix, Rt);
+            if (down >= 1) {
+              for (let i = 0; i < rowsN; i++) P[i].copy(staticP[n][i]);
+            } else if (tie) {
+              // the tie: from the margin (over the sill when out) to the ring; its slack lies on the floor in an S
+              let m = 0;
+              K[m++].copy(Rt);
+              if (Rt.z >= 0) { sillPoints(Rt, rope.rad); K[m++].copy(C1); K[m++].copy(C2); }
+              else { K[m++].set(Rt.x, fy(rope.rad), Rt.z); }
+              K[m++].copy(A);
+              let len = 0;
+              for (let i = 0; i < m - 1; i++) len += K[i].distanceTo(K[i + 1]);
+              sampleKeys(m, len, P, rowsN);
+              tieLenNow = len;
+              const slack = Math.max(0, tieLen.L - len), lastFloor = m - 2;
+              if (slack > 0) {
+                const amp = Math.min(0.12, Math.sqrt(slack * K[lastFloor].distanceTo(A)) * 0.35);
+                const s0 = len - K[lastFloor].distanceTo(A);
+                for (let i = 0; i < rowsN; i++) {
+                  const sAt = (len * i) / (rowsN - 1);
+                  if (sAt <= s0) continue;
+                  const u = (sAt - s0) / (len - s0);
+                  P[i].x += Math.sin(u * Math.PI * 2) * Math.sin(u * Math.PI) * amp;
+                }
+              } else if (!isStatic) {
+                // taut: it trembles on held frames between the bell and the sill
+                for (let i = 1; i < rowsN - 1; i++) { const u = i / (rowsN - 1); P[i].y += Math.sin(tc * 29 + i * 0.7) * 0.004 * Math.sin(u * Math.PI) * live; }
               }
-            } else if (!isStatic) {
-              // taut: it trembles on held frames between the bell and the sill
-              for (let i = 1; i < rowsN - 1; i++) { const u = i / (rowsN - 1); P[i].y += Math.sin(tf * 41 + i) * 0.004 * Math.sin(u * Math.PI) * live; }
-            }
-          } else {
-            const centre = bell.position;
-            const free = (!isStatic && t >= rope.slipAt) || sK > 0;
-            const m = ropeKeys(Rt, rope, L, centre, free);
-            if (m > 0) {
-              sampleKeys(m, L, P, rowsN);
-              if (cueing && prevT >= 0 && Rt.z >= 0) scrape += Math.abs(prevRem[n] - (L - (Rt.distanceTo(C1) + C1.distanceTo(C2))));
-              if (Rt.z >= 0) prevRem[n] = L - (Rt.distanceTo(C1) + C1.distanceTo(C2));
+              if (down > 0) for (let i = 0; i < rowsN; i++) P[i].lerp(staticP[n][i], down);
             } else {
-              // hanging: straight down from the root, trailing where the bell was a moment ago, on held frames,
-              // tip first; a few are yanked aside now and then by nothing
-              const clock = isArm ? ta : tf;
-              const swing = rope.slipAt < Infinity ? M.snap(t, rope.slipAt, 0.12, 3) : 1;
-              sillPoints(Rt, rope.rad);
-              const yk = rope.yank ? M.yank(t, 300 + n, { every: 1.2, chance: 0.6, hold: 0.25, back: 0.6, from: 2.4 }) * 0.18 : 0;
-              for (let i = 0; i < rowsN; i++) {
-                const f = i / (rowsN - 1), sAt = L * f;
-                const lag = M.lead(1 - f, 0.25, 'tip', n) + f * 0.18;
-                poseAt(Math.max(0, clock - lag), lagP, lagQ);
-                P[i].copy(Rt).add(tmp.set(lagP.x - bp.x, lagP.y - bp.y, lagP.z - bp.z).multiplyScalar(f * 0.8 * (1 - sK)));
-                P[i].y -= sAt;
-                P[i].x += (Math.sin(clock * 1.7 + rope.ph - f * 2) * 0.05 + yk) * f;
-                P[i].z += Math.cos(clock * 1.3 + rope.ph - f * 1.6) * 0.03 * f;
+              const centre = bell.position;
+              const free = (!isStatic && t >= rope.slipAt) || sK > 0;
+              const m = ropeKeys(Rt, rope, L, centre, free);
+              if (m > 0) {
+                sampleKeys(m, L, P, rowsN);
+                // what lies on the floor writhes, the tip first, a little more towards the tip
+                const wa = 0.022 * live * smooth(0, 0.4, t);
+                if (wa > 0) for (let i = 1; i < rowsN - 1; i++) {
+                  if (P[i].y > fy(rope.rad) + 0.01) continue;
+                  const f = i / (rowsN - 1);
+                  perp.set(P[i - 1].z - P[i + 1].z, 0, P[i + 1].x - P[i - 1].x);
+                  const l = perp.length(); if (l < 1e-6) continue;
+                  P[i].addScaledVector(perp, (wa * f * Math.sin(tc * (isArm ? 3.1 : 4.3) + rope.ph + f * 5)) / l);
+                }
+                if (cueing && prevT >= 0 && Rt.z >= 0) scrape += Math.abs(prevRem[n] - (L - (Rt.distanceTo(C1) + C1.distanceTo(C2))));
+                if (Rt.z >= 0) prevRem[n] = L - (Rt.distanceTo(C1) + C1.distanceTo(C2));
+              } else {
+                // hanging: straight down from the root, trailing where the bell was a moment ago, on held frames,
+                // tip first; a few are yanked aside now and then by nothing
+                const clock = isArm ? ta : tf;
+                const swing = rope.slipAt < Infinity ? M.ease.lunge((tc - rope.slipAt) / 0.3) : 1;
+                sillPoints(Rt, rope.rad);
+                const yk = rope.yank ? M.yank(tc, 300 + n, { every: 1.2, chance: 0.6, hit: 0.034, hold: 0.25, back: 0.6, from: 2.4 }) * 0.18 : 0;
+                if (cueing && Math.abs(prevYk[n]) < 0.02 && Math.abs(yk) > 0.06) tick(s.t, Rt, 0.14, 0.05);
+                prevYk[n] = yk;
+                for (let i = 0; i < rowsN; i++) {
+                  const f = i / (rowsN - 1), sAt = L * f;
+                  const lag = M.lead(1 - f, 0.25, 'tip', n) + f * 0.18;
+                  poseAt(Math.max(0, clock - lag), lagP, lagQ);
+                  P[i].copy(Rt).add(tmp.set(lagP.x - bp.x, lagP.y - bp.y, lagP.z - bp.z).multiplyScalar(f * 0.8 * (1 - sK)));
+                  P[i].y -= sAt;
+                  P[i].x += (Math.sin(clock * 1.7 + rope.ph + f * 2) * 0.05 + yk) * f;
+                  P[i].z += Math.cos(clock * 1.3 + rope.ph + f * 1.6) * 0.03 * f;
+                }
+                if (swing < 1) {
+                  // slipping off: it swings from where it lay over the sill down to hanging, in three cuts
+                  K[0].copy(Rt); K[1].copy(C1); K[2].copy(C2); K[3].copy(C2).add(tmp.copy(C2).sub(C1));
+                  sampleKeys(4, L, PS, rowsN);
+                  for (let i = 0; i < rowsN; i++) P[i].lerp(PS[i], 1 - swing);
+                }
+                if (passed(rope.slipAt)) tick(s.t, C1, isArm ? 0.3 : 0.2, isArm ? 0.2 : 0.06);
               }
-              if (swing < 1) {
-                // slipping off: it swings from where it lay over the sill down to hanging, in three cuts
-                K[0].copy(Rt); K[1].copy(C1); K[2].copy(C2); K[3].copy(C2).add(tmp.copy(C2).sub(C1));
-                sampleKeys(4, L, PS, rowsN);
-                for (let i = 0; i < rowsN; i++) P[i].lerp(PS[i], 1 - swing);
-              }
-              if (passed(rope.slipAt)) kit.cue('tick', { p: C1, strength: isArm ? 0.3 : 0.2, bulk: isArm ? 0.2 : 0.06 });
+              if (down > 0) for (let i = 0; i < rowsN; i++) P[i].lerp(staticP[n][i], down);
             }
-            if (down > 0) for (let i = 0; i < rowsN; i++) P[i].lerp(staticP[n][i], down);
+            // the ropes drag: each point follows its place a little late, the tip latest, so a rope that changes
+            // its lie (over the sill, off it) slides there rather than jumping
+            if (dragOn && !tie && down < 1) {
+              const S = store[n];
+              for (let i = 1; i < rowsN; i++) {
+                const f = i / (rowsN - 1), k = 1 - Math.exp(-dragDt * lerp(40, 11, f) * (t > YS && t < YS + HOLD ? 4 : 1));
+                P[i].set(S[i * 4] + (P[i].x - S[i * 4]) * k, S[i * 4 + 1] + (P[i].y - S[i * 4 + 1]) * k, S[i * 4 + 2] + (P[i].z - S[i * 4 + 2]) * k);
+              }
+            }
+            for (let i = 0; i < rowsN; i++) {
+              const f = i / (rowsN - 1);
+              R[i] = isArm ? (0.03 * (1 - 0.6 * f) + 0.003) * lerp(0.6, 1, live) : rope.rad * (1 - 0.75 * f) * lerp(0.8, 1, live) + 0.002;
+              kit.keepOut(P[i], R[i] + 0.009);
+            }
+            // dragged over the floor past the ring it rattles; the tie pulls it hard
+            // the ring stirs while the tie is drawn out along the floor, and is wrenched up when it goes taut
+            if (tie && cueing && kit.interior) {
+              const drawn = tieDrawn - tieLenNow;
+              if (t >= YANK_AT && t < YANK_AT + 0.6) kit.interior.touch(P[rowsN - 1], 0.6, 0.03);
+              else if (drawn < -0.004) kit.interior.touch(P[rowsN - 1], 0.2, 0.03);
+            }
+            if (tie) tieDrawn = tieLenNow;
+            for (let i = 0, S = store[n]; i < rowsN; i++) { S[i * 4] = P[i].x; S[i * 4 + 1] = P[i].y; S[i * 4 + 2] = P[i].z; S[i * 4 + 3] = R[i]; }
+            (isArm ? arms : tend).set(isArm ? n - TENDRILS : n, P, R, fwd);
           }
-          for (let i = 0; i < rowsN; i++) {
-            const f = i / (rowsN - 1);
-            R[i] = isArm ? (0.03 * (1 - 0.6 * f) + 0.003) * lerp(0.6, 1, live) : rope.rad * (1 - 0.75 * f) * lerp(0.8, 1, live) + 0.002;
-            kit.keepOut(P[i], R[i] + 0.006);
-          }
-          // dragged over the floor past the ring it rattles; the tie pulls it hard
-          // the ring stirs while the tie is drawn out along the floor, and is wrenched up when it goes taut
-          if (tie && cueing && kit.interior) {
-            const drawn = tieDrawn - tieLenNow;
-            if (t >= YANK_AT && t < YANK_AT + 0.6) kit.interior.touch(P[rowsN - 1], 0.6, 0.03);
-            else if (drawn < -0.004) kit.interior.touch(P[rowsN - 1], 0.2, 0.03);
-          }
-          if (tie) tieDrawn = tieLenNow;
-          (isArm ? arms : tend).set(isArm ? n - TENDRILS : n, P, R, fwd);
+          tend.done(); arms.done();
         }
-        tend.done(); arms.done();
 
         if (cueing && prevT >= 0) {
           for (const p of PU) if (passed(p)) kit.cue('wet', { p: bell.position, strength: 0.7, bulk: 0.8 });
-          if (scrape > 0.002) kit.cue('scrape', { p: C2, strength: Math.min(0.4, scrape * 6), bulk: 0.3 });
-          if (passed(YANK_AT)) {
+          // the drag over the sill, gathered into a scrape every so often rather than one a frame
+          scrapeAcc += scrape;
+          if (scrapeAcc > 0.006 && s.t - lastScrape > 0.32) { kit.cue('scrape', { p: C2, strength: Math.min(0.45, 0.12 + scrapeAcc * 1.5), bulk: 0.3 }); scrapeAcc = 0; lastScrape = s.t; }
+          if (passed(YANK_AT + 0.017)) {
             kit.cue('snap', { p: bell.position, strength: 0.9, bulk: 0.7 });
             kit.cue('creak', { p: A, strength: 0.6, bulk: 0.5 });
             if (kit.interior) kit.interior.touch(A, 1, 0.05);
           }
         }
-        if (cueing) { prevT = s.t; prevSqz = sh.c; } else if (isStatic) prevT = -1;
+        if (cueing) { prevT = s.t; prevSqz = sh.c; } else if (isStatic) { prevT = -1; lastTick = -1; lastScrape = -1; scrapeAcc = 0; prevYk.fill(0); }
       },
 
       // Woken: two eyes half open on the pointer, the rest barely, on the house attention; the bell draws a breath.
