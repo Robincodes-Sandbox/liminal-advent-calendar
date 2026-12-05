@@ -437,7 +437,9 @@ const PROPS = {
 
 const EPS = 1.2e-4; // the depth slice behind the tray back that the whole space is pressed into
 
-function portalCard(ctx, shade) {
+/* opts, for a space seen through part of the box rather than through its back: card false leaves the
+ * card out, faces lists the liner's box faces (px nx py ny pz nz = 0..5), keep(Pp) masks further. */
+function portalCard(ctx, shade, { card: withCard = true, faces = null, keep = null } = {}) {
   const { W, H, zb, holeW, holeH } = ctx;
   const toLocal = uniform(new THREE.Matrix4());
   // F: the line of sight through the opening, following the eye slowly (about six seconds), so a
@@ -467,6 +469,7 @@ function portalCard(ctx, shade) {
   const m = new THREE.MeshBasicNodeMaterial();
   m.fog = false;
   m.maskNode = C.z.greaterThan(0).and(abs(Q.x).lessThan(holeW / 2)).and(abs(Q.y).lessThan(holeH / 2));
+  if (keep) m.maskNode = m.maskNode.and(keep(Pp));
   const { col, far } = shade({ C, D, R: D.normalize(), F, C0 });
   m.colorNode = vec4(col, 1);
   // pressed into the slice just behind the tray back: s is how far along the ray the back plane lies
@@ -479,24 +482,28 @@ function portalCard(ctx, shade) {
   // just behind the tray's back and only a little larger: every ray that passes both the front
   // opening and the open back lands on it, and with depth written per fragment nothing is culled early,
   // so every pixel it covers runs the space
-  const card = new THREE.Mesh(new THREE.PlaneGeometry(W * 1.15 + 0.02, H * 1.15 + 0.02), m);
-  card.position.set(0, 0, zb - 0.05);
-  card.castShadow = card.receiveShadow = false;
-  card.frustumCulled = false;
-  card.userData.portal = true;
-  ctx.w.add(card);
+  let card = null;
+  if (withCard) {
+    card = new THREE.Mesh(new THREE.PlaneGeometry(W * 1.15 + 0.02, H * 1.15 + 0.02), m);
+    card.position.set(0, 0, zb - 0.05);
+    card.castShadow = card.receiveShadow = false;
+    card.frustumCulled = false;
+    card.userData.portal = true;
+    ctx.w.add(card);
+  }
   // The space carries on over the tray's walls, floor and ceiling (the tray itself is hidden), so
   // from a steep angle the opening still reads as a way through rather than an empty box. Same
   // material, so the same ray: the walls show what lies beyond them.
   m.side = THREE.DoubleSide;
   const box = new THREE.BoxGeometry(W - 0.004, H - 0.004, ctx.D, 1, 1, 1);
-  box.setDrawRange(0, 24); // px, nx, py, ny: the four walls, no front or back
+  if (faces) { const ix = box.index.array; box.setIndex(faces.flatMap((f) => Array.from(ix.slice(f * 6, f * 6 + 6)))); }
+  else box.setDrawRange(0, 24); // px, nx, py, ny: the four walls, no front or back
   const liner = new THREE.Mesh(box, m);
   liner.position.z = zb + ctx.D / 2 - 0.002;
   liner.frustumCulled = false;
   liner.userData.portal = true;
   ctx.w.add(liner);
-  return card;
+  return card ?? liner;
 }
 
 const BEYOND = {
@@ -876,6 +883,64 @@ const BEYOND = {
       return { col: col.mul(ctx.lamp.mul(0.3).add(0.7)), far: float(1) };
     });
   },
+
+  /** Day 6, the sky below: the bottom of the box is gone, floor and the lower third of its walls, cut
+   * clean, and the box hangs over a night sky seen from above. Near black; a deck of cloud a long way
+   * down, thin where it is lit from beneath, and through one gap the ground and a single lit window,
+   * the light the moths come up from. The room above the cut is still painted and lit, the pinned moth
+   * on its back wall. Two draws: the room above the cut, the sky below it. Traced, so it moves as you lean. */
+  sky(ctx, { cut = 0.3, tip = 0.3 } = {}) {
+    const { W, H, D } = ctx, cy = -H / 2 + H * cut;
+    const P = positionLocal, n = normalLocal;
+    const s = SURFACES.paint({ st: planarST(P, n), P, n, size: { w: W, h: H, d: D } },
+      { lowHex: '#1E1F25', highHex: '#2E2F36', stripeHex: '#3A1E1A', seed: 6 });
+    // the cut edge, a narrow pale band where the wall stops
+    const edge = crisp(0, float(cy + H * 0.012).sub(P.y));
+    const room = new THREE.Mesh(new THREE.BoxGeometry(W - 0.004, H - 0.004, D, 1, 1, 1),
+      litMat(ctx, { col: mix(s.col, color('#77736A'), edge), rough: s.rough, h: s.h, glow: 1.3, side: THREE.BackSide }));
+    room.material.maskNode = P.y.greaterThan(cy);
+    room.position.z = ctx.zb + D / 2 - 0.002;
+    room.receiveShadow = true;
+    ctx.w.add(room);
+    const ca = Math.cos(tip), sa = Math.sin(tip);
+    // the window: placed under a fixed line of sight through the lower back wall, so it is in view
+    const look = (X, Y) => { const v = new THREE.Vector3(X, Y * ca - sa, Y * sa + ca).normalize(); return v; };
+    const w0 = look(-0.02, -0.2), CL = 1, GR = 2.2;
+    const Gc = vec2(w0.x * CL / -w0.y, w0.z * CL / -w0.y), Gg = vec2(w0.x * GR / -w0.y, w0.z * GR / -w0.y);
+    return portalCard(ctx, ({ C, R, F, C0 }) => {
+      const Rt = normalize(cross(F, vec3(0, 1, 0))), Up = cross(Rt, F);
+      const zf = dot(R, F).max(0.05);
+      const X = dot(R, Rt).div(zf).div(0.07), Y = dot(R, Up).div(zf).div(0.07);
+      const dC = C.sub(C0), O = vec3(dot(dC, Rt), dot(dC, Up), 0).mul(0.15);
+      const st = floor(time.mul(6)).div(6);
+      const d = normalize(vec3(X, Y.mul(ca).sub(sa), Y.mul(sa).add(ca)));
+      const down = d.y.negate().max(0.02);
+      // the cloud deck, CL below
+      const tc = float(CL).add(O.y).div(down), cp = vec2(O.x, O.z).add(vec2(d.x, d.z).mul(tc));
+      const near = cp.sub(Gc), gap = exp(dot(near, near).div(0.05).negate());
+      const q = cp.add(vec2(st.mul(0.004), 0));
+      const k = noise(vec3(q.mul(1.8), 6)).mul(0.6).add(noise(vec3(q.mul(4.1), 7)).mul(0.28)).add(noise(vec3(q.mul(9.3), 8)).mul(0.12)).sub(gap.mul(0.9));
+      // flat tones, cut clean: a warm rim where the light from beneath catches the thin edge, the body
+      // dark, a cold top where it is thickest
+      const cov = crisp(0.02, k), body = crisp(0.05, k), top = crisp(0.3, k);
+      const warm = exp(dot(near, near).div(0.6).negate());
+      const cloud = mix(mix(color('#3A2618').mul(warm.mul(0.9).add(0.25)), color('#16181F'), body), color('#1E212B'), top);
+      // a second, thinner deck lower down, seen through the gaps
+      const t2 = float(CL * 1.5).add(O.y).div(down), c2 = vec2(O.x, O.z).add(vec2(d.x, d.z).mul(t2)).sub(vec2(st.mul(0.003), 0));
+      const n2 = vec2(c2.sub(Gc.mul(1.5)));
+      const k2 = noise(vec3(c2.mul(3.2), 9)).mul(0.7).add(noise(vec3(c2.mul(8.5), 10)).mul(0.3)).sub(exp(dot(n2, n2).div(0.03).negate()));
+      // the ground under the gap, GR below: black, one lit window
+      const tg = float(GR).add(O.y).div(down), gp = vec2(O.x, O.z).add(vec2(d.x, d.z).mul(tg)).sub(Gg);
+      const win = crisp(0, float(0.022).sub(abs(gp.x))).mul(crisp(0, float(0.015).sub(abs(gp.y))));
+      const halo = exp(dot(gp, gp).div(0.02).negate());
+      let ground = color('#020203').add(color('#5A3A1E').mul(halo).mul(0.35)).add(color('#E8A65A').mul(win).mul(1.4));
+      ground = mix(ground, color('#0B0C10').add(color('#4A2E18').mul(exp(dot(n2, n2).div(0.12).negate())).mul(0.6)), crisp(0.12, k2));
+      let col = mix(ground, cloud, cov);
+      // the air between: distance thins everything to a near-black haze
+      col = mix(color('#06070A'), col, exp(tc.div(5).negate()));
+      return { col: col.mul(ctx.lamp.mul(0.3).add(0.7)), far: float(1) };
+    }, { card: false, faces: [0, 1, 3, 5], keep: (Pp) => Pp.y.lessThan(cy) });
+  },
 };
 
 const pow09 = (seg) => float(0.9).pow(seg);
@@ -890,7 +955,7 @@ export const INTERIORS = {
   3: { kind: 'dressed', surface: ['wallpaper', {}], props: [['picture', { x: -0.12, y: 0.06 }], ['chair', { x: 0.21, z: 0.42, size: 0.34, turn: -0.6 }]] },
   4: { kind: 'beyond', space: ['corridor', {}] },
   5: { kind: 'dressed', surface: ['planks', { woodHex: '#4A3F33', seed: 5 }], props: [['bulb', { x: -0.15, z: 0.35, cord: 0.5 }], ['jars', { x: 0.3, y: -0.12, count: 4, width: 0.34 }]] },
-  6: { kind: 'dressed', surface: ['paint', { lowHex: '#1E1F25', highHex: '#2E2F36', stripeHex: '#3A1E1A', seed: 6 }], props: [] },
+  6: { kind: 'beyond', space: ['sky', {}] },
   7: { kind: 'dressed', surface: ['paint', { lowHex: '#2C2723', highHex: '#5E584C', stripeHex: '#3B2420', seed: 7 }], props: [['chair', { x: 0.03, z: 0.6, size: 0.4, turn: -0.12 }], ['picture', { x: -0.22, y: 0.12, tilt: -0.09 }]] },
   8: { kind: 'beyond', space: ['cavern', {}] },
   9: { kind: 'dressed', surface: ['planks', { woodHex: '#3F3830', seed: 9, board: 0.14 }], props: [['ring', { x: -0.2, z: 0.9 }]] },
