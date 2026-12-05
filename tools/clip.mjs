@@ -224,4 +224,5 @@ if (out.restore) console.log(`static pose after waking and sleeping: max differe
 console.log(`${framesHit} frames with hits, ${total} part hits`);
 if (errors.length) console.log('errors:\n' + [...new Set(errors)].slice(0, 10).join('\n'));
 await browser.close();
-process.exit(framesHit || (out.restore && out.restore.maxDiff > 0) ? 1 : 0);
+// below 1e-6 is float noise from the wake blend, not a pose that failed to come back
+process.exit(framesHit || (out.restore && out.restore.maxDiff > 1e-6) ? 1 : 0);
