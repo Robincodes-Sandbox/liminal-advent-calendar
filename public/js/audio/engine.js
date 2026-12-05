@@ -192,8 +192,9 @@ export function makeEngine(ctx, { seed = 7, bank = {}, mix = {} } = {}) {
   function start(at, fade = 4) {
     if (!started) { for (const o of bed.lfos) o.start(at); started = true; }
     master.gain.cancelScheduledValues(at);
-    master.gain.setValueAtTime(master.gain.value, at);
-    master.gain.linearRampToValueAtTime(1, at + 0.08);
+    // the first start opens at once: the bed fades in on its own and the door's first knock is on this frame
+    if (fadeAt < 0) master.gain.setValueAtTime(1, at);
+    else { master.gain.setValueAtTime(master.gain.value, at); master.gain.linearRampToValueAtTime(1, at + 0.08); }
     if (fadeAt < 0) {
       for (const g of [bed.out.gain, bed.hiOut.gain]) { g.setValueAtTime(0, at); g.linearRampToValueAtTime(1, at + fade); }
       fadeAt = at + fade;

@@ -41,11 +41,15 @@ def bed(p):
     lag0 = int(3 * 20)  # ignore lags under 3 s
     k = lag0 + np.argmax(ac[lag0:len(e)//2])
     print(f"envelope autocorrelation: max {ac[k]:.3f} at lag {k/20:.2f} s (a looped bed shows a peak near 1.0)")
+    # past 20 s: longer than any buffer the bed loops (noise 13.1 to 23.9 s, recorded segments up to 18 s)
+    if len(e) // 2 > 20 * 20:
+        k2 = 20 * 20 + np.argmax(ac[20 * 20:len(e)//2])
+        print(f"envelope autocorrelation past 20 s: max {ac[k2]:.3f} at lag {k2/20:.2f} s")
     # short-time spectral repetition: cosine similarity of 0.5 s spectra against every later window
     w = sr // 2; S = []
     for i in range(0, len(x) - w, w):
         s = np.abs(np.fft.rfft(x[i:i+w] * np.hanning(w)))[:int(400 * w / sr)]; S.append(s / (np.linalg.norm(s) + 1e-12))
-    S = np.array(S); C = S @ S.T; np.fill_diagonal(C, 0)
+    S = np.nan_to_num(np.array(S)); C = S @ S.T; np.fill_diagonal(C, 0)
     for d in range(1, 6): C[np.arange(len(C)-d), np.arange(d, len(C))] = 0; C[np.arange(d, len(C)), np.arange(len(C)-d)] = 0
     print(f"spectral self-similarity (0.5 s windows, >3 s apart): max {C.max():.3f}, mean {C[C>0].mean():.3f}")
 
