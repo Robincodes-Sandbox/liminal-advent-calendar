@@ -194,6 +194,26 @@ is pressing on the door's boards this frame:
 
 The pointer does the same, gently, when it is dragged across an open door's folded boards.
 
+## Neighbours
+
+Robin, 2026-12-05, day 4: *"remember if some of the doors are open it snakes inside of the other rooms"*.
+
+- `kit.neighbours()` returns the doors whose openings lie within 2.5 units of this one's, as
+  `[{day, x, y, w, h, d, k, open, fold}]` in this door's horror units: the opening's centre and size, its
+  cavity's depth, the scale from that door to this one, whether it stands open this frame (not closed,
+  boards fully folded) and its folded boards' box (`{x0, x1, z0, z1}`, or null). The rectangles are fixed;
+  `open` and `fold` are read live each call (director, `neighboursOf` in `doors.js`). It is empty in the
+  motion lab.
+- A part may leave its own cavity only into an open neighbour's opening. Pass
+  `kit.neighbours().filter((n) => n.open)` to `kit.keepOut` as `through`, and give every reach a route
+  for when that door is shut (day 4's tips tap on the shut boards instead).
+- A door can open or close while the horror performs; read the list every frame, never cache `open`.
+- The static form must not depend on the neighbours: a reload shows it whatever else is open, so the
+  parts are back in their own cavity before settle ends.
+- A horror that breaks through its own back wall (an interior with `damage`) reports the opening as
+  `root.userData.through = () => [{x, y, r}]` in horror units. `tools/clip.mjs` counts those holes and
+  every open neighbour's opening as open space.
+
 ## Sound
 
 Robin, 2026-12-05: *"sound effects, light, not cliche, not excessive, complementing movement, think more
@@ -245,14 +265,17 @@ automatically.
 - `kit.tube(material, {segments, radial, radius(u)})`: a bending tube. Call
   `tube.setPoints(vec3[])` each frame with a few control points; `tube.frameAt(u)` gives the point,
   tangent, normal, binormal and radius there, to hang suckers, spines or eyes on.
-- `kit.keepOut(v, r, press = 0)`: moves point `v` (radius `r`) off every solid surface: the cavity walls and back,
+- `kit.keepOut(v, r, press = 0, through = null)`: moves point `v` (radius `r`) off every solid surface: the cavity walls and back,
   the front face outside the opening, the lip of the opening and the folded door boards where they
   are that frame, keeping a rounded distance `r` round their edges. Run it on every tube control point
   and every part centre you pose, instanced ones included (eyes, suckers), with the part's real
   radius; it is the no-clipping rule in one call. It moves points, not surfaces: a marching-cubes or
   other field surface also needs its field kept clear (day02 empties the cells round `kit.fold`, the
   boards' box in horror units). Your own parts colliding with
-  each other are still yours to prevent.
+  each other are still yours to prevent. `through` is a list of open neighbours (see Neighbours): a
+  point in front of the face inside one's opening is kept in that door's cavity and off its folded
+  boards instead of being pushed back onto the face.
+- `kit.neighbours()`: the doors round this one and whether each stands open (see Neighbours).
 - `kit.motion`: the motion vocabulary (see Motion, and `docs/MOTION.md`).
 - `kit.touch(p, pressure)`: a part pressing on the door's boards this frame (see Touching the door).
 - `kit.cue(name, {p, strength, bulk})`: a moment of motion to be heard (see Sound).
@@ -378,14 +401,15 @@ picture and rock the chair. Props do not keep the horror out; place them beside 
 
 ### The twenty-four
 
-Sixteen dressed, eight beyond (two built, six specified).
+Seventeen dressed, six beyond and one plain (day 24). Of the two built beyond spaces, `universe` is day 17's;
+`corridor` has been free since day 4 became dressed.
 
 | Day | Horror | Interior | Why it suits |
 |---|---|---|---|
 | 1 | The knot | Dressed: cracked white tiles, standing water to a tidemark, an iron pipe, a bulb on a cord | A flooded washroom the eye has been waiting in; its tentacles trail rings across the water. |
 | 2 | The bubbling mass | Dressed: wet blistered plaster, a low shelf of specimen jars, a thin pipe | A cellar it has been fermenting in; it wells up beside the jars and they rattle. |
 | 3 | The bouquet | Dressed: faded wallpaper torn back to rust, a portrait gone dark, a doll's-house chair | A parlour where the bud is the only thing looking back; the portrait swings as it pulls away. |
-| 4 | The fold | Beyond, built: a cold grey iron corridor far longer than the calendar under tube lights, a blue haze thickening down it; every 17 s the lamps stutter and go out one box at a time towards the viewer, and come back together; two amber eyes at the far end | More inside than out; the box it comes from is the same. |
+| 4 | The present | Dressed: dark red-brown wallpaper, a tilted picture, and one cracked hole broken through the back wall | A parlour wall something has punched through from behind; the present comes out of the hole. |
 | 5 | The maw-flower | Dressed: dark ship's planking | A bloom out of a ship's hold, where nothing should grow. |
 | 6 | Moths | Beyond, specified: sky below. The box opens downward onto a night sky seen from above, cloud lit from beneath, one lit window far down | The moths come up from a light that is under the world. |
 | 7 | The fingers | Dressed: two-tone institutional paint with a dado stripe | A waiting room; the fingers drum on its walls as if waiting too. |
