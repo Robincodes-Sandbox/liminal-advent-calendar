@@ -95,8 +95,9 @@ const SURFACES = {
     col = mix(col, rustUnder(st, seed), gone);
     col = mix(col, col.mul(0.55), F.floor.add(F.ceil.mul(0.4)));
     const h = float(1).sub(grout).sub(gone).max(0).mul(0.004);
-    const rough = mix(mix(float(0.22), float(0.85), grout), float(0.9), gone);
-    return { col, rough, h };
+    const rough = mix(mix(float(0.34), float(0.85), grout), float(0.9), gone);
+    // pale glaze: a little less lamp glow than the other surfaces, so the tiles don't flare
+    return { col, rough, h, glow: 1.0 };
   },
 
   /** Wet lime plaster in a cellar: rising damp in a darker tide with a salt bloom along its edge,
@@ -143,11 +144,11 @@ const SURFACES = {
     const blot = noise(vec3(st.mul(2.1), seed)).mul(0.5).add(0.5);
     col = mix(col, color('#8E7F62'), smoothstep(0.55, 0.85, blot).mul(0.35));
     // tears: more near the top and the corners
-    const tearField = noise(vec3(st.mul(2.6), seed + 3)).mul(0.5).add(0.5).add(y0.div(size.h).mul(0.22));
-    const torn = crisp(0.66, tearField).mul(F.wall);
-    const curl = crisp(0.6, tearField).mul(float(1).sub(torn)).mul(F.wall);
-    col = mix(col, color('#C2B79B'), curl);                       // the paper's pale back, curling
-    col = mix(col, rustUnder(st, seed), torn);
+    const tearField = noise(vec3(st.mul(2.6), seed + 3)).mul(0.5).add(0.5).add(y0.div(size.h).mul(0.14));
+    const torn = crisp(0.75, tearField).mul(F.wall);
+    const curl = crisp(0.71, tearField).mul(float(1).sub(torn)).mul(F.wall);
+    col = mix(col, color('#B5AC92'), curl.mul(0.8));              // the paper's pale back, curling
+    col = mix(col, mix(rustUnder(st, seed), color('#3A332B'), 0.35), torn);
     // skirting
     const skirt = float(1).sub(crisp(0.075, y0)).mul(F.wall);
     col = mix(col, color('#2B2420'), skirt);
@@ -723,7 +724,7 @@ const pow09 = (seg) => float(0.9).pow(seg);
  * tray as it is, for a space specified in docs/HORROR-CONTRACT.md but not built yet. */
 
 export const INTERIORS = {
-  1: { kind: 'dressed', surface: ['tiles', { waterY: 0.36 }], props: [['water', { level: 0.36 }], ['pipe', { side: 1, high: 0.16, r: 0.045, down: 0.75 }], ['bulb', { x: 0.62, z: 0.55, cord: 0.55 }]] },
+  1: { kind: 'dressed', surface: ['tiles', { waterY: 0.36, tileHex: '#9C9886' }], props: [['water', { level: 0.36 }], ['pipe', { side: 1, high: 0.16, r: 0.045, down: 0.75 }], ['bulb', { x: 0.62, z: 0.55, cord: 0.55 }]] },
   2: { kind: 'dressed', surface: ['plaster', {}], props: [['jars', { x: 0.5, y: -0.24, count: 6, width: 0.62 }], ['pipe', { side: -1, high: 0.08, r: 0.028, down: 0.6 }]] },
   3: { kind: 'dressed', surface: ['wallpaper', {}], props: [['picture', { x: -0.12, y: 0.06 }], ['chair', { x: 0.21, z: 0.42, size: 0.34, turn: -0.6 }]] },
   4: { kind: 'beyond', space: ['corridor', {}] },
@@ -778,7 +779,7 @@ export function buildInterior(day, d, spec = INTERIORS[day]) {
     const box = new THREE.BoxGeometry(ctx.W - 0.004, ctx.H - 0.004, ctx.D, 1, 1, 1);
     const P = positionLocal, n = normalLocal;
     const s = SURFACES[name]({ st: planarST(P, n), P, n, size: { w: ctx.W, h: ctx.H, d: ctx.D } }, opts);
-    const liner = new THREE.Mesh(box, litMat(ctx, { col: s.col, rough: s.rough, h: s.h, side: THREE.BackSide }));
+    const liner = new THREE.Mesh(box, litMat(ctx, { col: s.col, rough: s.rough, h: s.h, glow: s.glow ?? 1.3, side: THREE.BackSide }));
     liner.position.z = zc - 0.002;
     liner.receiveShadow = true;
     w.add(liner);
