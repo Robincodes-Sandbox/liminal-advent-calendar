@@ -286,7 +286,7 @@ export default {
         // gives way to the deepest press among the frill tips and the skull's edges; pressing the boards
         // makes them give
         let pressed = 0;
-        for (let pass = 0; pass < 2; pass++) {
+        for (let pass = 0; pass < 4; pass++) {
           head.updateMatrix();
           push.set(0, 0, 0);
           for (let j = 0; j < probes.length; j++) {
