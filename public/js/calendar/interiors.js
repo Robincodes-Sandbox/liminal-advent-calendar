@@ -885,11 +885,16 @@ const BEYOND = {
   },
 
   /** Day 6, the sky below: the bottom of the box is gone, floor and the lower third of its walls, cut
-   * clean, and the box hangs over a night sky seen from above. Near black; a deck of cloud a long way
-   * down, thin where it is lit from beneath, and through one gap the ground and a single lit window,
-   * the light the moths come up from. The room above the cut is still painted and lit, the pinned moth
-   * on its back wall. Two draws: the room above the cut, the sky below it. Traced, so it moves as you lean. */
-  sky(ctx, { cut = 0.3, tip = 0.3 } = {}) {
+   * clean, and the box hangs over a night sky seen from above, the horizon just under the cut. Three
+   * decks of cloud one under another, their tops lit cold by a moon high and ahead, their ragged edges
+   * showing the dark undersides; each deeper one smaller, hazier, flatter and darker, the lower ones in
+   * the shadows of those above, faint shafts falling through the gaps between, and under the last a
+   * fall into black.
+   * Through one gap in all three, very far down, the ground and a single lit window, the light the
+   * moths come up from, warming the undersides round it. The room above the cut is still painted and
+   * lit, the pinned moth on its back wall. Two draws: the room above the cut, the sky below it. Traced,
+   * so it moves as you lean. */
+  sky(ctx, { cut = 0.3, tip = 0.03 } = {}) {
     const { W, H, D } = ctx, cy = -H / 2 + H * cut;
     const P = positionLocal, n = normalLocal;
     const s = SURFACES.paint({ st: planarST(P, n), P, n, size: { w: W, h: H, d: D } },
@@ -903,41 +908,101 @@ const BEYOND = {
     room.receiveShadow = true;
     ctx.w.add(room);
     const ca = Math.cos(tip), sa = Math.sin(tip);
-    // the window: placed under a fixed line of sight through the lower back wall, so it is in view
-    const look = (X, Y) => { const v = new THREE.Vector3(X, Y * ca - sa, Y * sa + ca).normalize(); return v; };
-    const w0 = look(-0.02, -0.2), CL = 1, GR = 2.2;
-    const Gc = vec2(w0.x * CL / -w0.y, w0.z * CL / -w0.y), Gg = vec2(w0.x * GR / -w0.y, w0.z * GR / -w0.y);
-    return portalCard(ctx, ({ C, R, F, C0 }) => {
+    // the sky is drawn wider than the opening really is (A, radians of view per unit of X and Y,
+    // against the box's own 0.07), so the cut sits near the horizon and the bottom of the opening
+    // looks steeply down: clouds near the cut are far off and small, those at the bottom close.
+    // Nearer than an open door's view, A grows with the opening, so a close look does not smear
+    const A0 = 0.03, AK = 0.57 * ctx.holeW;
+    // the gap and the window under it lie on one fixed line of sight from the eye, low in the
+    // opening, so the window is always seen through the holes in every deck
+    const w0 = new THREE.Vector3(-0.4, -0.45 * ca - sa, -0.45 * sa + ca).normalize();
+    const GR = 16;                                         // the ground, a long way under the last deck
+    return portalCard(ctx, ({ C, R, C0 }) => {
+      // the frame is set on the line from the (lagged) eye to the middle of the cut's back edge, and
+      // X and Y are counted from where that point really is now, so the horizon stays just under the
+      // edge and the window low in the opening; the lag shows only as the eye's drift, O
+      const Pc = vec3(0, cy, ctx.zb), F = normalize(Pc.sub(C0));
       const Rt = normalize(cross(F, vec3(0, 1, 0))), Up = cross(Rt, F);
-      const zf = dot(R, F).max(0.05);
-      const X = dot(R, Rt).div(zf).div(0.07), Y = dot(R, Up).div(zf).div(0.07);
+      const Rc = normalize(Pc.sub(C)), zf = dot(R, F).max(0.05), zc = dot(Rc, F);
+      const A = max(float(A0), float(AK).div(length(Pc.sub(C))));
+      const X = dot(R, Rt).div(zf).sub(dot(Rc, Rt).div(zc)).div(A);
+      const Y = dot(R, Up).div(zf).sub(dot(Rc, Up).div(zc)).div(A);
       const dC = C.sub(C0), O = vec3(dot(dC, Rt), dot(dC, Up), 0).mul(0.15);
       const st = floor(time.mul(6)).div(6);
       const d = normalize(vec3(X, Y.mul(ca).sub(sa), Y.mul(sa).add(ca)));
-      const down = d.y.negate().max(0.02);
-      // the cloud deck, CL below
-      const tc = float(CL).add(O.y).div(down), cp = vec2(O.x, O.z).add(vec2(d.x, d.z).mul(tc));
-      const near = cp.sub(Gc), gap = exp(dot(near, near).div(0.05).negate());
-      const q = cp.add(vec2(st.mul(0.004), 0));
-      const k = noise(vec3(q.mul(1.8), 6)).mul(0.6).add(noise(vec3(q.mul(4.1), 7)).mul(0.28)).add(noise(vec3(q.mul(9.3), 8)).mul(0.12)).sub(gap.mul(0.9));
-      // flat tones, cut clean: a warm rim where the light from beneath catches the thin edge, the body
-      // dark, a cold top where it is thickest
-      const cov = crisp(0.02, k), body = crisp(0.05, k), top = crisp(0.3, k);
-      const warm = exp(dot(near, near).div(0.6).negate());
-      const cloud = mix(mix(color('#3A2618').mul(warm.mul(0.9).add(0.25)), color('#16181F'), body), color('#1E212B'), top);
-      // a second, thinner deck lower down, seen through the gaps
-      const t2 = float(CL * 1.5).add(O.y).div(down), c2 = vec2(O.x, O.z).add(vec2(d.x, d.z).mul(t2)).sub(vec2(st.mul(0.003), 0));
-      const n2 = vec2(c2.sub(Gc.mul(1.5)));
-      const k2 = noise(vec3(c2.mul(3.2), 9)).mul(0.7).add(noise(vec3(c2.mul(8.5), 10)).mul(0.3)).sub(exp(dot(n2, n2).div(0.03).negate()));
-      // the ground under the gap, GR below: black, one lit window
-      const tg = float(GR).add(O.y).div(down), gp = vec2(O.x, O.z).add(vec2(d.x, d.z).mul(tg)).sub(Gg);
-      const win = crisp(0, float(0.022).sub(abs(gp.x))).mul(crisp(0, float(0.015).sub(abs(gp.y))));
-      const halo = exp(dot(gp, gp).div(0.02).negate());
-      let ground = color('#020203').add(color('#5A3A1E').mul(halo).mul(0.35)).add(color('#E8A65A').mul(win).mul(1.4));
-      ground = mix(ground, color('#0B0C10').add(color('#4A2E18').mul(exp(dot(n2, n2).div(0.12).negate())).mul(0.6)), crisp(0.12, k2));
-      let col = mix(ground, cloud, cov);
-      // the air between: distance thins everything to a near-black haze
-      col = mix(color('#06070A'), col, exp(tc.div(5).negate()));
+      const down = d.y.negate().max(0.015), dh = vec2(d.x, d.z), oh = vec2(O.x, O.z);
+      // where the line to the window crosses depth h
+      const gapAt = (h) => oh.add(vec2(w0.x / -w0.y, w0.z / -w0.y).mul(float(h).add(O.y)));
+      // the moon, high and ahead to the left: its direction across the decks, and how far its light
+      // travels sideways per unit dropped. Each cloud's far slope is lit, the slope facing you in shade
+      const Lh = vec2(-0.45, 0.3), Ls = Lh.div(1.05);
+      const TOP = color('#B4BCC8'), SHADE = color('#3A4150'), UNDER = color('#161A22'), WARM = color('#5A3418');
+      const DEEP = color('#010102');
+      // the haze: grey-blue toward the horizon, black straight down
+      const haze = mix(DEEP, color('#3A4250'), exp(down.mul(-7)));
+      const fbm = (q, seed, oct) => {
+        let n = noise(vec3(q, seed)).mul(0.6);
+        if (oct > 1) n = n.add(noise(vec3(q.mul(2.3), seed + 1)).mul(0.28));
+        if (oct > 2) n = n.add(noise(vec3(q.mul(4.7), seed + 2)).mul(0.08));
+        return n;
+      };
+      // a deck at depth h: where the ray meets it (t), its density there (k) and a step toward the
+      // moon (kl; lower there means the slope faces the light). thin raises the gaps between clouds
+      const deck = (h, f, oct, drift, seed, hole, thin) => {
+        const t = float(h).add(O.y).div(down);
+        const p = oh.add(dh.mul(t));
+        const q = p.add(vec2(st.mul(drift), 0)).mul(f);
+        const g = p.sub(gapAt(h)), gap = exp(dot(g, g).div(hole).negate()).mul(1.2);
+        const k = fbm(q, seed, oct).sub(gap).sub(thin);
+        const kl = fbm(q.add(Lh.mul(0.12)), seed, Math.max(1, oct - 1)).sub(gap).sub(thin);
+        return { t, p, g, k, kl };
+      };
+      // how much moon reaches point p at depth h through the deck above at depth h0
+      const moonAt = (p, h, h0, f, drift, seed, hole, thin) => {
+        const pa = p.add(Ls.mul(h - h0)), g = pa.sub(gapAt(h0));
+        const k = fbm(pa.add(vec2(st.mul(drift), 0)).mul(f), seed, 1)
+          .sub(exp(dot(g, g).div(hole).negate()).mul(1.2)).sub(thin);
+        return float(1).sub(smoothstep(-0.05, 0.2, k).mul(0.85));
+      };
+      // a deck's colour and cover: the thick middles are tops, lit on the side toward the moon; the
+      // thin margins fade to the shadowed underside seen past the rim, warmed near the window's gap
+      const tone = (D, soft, moon, warmR) => {
+        const cover = smoothstep(float(0).sub(soft), soft.mul(1.5), D.k);
+        const thick = smoothstep(0.0, 0.3, D.k);
+        const lit = clamp(D.k.sub(D.kl).mul(8).add(0.45), 0, 1);
+        const warm = exp(dot(D.g, D.g).div(warmR).negate());
+        const under = UNDER.add(WARM.mul(warm));
+        return { cover, col: mix(under, mix(SHADE, TOP, lit), thick).mul(moon) };
+      };
+      // three decks, nearest first, at 1, 2.6 and 6.5 under the cut; nearer ones broken, deeper ones
+      // closer to solid
+      const P1 = [1.0, 0.65, 0.004, 6, 0.15, 0.1], P2 = [2.6, 1.0, 0.003, 9, 0.8, 0.03];
+      const D1 = deck(P1[0], P1[1], 3, P1[2], P1[3], P1[4], P1[5]);
+      const D2 = deck(P2[0], P2[1], 2, P2[2], P2[3], P2[4], P2[5]);
+      const D3 = deck(6.5, 1.0, 2, 0.002, 12, 4, -0.05);
+      const m2 = moonAt(D2.p, P2[0], ...P1);
+      const m3 = moonAt(D3.p, 6.5, ...P2);
+      const T1 = tone(D1, float(0.07), float(1.25), 0.6);
+      const T2 = tone(D2, float(0.08), m2.mul(0.6), 3);
+      const T3 = tone(D3, float(0.12), m3.mul(m2.mul(0.5).add(0.5)).mul(0.3), 16);
+      // under everything the ground, black, one lit window in the gap and its glow
+      const tg = float(GR).add(O.y).div(down), gp = oh.add(dh.mul(tg)).sub(gapAt(GR));
+      const win = crisp(0, float(0.5).sub(abs(gp.x))).mul(crisp(0, float(0.32).sub(abs(gp.y))));
+      const ground = DEEP.add(WARM.mul(exp(dot(gp, gp).div(12).negate()))).add(color('#F0B060').mul(win).mul(4));
+      // each deck seen through the haze of its distance, so the farther, the flatter
+      const fogged = (col, t, k) => mix(haze, col, exp(t.div(k).negate()));
+      let col = fogged(ground, tg, 120);
+      col = mix(col, fogged(T3.col, D3.t, 16), T3.cover);
+      // shafts: the air between the first deck and the second, lit where the moon comes through the
+      // first, sampled at three points down the ray
+      let shaft = float(0);
+      for (const a of [0.2, 0.5, 0.8]) {
+        const h = P1[0] + (P2[0] - P1[0]) * a, pt = oh.add(dh.mul(float(h).add(O.y).div(down)));
+        shaft = shaft.add(moonAt(pt, h, ...P1).sub(0.15).max(0));
+      }
+      col = col.add(TOP.mul(shaft.mul(0.035)).mul(D2.t.sub(D1.t).div(3).min(1)).mul(exp(down.mul(-1.5))));
+      col = mix(col, fogged(T2.col, D2.t, 11), T2.cover);
+      col = mix(col, fogged(T1.col, D1.t, 7), T1.cover);
       return { col: col.mul(ctx.lamp.mul(0.3).add(0.7)), far: float(1) };
     }, { card: false, faces: [0, 1, 3, 5], keep: (Pp) => Pp.y.lessThan(cy) });
   },
