@@ -290,6 +290,21 @@ function resting(now) {
     && Math.abs(torchWant - torchK) < 1e-3 && beamLight.intensity === 0;
 }
 
+// Shadow redraws. Each shadow map redraws every caster in it (about 400 with every door open), and on a
+// phone the CPU cost of those draws is most of the frame (docs/PERFORMANCE.md, round 6). Below the
+// high tier, and on any touch screen, the key light's and the beam's maps take turns, each redrawn every
+// other frame, so a frame never pays for both; what moves under them is a frame late in its shadow.
+let shadowFrame = 0;
+function shadowCadence() {
+  const split = coarse || pipe.tier !== 'high';
+  const every = idleNow ? KEY_SHADOW_EVERY : split ? 2 : 1;
+  key.shadow.autoUpdate = false;
+  if (idleNow ? idleDrawn++ % every === 0 : shadowFrame % every === 0) key.shadow.needsUpdate = true;
+  // lighthouse.js turns the beam's map on only while the beam is round the front
+  if (split && beamLight.shadow.autoUpdate) { beamLight.shadow.autoUpdate = false; if (shadowFrame % 2 === 1) beamLight.shadow.needsUpdate = true; }
+  shadowFrame++;
+}
+
 renderer.setAnimationLoop((ms) => {
   if (idleNow && inputAt < drawnAt && ms - drawnAt < 1000 / IDLE_FPS - 4) { idleSkipped++; adapt.pause?.(); return; }
   drawnAt = ms;
@@ -364,8 +379,8 @@ renderer.setAnimationLoop((ms) => {
   elders.update(t, dt, pipe.tier);
   const was = idleNow;
   idleNow = resting(performance.now());
-  if (idleNow !== was) { key.shadow.autoUpdate = !idleNow; idleSince = t; }
-  if (idleNow && idleDrawn++ % KEY_SHADOW_EVERY === 0) key.shadow.needsUpdate = true;
+  if (idleNow !== was) idleSince = t;
+  shadowCadence();
   pipe.render();
   sound?.update(t, dt);
 

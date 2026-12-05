@@ -145,6 +145,46 @@ Not done, and why:
 For Robin: the rest rate (30), resting through the beam wash, the key shadow's rest rate (every 8th
 frame), and whether hovering an awake horror should rest too (it runs at full rate now).
 
+## Phone (2026-12-05, round 6)
+
+Robin, voice note 2026-12-05-223307: *"I want full optimization as well, so that this runs a lot faster,
+especially on mobile."* Measured with `PHONE=1 OPEN=all node tools/perf/prof.mjs "?all&idlefps=0" 8`: a
+phone in portrait (390 x 844 at DSF 3, touch) with the CPU throttled 4 times, every door open, the
+machine shared with other agents' runs, so single runs vary by 10 ms and only same-page comparisons count.
+
+| Run | tier | frame p50 / p95 | loop CPU p50 | GPU p50 | draws |
+|---|---|---|---|---|---|
+| Desktop 1440 x 900, before | high | 17.1 / 41.7 ms | 9.5 ms | | 1090 |
+| Phone, before | medium | 41.6 / 56.9 ms | 39.7 ms | 21.1 ms | 1195 |
+
+In later runs of the same command the adapter dropped to low within 16 s, before and after the change
+alike (frame p50 40 to 50 ms either way), so run-to-run numbers cannot show a 3 ms change; the table
+below is from one page.
+
+**The phone is CPU-bound on draws.** The profile's top entries are three's per-object work
+(`_renderObjectDirect`, `_update`, `writeBuffer`, `setVertexBuffer`), not shaders. With every door open
+the horrors are 542 meshes, 392 of them shadow casters, so each shadow map redraw costs about 400 more
+draws. In one page (`tools/perf/shadow-ab.mjs`, 3 s blocks, three rounds) the key light's redraw is about
+400 render objects and 7 ms of throttled CPU:
+
+| Key shadow | loop CPU mean (3 rounds) | render objects a frame |
+|---|---|---|
+| every frame (before) | 51.5, 54.4, 52.6 ms | 1240 to 1360 |
+| every other frame (now) | 46.0, 50.8, 51.0 ms | 1040 to 1160 |
+| never | 46.3, 45.7, 44.0 ms | 830 to 920 |
+
+**Shadow cadence** (`main.js`, `shadowCadence`). Below the high tier, and on any touch screen, the key
+light's and the beam's maps take turns, each redrawn every other frame, so a frame never pays for both.
+What moves under them is a frame late in its shadow. That saves about 3.5 ms of the 7 a frame on the
+throttled phone. Desktop at high tier with a fine pointer is unchanged, by design.
+
+Not done, and why:
+
+- Leaving small parts out of the shadow: only 60 of the 392 casters are under 5 cm across, so it would
+  save little.
+- Merging each horror's parts into fewer meshes: the real fix for the draw count, but it is inside every
+  day's own module and the shared `doors.js`, so it is for each day's owner.
+
 ## What is left, ranked
 
 1. **The adapter drops to low on a loaded machine.** Low looks plainer (no bloom, one GI slice).
@@ -158,7 +198,8 @@ frame), and whether hovering an awake horror should rest too (it runs at full ra
 3. **SSGI further down.** Scale 0.35 saves about 2.0 ms more and 8 steps instead of 12 about 1.2 ms on
    the high tier. Not applied: the GI would get softer and the high tier is the one meant to look best.
 4. **Shadow redraws, 1.6 ms.** The key light's 2048 map and the beam light's 1024 map redraw every
-   frame. The key could redraw only when a door or horror moves, as the torch does a few times a
+   frame on the high tier (below it, and on touch screens, they take turns: "Phone", above). The key
+   could redraw only when a door or horror moves, as the torch does a few times a
    second, but the horrors animate constantly, so shadows would step. A switch, not a default.
 5. **Tier switch hitch.** One or two frames of 25 to 42 ms after each `setTier`. It is not the elder
    material swap (the same with the swap disabled); it is most likely the render targets resizing for
@@ -197,6 +238,8 @@ a worktree's server) and use the Playwright install in `~/Projects/node_modules`
 
 - `tools/perf/ab.mjs`: interleaved A/B of query strings or patched files, one browser, a fresh page
   per run. `VW=1512 VH=945 DSF=2 FR=200 node tools/perf/ab.mjs 4 "head=?reset&all&still&tier=high" "x=?reset&all&still&tier=high&off=denoise"`
+- `tools/perf/shadow-ab.mjs`: the key light's shadow every frame, on the cadence and never, in one
+  throttled phone page. `PHONE=1` on `prof.mjs` gives the same phone for a full profile.
 - `tools/perf/pair.mjs`: toggles two states in one page in alternating blocks, which cancels drift.
   Best for the cost of one scene object.
 - `tools/perf/prof.mjs`: frame time, GPU time per pass, draw calls, long tasks, heap churn and CPU

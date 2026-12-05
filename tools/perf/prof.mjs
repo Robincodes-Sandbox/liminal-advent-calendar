@@ -4,7 +4,12 @@ import { readFileSync, existsSync } from 'fs';
 const [, , query = '?reset&all&still', secs = '8'] = process.argv;
 const OVR = process.env.OVR ? JSON.parse(process.env.OVR) : {}; // { "render/pipeline.js": "/tmp/x.js" }
 const b = await chromium.launch({ headless: true, args: ['--enable-unsafe-webgpu', '--enable-gpu', '--use-angle=metal', '--ignore-gpu-blocklist', '--enable-precise-memory-info'] });
-const p = await b.newPage({ viewport: { width: +(process.env.VW || 1440), height: +(process.env.VH || 900) }, deviceScaleFactor: +(process.env.DSF || 1) });
+// PHONE=1: a phone in portrait (390 x 844 at DSF 3, touch, coarse pointer) with the CPU throttled THROTTLE times (4)
+const PHONE = !!process.env.PHONE;
+const p = PHONE
+  ? await b.newPage({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 3, isMobile: true, hasTouch: true })
+  : await b.newPage({ viewport: { width: +(process.env.VW || 1440), height: +(process.env.VH || 900) }, deviceScaleFactor: +(process.env.DSF || 1) });
+if (PHONE) await (await p.context().newCDPSession(p)).send('Emulation.setCPUThrottlingRate', { rate: +(process.env.THROTTLE || 4) });
 // OPEN=all: every door already opened (localStorage), as a returning visitor with ?all sees it
 if (process.env.OPEN === 'all') await p.addInitScript(() => { if (!sessionStorage.getItem('seeded')) { localStorage.setItem('liminal-advent:opened', JSON.stringify(Array.from({ length: 24 }, (_, i) => i + 1))); sessionStorage.setItem('seeded', '1'); } });
 await p.route(/\/js\/main\.js(\?.*)?$/, async (r) => {
