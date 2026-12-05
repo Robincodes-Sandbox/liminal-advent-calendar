@@ -48,6 +48,7 @@ export default {
     const ROOT = new THREE.Vector3(0.1, -0.3, -1.288 + 0.085);
     const NN = 10, neckPts = Array.from({ length: NN }, () => new THREE.Vector3()), knot = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
     const curve = new THREE.CatmullRomCurve3(knot, false, 'centripetal');
+    const prevNeck = neckPts.map(() => new THREE.Vector3()), prevHead = new THREE.Vector3();
 
     // ---- Ridges: rings of bone capsules on the throat wall, leaning in and round the ring so the
     // rings read as a spiral going down. Each ring ratchets round on its own clock, against the next.
@@ -282,7 +283,13 @@ export default {
           if (i > 0) kit.keepOut(neckPts[i], lerp(0.078, 0.05, i / (NN - 1)) + 0.03, i === 3 ? pressNeck : 0);
         }
         neck.setPoints(neckPts);
-        if (!staticPose && !woke && kit.interior) for (const p of neckPts) kit.interior.touch(p, 0.45 * live, 0.08);
+        // the props in the hold answer only to parts on the move: the head swinging past, the neck jolting
+        if (!staticPose && !woke && kit.interior && s.dt > 0) {
+          const fast = (a, b, r) => { const sp = prevT >= 0 ? a.distanceTo(b) / s.dt : 0; b.copy(a); return sp > 0.25 ? clamp01(sp / 1.2) * r : 0; };
+          for (let i = 1; i < NN; i++) { const k = fast(neckPts[i], prevNeck[i], 0.5 * live); if (k > 0) kit.interior.touch(neckPts[i], k, 0.08); }
+          const kh = fast(hp, prevHead, 0.7 * live);
+          if (kh > 0) kit.interior.touch(hp, kh, 0.2 * sc);
+        }
 
         // ---- sound for the big moments
         if (cue) {
