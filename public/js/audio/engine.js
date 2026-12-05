@@ -659,21 +659,83 @@ export function makeEngine(ctx, { seed = 7, bank = {}, mix = {} } = {}) {
     c.p = pressure;
   }
 
+  /** A heavy wooden door straining on rusted hinges, synthesised per door (Robin, 2026-12-05: "sounds a bit like
+   *  a creaky sort of spring ... proper, heavy, wooden ... really rusty hinges ... cracking and creaking under the
+   *  strain ... vary per door"). The recorded hinge, played with a rising rate, was a thin whine gliding up from
+   *  about 1.1 to 1.8 kHz: the spring. This is the mechanism instead. A hinge pin that sticks and slips gives a
+   *  train of small impacts; each one rings the door's own wood (four body modes, 95 Hz to 1.6 kHz, drawn per
+   *  door) so the creak is low and woody. The pulse rate is the creak's pitch: a few slips a second while the
+   *  wood takes the shove (each one heard as its own groan), then a wandering 18 to 80 a second as the door
+   *  swings, with catches where it stops and lurches. Where the rust bites the slips run fast (150 to 260 a
+   *  second) through the iron's ring: a short rough squeal, never a clean tone. Fibres crack on the jolt.
+   *  Every number comes from a seed on the day, so each door strains its own way. About 1 ms to make, cached. */
+  const creaks = new Map();
+  function creakBuffer(day) {
+    if (creaks.has(day)) return creaks.get(day);
+    const sr = ctx.sampleRate, T = 1.32, n = Math.ceil(T * sr), buf = ctx.createBuffer(1, n, sr), y = buf.getChannelData(0);
+    const r = rng(day * 104729 + 71), dr = (a, b) => a + r() * (b - a);
+    const x = new Float32Array(n);                 // the excitation: wood and iron impacts
+    const iron = new Float32Array(n);              // the part of it that rings the hinge, not the boards
+    // the swing's pulse rate: from a slow grind to a faster groan, wandering, never a clean glide
+    const f0 = dr(16, 26), f1 = dr(48, 82), wander = dr(0.18, 0.35);
+    const catches = Array.from({ length: 1 + Math.floor(r() * 3) }, () => [dr(0.4, 1.05), dr(0.04, 0.09)]);
+    const squeals = Array.from({ length: 1 + Math.floor(r() * 2.5) }, () => { const a = dr(0.36, 1.0); return [a, a + dr(0.07, 0.22), dr(150, 260)]; });
+    let t = 0.0, w = 0, slow = 0;
+    // the shove: fibres crack, two to five of them, and the first slips are slow and heavy
+    const cracks = 2 + Math.floor(r() * 4);
+    for (let c = 0; c < cracks; c++) {
+      const at = Math.floor(dr(0.0, 0.2) * sr), a = dr(0.5, 1), len = Math.floor(dr(0.003, 0.012) * sr);
+      for (let i = 0; i < len && at + i < n; i++) { const e = a * Math.exp(-i / (len / 3)) * (r() * 2 - 1); x[at + i] += e * 0.5; iron[at + i] += e * 0.25; }
+    }
+    while (t < 1.2) {
+      let f, a, sq = 0;
+      if (t < 0.3) { f = dr(5, 11); a = dr(0.55, 1); }                       // the jolt and the hold: single groans
+      else {
+        const u = (t - 0.3) / 0.9;                                                // the swing speeds up
+        slow += (r() - 0.5) * 0.3; slow *= 0.9;                                    // a slow random wander in the rate
+        f = (f0 + (f1 - f0) * u * u) * (1 + wander * slow) * (1 + (r() - 0.5) * 0.35);
+        a = (0.35 + 0.65 * Math.min(1, u * 1.6)) * (0.6 + 0.4 * r());
+        for (const [s0, s1, fs] of squeals) if (t > s0 && t < s1) { sq = Math.sin(Math.PI * (t - s0) / (s1 - s0)); f = f + (fs - f) * sq * (0.85 + 0.3 * r()); }
+        for (const [c0, cl] of catches) if (t > c0 && t < c0 + cl) { t = c0 + cl; a *= 1.6; break; }   // stuck, then a lurch
+      }
+      const i = Math.floor(t * sr);
+      if (i < n) { x[i] += a * (1 - 0.6 * sq); iron[i] += a * (0.15 + 0.85 * sq); if (i + 1 < n) { x[i + 1] -= a * 0.4; } }
+      w++;
+      t += 1 / Math.max(3, f);
+    }
+    // the wood: body modes [Hz, Q, gain] drawn per door; the iron: one ringing mode and its octave-ish partner
+    const wood = [[dr(95, 150), 7, 0.35], [dr(220, 340), 9, 0.8], [dr(480, 760), 11, 1], [dr(1100, 1600), 14, 0.6]];
+    const fe = dr(850, 1250), metal = [[fe, 28, 1.3], [fe * dr(2.3, 2.7), 34, 0.6]];
+    const ring = (src, [f, q, g]) => {
+      const rr = Math.exp(-Math.PI * (f / q) / sr), c = 2 * rr * Math.cos(2 * Math.PI * f / sr), b0 = (1 - rr * rr) * g;
+      let y1 = 0, y2 = 0;
+      for (let i = 0; i < n; i++) { const v = b0 * src[i] + c * y1 - rr * rr * y2; y2 = y1; y1 = v; y[i] += v; }
+    };
+    for (const m of wood) ring(x, m);
+    for (const m of metal) ring(iron, m);
+    // a little of the raw impacts for grit, then the fade at the dead stop
+    let peak = 0;
+    for (let i = 0; i < n; i++) { y[i] += x[i] * 0.08; const tt = i / sr; if (tt > 1.18) y[i] *= Math.max(0, 1 - (tt - 1.18) / 0.12); peak = Math.max(peak, Math.abs(y[i])); }
+    if (peak > 0) for (let i = 0; i < n; i++) y[i] *= 0.9 / peak;
+    creaks.set(day, buf);
+    return buf;
+  }
+
   /** The boards fold open (doors.js foldCurve: a jolt to a third by 0.14 s, caught until 0.3 s, then faster and
-   *  faster into a dead stop at 1.2 s). A heavy old door pushed on rusted hinges: the wood takes the shove, the
-   *  hinges squeal through the jolt, catch, then groan rising in pitch as the swing speeds up, and the boards hit
-   *  the side with a deep thud and a rattle. Each door has its own hinge (which recording, where in it, its pitch),
-   *  and a little chance on top, so twenty-four openings are not one sample. */
+   *  faster into a dead stop at 1.2 s). The wood takes the shove (the strain recording, and the synthesised creak's
+   *  cracks and slow groans), the hinges grind and catch as the swing speeds up, and the boards hit the side with a
+   *  deep thud and a rattle. The recorded hinge only adds a little grit on the jolt, slowed, never as a glide. */
   function fold(at, pan, k = 1, day = 0) {
     const r = rng(day * 7919 + 13), dr = (a, b) => a + r() * (b - a);
-    const hinge = Math.floor(r() * 4), rate = dr(0.72, 0.95) * pickR(0.97, 1.03), from = dr(0.1, 1.2);
+    const hinge = Math.floor(r() * 4), rate = dr(0.6, 0.75) * pickR(0.97, 1.03), from = dr(0.1, 1.2);
     const STOP = 1.18; // FOLD_TIME, less the frame between the fold starting and this call
-    play('door-strain', at, { pick: Math.floor(r() * 2), gain: dB(-9) * k, pan, rate: dr(0.8, 1) * pickR(0.95, 1.05), lp: 3200, send: 0.1 });
-    play('hinge-creak', at + 0.01, { pick: hinge, gain: dB(-17) * k, pan, rate: rate * 1.08, from, len: 0.26, fadeIn: 0.02, fadeOut: 0.1, lp: 5000, hp: 220, send: 0.12 });
-    play('hinge-creak', at + 0.28, { pick: hinge, gain: dB(-13) * k, pan, rate: rate * 0.82, rateTo: rate * 1.12, from: from + 0.3,
-      len: STOP - 0.28 + 0.06, fadeIn: 0.12, fadeOut: 0.05, lp: 5500, hp: 200, send: 0.15 });
-    play('door-thud', at + STOP, { gain: dB(-4) * k, pan, rate: dr(0.8, 0.95) * pickR(0.97, 1.03), lp: 2600, send: 0.18 });
-    thud(at + STOP, dB(-18) * k, pan, 46, 0.4);
+    play('door-strain', at, { pick: Math.floor(r() * 2), gain: dB(-11) * k, pan, rate: dr(0.7, 0.85) * pickR(0.95, 1.05), lp: 2400, send: 0.1 });
+    play('hinge-creak', at + 0.01, { pick: hinge, gain: dB(-24) * k, pan, rate, from, len: 0.24, fadeIn: 0.02, fadeOut: 0.1, lp: 2400, hp: 160, send: 0.12 });
+    const s = ctx.createBufferSource(); s.buffer = creakBuffer(day); s.playbackRate.value = pickR(0.97, 1.03);
+    const g = ctx.createGain(); g.gain.value = dB(-6) * k; s.connect(g); out(g, pan, 0.16);
+    s.start(at); s.stop(at + 1.4);
+    play('door-thud', at + STOP, { gain: dB(-4) * k, pan, rate: dr(0.75, 0.9) * pickR(0.97, 1.03), lp: 2200, send: 0.18 });
+    thud(at + STOP, dB(-16) * k, pan, 44, 0.45);
     // the stack settling a moment later: a short groan of the wood
     play('creak', at + STOP + dr(0.25, 0.45), { gain: dB(-24) * k, pan, rate: dr(0.55, 0.7), from: 'slice', len: 0.5, fadeOut: 0.3, lp: 1400 });
   }

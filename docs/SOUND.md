@@ -196,11 +196,20 @@ The bed reacts to the scene ten times a second:
 - **Pressing the boards** (`onContact`): a soft press on first contact, a short creak slice when the
   pressure jumps, never more than one creak every 1.4 s.
 - **The door opening** (`fold`), timed to the 1.2 s fold (a jolt to 0.36 by 0.14 s, a hold, then an
-  accelerating swing to a dead stop): `door-strain` (wood under load) from the start, a short
-  `hinge-creak` slice on the jolt, the main rusty `hinge-creak` from 0.28 s with its pitch rising from 0.82
-  to 1.12 of its rate as the door speeds up, `door-thud` at 1.18 s with a synthesised sub under it, and a
-  small settle creak 0.25 to 0.45 s after. Each door draws its own variants, rates and gaps from a seed on
-  its day, so no two open alike.
+  accelerating swing to a dead stop). Robin, 2026-12-05: the old one "sounds a bit like a creaky sort of
+  spring"; he wants "proper, heavy, wooden ... really rusty hinges ... cracking and creaking under the
+  strain", varying per door. The recorded hinge played with a rising rate was a thin whine whose peak climbed
+  from about 1.1 to 1.8 kHz through the swing (spectral centroid 1.3 to 1.9 kHz): the spring. Now the creak
+  is synthesised (`creakBuffer` in `engine.js`, about 1 ms, cached per door): a stick-slip pulse train (a few
+  slips a second through the jolt and hold, each its own groan; then a wandering 18 to 80 a second, with one
+  to three catches where it sticks and lurches) rings four wood body modes (95 Hz to 1.6 kHz) and, where the
+  rust bites (one to three spans of 70 to 220 ms), runs at 150 to 260 a second through an iron ring at 0.85
+  to 1.25 kHz for a short rough squeal. Two to five fibre cracks on the jolt. `door-strain` stays under it,
+  the recorded hinge only as a slowed grain on the jolt, then `door-thud` at 1.18 s with a synthesised sub
+  and a settle creak 0.25 to 0.45 s after. Every number is drawn from a seed on the day. Offline renders
+  (`renderTape` with a `start` and one `fold` call, the bed muted): swing centroid now 270 to 830 Hz
+  by door, 80 to 500 Hz holding 26 to 72% of the swing's energy and 500 Hz to 1.5 kHz 12 to 54%, no rising
+  glide in the peak.
 - **Horror cues** (`kit.cue`, see `HORROR-CONTRACT.md`, "Sound"): tick, snap, thud, wet, creak, crumble,
   and scrape as a held loop that lasts while the cues keep coming. Each day has a material in
   `DAY_MATERIAL` (`engine.js`), and `MATERIALS` maps every cue kind to layered recordings for it (name,
