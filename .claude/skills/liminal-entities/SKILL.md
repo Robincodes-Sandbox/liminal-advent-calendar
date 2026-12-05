@@ -138,6 +138,38 @@ Read in `docs/MOTION.md` and `docs/REFERENCE.md`. The ones Robin has named:
   "alive and dead at the same time". Spider-Verse and *The Lego Movie*: frame rates chosen per part and
   per moment, every frame solid.
 
+### What the craft research adds (docs/REFERENCE.md, 5 Dec)
+
+Paraphrased here; the quotes and sources are in REFERENCE.md. Check a quote against its page before it
+goes anywhere public, since some came through a summarising fetch.
+
+- **Fixed rates per part, changed only at a break.** Hobie in *Across the Spider-Verse*: jacket on 4s,
+  body on 3s, other parts on 2s, the guitar slower still, and a sudden change of rate pops. So: body 3
+  to 4 frames a pose, limbs 2 to 3, tips 1 to 2, loose hanging parts up to 6, held for the whole
+  performance and changed only at the one big break.
+- **Smear the step, don't cut it.** Go-motion was invented because plain stop-motion strobes. Move to
+  the next pose over the last 20 to 35% of a hold, or sample two or three poses per frame. Keep hard
+  cuts for yanks and snaps. This is the main cure for "intentionally broken".
+- **Harryhausen's skeletons:** seven figures, each with about five appendages moving on their own, so
+  some 35 movements to keep in step, sometimes only about 13 frames a day. Give each limb group about five
+  independently clocked channels with seeded key poses at unequal gaps (0.15 to 0.7 s).
+- **Holds stay alive.** He filled waiting time with small movement. While a part holds, run a micro
+  layer on another clock at 0.5 to 2% of the limb's length. The one dead stop is the only dead hold.
+  (This replaces MOTION.md rule 3's ban on the moving hold for everything but that stop.)
+- **A little unreality is the point.** Harryhausen thought making things too real could make them
+  mundane. Keep the crafted stepping, match light and grain to the room, and make the stepping the
+  only unreal thing.
+- **Contact first.** He counted frames against the actors' sword positions. Author the contact beats
+  from the room's geometry (a 2 to 4 frame catch, then a slip) and fill the motion in around them.
+- **A human gesture done wrongly.** A skeleton has to move as you expect a person to. Give each
+  creature one recognisable gesture and run it through a joint that bends the wrong way for 3 to 6
+  frames (Botet).
+- **Butoh tempo for the body.** Slow, hyper-controlled, driven by an image. Give the thick body an
+  uneased drift under 0.15 body lengths a second, and give each limb a named image to drive it (pour,
+  pulled on a thread, wilt), so no two limbs have the same driver.
+- **The light can move too** (the Quays): a key-light drift of a few degrees and a stepped flicker on wet
+  highlights make the space feel alive around the creature.
+
 ## 4. Per-entity considerations
 
 Before building, write down for your creature: what it is made of, how much it weighs, what drives it
@@ -156,12 +188,22 @@ itself.
 
   So reaching thins the arm and pulling back thickens it, and an arm can twist along its length as it
   curls. Volume conserved: radius roughly scales with 1/√(length change).
-- **A real reach propagates a bend from base to tip**, a travelling wave of stiffening. Fetching
+- **A real reach propagates a bend from base to tip** (Gutfreund and colleagues): muscle activity leads
+  the bend by 200 to 300 ms, and the bend crosses the arm in 1 to 2 s. In code, a front
+  `u(t) = clamp((t - t0) / T, 0, 1)` with T 0.8 to 1.6 s and a soft width of 0.15 to 0.25 of the arm.
+  The reach is stereotyped, so write one reach function and vary its parameters per limb. Fetching
   forms a temporary elbow, as if the arm had joints. Use both as moves in the repertoire. The tip-led pull
   (MOTION.md rule 5) is the wrong-feeling accent against them. Mix them, never all one.
-- **Suckers**, in two alternating rows, large near the root and tiny at the tip. Each has a rim and a
-  cup. Before contact the rim flares; on contact it flattens and the cup draws in; release peels from
-  one edge. Along a holding arm the suckers attach and let go **one by one in a ripple**, not all at
+- **Suckers**, in two alternating rows, large near the root and tiny at the tip. Each has a rim
+  (infundibulum) and a cup (acetabulum). Tramacere's proposed sequence:
+  1. The rim flattens on the surface.
+  2. The cup draws in to make suction.
+  3. A bump seals the opening.
+  4. The sucker holds with no effort.
+  5. Circular muscles let it go.
+
+  The paper gives no durations, so these frame counts are ours: flatten 3 to 5 frames, seal 4 to 8,
+  hold dead still, release in a 2 to 3 frame pop with the rim flaring. Along a holding arm the suckers attach and let go **one by one in a ripple**, not all at
   once. Suckers turn on their short stalks to face the surface they are reaching for. On a free arm they
   pulse slightly out of step with each other.
 - **Underside paler, top darker**, two flat colours. Skin can show faint rings or papillae as prints.
@@ -199,9 +241,11 @@ pulled down by its own weight.
   between them where the mass only settles and slumps. The volume curve is a staircase of uneven,
   softened steps, not a ramp. Surges are local: one lobe swells while the rest sags.
 - **It spreads, and the spreading slows down.** A viscous blob spreading under its own weight moves fast
-  at first and then ever slower (for a fixed volume on a flat surface the radius grows roughly as
-  t^(1/8); while it is being fed, much faster). So each surge pushes the edge out quickly, and the edge
-  then creeps almost to a stop. Exact laws in REFERENCE.md.
+  at first and then ever slower. Huppert's law for a fixed volume V:
+  `R = 0.894 (βV³)^(1/8) t^(1/8)` with `β = gΔρ / (3μ)`, height profile `(1 - (r/R)²)^(1/3)`. The front
+  reaches about 63% of its final radius in the first 2.5% of the time, so an unfed mass stalls almost at
+  once. Feed it in pulses every 0.3 to 0.6 s, each one restarting a fast-then-stalling front. Use the
+  profile for the shape of each lobe.
 - **Gravity shapes it.** Small blobs stay round (surface tension wins); big ones flatten and sag. Over
   the sill it bulges behind the edge, held, then a tongue breaks over (the `caught` pattern) and runs
   down the face, fast at first and slowing as it thins. The front of a sheet splits into several tongues
@@ -213,7 +257,9 @@ pulled down by its own weight.
   - They nucleate under the skin, out of sight.
   - They rise as a dome that grows slowly.
   - They hold for a beat with the skin stretched thin.
-  - They burst in one or two frames. A thin film retracts almost instantly.
+  - They burst in one or two frames. In mud (Rudolph and colleagues, 2024) the cap thins, several holes
+    open at once and the film retracts at metres a second, so on screen it is a hard cut of 3 to 7
+    holes. The animation is in the next 2 to 6 frames, as strings of the film collapse.
   - They leave a crater that relaxes back over a second or so.
   - Neighbours merge before bursting.
   - Big bubbles are slow and rare; small ones are quick and frequent.
