@@ -69,16 +69,19 @@ function sweep(kit, material, { segments, radial, vScale = 1 }) {
 }
 
 // The performance, in seconds of s.t (docs/MOTION.md):
-const OUT_AT = 0.5;        // starts to slide, after its eyes have cracked open
-const OUT_END = 2.25;      // even slide out ends here...
-const REAR_AT = 2.6;       // ...and the last of it is a strike up into the arc, a dead stop
+const OUT_AT = 0.3;        // starts to slide, as the last of its eyes crack open
+const OUT_END = 2.05;      // even slide out ends here...
+const REAR_AT = 2.4;       // ...and the last of it is a strike up into the arc, a dead stop
+const TAIL_AT = 2.68;      // the stop breaks: back in the box the tip of its tail lifts
 const GLITCH_AT = 2.85;    // the neck is suddenly longer and the head tilted
 const BACK_AT = 3.0;       // draws back
-const BACK_END = 4.8;      // in the box again
+const BACK_END = 4.75;     // in the box again
 
 export default {
   name: 'The long one',
   presentFor: 5,
+  // a replay starts as the eyes crack open, out of the coil it was clicked in (s.fromStatic)
+  replayFrom: 0.02,
 
   build(kit) {
     const { THREE, PALETTE, smooth, clamp01, lerp, cavity, motion: M } = kit;
@@ -114,11 +117,19 @@ export default {
     const reach = trackLen - s0 - 0.02;
     const travel = M.track([[OUT_AT, 0], [OUT_END, reach * 0.84, 'creep'], [REAR_AT, reach, 'strike'],
       [BACK_AT, reach], [BACK_END, 0, 'creep']]);
-    // its head comes round to face you as it rears, and goes back to the track in held steps
-    const rearK = M.track([[OUT_END, 0], [REAR_AT, 1, 'strike'], [BACK_AT + 0.2, 1], [BACK_AT + 0.9, 0, 'step6']]);
-    const stretch = M.track([[GLITCH_AT, 0], [GLITCH_AT + 0.07, 1, 'snap'], [BACK_AT + 0.3, 1], [BACK_END - 0.4, 0, 'creep']]);
-    const tilt = M.track([[GLITCH_AT, 0], [GLITCH_AT + 0.07, 1, 'snap'], [BACK_AT + 0.6, 1], [BACK_AT + 1.3, 0, 'step6']]);
-    const tailUp = M.track([[REAR_AT + 0.06, 0], [REAR_AT + 0.18, 1, 'snap'], [BACK_AT + 0.15, 1], [BACK_AT + 0.9, 0, 'step6']]);
+    // the dead stop: nothing of its own moves from just before the strike lands until the tail lifts
+    const gate = (t) => 1 - smooth(REAR_AT - 0.16, REAR_AT - 0.02, t) * (1 - smooth(TAIL_AT, TAIL_AT + 0.2, t));
+    // its swimming wave runs on a clock that stops for the dead stop
+    const waveT = (t) => t - Math.max(0, Math.min(TAIL_AT - REAR_AT + 0.02, t - REAR_AT + 0.02));
+    const off = new Float32Array(ROWS * 2);
+    // as its eyes open it lifts its head off the floor of the tray, then lowers it to slide
+    const lift = M.track([[0, 0], [0.24, 1, 'smooth'], [0.34, 1], [0.8, 0, 'smooth']]);
+    // its head comes round to face you as it rears, keeps watching as it is drawn back, and turns
+    // to the track as it gets home
+    const rearK = M.track([[OUT_END, 0], [REAR_AT, 1, 'strike'], [BACK_AT + 1.0, 1], [BACK_END - 0.25, 0, 'smooth']]);
+    const stretch = M.track([[GLITCH_AT, 0], [GLITCH_AT + 0.034, 1, 'snap'], [BACK_AT + 0.3, 1], [BACK_END - 0.4, 0, 'creep']]);
+    const tilt = M.track([[GLITCH_AT, 0], [GLITCH_AT + 0.034, 1, 'snap'], [BACK_AT + 0.6, 1], [BACK_AT + 1.3, 0, 'smooth']]);
+    const tailUp = M.track([[TAIL_AT, 0], [TAIL_AT + 0.034, 1, 'snap'], [BACK_AT + 0.15, 1], [BACK_AT + 0.9, 0, 'smooth']]);
 
     // The static coil: an Archimedean spiral on the tray floor, head at the middle, raised on it.
     const coilC = V(0.05, floorY, -cavity.d * 0.53);
@@ -228,9 +239,25 @@ export default {
     const inv = new THREE.Matrix4(), Z = V(0, 0, 1), lookL = V(0, 0, 0), neckDir = V(0, 0, 0);
     const e1 = new THREE.Euler(), heldQ = new THREE.Quaternion(), probe = [V(0, 0, 0), V(0, 0, 0), V(0, 0, 0)], shove = V(0, 0, 0);
     const cueP = V(0, 0, 0);
-    let heldFrame = -1, prevT = -1, prevYank = 0, prevGlance = 0;
+    let heldFrame = -1, prevT = -1, prevYank = 0, prevGlance = 0, prevGlance2 = 0;
     const woke = { on: false, wake: 0, yaw: 0, pitch: 0 };
     const headAim = kit.follow({ hold: 0.4, cut: 0.7, rate: 1.0 });
+    // the form a replay starts from: the head turn and eye openings of the last static or woken call
+    const prevHeldQ = new THREE.Quaternion(), fwdT = V(0, 0, 1), fwdS = V(0, 0, 1); let headT = -1;
+    const held = { yaw: 0, pitch: 0, wake: 0 }, heldOpen = new Float32Array(EYES);
+    // where it looks while it plays: the pointer when it is on the door, else the viewer; followed
+    // quickly, so the front pair track the pointer and the head rears towards it
+    const aimAt = view.clone(), want = V(0, 0, 0);
+    let aimT = -1, staticBuilt = false;
+
+    const rowsP = (list) => () => list.map((i) => [P[i].x, P[i].y, P[i].z, R[i]]);
+    root.userData.parts = [
+      { name: 'head', objects: [head], probe: () => { tmp2.set(0, 0, 0.2).applyQuaternion(head.quaternion).multiplyScalar(head.scale.x).add(head.position);
+        return [[head.position.x, head.position.y, head.position.z, 0.08 * head.scale.x], [tmp2.x, tmp2.y, tmp2.z, 0.04 * head.scale.x]]; } },
+      { name: 'neck', objects: [body], probe: rowsP([4, 12, 20, 28]) },
+      { name: 'body', objects: [body], probe: rowsP([45, 60, 75, 90]) },
+      { name: 'tail', objects: [body, fin], probe: rowsP([115, 130, 145, 160]) },
+    ];
 
     const self = {
       root,
@@ -238,16 +265,23 @@ export default {
         const isStatic = s.phase === 'static' || s.settle >= 1;
         const t = s.phase === 'static' ? 0 : s.t;
         // the settle is a withdrawal in held steps into the coil, ending exactly on it
-        const k = s.phase === 'static' ? 1 : M.steps(s.settle, 10);
-        const live = 1 - k;
+        const kSet = s.phase === 'static' ? 1 : M.steps(s.settle, 10);
+        // a replay blends out of the held coil as it starts to move (eyes aside: they still crack open)
+        const fs = isStatic ? 0 : (s.fromStatic || 0);
+        const k = Math.max(kSet, fs);
+        const live = 1 - k, liveE = 1 - kSet;
         const passed = (at) => !isStatic && prevT >= 0 && prevT < at && t >= at;
         const sh = s0 + travel(t) * live;
 
         // the head is yanked sideways now and then by something that is not the eel
-        const yk = live * M.yank(t, 7, { every: 0.8, chance: 0.75, hit: 0.05, hold: 0.2, back: 0.5, from: OUT_AT + 0.1 });
+        const gt = gate(t), lf = lift(t) * live;
+        const yk = gt * live * M.yank(t, 7, { every: 0.8, chance: 0.75, hit: 0.012, hold: 0.2, back: 0.5, from: OUT_AT + 0.1 });
         const st = stretch(t) * live, up1 = tailUp(t) * live;
-        const tailFlick = live * M.yank(t, 23, { every: 1.1, chance: 0.6, hit: 0.04, hold: 0.15, back: 0.4, from: 0.7 });
+        const tailFlick = gt * live * M.yank(t, 23, { every: 1.1, chance: 0.6, hit: 0.04, hold: 0.15, back: 0.4, from: 0.7 });
 
+        const rebuild = !(isStatic && staticBuilt);
+        staticBuilt = isStatic;
+        if (rebuild) {
         for (let i = 0; i < ROWS; i++) {
           const u = i / (ROWS - 1), sig = u * LEN;
           const ss = Math.max(0, Math.min(trackLen, sh - sig));
@@ -256,6 +290,24 @@ export default {
           const f = smooth(0.8, 1, u);
           if (f > 0) { P[i].y += up1 * 0.3 * f * f; P[i].z += up1 * 0.06 * f * f; P[i].x += tailFlick * 0.06 * f * f; }
           if (i < 12) P[i].x += yk * 0.07 * (1 - i / 12) * (1 - i / 12);
+          if (i < 24) P[i].y += lf * 0.12 * (1 - i / 24) * (1 - i / 24);
+        }
+        // a swimming wave runs down it, head to tail, side to side across its track: small at the head
+        // and in the box, larger towards the tail
+        const wt = waveT(t), wa = live * 0.032 * (0.35 + 0.65 * smooth(0, 0.3, t));
+        for (let i = 0; i < ROWS; i++) {
+          const u = i / (ROWS - 1);
+          off[i * 2] = off[i * 2 + 1] = 0;
+          if (wa <= 0) continue;
+          const a = P[Math.max(0, i - 1)], b = P[Math.min(ROWS - 1, i + 1)];
+          const dx = b.x - a.x, dz = b.z - a.z, l = Math.hypot(dx, dz);
+          if (l < 1e-5) continue;
+          // (none where it lies in the corner between the folded boards and the wall)
+          const w = wa * smooth(-0.75, -0.45, P[i].x) * (0.25 + 0.75 * smooth(0.04, 0.5, u)) * Math.min(1, l / Math.hypot(dx, b.y - a.y, dz) * 1.5) * Math.sin(u * 15 - wt * 6.5);
+          off[i * 2] = -dz / l * w; off[i * 2 + 1] = dx / l * w;
+        }
+        for (let i = 0; i < ROWS; i++) {
+          P[i].x += off[i * 2]; P[i].z += off[i * 2 + 1];
           if (k > 0) P[i].lerp(coil[i], k);
           R[i] = R0[i] * lerp(sRad, 1, live);
         }
@@ -298,19 +350,42 @@ export default {
           finNor[o] = finNor[o + 3] = Bn.x; finNor[o + 1] = finNor[o + 4] = Bn.y; finNor[o + 2] = finNor[o + 5] = Bn.z;
         }
         finGeo.attributes.position.needsUpdate = true; finGeo.attributes.normal.needsUpdate = true;
+        }
 
-        // The head follows the body, but turns on held frames: 12 a second going out, 8 coming back,
-        // so it is always a beat behind its own neck.
-        const hf = isStatic ? -2 : t < BACK_AT ? Math.floor(t * 12) : 1000 + Math.floor(t * 8);
-        if (hf !== heldFrame || isStatic) {
-          heldFrame = hf;
-          fwd.copy(body.T[0]).negate();
+        // the aim point follows the pointer (or the viewer) quickly, reset on a new performance
+        if (!isStatic) {
+          const p = s.pointerNow;
+          // a point on the line from the viewer through the pointer, out in front of the box
+          if (p) want.subVectors(p, view).multiplyScalar(4 / Math.max(0.5, view.z - p.z)).add(view); else want.copy(view);
+          if (aimT < 0 || t < aimT) aimAt.copy(want); else aimAt.lerp(want, 1 - Math.exp(-(t - aimT) * 10));
+          aimT = t;
+        } else { aimAt.copy(view); aimT = -1; }
+
+        // The head follows the body a beat behind its own neck; coming back it turns on held frames,
+        // 8 a second, still watching.
+        // the heading it turns to: along the neck, followed at a limited rate so it comes round the tight
+        // bend in the box over several frames, a beat behind its neck
+        fwdT.subVectors(P[0], P[6]); if (fwdT.lengthSq() < 1e-10) fwdT.copy(body.T[0]).negate(); fwdT.normalize();
+        if (isStatic || headT < 0 || t < headT) fwdS.copy(fwdT);
+        else { fwdS.lerp(fwdT, 1 - Math.exp(-(waveT(t) - waveT(headT)) * 16)); if (fwdS.lengthSq() < 1e-6) fwdS.copy(fwdT); fwdS.normalize(); }
+        headT = isStatic ? -1 : t;
+        const hf = isStatic ? -2 : t < BACK_AT + 0.3 ? -1 : 1000 + Math.floor(t * 8);
+        if (hf !== heldFrame || hf < 0 || fs > 0) {
+          if (hf >= 1000 && heldFrame >= 1000) prevHeldQ.copy(heldQ);
+          fwd.copy(fwdS);
           const rk = rearK(t) * live;
-          if (rk > 0) { tmp.copy(view).sub(P[0]).normalize(); fwd.lerp(tmp, rk * 0.85).normalize(); }
-          if (woke.on) { tmp.set(Math.sin(woke.yaw), Math.max(0, woke.pitch) + 0.3, Math.cos(woke.yaw)).normalize(); fwd.lerp(tmp, 0.4 * woke.wake).normalize(); }
+          if (rk > 0) { tmp.copy(aimAt).sub(P[0]).normalize(); fwd.lerp(tmp, rk * 0.85).normalize(); }
+          if (woke.on) { held.yaw = woke.yaw; held.pitch = woke.pitch; held.wake = woke.wake; }
+          else if (isStatic) held.wake = 0;
+          // woken, and a replay out of the woken form: the head turned a little to the pointer
+          const wk = woke.on ? woke.wake : held.wake * fs;
+          if (wk > 0) { tmp.set(Math.sin(held.yaw), Math.max(0, held.pitch) + 0.3, Math.cos(held.yaw)).normalize(); fwd.lerp(tmp, 0.4 * wk).normalize(); }
           m4.lookAt(fwd, ZERO, up);
           heldQ.setFromRotationMatrix(m4);
           e1.set(0, yk * 0.45, 0); heldQ.multiply(q2.setFromEuler(e1));
+          // a held frame that turns it far enough to see is a click
+          if (hf >= 1000 && heldFrame >= 1000 && hf !== heldFrame && kSet < 0.05 && heldQ.angleTo(prevHeldQ) > 0.4) kit.cue('tick', { p: head.position, strength: 0.18, bulk: 0.1 });
+          heldFrame = hf;
         }
         head.quaternion.copy(heldQ);
         const tl = tilt(t) * live;
@@ -335,13 +410,14 @@ export default {
         // Eyes: crack open a pair at a time, back pair first. The front pair never leave the viewer;
         // the other six search in quick jumps, together, one pair a beat late. Sunk shut at rest.
         inv.copy(head.matrix).invert();
-        lookL.copy(view).applyMatrix4(inv);
+        lookL.copy(aimAt).applyMatrix4(inv);
         const gy = M.glance(t, 11, { every: 0.7, jitter: 0.4 }), gp = M.glance(t, 12, { every: 0.7, jitter: 0.4 });
         const gyL = M.glance(t - 0.09, 11, { every: 0.7, jitter: 0.4 }), gpL = M.glance(t - 0.09, 12, { every: 0.7, jitter: 0.4 });
         for (let e = 0; e < EYES; e++) {
           const ey = eyes[e], pair = e >> 1;
-          const openAt = 0.06 + (3 - pair) * 0.11;
-          const open = isStatic ? (woke.on && pair === 0 ? 0.55 * woke.wake : 0) : M.snap(t, openAt, 0.07, 2) * live;
+          const openAt = 0.04 + (3 - pair) * 0.08;
+          let open = isStatic ? (woke.on && pair === 0 ? 0.55 * woke.wake : 0) : M.snap(t, openAt, 0.07, 2) * liveE;
+          if (isStatic) heldOpen[e] = open; else if (fs > 0) open = Math.max(open, heldOpen[e] * fs);
           const shut = 1 - open;
           tmp.copy(ey.base).addScaledVector(ey.out, -ey.size * (0.35 + 1.05 * shut));
           sc.setScalar(ey.size);
@@ -350,7 +426,7 @@ export default {
           tmp2.copy(lookL).sub(tmp).normalize();
           if (pair > 0 && !isStatic) {
             const a = pair === 2 ? gyL : gy, b = pair === 2 ? gpL : gp;
-            tmp2.x += a * 0.9 * live; tmp2.y += b * 0.45 * live; tmp2.normalize();
+            tmp2.x += a * 0.9 * live * gt; tmp2.y += b * 0.45 * live * gt; tmp2.normalize();
           }
           tmp2.lerp(ey.out, 1 - open).normalize();
           q.setFromUnitVectors(Z, tmp2);
@@ -360,14 +436,14 @@ export default {
           tmp.addScaledVector(tmp2, ey.size * 0.004);
           m4.compose(tmp, q, sc.set(ey.size * 0.26, ey.size * 0.62 * 0.9, 1));
           pupil.setMatrixAt(e, m4);
-          if (passed(openAt)) kit.cue('wet', { p: head.position, strength: 0.2 + 0.05 * (3 - pair), bulk: 0.1 });
+          if (passed(openAt) && !(e & 1)) kit.cue('wet', { p: head.position, strength: 0.2 + 0.05 * (3 - pair), bulk: 0.1 });
         }
         sclera.instanceMatrix.needsUpdate = true; iris.instanceMatrix.needsUpdate = true; pupil.instanceMatrix.needsUpdate = true;
 
         // side fins held flat, yanked open now and then; folded at rest
         for (let f = 0; f < 2; f++) {
           const side = f ? 1 : -1;
-          const flap = live * (0.2 + 0.4 * Math.abs(M.yank(t, 40 + f, { every: 0.7, chance: 0.6, hit: 0.04, hold: 0.12, back: 0.3 })));
+          const flap = live * (0.2 + 0.4 * gt * Math.abs(M.yank(t, 40 + f, { every: 0.7, chance: 0.6, hit: 0.04, hold: 0.12, back: 0.3 })));
           e1.set(0, side * (Math.PI / 2 + 0.5 + flap - k * 0.9), side * 0.25);
           q.setFromEuler(e1);
           m4.compose(tmp.set(side * 0.075, -0.01, 0.03), q, sc.set(side, 1, 1));
@@ -379,14 +455,14 @@ export default {
         if (!isStatic && prevT >= 0 && t > prevT) {
           const speed = Math.abs(travel(t) - travel(prevT)) / (t - prevT);
           if (speed > 0.05 && live > 0.5) kit.cue('scrape', { p: sill, strength: Math.min(0.45, 0.1 + speed * 0.12), bulk: 0.6 });
-          if (Math.abs(yk - prevYank) > 0.2) kit.cue('tick', { p: head.position, strength: 0.3, bulk: 0.25 });
-          if (Math.abs(gy - prevGlance) > 0.2 && t > 0.5) kit.cue('tick', { p: head.position, strength: 0.12, bulk: 0.05 });
+          if (Math.abs(prevYank) < 0.05 && Math.abs(yk) > 0.15 && kSet < 0.05) kit.cue('tick', { p: head.position, strength: 0.3, bulk: 0.25 });
+          if (Math.abs(gy - prevGlance) > 0.2 && Math.abs(prevGlance - prevGlance2) < 0.01 && t > 0.5 && gt > 0.5 && kSet < 0.05) kit.cue('tick', { p: head.position, strength: 0.12, bulk: 0.05 });
           if (passed(REAR_AT)) kit.cue('thud', { p: head.position, strength: 0.8, bulk: 0.9 });
-          if (passed(REAR_AT + 0.06)) { cueP.copy(P[ROWS - 1]); kit.cue('tick', { p: cueP, strength: 0.3, bulk: 0.15 }); }
+          if (passed(TAIL_AT)) { cueP.copy(P[ROWS - 1]); kit.cue('tick', { p: cueP, strength: 0.3, bulk: 0.15 }); }
           if (passed(GLITCH_AT)) kit.cue('snap', { p: head.position, strength: 0.65, bulk: 0.45 });
           if (passed(BACK_AT)) kit.cue('creak', { p: head.position, strength: 0.4, bulk: 0.7 });
         }
-        if (!isStatic) { prevT = t; prevYank = yk; prevGlance = gy; } else { prevT = -1; heldFrame = -1; }
+        if (!isStatic) { prevT = t; prevYank = yk; prevGlance2 = prevGlance; prevGlance = gy; } else { prevT = -1; heldFrame = -1; }
       },
 
       // Woken: posed from the static form, the front pair of eyes half open on the pointer and the
