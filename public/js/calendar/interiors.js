@@ -842,7 +842,7 @@ export const INTERIORS = {
   12: { kind: 'dressed', surface: ['wallpaper', { paperHex: '#6E5F58', motifHex: '#94857A', seed: 12, pitch: 0.08 }], props: [] },
   13: { kind: 'dressed', surface: ['paint', { lowHex: '#33474F', highHex: '#A9A48F', seed: 13 }], props: [] },
   14: { kind: 'beyond', space: ['shaft', {}] },
-  15: { kind: 'dressed', surface: ['planks', { woodHex: '#54483A', seed: 15, board: 0.09 }], props: [['ring', { x: -0.22, z: 0.8 }], ['jars', { x: -0.25, y: 0.24, count: 4, width: 0.34 }]] },
+  15: { kind: 'dressed', surface: ['planks', { woodHex: '#54483A', seed: 15, board: 0.09 }], props: [] },
   16: { kind: 'dressed', surface: ['tiles', { waterY: 10, tileHex: '#9FB0A8', seed: 16 }], props: [] },
   17: { kind: 'beyond', space: ['universe', {}] },
   18: { kind: 'dressed', surface: ['wallpaper', { paperHex: '#5D6650', motifHex: '#7F8770', seed: 18 }], props: [] },
