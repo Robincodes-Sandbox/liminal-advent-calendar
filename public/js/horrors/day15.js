@@ -4,8 +4,12 @@
  * the rest of it slams in behind, and everything holds. It opens in three held cuts like a pot being turned out.
  * Guy lines shoot from its rim, one pinned to the face, one round the edge, and one from its collar hooks
  * the folded boards and keeps tugging them. The eggs have been facing away the whole time. All but one
- * turn round at once to look at you, through horizontal slits; the last turns a beat later. Settling,
+ * turn round at once to look at you, through horizontal slits, and follow the pointer, each egg on its
+ * own beat; the last turns a beat later. Settling,
  * the lines let go, the net closes in steps and is drawn back on its rope into the dark.
+ * Beats (seconds): 0.3 the crawl starts; 1.69 the dash, the rope snapping taut; 2.05 the mouth stops dead,
+ * the back end slams in; 2.4-3.0 the three cuts of the opening, creeping between; 2.72, 2.88, 3.06 the
+ * guy lines; 3.34 the eggs turn, 3.92 the last one. A replay starts from the clicked form and eases out of it.
  * Motion: docs/MOTION.md. The body is smooth and its back end late (motion.mass); each thread's outer
  * length twitches on its own grid along its own shell, so the two families of threads, blue one way and
  * bone the other on separate shells, cross without ever touching. The eggs sit inside the inner shell.
@@ -99,6 +103,7 @@ function makeStrands(kit, material, count, rings, radial) {
 export default {
   name: 'The nest',
   presentFor: 4.6,
+  replayFrom: 0,
 
   build(kit) {
     const { THREE, PALETTE, clamp01, lerp, cavity, motion: M } = kit;
@@ -143,11 +148,11 @@ export default {
 
     // the path: low at the back, where the static form rests, out to the doorway
     const C_STATIC = new THREE.Vector3(0.06, -0.17, -0.8);
-    const cxT = M.track([[0, C_STATIC.x], [0.5, C_STATIC.x, 'cut'], [STOP, 0.0, 'jhk']]);
-    const cyT = M.track([[0, C_STATIC.y], [0.5, C_STATIC.y, 'cut'], [STOP, 0.03, 'jhk']]);
-    const czT = M.track([[0, C_STATIC.z], [0.5, C_STATIC.z, 'cut'], [STOP, 0.5, 'jhk']]);
-    const aimT = M.track([[0, 0], [0.5, 0, 'cut'], [STOP, 1, 'jhk']]);
-    const openT = (tm) => M.steps((tm - OPEN0) / (OPEN1 - OPEN0), 3);
+    const cxT = M.track([[0, C_STATIC.x], [0.3, C_STATIC.x, 'cut'], [STOP, 0.0, 'jhk']]);
+    const cyT = M.track([[0, C_STATIC.y], [0.3, C_STATIC.y, 'cut'], [STOP, 0.03, 'jhk']]);
+    const czT = M.track([[0, C_STATIC.z], [0.3, C_STATIC.z, 'cut'], [STOP, 0.5, 'jhk']]);
+    const aimT = M.track([[0, 0], [0.3, 0, 'cut'], [STOP, 1, 'jhk']]);
+    const openT = (tm) => { const x = clamp01((tm - OPEN0) / (OPEN1 - OPEN0)); return 0.7 * M.steps(x, 3) + 0.3 * x; };   // cuts, still creeping between
 
     const UP = new THREE.Vector3(0, 1, 0), ORIGIN = new THREE.Vector3(), Zf = new THREE.Vector3(0, 0, 1);
     const m4 = new THREE.Matrix4();
@@ -227,7 +232,20 @@ export default {
       kit.cue(name, o);
     }
 
-    let woke = null;
+    let woke = null, heldWoke = null;
+    // where each egg looks while it plays: the pointer (or the viewer when it is off the door), each egg
+    // re-aiming on its own beat so the clutch never moves as one
+    const aimAt = Array.from({ length: EGGS }, () => ({ at: -1e9, p: new THREE.Vector3() }));
+    const eggAim = (s, i, tm, from) => {
+      const a = aimAt[i];
+      if (tm < a.at) a.at = -1e9;
+      if (tm - a.at > 0.2 + 0.18 * M.hash(i, Math.floor(tm * 5))) {
+        a.at = tm;
+        const P = s.pointerNow;
+        if (P) a.p.set(P.x * 1.8, P.y * 1.8, Math.max(1.8, from.z + 1.8)); else a.p.copy(camLocal);
+      }
+      return a.p;
+    };
     const aimF = kit.follow({ hold: 0.5, cut: 0.7, rate: 0.9 });
     const g = new THREE.Vector3();
 
@@ -248,6 +266,9 @@ export default {
       const staticPose = s.phase === 'static';
       const t = staticPose ? 0 : s.t;
       const k = staticPose ? 1 : s.settle;
+      const fs = staticPose ? 0 : (s.fromStatic || 0);   // a replay: 1 is the form that was clicked
+      if (staticPose && !woke) heldWoke = null;
+      const wk = woke || (fs > 0 ? heldWoke : null);
       const perform = !staticPose && !woke;
       const cue = perform && k < 1 ? say : null;
       const tz = fz(t);
@@ -259,23 +280,23 @@ export default {
       const ringProp = kit.interior?.prop?.('ring') ?? null, jarsProp = kit.interior?.prop?.('jars') ?? null;
 
       // the settle: the lines let go, the net closes in cuts, then it is drawn back on its rope in held steps
-      release = M.snap(k, 0.02, 0.06, 2);
-      close = M.steps(clamp01(k / 0.38), 6);
-      { const x = clamp01((k - 0.32) / 0.68); away = 0.8 * M.steps(x, 10) + 0.2 * x; }   // hauled in held pulls, never quite still
-      hk = 1 - k;
+      release = Math.max(fs, M.snap(k, 0.02, 0.06, 2));
+      { const x = clamp01(k / 0.38); close = Math.max(fs, 0.65 * M.steps(x, 6) + 0.35 * x); }
+      { const x = clamp01((k - 0.32) / 0.68); away = Math.max(fs, 0.65 * M.steps(x, 10) + 0.35 * x); }   // hauled in held pulls, never quite still
+      hk = (1 - k) * (1 - fs);
 
       // ---- the body, collar to rim, each point on its own late time
       // (late in real time, then frozen: the rim stops dead and the back end slams in behind it, five frames on;
       // the thinner it is, the more of its time is on the grid)
-      shapeT = staticPose ? 0 : M.onGrid(tz, 3, 0);
+      shapeT = staticPose ? 0 : tz;
       for (let i = 0; i < K; i++) {
         const ms = M.mass(1 - i / (K - 1), { lag: LAG }), ts = staticPose ? 0 : fz(t - ms.lag);
-        bodyAt(lerp(M.onGrid(ts, 3, 0), ts, ms.smooth), lv[i]);
+        bodyAt(ts, lv[i]);
       }
       // the eggs ride the body loose and smooth, off its grid: they lurch on their own, not with the threads
       // (in the dash they are jostled out of step with the rim, on the off frames of its grid)
       { const ms = M.mass(1 - EGG_LEVEL / (K - 1), { lag: LAG }), te = staticPose ? 0 : fz(t - ms.lag);
-        bodyAt(te > DASH - 0.1 && te < STOP ? Math.min(STOP, M.onGrid(te, 3, 1) + 2 / 60) : te, EL, true); }
+        bodyAt(te > DASH - 0.1 && te < STOP ? lerp(te, Math.min(STOP, M.onGrid(te, 3, 1) + 2 / 60), 0.6) : te, EL, true); }
       const RIM = lv[K - 1], BACK = lv[0];
       axisW.copy(Zf).applyQuaternion(BACK.q);
 
@@ -287,7 +308,7 @@ export default {
         const rad = th.f ? GAP : 0;
         for (let j = 0; j < RINGS; j++) {
           const u = j / (RINGS - 1), out = clamp01((u - 0.25) / 0.75), tw = out * out * hk;   // the thick root takes none
-          const daz = tw * (0.05 * gAz + 0.012 * bA), dal = Math.sin(Math.PI * u) * out * hk * (0.035 * gAl + 0.01 * bB);
+          const daz = tw * (0.025 * gAz + 0.003 * bA), dal = Math.sin(Math.PI * u) * out * hk * (0.018 * gAl + 0.0025 * bB);
           netPt(u, dal, th.b0 + th.dir * TWIST * u + daz, rad, th.st.pts[j]);
           kit.keepOut(th.st.pts[j], th.T);
           th.st.rad[j] = th.T * (1 - 0.4 * u) * Math.min(1, 0.3 + u * 12, 0.25 + (1 - u) * 14);
@@ -370,14 +391,14 @@ export default {
         kit.keepOut(E.p, E.s * 1.1);
         lookQ(w.copy(AWAY[i]).applyQuaternion(EL.q), qa);
         const turn = M.snap(tz, i === LATE ? TURN_LATE : TURN, 0.1, 3);
-        w.copy(camLocal).sub(E.p).normalize();
+        w.copy(perform ? eggAim(s, i, tz, E.p) : camLocal).sub(E.p).normalize();
         w.x += 0.03 * M.fixate(tz, 60 + i * 2) * hk; w.y += 0.03 * M.fixate(tz, 61 + i * 2) * hk;
         lookQ(w, qb);
         qe.slerpQuaternions(qa, qb, turn);
         if (i === LATE) qb.copy(qa);
         else {
           w.copy(LOOK_STATIC);
-          if (woke) w.applyEuler(eul.set(-woke.pitch, woke.yaw, 0));
+          if (wk) w.applyEuler(eul.set(-wk.pitch, wk.yaw, 0));
           lookQ(w, qb);
         }
         E.q.slerpQuaternions(qe, qb, away);
@@ -399,7 +420,7 @@ export default {
         if (crossed(DASH)) cue('snap', { p: rope.pts[40], strength: 0.45, bulk: 0.3 });
         if (crossed(STOP)) cue('thud', { p: RIM.c, strength: 0.8, bulk: 0.85 });
         if (prevT >= 0 && prevT < STOP + LAG && t >= STOP + LAG) cue('thud', { p: BACK.c, strength: 0.45, bulk: 0.7 });
-        const op = openT(shapeT);
+        const op = M.steps(clamp01((shapeT - OPEN0) / (OPEN1 - OPEN0)), 3);   // a cue on each cut
         if (op > prevOpen) cue(op < 0.5 ? 'creak' : 'tick', { p: hoop.pts[16], strength: 0.3, bulk: 0.45 });
         prevOpen = op;
         if (crossed(TURN)) cue('wet', { p: EL.c, strength: 0.55, bulk: 0.25 });
@@ -440,7 +461,7 @@ export default {
       look(s) {
         g.copy(s.pointer).sub(C_STATIC).normalize();
         const a = aimF.update(Math.max(-0.5, Math.min(0.5, Math.atan2(g.x, g.z))), Math.max(-0.35, Math.min(0.35, Math.asin(Math.max(-1, Math.min(1, g.y))))), s);
-        woke = { yaw: a.yaw, pitch: a.pitch };
+        woke = { yaw: a.yaw, pitch: a.pitch }; heldWoke = woke;
         try { update({ phase: 'static', settle: 1, t: 0, dt: s.dt, cavity: s.cavity }); } finally { woke = null; }
       },
     };
