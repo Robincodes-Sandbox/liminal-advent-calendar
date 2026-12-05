@@ -399,3 +399,22 @@ calendar on that door.
   smaller jump, the same cue within 4 frames counted once, and the scrape (sounded every frame a stalk
   drags) kept out of the budget. The analyser gained the joined-limbs and end-on rules above. Static
   form unchanged (max difference 0), `tools/clip.mjs 3` and `--wake` at 0 hits.
+- 2026-12-05, round 3, day 1 in progress (de6769f, `tools/motion/out/day01/iter-24`): 20 of 25 under the
+  round 3 standard, from 18. The outer length of each arm is now drawn by integrating its curvature from
+  the lip, all on smooth time: a curl rolling in from the tip (the bend growing towards the tip, so it
+  coils as a spiral), a slow bend wave from base to tip, a damped flap, a temporary elbow, the tip's own
+  clock and a sweep. Each arm keys through reach, curl, flap, hold, uncurl, sweep, withdraw and fetch
+  every 0.58 s on a Catmull-Rom spline (neighbours five apart in the order), offset per arm. The crawl
+  comes in surges with small slips back, the tip coiled and unrolling as it comes. Radius goes as
+  1/sqrt(stretch); the bulk answers the outer length late. Suckers: lathe cups in two alternating rows
+  on a paler underside (kit.tube `under`), pulsing out of step on a free arm, flaring then gripping one
+  by one from the root as a stretch comes down to the face. kit.tube has `setRadius` and `crease` (skin
+  bunching inside a bend). Grid poses, boil and twitch are gone; the dead stop, the lip catch, the
+  yanks and the shove are the accents. J1 0.22, J2 0.33, V1 4.6 a second with all six kinds, V3 0.07,
+  V4 0.3 to 0.52. Still failing: S15 73%, S17 7% (tentacles 4 and 5, 6 and 7 cross), S19 11 snaps,
+  V2 43% (every arm reads as reach through the crawl, and many read as sweep late on), S22 5 of 11
+  snaps cued. Next: thin the crawl's shared reach (stagger the starts further, or let some arms hold at
+  the lip curling), keep neighbouring tips apart, cue the uncued snaps (tentacle 7 at 1.57 and 1.8 s,
+  the arms at 2.7 to 3.45 s), then the root web, Gutfreund's bend-front reach (T 0.8 to 1.6 s, front
+  width 0.15 to 0.25) as one move in the repertoire, and the before and after videos. Clip and wake 0
+  hits, static pose unchanged (max difference 0).
