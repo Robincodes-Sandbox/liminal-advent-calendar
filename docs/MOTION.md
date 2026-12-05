@@ -240,7 +240,7 @@ the settle is reported only.
 | S6 | Any other moment with everything still | none longer than 3 frames |
 | S7 | Lulls: the whole creature under 10% of its median motion for 0.2 s+ | none outside the dead stop |
 | S8 | Longest a whole part holds, dead stop aside | 10 frames |
-| S12 | Mass: the thick end lags the tip (screen velocity cross-correlated) | 2+ frames on 5 of 7 limbs |
+| S12 | Mass: a travelling lag between the tip and the thick end, either way (screen velocity cross-correlated) | 2+ frames, over the run or in half the moving seconds, on 5 of 7 limbs |
 | S14 | Frames where most parts step together | 3 or fewer |
 | S15 | Counterpoint: parts overlapping on screen accent one at a time | 75% of accent frames |
 | S16 | The front part accents first | in half the overlapping pairs or more |
@@ -292,7 +292,11 @@ How some of these are measured, since the numbers depend on it:
   is not a step, a hidden part is in no overlapping pair, and a probe's radius is taken where the part
   is thickest, so a part that grows in is measured grown.
 - **Lag (S12).** The tip's and the second probe's screen velocities, each smoothed over 9 frames, are
-  cross-correlated as vectors over -12 to 12 frames; the best offset is the lag.
+  cross-correlated as vectors over -12 to 12 frames; the best offset is the lag. Positive means the tip
+  leads (a yank, a drag, a whip); negative means the base leads (a reach, a bend front running out to the
+  tip). Either passes. The same is done a second at a time (60-frame windows, 30 apart, normalised, -8 to
+  8 frames) over the seconds where both points move, and a limb also passes when half of those seconds
+  show 2 frames or more. A lag of 0 or 1 frame is the limb moving rigidly, all at once, and fails.
 - **Layers (S2 to S4)** leave out the dead stop and 9 frames either side of it, so the cascade into and
   out of the one stop does not count against the smooth layer.
 - **Cues (S22, S23)** leave out `scrape`, which runs every frame a part drags. A snap is cued when a cue
@@ -428,3 +432,10 @@ calendar on that door.
   `crossPairs`, the frames each pair crosses. Days 2 and 3 are not started under round 3; day 2's brief
   is the skill's "The bubbling mass" (surges and stalls, not a ramp) and a volume-over-time measure
   that fails a straight ramp.
+- 2026-12-05, standard (motion): S12 is now "a travelling lag either way". A limb passes with a lag of 2
+  frames or more over the run in either direction (positive: the tip leads, as in a yank or drag;
+  negative: the base leads, as in a reach's bend front), or when half its moving seconds, taken a second
+  at a time, show such a lag. A lag of 0 or 1 frame, the limb moving rigidly, fails. Re-run on the
+  latest saved runs: day 17 diver2 now passes S12 (its third limb travels both ways); days 2, 3, 15, 16
+  and 21 still pass; days 20 and 22 still fail; day 1 iter-29 now passes (6 of 7). Pull before your next
+  lab run.

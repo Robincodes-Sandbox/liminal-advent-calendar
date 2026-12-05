@@ -189,7 +189,24 @@ export function analyse(data) {
       for (let i = 0; i < tip.length; i++) { const k = i + L; if (k >= 0 && k < thick.length) c += tip[i][0] * thick[k][0] + tip[i][1] * thick[k][1]; }
       if (c > bestC) { bestC = c; best = L; }
     }
-    return { part: p.name, lag: best };
+    // the same, a second at a time: a limb passes when most of its moving seconds show a travelling lag,
+    // either way (tip first for a yank, base first for a reach); 0 or 1 frame is the limb moving rigidly
+    let win = 0, trav = 0;
+    for (let a = 0; a + 60 <= tip.length; a += 30) {
+      let e1 = 0, e2 = 0;
+      for (let i = a; i < a + 60; i++) { e1 += tip[i][0] ** 2 + tip[i][1] ** 2; e2 += thick[i][0] ** 2 + thick[i][1] ** 2; }
+      if (e1 / 60 < 0.04 || e2 / 60 < 0.01) continue;
+      let wb = 0, wc = -Infinity;
+      for (let L = -8; L <= 8; L++) {
+        let c = 0, n1 = 0, n2 = 0;
+        for (let i = a; i < a + 60; i++) { const k = i + L; if (k < 0 || k >= thick.length) continue; c += tip[i][0] * thick[k][0] + tip[i][1] * thick[k][1]; n1 += tip[i][0] ** 2 + tip[i][1] ** 2; n2 += thick[k][0] ** 2 + thick[k][1] ** 2; }
+        c /= Math.sqrt(n1 * n2) || 1;
+        if (c > wc) { wc = c; wb = L; }
+      }
+      win++;
+      if (Math.abs(wb) >= 2 && Math.abs(wb) < 8) trav++;
+    }
+    return { part: p.name, lag: best, travelling: win ? +(trav / win).toFixed(2) : 0 };
   });
 
   /* stagger: parts starting a step on the same frame */
@@ -390,7 +407,8 @@ export function analyse(data) {
     otherStills.every((r) => r[1] <= 3));
   add('S7', 'Lulls (whole creature under 10% of its median motion, 0.2 s+)', 'none outside the dead stop', lulls.length ? lulls.map((r) => `${fr(r[1])} at ${(r[0] / fps).toFixed(2)} s`).join(', ') : 'none', lulls.length === 0);
   add('S8', 'Longest hold of any part, dead stop aside', 'at most 10 frames', fr(Math.max(0, ...parts.map((p) => p.longest))), Math.max(0, ...parts.map((p) => p.longest)) <= 10);
-  add('S12', 'Mass: thick end lags the tip', 'lag of 2+ frames on at least 5 of 7 limbs', lags.map((l) => l.lag).join(' '), lags.filter((l) => l.lag >= 2).length >= Math.min(5, lags.length));
+  add('S12', 'Mass: a travelling lag between tip and thick end, either way', 'lag of 2+ frames either way, over the run or in half the moving seconds, on at least 5 of 7 limbs',
+    lags.map((l) => `${l.lag}/${Math.round(l.travelling * 100)}%`).join(' '), lags.filter((l) => Math.abs(l.lag) >= 2 || l.travelling >= 0.5).length >= Math.min(5, lags.length));
   add('S14', 'Stagger: frames where most parts step together', 'at most 3', `${sync}`, sync <= 3);
   add('S15', 'Counterpoint: overlapping parts accent one at a time', 'at least 75% of accent frames', cpEither ? `${((cpOne / cpEither) * 100).toFixed(0)}% over ${pairs.length} pairs` : 'no overlaps', !cpEither || cpOne / cpEither >= 0.75);
   add('S16', 'Front leads', 'the front part accents first in at least half the overlapping pairs', leadPairs ? `${leads} of ${leadPairs}` : 'n/a', !leadPairs || leads / leadPairs >= 0.5);
