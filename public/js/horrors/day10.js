@@ -204,10 +204,11 @@ export default {
     const m4 = new THREE.Matrix4(), m5 = new THREE.Matrix4(), sc = V(1, 1, 1), qq = new THREE.Quaternion();
     const Lcol = new Float32Array(cols);
 
-    const FM = 0.05;
-    let fb = null;
+    const FM = 0.05, FR = 0.12;   // FR: the run-in behind the stack, so the edge eases round it as the boards sink
+    let fb = null, z0 = 0, x1 = 0, stillZ0 = NaN, stillX1 = NaN, fsrNow = 0;   // a replay starts on the stack where the still pool last saw it
     function rebuildWater(t, live) {
       fb = kit.fold || null;
+      if (fb) { const k = stillZ0 === stillZ0 ? fsrNow : 0; z0 = k ? lerp(fb.z0, stillZ0, k) : fb.z0; x1 = k ? lerp(fb.x1, stillX1, k) : fb.x1; }
       for (let j = 0; j < cols; j++) {
         const u = j / NU, xn = u * 2 - 1;
         Lcol[j] = pf.L * (1 - 0.22 * xn * xn) * (1 + 0.07 * Math.sin(u * Math.PI * 7 + t * 1.3) + 0.04 * Math.sin(u * 19 - t * 2));
@@ -239,7 +240,7 @@ export default {
           // they still span the opening (the first frames of the fold) it stays behind them
           let wy = p.y + n.y * h;
           if (fb && fb.x1 + FM >= halfW - 0.02) { if (wz > fb.z0 - FM) { wz = fb.z0 - FM; wy = Math.max(wy, floorY + 0.03); } }
-          else if (fb && wz > fb.z0 - FM && wz < fb.z1 + FM && wx < fb.x1 + FM) wx = fb.x1 + FM;
+          else if (fb && wz < fb.z1 + FM && wx < x1 + FM) wx = lerp(wx, x1 + FM, smooth(z0 - FM - FR, z0 - FM, wz));
           wPos[k] = wx; wPos[k + 1] = wy; wPos[k + 2] = wz;
           const ku = (i * cols + j) * 2;
           wUv[ku] = u; wUv[ku + 1] = (s - t * 0.55) * 7;
@@ -320,6 +321,7 @@ export default {
         // the settle drains the water back to the still pool; a replay rises out of the pool it was
         const fsr = isStatic ? 0 : (s.fromStatic || 0);
         const live = 1 - Math.max(smooth(0, 1, s.settle), fsr), k = 1 - live;
+        fsrNow = fsr; if (isStatic && kit.fold) { stillZ0 = kit.fold.z0; stillX1 = kit.fold.x1; }
         if (isStatic) { held.wake = woke.on ? woke.wake : 0; held.yaw = woke.on ? woke.yaw : 0; }
         const wk = woke.on ? woke.wake : held.wake * fsr, wy = woke.on ? woke.yaw : held.yaw * fsr;
 
@@ -413,7 +415,7 @@ export default {
             const f = i / 17, ms = M.mass(1 - f, { lag: 0.06 }), a = tailAngle(t - ms.lag) * f * f * 1.1;
             if (i > 0) tmp.add(e3.set(Math.sin(t * 3 + f * 2) * 0.004 + aimX * 0.09 * f * f, Math.sin(a), Math.cos(a)).multiplyScalar(len / 17));
             SP[i].copy(tmp);
-            SR[i] = (0.055 - 0.03 * f) * (0.4 + 0.6 * out);
+            SR[i] = (0.055 - 0.03 * f) * (0.4 + 0.6 * out) * smooth(0, 0.08, out);   // to nothing as it goes, no bead left at the base
           }
           stock.set(0, SP, SR, up);
           tg.subVectors(SP[17], SP[15]).normalize();
