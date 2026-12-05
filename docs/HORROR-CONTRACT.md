@@ -119,6 +119,29 @@ lifecycle calls `update` with the static state once more, so the form is exactly
 - `kit.keepOut` still applies to everything you move.
 - Without `look`, the whole root leans a few degrees towards the pointer about its own centre.
 
+## Replay
+
+Robin, voice note 2026-12-05-142805: *"when there's a static on and I click on it ... it jumps back to that
+kind of initial, so it needs to continue from the initial form"*.
+
+Clicking an open door plays its horror again. The lifecycle holds whatever form was on screen (the static
+form, or the woken form under the pointer) while the click plays, then starts the performance at the module's
+`replayFrom` (seconds into the present, default 0) and passes `s.fromStatic`, falling 1 to 0 over 1.2 s.
+
+| field | meaning |
+|---|---|
+| `replayFrom` (module) | where in the performance a replay starts. Skip an entrance that begins hidden, so a replay picks up from what is already out |
+| `s.fromStatic` | 1 at the click, eased to 0 over 1.2 s; 0 on a first opening and once the blend is over |
+| `s.fromWake`, `s.pointer` | how woken the form was when clicked, and the pointer then, so the first replayed frame matches what was on screen |
+
+- At `fromStatic = 1` the pose must be exactly what was on screen at the click: the static form with the
+  woken offsets for `fromWake` and `pointer`. Blend each value you pose from that toward the live value by
+  `1 - fromStatic`, the way the settle blends the other way.
+- Lerp angles and lengths, not vertex positions, so a part does not cut through another on the way.
+- Grey, dissolve and the root's hover lean are eased by the lifecycle.
+- Check it: `?reset&all&still`, wake the form, click, and record the frame-to-frame change. There must be
+  no one-frame jump at the start of the performance.
+
 ## Motion
 
 Every horror moves in the house language: `docs/MOTION.md` has the research, the rules and the

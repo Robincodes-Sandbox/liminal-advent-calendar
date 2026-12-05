@@ -28,6 +28,11 @@ function foldCurve(s) {
 
 const REPLAY_LEAD = BEAT;         // seconds the click plays on the folded stack before a replay starts
 const REPLAY_K = 0.6;             // a replay's click is this much of the first one
+// A replay starts from the form that was clicked, not the first frame (Robin, voice note 2026-12-05-142805: "when
+// I click on it, it jumps back to that kind of initial, so it needs to continue from the initial form"). It holds
+// that form through the click, starts the performance at the module's `replayFrom` and eases out of the clicked
+// form over this many seconds; the horror reads `s.fromStatic` (HORROR-CONTRACT.md, "Replay").
+const REPLAY_BLEND = 1.2;
 export const SETTLE_TIME = 1.6;   // seconds from present to static
 const STORE = 'liminal-advent:opened';
 // Lamp levels inside an open door: bright while its horror performs, dim once it is static.
@@ -210,7 +215,20 @@ export function makeDirector({ doors, onEvent = () => {}, compile = null, allowe
     r.kit.uniforms.time.value = t;
     r.kit.uniforms.grey.value = smooth(0.12, 1, settle);
     r.kit.uniforms.dissolve.value = smooth(0, 0.85, settle);
-    const s = { t, dt, phase, settle, presentFor: r.presentFor, cavity: r.kit.cavity, touch: r.kit.touch, cue: r.kit.cue };
+    const rp = r.replay;
+    const fromStatic = rp && phase !== 'static' ? 1 - smooth(rp.from, rp.from + REPLAY_BLEND, t) : 0;
+    if (fromStatic > 0) {
+      const g = r.kit.uniforms.grey, dv = r.kit.uniforms.dissolve;
+      g.value += (1 - WAKE_COLOUR * rp.wake - g.value) * fromStatic;
+      dv.value += (1 - dv.value) * fromStatic;
+    }
+    if (rp) {   // the lean a hover gave the whole root eases back out with the rest; update may still set its own
+      const root = r.horror.root;
+      root.position.copy(rp.pos).multiplyScalar(fromStatic);
+      root.rotation.set(rp.rot.x * fromStatic, rp.rot.y * fromStatic, rp.rot.z * fromStatic);
+    }
+    const s = { t, dt, phase, settle, presentFor: r.presentFor, cavity: r.kit.cavity, touch: r.kit.touch, cue: r.kit.cue,
+      fromStatic, fromWake: rp ? rp.wake : 0, pointer: rp ? rp.pointer : null };
     try { r.horror.update(s); } catch (e) {
       if (!r.errored) { console.error(`day ${r.day} update:`, e); r.errored = true; }
     }
@@ -370,11 +388,14 @@ export function makeDirector({ doors, onEvent = () => {}, compile = null, allowe
   function replay(day) {
     const r = live.get(day);
     if (!r || !r.horror || !r.frozen) return false;
+    const from = Math.max(0, Math.min(r.presentFor - REPLAY_BLEND, r.module.replayFrom || 0));
+    const root = r.horror.root;
+    r.replay = { from, wake: r.wake, pointer: r.pointer ? r.pointer.clone() : new Vector3(0, 0, 0),
+      pos: root.position.clone(), rot: root.rotation.clone() };
     r.wakeK = r.wake = r.wakeTarget = r.wakeT = 0;
-    r.horror.root.position.set(0, 0, 0); r.horror.root.rotation.set(0, 0, 0);
     r.errored = r.lookErrored = false;
     unrest(r);
-    r.frozen = false; r.phase = 'opening'; r.t = -REPLAY_LEAD;
+    r.frozen = false; r.phase = 'opening'; r.t = from - REPLAY_LEAD;
     click(r, SIGNATURES[day] || SIGNATURES[1], REPLAY_K);
     onEvent({ type: 'open', day, name: r.module.name, replay: true });
     return true;
@@ -452,6 +473,8 @@ export function makeDirector({ doors, onEvent = () => {}, compile = null, allowe
       if (r.horror && r.frozen && (r.wakeTarget > 0 || r.wakeK > 0)) wakeStep(r, dt);
       if (!r.horror || r.frozen) continue;
       r.t += dt;
+      if (r.replay && r.t < r.replay.from) continue;   // the click plays on the form it was clicked in
+      if (r.replay && r.t > r.replay.from + REPLAY_BLEND) r.replay = null;
       if (r.t < 0) { pose(r, 'present', 0, 0); continue; }
       let phase = r.t < r.presentFor ? 'present' : r.t < r.presentFor + SETTLE_TIME ? 'settle' : 'static';
       if (phase !== r.phase && r.phase !== 'opening') onEvent({ type: phase, day: r.day, name: r.module.name });
