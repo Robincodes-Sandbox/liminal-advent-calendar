@@ -13,6 +13,8 @@
 export default {
   name: 'The fingers',
   presentFor: 5.3,
+  // a replay starts just before the twitch, so the hand jerks out of the curl it was clicked in
+  replayFrom: 0.02,
 
   build(kit) {
     const { THREE, PALETTE, clamp01, lerp, blend, motion: M } = kit;
@@ -58,7 +60,7 @@ export default {
       J[0] = palmC.clone().add(new THREE.Vector3(fl.x * PR.x * 0.7, 0.012, fl.z * PR.z * 0.7));
       const L = [], S = [0];
       for (let k = 0; k < NS; k++) { L.push(J[k].distanceTo(J[k + 1])); S.push(S[k] + L[k]); }
-      fing.push({ sd, c, b, J, L, S, rad, phi: 0, fl });
+      fing.push({ sd, c, b, J, L, S, rad, phi: 0, fl, jp: [...Array(NS + 1)].map(() => [0, 0, 0]) });
     }
     const NF = fing.length;
     // the static fan: spread round the palm by the way each finger left it
@@ -131,6 +133,7 @@ export default {
     }
     function write(i, f, J, press) {
       for (let k = 0; k <= NS; k++) kit.keepOut(J[k], f.rad[Math.min(k, NS - 1)] * 1.25, press);
+      for (let k = 0; k <= NS; k++) { const q = f.jp[k]; q[0] = J[k].x; q[1] = J[k].y; q[2] = J[k].z; }
       for (let k = 0; k < NS; k++) {
         const id = i * NS + k;
         d.subVectors(J[k + 1], J[k]); const len = d.length();
@@ -162,6 +165,15 @@ export default {
     }
     let probe = {};
     root.userData.probe = () => probe;
+    // the form a replay starts from: every joint as last drawn at rest (static or woken), and the palm's turn
+    const held = fing.map(() => [...Array(NS + 1)].map(() => new THREE.Vector3()));
+    let heldTurn = 0;
+    // where the tips point when they rear up: the viewer, or the pointer while it is on the door
+    const aimAt = new THREE.Vector3(), want = new THREE.Vector3();
+    let aimT = -1;
+    // for the motion lab: the palm, and each finger's joints from palm to tip
+    root.userData.parts = [{ name: 'palm', objects: [palm], probe: () => [[palm.position.x, palm.position.y, palm.position.z, PR.x], [palm.position.x + PR.x * Math.cos(palm.rotation.z), palm.position.y + PR.x * Math.sin(palm.rotation.z), palm.position.z, 0.02]] },
+      ...fing.map((f, i) => ({ name: `finger ${i + 1}`, objects: [segs, knuck, tips], probe: () => f.jp.map((q, k) => [q[0], q[1], q[2], f.rad[Math.min(k, NS - 1)]]) }))];
 
     return {
       root,
@@ -175,6 +187,14 @@ export default {
         const crossed = (at) => prevT >= 0 && prevT < at && t >= at;
         cam.copy(camWorld); root.worldToLocal(cam);
         const present = s.phase === 'present' && !woke;
+        const fs = staticPose ? 0 : (s.fromStatic || 0);
+        if (!staticPose) {
+          const p = s.pointerNow;
+          if (p) want.set(p.x, p.y, 1.4); else want.copy(cam);
+          if (t < aimT || aimT < 0) aimAt.copy(want);
+          else aimAt.lerp(want, 1 - Math.exp(-(t - aimT) * 9));
+          aimT = t;
+        }
 
         // the palm: a twitch at the start, a press on the seat at each roll, at rest after
         let hop = 0, pressing = false;
@@ -183,45 +203,57 @@ export default {
           for (const R of ROLLS) if (t >= R - 0.02 && t < R + 0.12) { hop = -0.008; pressing = true; }
         }
         const turn = woke ? woke.yaw * 0.35 : 0;
-        palm.position.set(palmC.x, palmC.y + hop, palmC.z);
-        palm.rotation.set(staticPose ? -0.06 : 0, turn, staticPose ? 0.08 : (M.snap(t, 0.05, 0.05, 2) - M.snap(t, 0.16, 0.05, 2)) * 0.12);
+        if (staticPose) heldTurn = turn;
+        // and the palm heaves on the seat while the fingers are out
+        const heave = staticPose || (t >= AIM && t < DROP) ? 0 : kit.smooth(0.3, 0.8, t) * (1 - kit.smooth(4, 4.6, t)) * (pressing ? 0 : 1);
+        palm.position.set(palmC.x + 0.006 * heave * Math.sin(t * 2.1), palmC.y + hop + 0.006 * heave * Math.sin(t * 3.4), palmC.z);
+        palm.rotation.set(staticPose ? -0.06 : -0.06 * fs, staticPose ? turn : heldTurn * fs, staticPose ? 0.08 : lerp((M.snap(t, 0.05, 0.05, 2) - M.snap(t, 0.16, 0.05, 2)) * 0.12, 0.08, fs));
         if (pressing && present && kit.interior && kit.interior.touch) kit.interior.touch(palm.position, 0.55, PR.x);
 
         let outN = 0;
         fing.forEach((f, i) => {
-          if (staticPose) { curl(f, woke ? woke.wake : 0, turn, P); write(i, f, P, 0); return; }
+          if (staticPose) { curl(f, woke ? woke.wake : 0, turn, P); write(i, f, P, 0); for (let j = 0; j <= NS; j++) held[i][j].copy(P[j]); return; }
           // the slide: out, then back
-          const ft = f.held ? M.frames(t, 10) : t;
-          const eo = M.ease.creep(clamp01((ft - f.out) / f.dOut));
+          const eo = M.ease.creep(clamp01((t - f.out) / f.dOut));
           const er = M.ease.jhk(clamp01((t - f.ret) / f.dRet));
           const twitch = M.snap(t, 0.05, 0.05, 2) * 0.05;
           let a = lerp(A0 + twitch, f.S[NS], eo);
+          // waiting its turn in the palm, it stirs
+          a += 0.03 * kit.smooth(0.12, 0.3, t) * (1 - kit.smooth(f.out - 0.08, f.out, t)) * kit.noise1(t * 2.3 + 2.9 * i, 23 + i);
+          // laid out, the whole finger still creeps a little in and out through the opening
+          a -= kit.smooth(0, 0.3, t - f.out - f.dOut) * (1 - kit.smooth(AIM - 0.1, AIM, t)) * 0.018 * (0.5 + 0.5 * kit.noise1(t * 0.9 + 3.7 * i, 41 + i));
           a = lerp(a, A0, er);
           slide(f, a, P);
           // over the frame: a knuckle catches on the lip as the tip passes the top of the arch
-          if (cue && f.prevA !== undefined && f.prevA < f.S[3] && a >= f.S[3] && eo < 1) cue('tick', { p: P[3], strength: 0.18, bulk: 0.2 * f.b });
+          if (cue && ordOut.indexOf(i) % 2 === 0 && f.prevA !== undefined && f.prevA < f.S[3] && a >= f.S[3] && eo < 1) cue('tick', { p: P[3], strength: 0.18, bulk: 0.2 * f.b });
           f.prevA = a;
           if (a > A0 + 0.06) outN++;
 
           // drumming: the tip (and a little the last knuckle) lifts, then comes down on the next door
-          let up = 0;
+          // between rolls the tip never quite rests: it feels at the door, each finger at its own pace
+          const outK = kit.smooth(0, 0.25, t - f.out - f.dOut) * (1 - kit.smooth(AIM - 0.1, AIM, t));
+          let up = outK * 0.22 * (0.5 + 0.5 * kit.noise1(t * (1.1 + 0.5 / f.b) + 5.3 * i, 17 + i));
           if (eo >= 1 && t < AIM) for (const R of ROLLS) {
             const at = R + f.rank * TAP + (f.sd === SIDES[1] ? 0.03 : 0);
-            up = Math.max(up, M.snap(t, at - 0.16, 0.06, 2) - M.snap(t, at, 0.04, 2));
-            if (cue && crossed(at) && f.sd === SIDES[0]) cue('tick', { p: P[NS], strength: 0.22 + 0.06 * f.b, bulk: 0.1 });
+            // a slow rise, then down on the door: quickly on the first two rolls, and on the last the
+            // bottom four slam down in a frame each
+            const slam = R === ROLLS[2] && f.sd === SIDES[1];
+            up = Math.max(up, kit.smooth(at - 0.2, at - 0.03, t) * (t < at ? 1 : 1 - (slam ? M.snap(t, at, 0.03, 1) : kit.smooth(at, at + 0.07, t))));
+            if (cue && crossed(at) && (slam || (R !== ROLLS[2] && f.sd === SIDES[0] && f.rank % 2 === 0 && f.rank < (R === ROLLS[0] ? 4 : 1)))) cue('tick', { p: P[NS], strength: (slam ? 0.3 : 0.22) + 0.06 * f.b, bulk: 0.12 });
           }
           // attention: the tips rear up and point at the viewer, all at once, then drop for the pull back
           const aim = (M.snap(t, AIM, 0.08, 3) - M.snap(t, DROP, 0.06, 2)) * (er > 0 ? 0 : 1);
+          const tgt = aim > 0 ? aimAt : cam;
           if (up > 0 || aim > 0) {
             Q[3].copy(P[3]);
             lift(P[3], P[4], 0.5 * up, Q[4]);
             lift(Q[4], v.copy(P[5]).add(Q[4]).sub(P[4]), 1.0 * up, Q[5]);
             if (aim > 0) {
-              d.subVectors(P[4], P[3]).normalize(); n.subVectors(cam, P[3]).normalize();
+              d.subVectors(P[4], P[3]).normalize(); n.subVectors(tgt, P[3]).normalize();
               d.lerp(n, 0.55).normalize();
               v.copy(P[3]).addScaledVector(d, f.L[3]);
               Q[4].lerp(v, aim);
-              n.subVectors(cam, Q[4]).normalize();
+              n.subVectors(tgt, Q[4]).normalize();
               v.copy(Q[4]).addScaledVector(n, f.L[4]);
               Q[5].lerp(v, aim);
             }
@@ -234,6 +266,10 @@ export default {
             curl(f, 0, 0, Q);
             for (let j = 0; j <= NS; j++) P[j].lerp(Q[j], kk);
           }
+          // a replay: out of the form it was clicked in, each finger uncurling before it goes (a blend
+          // with a finger already out would pass through the frame)
+          const fw = Math.min(fs, 1 - kit.smooth(f.out - 0.18, f.out, t));
+          if (fw > 0) for (let j = 0; j <= NS; j++) P[j].lerp(held[i][j], fw);
           write(i, f, P, 0);
 
           if (cue) {
