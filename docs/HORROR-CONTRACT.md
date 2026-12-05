@@ -296,9 +296,18 @@ different textures, matierals, other objects alongside the creatures to give eac
 etc - others can open into unimaginable spaces"*.
 
 Every door has an interior, defined in `public/js/calendar/interiors.js` (`INTERIORS`, one entry per day).
-It is built with the horror, in the director's `prepare` (on open or a hover prefetch), never at startup;
+It is built with the horror, in the director's `prepare`, never during the page's first frames;
 its pipelines go through the same precompile as the horror, before the horror's (`render/precompile.js`),
 and it is added to the door's anchor in `mount`, just before the horror.
+
+Nothing is ever shown empty (Robin, 2026-12-05: *"It's blank, empty until it loads, so you need to make sure
+it's all loaded before it starts then"*). `prepare` runs at three moments: once the page has been still for
+`PRELOAD_QUIET` (0.8 s), the director builds and compiles the next door that can open, one at a time,
+latest day first, so today's door is ready before it is pressed; a hover prefetches the door under the
+pointer; and a press on a door not yet built starts it. The door's fold waits until the horror and its
+interior are built and both compiled, however long that takes, and never starts before `MIN_HOLD`. A
+compile that has not settled after `COMPILE_WAIT` (12 s) is logged and the horror is shown anyway. A door
+restored open at load is built by the loader's warm-up, before the first frame.
 
 ### The two families
 
@@ -351,7 +360,8 @@ a dotted row of 10 single pixels on door 8's top edge in the high view, within a
 - `kit.interior.tank`: with `['water', { glass: true }]`, the glass pane in front of the water,
   `{ z, top, wave }`: the pane's z and the top of its rail (horror units), and the three standing-wave
   heights now (metres, for checks). Keep parts in front of the pane above `top`. Null without a tank.
-  The water's own options: `level`, and with `glass` the slosh (`rise`, `slosh`, `kick`) and `inset`.
+  The water's own options: `level`, and with `glass` the slosh (`rise`, `slosh`, `kick`) and `inset`
+  (metres from the tray's front to the pane; day 1 uses 0.3 so the tank stands behind the folded door).
 - `kit.interior.damage` (with `damage` in the spec): holes broken through the back wall. Spec options
   `holes` (how many), `cracked` (only the first n grow cracks, the rest are clean punches), `up` (cracks
   run that much further up than down) and `rings` (broken rings of crack round each cracked hole). Day 1
