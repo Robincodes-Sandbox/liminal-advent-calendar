@@ -1,45 +1,50 @@
 /* Day 21: the choir. A rose window of small red hoods rises out of the drowned dark, three rings of
  * them round a conductor in the middle, every hood facing out with its tip pointing away from the
- * centre. The rings turn like the wheels of a lock, on held frames, each on its own count, and click
- * round a notch at a time. The hoods part, featureless dark faces show, and round mouths open on an
- * amber glow and sing in a wave that runs round each ring, while rings of sound spread from the middle.
- * Then the conductor's neck comes out of the middle: too long, jointed in too many places, led by the
- * head, which is cocked to one side, holds dead still on the viewer and has no mouth. When it lurches
- * closer every mouth in the choir shuts and every face turns to stare out with it.
+ * centre. The rings turn against each other like the wheels of a lock and click round a notch at a
+ * time. The hoods part, featureless dark faces show, and round mouths open on an amber glow and sing
+ * in a wave that runs round each ring, while rings of sound spread from the middle. The conductor's
+ * neck gathers out of the middle, too long, jointed in too many places. The last clicks line the rings
+ * up, every mouth shuts and the whole choir stops dead; then the neck lurches out, its hood falls open
+ * on one slit eye that finds you, and every face in the choir turns to stare where it stares.
  * Static form: the rose shrunk back into the cavity, every hood drawn shut and bowed, the conductor's
- * head bowed in the middle.
+ * head bowed in the middle with its eye shut.
  *
- * Motion (docs/MOTION.md): the rose itself is the one smooth layer (it rises at an even speed and
- * heaves). Each ring is posed whole on its own pose grid, so its hoods hold still in door space while
- * the rose drifts under them. The neck is a limb posed point by point at its own time: the thick root
- * smooth and late, the thin end stepped on finer grids and leading. */
+ * Motion (docs/MOTION.md): smooth designed curves. The rose rises at an even speed and heaves; each
+ * ring winds at its own rate and the clicks of the lock are its accents; the neck gathers in one
+ * jo-ha-kyu and lurches; the eye saccades. One dead stop, when they all stop, on a frozen clock that
+ * drives everything. The neck's thick end runs late behind its head. */
 
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { makeEye } from './eye.js';
 
 const PRESENT = 4.4;
 const RINGS = [
-  { n: 12, r: 0.66, size: 0.135, z: 0.0, spin: 0.3, grid: 3, ph: 0, beat: 7.5, wave: 1 },
-  { n: 9, r: 0.44, size: 0.12, z: 0.09, spin: -0.42, grid: 3, ph: 1, beat: 9.0, wave: -1 },
-  { n: 6, r: 0.24, size: 0.105, z: 0.17, spin: 0.55, grid: 3, ph: 2, beat: 10.5, wave: 1 },
+  { n: 12, r: 0.66, size: 0.135, z: 0.0, spin: 0.3, wave: 1, seed: 40 },
+  { n: 9, r: 0.44, size: 0.12, z: 0.09, spin: -0.42, wave: -1, seed: 41 },
+  { n: 6, r: 0.24, size: 0.105, z: 0.17, spin: 0.55, wave: 1, seed: 42 },
 ];
-// the clicks of the lock: [time, notches], a notch being half the spacing of that ring's hoods
-const CLICKS = [
-  [[1.05, 1], [2.25, -1], [3.35, 2]],
-  [[1.45, -1], [2.6, 1], [3.75, -1]],
-  [[1.25, 1], [2.05, 1], [3.05, -2]],
+// the rings wind like the wheels of a lock, one at a time: each surges round in turn and clicks a notch
+// on as it ends (a notch is half the spacing of that ring's hoods). [start of surge, how far, click]
+const SURGE = 0.4;
+// each ring follows the rose out of the dark a little after the one inside it, like a lens drawn out
+const LAG = [0.3, 0.2, 0.1];
+const SURGES = [
+  [[2.2, 0.35, 1], [3.1, 0.22, 1]],
+  [[1.9, 0.45, 1], [2.8, 0.3, 1], [3.7, 0.25, 0]],
+  [[1.6, 0.6, 1], [2.5, 0.5, 1], [3.4, 0.35, 1]],
 ];
 const WAVES = 6;
 const JOINTS = 6;
-const NGRID = [1, 1, 4, 3, 3, 2], NPH = [0, 0, 1, 0, 2, 1];
-const RISE0 = 0.5, RISE1 = 1.5, SING = 1.75, STARE = [2.96, 3.5];
+const RISE0 = 0.45, RISE1 = 0.9, SING = 1.75;
+const STOP = 2.95, STOP_FOR = 0.45;   // they all stop: a dead stop of 27 frames, then it stares
 
 export default {
   name: 'The choir',
   presentFor: PRESENT,
+  replayFrom: 0.35,
 
   build(kit) {
     const { THREE, PALETTE, clamp01, lerp, motion: M } = kit;
-    const r = kit.rng(2121);
     const root = new THREE.Group();
     const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 
@@ -61,10 +66,11 @@ export default {
     const glow = kit.mat(PALETTE.amber, { rough: 0.5, emissive: 1.6 });
     const waveMat = kit.mat(PALETTE.amber, { rough: 0.6, emissive: 0.2, transient: true });
 
-    // every singer, in ring order, then the conductor
+    // every singer, in ring order, then the conductor. Each ring's figures are alike, so a ring turned by
+    // a whole hood spacing is the same picture: the static form does not care which notch it rests on
     const singers = [];
     RINGS.forEach((ring, k) => {
-      for (let i = 0; i < ring.n; i++) singers.push({ k, i, a0: (i / ring.n) * Math.PI * 2 + k * 0.4, size: ring.size * r.range(0.93, 1.07), late: r.range(0, 0.2), side: i % 2 ? 1 : -1, seed: 100 + k * 20 + i });
+      for (let i = 0; i < ring.n; i++) singers.push({ k, i, a0: (i / ring.n) * Math.PI * 2 + k * 0.4, size: ring.size, late: M.hash(i, 70 + k) * 0.2, side: i % 2 ? 1 : -1, seed: 100 + k * 20 + i });
     });
     const N = singers.length + 1, C = N - 1;
     const firstOf = [0, RINGS[0].n, RINGS[0].n + RINGS[1].n];
@@ -105,12 +111,18 @@ export default {
     collars.frustumCulled = false;
     root.add(collars);
 
+    // the conductor's one eye, set in the dark of its hood
+    const EYE_R = 0.2;   // in the figure's units
+    const theEye = makeEye(kit, { radius: EYE_R, pupil: 'slit', seed: 21, membrane: false, palette: { skin: PALETTE.ink } });
+    root.add(theEye.group);
+
     // rings of sound spreading out from the middle
     const waves = kit.instanced(new THREE.TorusGeometry(1, 0.0055, 6, 96), waveMat, WAVES);
     waves.frustumCulled = false;
     root.add(waves);
 
-    const q = new THREE.Quaternion(), qb = new THREE.Quaternion(), qc = new THREE.Quaternion(), sc = V(), p = V(), off = V();
+    const q = new THREE.Quaternion(), qb = new THREE.Quaternion(), qc = new THREE.Quaternion(), qL = new THREE.Quaternion(), qH = new THREE.Quaternion();
+    const sc = V(), p = V(), off = V(), dv = V();
     const zAxis = V(0, 0, 1), xAxis = V(1, 0, 0), yAxis = V(0, 1, 0);
     const local = new THREE.Matrix4(), part = new THREE.Matrix4(), fig = new THREE.Matrix4(), m4 = new THREE.Matrix4();
     const zero = new THREE.Matrix4().makeScale(0, 0, 0);
@@ -135,32 +147,63 @@ export default {
         put(glows, idx, 0, 0.5, 0.336 + faceIn, 0.95, mouth * 0.95, 1);
       } else { lips.setMatrixAt(idx, zero); glows.setMatrixAt(idx, zero); }
       put(beads, idx, 0, 0, 0, 1, 1, 1);
+      return faceIn;
     };
 
     /* ---- the clocks: everything a pure function of time, settle and the pointer ---- */
 
-    // the rose's path out of the box: u 0 inside (the static place) to 1 out in front; it grows only
-    // once it is clear of the opening
-    const riseU = (tt) => (tt < RISE0 ? 0.06 * clamp01(tt / RISE0) : 0.06 + 0.94 * M.ease.creep((tt - RISE0) / (RISE1 - RISE0)));
-    // a ring spreads open in four held steps, the outer ring first
-    const spreadAt = (k, tt, P) => lerp(0.75, lerp(0.75, 1, M.steps((tt - 0.85 - 0.12 * k) / 0.5, 4)), P.spreadK);
+    // the choir's own clock: it runs with time, stops dead when they all stop, and runs on after
+    const FZ = M.freeze([[STOP, STOP_FOR, 0]]);
+    // the rose's path out of the box: u 0 inside (the static place) to 1 out in front
+    // it eases forward inside the box, then comes out in one push
+    const riseU = (tt) => 0.06 * M.ease.smooth(tt / (RISE0 + 0.2)) + 0.94 * M.ease.smooth((tt - RISE0) / (RISE1 - RISE0));
+    // each ring spreads open as it comes clear, one after another from the middle out
+    const spreadLive = (k, tt) => lerp(0.75, 1, M.ease.lunge((tt - RISE1 - LAG[k] + 0.02) / 0.4));
     const notch = RINGS.map((ring) => Math.PI / ring.n);
-    // a ring's turn, before the settle: a slow wind on its grid, uneven from pose to pose, plus the clicks
+    const spacing = RINGS.map((ring) => (2 * Math.PI) / ring.n);
+    // a ring's turn: a slow creep and a sway, its surges, and a click a notch on at the end of each,
+    // cut in one frame
     const turnAt = (k, tt) => {
-      let a = RINGS[k].spin * tt + 0.035 * M.boil(tt, 40 + k, RINGS[k].grid, RINGS[k].ph);
-      for (const [at, n] of CLICKS[k]) a += n * notch[k] * M.snap(tt, at, 0.05, 3);
+      const dir = Math.sign(RINGS[k].spin);
+      let a = dir * 0.06 * Math.max(0, tt - 0.9) + 0.05 * (M.heave(tt, RINGS[k].seed, 2.2) - 0.5);
+      for (const [at, far, click] of SURGES[k]) {
+        a += dir * far * M.ease.smooth((tt - at) / SURGE);
+        if (click) a += dir * notch[k] * M.snap(tt, at + SURGE + 0.02, 1 / 60, 1);
+      }
       return a;
     };
+    const CLICKS = SURGES.map((ss) => ss.filter((x) => x[2]).map((x) => x[0] + SURGE + 0.02));
     // where each ring comes to rest: the nearest whole hood spacing to where it was as the show ended
-    const restTurn = RINGS.map((ring, k) => { const P2 = (2 * Math.PI) / ring.n; return Math.round(turnAt(k, PRESENT + 0.5) / P2) * P2; });
+    const restTurn = RINGS.map((ring, k) => Math.round(turnAt(k, FZ(PRESENT + 0.5)) / spacing[k]) * spacing[k]);
 
-    const W = { yaw: 0, pitch: 0, lift: 0 };   // woken by the pointer
-    const aim = kit.follow({ hold: 0.6, cut: 0.6, rate: 0.8 });
+    // how far the neck is out: it gathers slowly from the middle and is there at once as they stop
+    // (the one jo-ha-kyu), then lurches out as it stares
+    const EXT = M.track([[SING, 0], [STOP, 0.65, 'jhk'], [STOP + 0.034, 1.1, 'snap'], [3.6, 1.02, 'creep'], [PRESENT, 0.96, 'creep']]);
+    // the choir's stare: every face turns where the conductor looks, each a little late
+    const STARE = M.track([[STOP, 0], [STOP + 0.4, 1, 'lunge'], [FZ(PRESENT) + 0.3, 1]]);
+
+    const W = { yaw: 0, pitch: 0, lift: 0, open: 0, eyeY: 0, eyeP: 0 };   // woken by the pointer
+    const aim = kit.follow({ hold: 0.5, cut: 0.7, rate: 0.9 });
     const F = { x: 0, y: 0, z: 0, s: 1, rx: 0, ry: 0 };
-    const Fm = new THREE.Matrix4();
+    const Fm = new THREE.Matrix4(), RM = new THREE.Matrix4();
     let fold = null;   // the folded boards this frame, while live
-    const reachAt = (tt, P) => (RINGS[0].r * spreadAt(0, tt, P) + RINGS[0].size * 1.45) * F.s;
+    const reachAt = (tt, P) => (RINGS[0].r * lerp(0.75, spreadLive(0, tt), P.spreadK) + RINGS[0].size * 1.45) * F.s;
 
+    const composeF = () => {
+      eu.set(F.rx, F.ry, 0);
+      qc.setFromEuler(eu);
+      return Fm.compose(p.set(F.x, F.y, F.z), qc, sc.set(F.s, F.s, F.s));
+    };
+    // never into the folded boards: where the rose is level with them, the outer ring's widest reach
+    // stays right of them (and never into the right-hand wall)
+    // (eased in just before it is level with them and out after, so it never jumps)
+    const clampF = (tt, P) => {
+      if (!fold) return;
+      const w = Math.min(M.ease.smooth((F.z + 0.5 * F.s - fold.z0 + 0.03) / 0.1), M.ease.smooth((fold.z1 - F.z + 0.12 * F.s + 0.03) / 0.1));
+      if (w <= 0) return;
+      const reach = reachAt(tt, P);
+      F.x = lerp(F.x, Math.min(Math.max(F.x, fold.x1 + reach + 0.004), 0.49 - reach), w);
+    };
     // the rose at time tt: its frame F and matrix Fm
     const roseAt = (tt, P) => {
       const u = riseU(tt) * P.uK;
@@ -171,34 +214,30 @@ export default {
       const drift = Math.max(0, tt - RISE1) * P.uK;
       F.x = 0.05 - 0.085 * Math.sin(Math.PI * clamp01(u / 0.5)) - 0.035 * drift;
       F.y = lerp(-0.02, 0.06, u) + 0.025 * hv;
-      F.z += 0.03 * drift - 0.07 * (1 - clamp01(tt / RISE0)) * P.uK;   // lower while the boards are still folding
+      F.z += 0.03 * drift - 0.2 * (1 - M.ease.smooth(tt / RISE0)) * P.uK;   // deeper while the boards are still folding
       F.rx = lerp(0, -0.1, u) + 0.05 * (hv - 0.5) * P.uK;
       F.ry = lerp(0, 0.18, u) + 0.06 * (M.heave(tt, 22, 3.4) - 0.5) * P.uK;
-      // never into the folded boards: where the rose is level with them, the outer ring's widest reach
-      // stays right of them (and never into the right-hand wall)
-      if (fold && F.z + 0.5 * F.s > fold.z0 && F.z - 0.12 * F.s < fold.z1) {
-        const reach = reachAt(tt, P);
-        F.x = Math.min(Math.max(F.x, fold.x1 + reach + 0.004), 0.49 - reach);
-      }
-      eu.set(F.rx, F.ry, 0);
-      qc.setFromEuler(eu);
-      Fm.compose(p.set(F.x, F.y, F.z), qc, sc.set(F.s, F.s, F.s));
-      return Fm;
+      clampF(tt, P);
+      return composeF();
     };
 
-    // how far the neck is out, before the settle
-    const EXT = M.track([[SING, 0], [2.45, 0.8, 'creep'], [STARE[0], 0.8], [STARE[0] + 0.06, 1.05, 'snap'], [3.9, 1.05], [PRESENT, 0.95, 'creep']]);
+    // the rose's frame at tt, blended towards the held form on a replay
+    let fsNow = 0;
+    const frameAt = (tt, P) => {
+      roseAt(tt, P);
+      if (fsNow > 0) { for (const key in F) F[key] = lerp(F[key], H.F[key], fsNow); clampF(tt, P); composeF(); }
+      return Fm;
+    };
     const D = V(), Up = V(), Side = V(), base = V();
     // one point of the neck at time tt, in door space (j 0 the root at the rose's centre, JOINTS-1 the head)
     const neckAt = (j, tt, P, out) => {
-      const m = roseAt(tt, P);
-      base.set(0, 0, 0.27).applyMatrix4(m);
+      base.set(0, 0, 0.27).applyMatrix4(roseAt(tt, P));
       const ext = (tt < SING ? 0 : EXT(tt)) * P.neckK + W.lift * 0.3;
       const L = 0.62 * ext * F.s;
-      // the head leads where it looks; the root barely follows
+      // the head leads where it sways; the root barely follows
       const f = j / (JOINTS - 1), led = Math.pow(f, 1.5);
-      const yaw = 0.16 + (0.3 * M.glance(tt, 211, { every: 0.85 }) * led + 0.2 * (M.heave(tt, 215, 1.9) - 0.5)) * P.neckK + W.yaw;
-      const pitch = 0.42 + 0.18 * M.glance(tt, 233, { every: 1.15 }) * led * P.neckK + W.pitch;
+      const yaw = 0.16 + (0.34 * (M.heave(tt, 211, 1.7) - 0.5) * led + 0.16 * (M.heave(tt, 215, 2.9) - 0.5)) * P.neckK + W.yaw;
+      const pitch = 0.42 + 0.2 * (M.heave(tt, 233, 2.3) - 0.5) * led * P.neckK + W.pitch;
       D.set(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch));
       Side.crossVectors(D, yAxis).normalize();
       Up.crossVectors(Side, D).normalize();
@@ -206,93 +245,167 @@ export default {
       // an S that rises then hooks over towards the viewer, and a kink at every joint
       out.addScaledVector(Up, L * 0.32 * Math.sin(Math.PI * f) * (1 - 0.6 * f));
       if (j > 0 && j < JOINTS - 1) out.addScaledVector(Side, L * 0.06 * (j % 2 ? 1 : -1));
-      // yanked sideways at the middle by something that is not the conductor
-      out.addScaledVector(Side, 0.07 * F.s * M.yank(tt, 77, { every: 1.1, from: 2.2 }) * Math.sin(Math.PI * f) * Math.min(1, 2 * f) * P.neckK);
       return out;
     };
+
+    // It watches you as it sings (s.pointerNow): the eye fixes where the pointer is, holds, and re-aims in
+    // a three-frame cut when the pointer has moved far enough and the hold is up; without a pointer it
+    // looks straight out at you. The choir's faces read the same aim a little late each.
+    const pAim = { y0: 0, p0: 0, y1: 0, p1: 0, at: -1e9, hold: 0, t: -1e9, n: 0 };
+    const pAimAt = (t) => { const k = Math.min(1, Math.floor(Math.max(0, t - pAim.at) * 60 + 1e-6) / 3); return [lerp(pAim.y0, pAim.y1, k), lerp(pAim.p0, pAim.p1, k)]; };
+    const toward = (pt, from) => [
+      Math.max(-0.6, Math.min(0.6, Math.atan2(pt.x - from.x, 0.9))),
+      Math.max(-0.45, Math.min(0.45, Math.atan2(pt.y - from.y, 0.9))),
+    ];
+    function pointerAim(s, t, from) {
+      if (t < pAim.t || s.phase === 'static') { pAim.y0 = pAim.p0 = pAim.y1 = pAim.p1 = 0; pAim.at = -1e9; }
+      pAim.t = t;
+      const [wy, wp] = s.pointerNow ? toward(s.pointerNow, from) : [0, 0];
+      const far = Math.abs(wy - pAim.y1) + Math.abs(wp - pAim.p1);
+      const stopped = t >= STOP && t < STOP + STOP_FOR;
+      if (!stopped && far > 0.05 && (t - pAim.at > pAim.hold || (!s.pointerNow && far > 0.2))) {
+        [pAim.y0, pAim.p0] = pAimAt(t);
+        pAim.y1 = wy; pAim.p1 = wp; pAim.at = t; pAim.n++;
+        pAim.hold = 0.28 + 0.3 * M.hash(pAim.n, 47);
+      }
+      return pAimAt(t);
+    }
 
     // per-frame state, shared by update and look
     const P = { uK: 1, spreadK: 1, openK: 1, singK: 1, neckK: 1, angK: 0, stat: false, t: 0 };
     const joints = Array.from({ length: JOINTS }, () => V());
     const jA = V(), jB = V();
-    const ringT = [0, 0, 0];
+    // the values each figure is posed from, and the head's, so a replay can blend them from the form on screen
+    const X = {
+      F: { ...F }, turn: [0, 0, 0], spread: [0, 0, 0],
+      open: new Float32Array(N), mouth: new Float32Array(N), bow: new Float32Array(N), twist: new Float32Array(N),
+      lookY: new Float32Array(N), lookP: new Float32Array(N),
+      head: { pitch: 0, yaw: 0, roll: 0, out: 0, eyeY: 0, eyeP: 0, lids: 0, pupil: 0.3 },
+    };
+    const H = {
+      F: { ...F }, turn: [0, 0, 0], spread: [0, 0, 0],
+      open: new Float32Array(N), mouth: new Float32Array(N), bow: new Float32Array(N), twist: new Float32Array(N),
+      head: { ...X.head }, joints: joints.map(() => V()), neck: false,
+    };
+    let held = false;
+    const hold = () => {
+      Object.assign(H.F, X.F);
+      for (let k = 0; k < 3; k++) { H.turn[k] = X.turn[k]; H.spread[k] = X.spread[k]; }
+      H.open.set(X.open); H.mouth.set(X.mouth); H.bow.set(X.bow); H.twist.set(X.twist);
+      Object.assign(H.head, X.head);
+      joints.forEach((v, j) => H.joints[j].copy(v));
+      H.neck = X.neck;
+      held = true;
+    };
+    const eyeAt = V();
+    let lastAim = [0, 0];
 
+    const RMk = RINGS.map(() => new THREE.Matrix4());
     const pose = (s) => {
       const stat = s.phase === 'static' || s.settle >= 1;
       const t = stat ? 0 : s.t;
+      const tf = stat ? 0 : FZ(t);
       const se = stat ? 1 : s.settle;
-      P.stat = stat; P.t = t;
+      const fs = stat || !held ? 0 : (s.fromStatic || 0);   // a replay: 1 at the click, falling to 0
+      P.stat = stat; P.t = tf;
       // the settle, in order: the neck goes back in, the mouths shut, the hoods close, the rings close
       // up and turn to rest, and the rose goes back along its path
       P.neckK = 1 - M.ease.creep(se / 0.35);
-      P.singK = 1 - M.steps(se / 0.25, 3);
-      P.openK = 1 - M.steps((se - 0.15) / 0.3, 3);
+      P.singK = 1 - M.ease.smooth(se / 0.25);
+      P.openK = 1 - M.ease.smooth((se - 0.15) / 0.3);
       P.angK = M.ease.creep((se - 0.1) / 0.5);
       P.spreadK = 1 - M.ease.creep((se - 0.3) / 0.3);
       P.uK = 1 - M.ease.smooth((se - 0.45) / 0.55);
       fold = !stat && kit.fold ? kit.fold : null;
+      fsNow = fs;
+      // each ring's frame, a little behind the rose's; then the rose's own, where the neck is rooted
+      for (let k = 0; k < 3; k++) RMk[k].copy(frameAt(stat ? 0 : tf - LAG[k], P));
+      frameAt(tf, P);
+
+      // the conductor's neck, point by point, the thick end late (on the frozen clock, so it stops too)
+      for (let j = 0; j < JOINTS; j++) {
+        const w = 1 - j / (JOINTS - 1);
+        const ts = stat ? 0 : tf - 0.16 * w;
+        neckAt(j, ts, P, jA);
+        if (fs > 0) jA.lerp(H.joints[j], fs);
+        joints[j].copy(jA);
+        if (!stat) kit.keepOut(joints[j], lerp(0.045, 0.02, j / (JOINTS - 1)) * F.s);
+      }
+
+      // the rose
+      frameAt(tf, P);
+      Object.assign(X.F, F);
+      RM.copy(Fm);
+      const live = !stat;
+
+      // where it looks: the pointer while it performs, held and re-aimed in cuts
+      const head = joints[JOINTS - 1];
+      const gaze = live ? pointerAim(s, t, head) : [0, 0];
+      lastAim = gaze;
+      const stareAt = (lag) => (live ? STARE(tf - lag) * P.singK : 0);
 
       let idx = 0;
       for (let k = 0; k < 3; k++) {
         const ring = RINGS[k];
-        const tq = stat ? 0 : M.onGrid(t, ring.grid, ring.ph);
-        ringT[k] = tq;
-        const spread = spreadAt(k, tq, P);
-        const m = roseAt(tq, P);
-        const turn = stat ? restTurn[k] : lerp(turnAt(k, tq), restTurn[k], P.angK);
+        let spread = lerp(0.75, spreadLive(k, tf), P.spreadK);
+        let turn = stat ? restTurn[k] : lerp(turnAt(k, tf), restTurn[k], P.angK);
+        if (fs > 0) {
+          // any whole hood spacing is the same picture, so blend from the nearest one
+          const h = H.turn[k] + spacing[k] * Math.round((turn - H.turn[k]) / spacing[k]);
+          turn = lerp(turn, h, fs); spread = lerp(spread, H.spread[k], fs);
+        }
+        X.turn[k] = turn; X.spread[k] = spread;
         m4.makeScale(spread, spread, 1).setPosition(0, 0, ring.z - 0.01);
-        hoops[k].matrix.multiplyMatrices(m, m4);
+        hoops[k].matrix.multiplyMatrices(RMk[k], m4);
         hoops[k].matrixWorldNeedsUpdate = true;
-        const beat = Math.floor(tq * ring.beat * 0.6);
-        const stare = (tq >= STARE[0] + 0.03 * k && tq < STARE[1] + 0.05 * k ? 1 : 0) * P.singK;
+        // the stop: every mouth shut at once, then the faces turn
+        const stopped = live && tf >= STOP ? 1 : 0;
         for (let i = 0; i < ring.n; i++, idx++) {
           const f = singers[idx];
           const a = f.a0 + turn;
           const rad = ring.r * spread;
-          const hoodOpen = M.steps((tq - 1.3 - 0.1 * k - f.late) / 0.3, 3) * P.openK;
-          const sing = (tq >= SING + 0.1 * k + f.late ? 1 : 0) * P.singK * (1 - stare);
-          // the wave: a run of open mouths travelling round the ring, a hood at a time
-          const lit = ((beat * ring.wave - i) % ring.n + ring.n) % ring.n < ring.n / 3;
-          const mouth = lerp(0.15, lit ? 0.6 + 0.45 * M.hash(beat, f.seed) : 0.18 + 0.12 * M.hash(beat, f.seed + 1), sing);
-          const bow = lerp(0.85, stare ? -0.05 : lit ? 0.05 : 0.3, hoodOpen) - W.lift * 0.25;
-          const twist = f.side * 0.38 * sing * (lit ? 0.5 : 1);
-          q.setFromAxisAngle(zAxis, a - Math.PI / 2);
+          let open = live ? M.ease.lunge((tf - 1.3 - 0.1 * k - f.late) / 0.28) * P.openK : 0;
+          const sing = live ? M.ease.smooth((tf - SING - 0.1 * k - f.late) / 0.22) * P.singK * (1 - stopped) : 0;
+          // the wave: two crests of open mouths travelling round each ring, the rings against each other
+          const w = Math.max(0, Math.sin(2 * (f.a0 - k * 0.4) - ring.wave * 2 * Math.PI * tf / 0.95)) ** 2;
+          let mouth = lerp(0.15, 0.22 + 0.8 * w, sing);
+          const st = stareAt(0.12 * f.late / 0.2 + 0.03 * k);
+          let bow = lerp(0.85, lerp(0.3 - 0.25 * w * sing, -0.05, st), open) - W.lift * 0.25;
+          let twist = f.side * 0.32 * sing * (1 - 0.5 * w);
+          if (fs > 0) {
+            open = lerp(open, H.open[idx], fs); mouth = lerp(mouth, H.mouth[idx], fs);
+            bow = lerp(bow, H.bow[idx], fs); twist = lerp(twist, H.twist[idx], fs);
+          }
+          X.open[idx] = open; X.mouth[idx] = mouth; X.bow[idx] = bow; X.twist[idx] = twist;
+          // the stare: each face turned towards where the conductor looks, read a little late
+          if (st > 0) {
+            const [ly, lp] = pAimAt(t - 0.05 - 0.15 * f.late);
+            eu.set(-lp * 0.8 * st, ly * 0.8 * st, 0);
+            qL.setFromEuler(eu);
+          } else qL.identity();
+          q.copy(qL).multiply(qb.setFromAxisAngle(zAxis, a - Math.PI / 2));
           q.multiply(qb.setFromAxisAngle(xAxis, bow)).multiply(qb.setFromAxisAngle(yAxis, twist));
           off.set(Math.cos(a) * rad, Math.sin(a) * rad, ring.z + mouth * 0.012);
-          fig.multiplyMatrices(m, local.compose(off, q, sc.set(f.size, f.size, f.size)));
-          putFigure(idx, hoodOpen, mouth, true);
+          fig.multiplyMatrices(RMk[k], local.compose(off, q, sc.set(f.size, f.size, f.size)));
+          putFigure(idx, open, mouth, true);
         }
       }
 
-      // the conductor: the neck point by point, each at its own time
-      const live = !stat;
-      for (let j = 0; j < JOINTS; j++) {
-        const w = 1 - j / (JOINTS - 1);
-        const ms = M.mass(w, { lag: 0.11, from: 0.45, to: 0.8 });
-        const ts = live ? t - ms.lag : 0;
-        const tg = live ? M.onGrid(ts, NGRID[j], NPH[j]) : 0;
-        neckAt(j, tg, P, jA);
-        if (ms.smooth > 0) { neckAt(j, ts, P, jB); jA.lerp(jB, ms.smooth); }
-        if (live && j > 1) jA.addScaledVector(Side, 0.006 * ms.twitch * M.boil(ts, 300 + j, NGRID[j], NPH[j]) * F.s);
-        joints[j].copy(jA);
-        if (live) kit.keepOut(joints[j], lerp(0.045, 0.02, j / (JOINTS - 1)) * F.s);
-      }
-      const head = joints[JOINTS - 1];
-      const m = roseAt(t, P);
-      const fs = F.s;
-      // the robe the neck grows out of, on the smooth layer
-      fig.copy(m).multiply(m4.compose(p.set(0, -0.02, 0.24), q.identity(), sc.set(0.15, 0.15, 0.15)));
+      const fsc = F.s;
+      // the robe the neck grows out of
+      fig.copy(RM).multiply(m4.compose(p.set(0, -0.02, 0.24), q.identity(), sc.set(0.15, 0.15, 0.15)));
       put(robes, C, 0, 0, 0, 1, 1, 1);
       // the neck, drawn in the rose's scale so its thickness follows
-      const len = head.distanceTo(joints[0]);
-      neck.visible = len > 0.02;
+      // there only while it is out (it is folded away in the robe while the rose comes out)
+      neck.visible = (live && (tf < SING ? 0 : EXT(tf)) * P.neckK > 0.01) || W.lift > 0.01 || (fs > 0.01 && H.neck);
+      X.neck = neck.visible;
       if (neck.visible) {
-        neckGroup.scale.setScalar(fs);
-        neck.setPoints(joints.map((v) => v.clone().divideScalar(fs)));
+        neckGroup.scale.setScalar(fsc);
+        neck.setPoints(joints.map((v) => v.clone().divideScalar(fsc)));
         for (let j = 1; j < JOINTS - 1; j++) {
           D.subVectors(joints[j + 1], joints[j - 1]).normalize();
           q.setFromUnitVectors(zAxis, D);
-          collars.setMatrixAt(j - 1, m4.compose(joints[j], q, sc.setScalar(lerp(0.04, 0.024, j / (JOINTS - 1)) * fs)));
+          collars.setMatrixAt(j - 1, m4.compose(joints[j], q, sc.setScalar(lerp(0.04, 0.024, j / (JOINTS - 1)) * fsc)));
         }
       } else {
         // put away the same way every time, so the static form never remembers a wake
@@ -301,36 +414,60 @@ export default {
         for (let j = 0; j < JOINTS - 2; j++) collars.setMatrixAt(j, zero);
       }
       collars.instanceMatrix.needsUpdate = true;
-      // the head: held on the tip's grid, cocked hard to one side, staring out; no mouth
-      const tH = live ? M.onGrid(t, NGRID[JOINTS - 1], NPH[JOINTS - 1]) : 0;
-      const out = (live && tH >= SING ? 1 : 0) * P.neckK;
-      const yawH = (0.035 * M.fixate(tH, 501) - 0.25 * head.x) * out + W.yaw * 0.6;
-      const pitchH = lerp(0.85, -0.12 + 0.03 * M.fixate(tH, 502), out) - W.lift * 0.4 + W.pitch * 0.4;
-      const roll = (tH < STARE[0] ? 0.42 : -0.3) * out;
-      eu.set(pitchH, yawH + F.ry, roll);
-      q.setFromEuler(eu);
-      const hs = 0.2 * fs;
-      // hung from the back of the head, so the neck goes in under the hood
-      off.set(0, -0.35, -0.3).multiplyScalar(hs).applyQuaternion(q);
-      fig.compose(p.copy(head).sub(off), q, sc.set(hs, hs * 1.25, hs));
-      putFigure(C, out, 0.15, false, true);
-      for (const mm of figMeshes) mm.instanceMatrix.needsUpdate = true;
 
-      // sound you can see: rings leave the middle and spread past the choir, in held steps
-      waves.visible = live && P.singK > 0;
+      // the head: cocked hard to one side, its hood opening as the neck comes out; it rights itself
+      // as it lurches and stares; the eye does the looking
+      const HD = X.head;
+      const out = live ? M.ease.smooth((tf - SING) / 0.4) * P.neckK : 0;
+      const lurch = live ? M.snap(tf, STOP, 0.034, 2) * P.neckK : 0;
+      HD.out = Math.max(out * lerp(0.55, 1, lurch), W.open);
+      HD.yaw = 0.03 * (M.heave(tf, 501, 1.3) - 0.5) * out - 0.25 * head.x * out + W.yaw * 0.6 + 0.25 * gaze[0] * lurch;
+      HD.pitch = lerp(0.85, -0.12 + 0.03 * (M.heave(tf, 502, 1.9) - 0.5), out) - W.lift * 0.4 + W.pitch * 0.4 - 0.2 * gaze[1] * lurch;
+      HD.roll = lerp(0.42, -0.22, lurch) * out;
+      // the eye: shut while it hides, open a slit as the hood parts, wide as it stares
+      const eyeOpen = live ? clamp01(out * 0.35 + 0.55 * lurch) : 0;
+      HD.lids = Math.max(eyeOpen, W.open * 0.9);
+      HD.pupil = live ? lerp(0.3, 0.08, lurch) : 0.3 - 0.15 * W.open;
+      if (fs > 0) for (const key of ['out', 'yaw', 'pitch', 'roll', 'lids', 'pupil']) HD[key] = lerp(HD[key], H.head[key], fs);
+      eu.set(HD.pitch, HD.yaw + F.ry, HD.roll);
+      qH.setFromEuler(eu);
+      const hs = 0.2 * fsc;
+      // hung from the back of the head, so the neck goes in under the hood
+      off.set(0, -0.35, -0.3).multiplyScalar(hs).applyQuaternion(qH);
+      fig.compose(p.copy(head).sub(off), qH, sc.set(hs, hs * 1.25, hs));
+      const faceIn = putFigure(C, HD.out, 0.15, false, true);
+      for (const mm of figMeshes) mm.instanceMatrix.needsUpdate = true;
+      // the eye in the face, turned in the head's frame towards where it looks
+      eyeAt.set(0, 0.62, 0.2 + faceIn).applyMatrix4(fig);
+      theEye.group.position.copy(eyeAt);
+      theEye.group.quaternion.copy(qH);
+      theEye.group.scale.setScalar(hs);
+      let ey, ep;
+      if (live) {
+        const gy = gaze[0] + 0.012 * M.fixate(tf, 521), gp = gaze[1] + 0.009 * M.fixate(tf, 524);
+        dv.set(Math.sin(gy) * Math.cos(gp), Math.sin(gp), Math.cos(gy) * Math.cos(gp)).applyQuaternion(qb.copy(qH).invert());
+        ey = Math.atan2(dv.x, dv.z); ep = Math.atan2(dv.y, Math.hypot(dv.x, dv.z));
+      } else { ey = W.eyeY; ep = W.eyeP; }
+      if (fs > 0) { ey = lerp(ey, H.head.eyeY, fs); ep = lerp(ep, H.head.eyeP, fs); }
+      HD.eyeY = Math.max(-0.6, Math.min(0.6, ey)); HD.eyeP = Math.max(-0.45, Math.min(0.45, ep));
+      theEye.setGaze(HD.eyeY, HD.eyeP);
+      theEye.setLids(HD.lids);
+      theEye.setPupil(HD.pupil);
+
+      // sound you can see: rings leave the middle and spread past the choir
+      waves.visible = live && P.singK > 0 && tf > SING;
       if (waves.visible) {
-        const tw = M.onGrid(t, 4, 3);
-        const m0 = roseAt(tw, P);
         for (let i = 0; i < WAVES; i++) {
-          const age = tw - SING - 0.25 - i * 0.6;
+          const age = tf - SING - 0.1 - i * 0.6;
           const k = ((age % (WAVES * 0.6)) + WAVES * 0.6) % (WAVES * 0.6) / 1.4;
-          if (age < 0 || k > 1) { waves.setMatrixAt(i, zero); continue; }
-          const rr = lerp(0.2, 1.3, M.ease.creep(k));
-          waves.setMatrixAt(i, local.multiplyMatrices(m0, m4.compose(p.set(0, 0, 0.3 + k * 0.2), q.identity(), sc.set(rr, rr, 1 + 3 * (1 - k)))));
+          // no new ring once they have stopped
+          if (age < 0 || k > 1 || tf - k * 1.4 > STOP) { waves.setMatrixAt(i, zero); continue; }
+          const rr = lerp(0.2, 1.3, M.ease.creep(k)) * P.singK;
+          waves.setMatrixAt(i, local.multiplyMatrices(RM, m4.compose(p.set(0, 0, 0.3 + k * 0.2), q.identity(), sc.set(rr, rr, 1 + 3 * (1 - k)))));
         }
         waves.instanceMatrix.needsUpdate = true;
       }
-      roseAt(t, P);
+      if (stat) hold();
     };
 
     /* ---- probes, for the motion lab and tools/motion/ ---- */
@@ -338,29 +475,32 @@ export default {
     const hoodAt = (k, i) => {
       hoods.getMatrixAt(firstOf[k] + i, hm);
       hp.set(0, 0.55, 0).applyMatrix4(hm);
-      return [hp.x, hp.y, hp.z, RINGS[k].size * 0.6 * F.s];
+      return [hp.x, hp.y, hp.z, RINGS[k].size * 0.6 * X.F.s];
     };
     let probe = {};
     root.userData.probe = () => probe;
     const pa = V(), pb = V(), pr = V();
     root.userData.parts = [
-      { name: 'rose', group: 'rose', objects: [robes], probe: () => { const m = roseAt(P.t, P); pa.set(0, 0, 0.1).applyMatrix4(m); pb.set(0, -0.55, 0).applyMatrix4(m); pr.set(0.3, 0.3, 0.1).applyMatrix4(m); return [[pa.x, pa.y, pa.z, 0.3 * F.s], [pb.x, pb.y, pb.z, 0.12 * F.s], [pr.x, pr.y, pr.z, 0.1 * F.s]]; } },
-      { name: 'neck', group: 'conductor', objects: [neck, collars], probe: () => joints.map((v, j) => [v.x, v.y, v.z, neck.visible ? lerp(0.045, 0.02, j / (JOINTS - 1)) * F.s : 0]) },
+      { name: 'rose', group: 'rose', objects: [robes], probe: () => { const s = X.F.s; pa.set(0, 0, 0.1).applyMatrix4(RM); pb.set(0, -0.55, 0).applyMatrix4(RM); pr.set(0.3, 0.3, 0.1).applyMatrix4(RM); return [[pa.x, pa.y, pa.z, 0.3 * s], [pb.x, pb.y, pb.z, 0.12 * s], [pr.x, pr.y, pr.z, 0.1 * s]]; } },
+      { name: 'neck', group: 'conductor', objects: [neck, collars], probe: () => joints.map((v, j) => [v.x, v.y, v.z, neck.visible ? lerp(0.045, 0.02, j / (JOINTS - 1)) * X.F.s : 0]) },
       ...RINGS.map((ring, k) => ({ name: `ring${k}`, group: `ring${k}`, objects: [hoods, hoops[k]], probe: () => [0, 1, 2].map((i) => hoodAt(k, i)) })),
+      ...theEye.parts(root, 'eye').map((pt) => ({ ...pt, probe: () => { const r = pt.probe(); return X.head.out > 0.05 || X.head.lids > 0.02 ? r : r.map((v) => [v[0], v[1], v[2], 0]); } })),
     ];
 
     /* ---- sound and contact ---- */
-    const heard = { t: -1, win: [], snap: -1, prev: {}, minor: -1, settle: 0, ring: [] };
+    // at most seven cues a second, the scrape aside
+    const heard = { t: -1, win: [], prev: {}, settle: 0, ring: [], aimN: 0, minor: -1 };
     let lastT = 0;
     const say = (name, o) => {
       if (name !== 'scrape') {
         while (heard.win.length && heard.win[0] <= lastT - 1) heard.win.shift();
-        if (heard.win.length >= (name === 'snap' || name === 'thud' ? 8 : 6)) return;
+        if (heard.win.length >= 7) return;
         heard.win.push(lastT);
       }
       kit.cue(name, o);
     };
     const pc = V();
+    const woke = { open: 0, n: 0 };
 
     return {
       root,
@@ -368,66 +508,64 @@ export default {
         pose(s);
         const stat = s.phase === 'static' || s.settle >= 1;
         if (stat) { probe = { stat: true }; heard.t = -1; heard.settle = 0; heard.ring = []; return; }
-        const t = s.t;
-        if (t < heard.t) { heard.win = []; heard.prev = {}; heard.snap = -1; heard.minor = -1; heard.settle = 0; heard.ring = []; }
+        const t = s.t, tf = FZ(t);
+        if (t < heard.t) { heard.win = []; heard.prev = {}; heard.settle = 0; heard.ring = []; heard.minor = -1; }
         lastT = t;
-        const crossed = (x) => heard.t < x && t >= x;
+        const crossed = (x) => heard.t >= 0 && FZ(heard.t) < x && tf >= x;
 
         // contact: rising past the folded boards the outer ring rubs along them; inside the box the
         // robes drag on the floor of the drowned room
         if (kit.fold && F.z + 0.5 * F.s > kit.fold.z0 && F.z - 0.12 * F.s < kit.fold.z1 && s.settle === 0) {
-          const gap = F.x - reachAt(t, P) - kit.fold.x1;
+          const gap = F.x - reachAt(tf, P) - kit.fold.x1;
           const press = clamp01(1 - gap / 0.05) * 0.4 + (t > 0.62 && t < 0.78 ? 0.45 : 0);
           if (press > 0.03) {
             kit.touch(pc.set(kit.fold.x1, F.y, F.z), press);
-            if (heard.t >= 0) say('scrape', { p: pc, strength: 0.1 + 0.2 * press, bulk: 0.6 });
+            if (heard.t >= 0) say('scrape', { p: pc, strength: 0.1 + 0.2 * press, bulk: 0.6, id: 'rose' });
           }
         }
         if (kit.interior && F.z < -0.3) kit.interior.touch(pc.set(F.x, F.y - 0.28 * F.s, F.z), 0.4, 0.1 * F.s);
 
-        if (heard.t >= 0) {
+        const head = joints[JOINTS - 1];
+        if (heard.t >= 0 && s.dt > 0) {
           const c = { x: F.x, y: F.y, z: F.z };
           if (crossed(RISE0)) say('wet', { p: c, strength: 0.35, bulk: 0.8 });
-          if (crossed(RISE1)) say('thud', { p: c, strength: 0.4, bulk: 0.9 });
-          // the lock: every click is heard, heavier for the outer ring
-          // on the frame the ring's pose takes the click
-          CLICKS.forEach((cl, k) => cl.forEach(([at]) => { const a1 = M.snap(ringT[k], at, 0.05, 3), a0 = heard.ring[k] === undefined ? a1 : M.snap(heard.ring[k], at, 0.05, 3); if (a1 > a0 + 0.3) { heard.snap = t; say('snap', { p: { x: F.x + RINGS[k].r * F.s * (k === 1 ? -1 : 1), y: F.y, z: F.z }, strength: 0.45 + 0.1 * (2 - k), bulk: 0.7 - 0.2 * k }); } }));
-          // the rings spreading and the hoods parting: once per ring, on its first step
-          for (let k = 0; k < 3; k++) {
-            if (crossed(0.85 + 0.12 * k + 1 / 60)) say('creak', { p: c, strength: 0.25, bulk: 0.6 - 0.15 * k });
-            if (crossed(1.3 + 0.1 * k)) say('tick', { p: { x: F.x, y: F.y + RINGS[k].r * F.s, z: F.z }, strength: 0.3, bulk: 0.15 });
-          }
-          const head = joints[JOINTS - 1];
-          if (crossed(SING + 0.02)) say('creak', { p: head, strength: 0.45, bulk: 0.35 });
-          if (crossed(STARE[0] + 0.02)) say('snap', { p: head, strength: 0.9, bulk: 0.35 });
-          if (crossed(STARE[1])) say('tick', { p: head, strength: 0.3, bulk: 0.2 });
-          // anything else that jumps: the head's glances and the yanks on the neck, the rings' steps
-          const jump = (key, q2, thr, bulk) => {
-            const o = heard.prev[key];
-            heard.prev[key] = q2.slice();
-            if (!o || q2[3] === 0) return;
-            const d = Math.hypot(q2[0] - o[0], q2[1] - o[1], q2[2] - o[2]);
-            if (d > thr && t - heard.snap > 0.08) { heard.snap = t; say('snap', { p: { x: q2[0], y: q2[1], z: q2[2] }, strength: Math.min(1, 0.25 + d * 4), bulk }); }
-            else if (d > thr * 0.5 && t - heard.minor > 0.35 && heard.win.length < 4) { heard.minor = t; say('tick', { p: { x: q2[0], y: q2[1], z: q2[2] }, strength: 0.2, bulk: bulk * 0.5 }); }
-          };
-          jump('head', [head.x, head.y, head.z, neck.visible && t > RISE1 + 0.1 ? 1 : 0], 0.06, 0.3);
-          // (not while the rose climbs: those steps are the rise, already heard as the wet and the thud)
-          for (let k = 0; k < 3; k++) { const q = hoodAt(k, 0); if (t < RISE1 + 0.1) { heard.prev[`r${k}`] = q.slice(); continue; } jump(`r${k}`, q, 0.07, 0.6 - 0.15 * k); }
+          if (crossed(0.72)) say('thud', { p: c, strength: 0.4, bulk: 0.9 });
+          if (crossed(RISE1 + 0.1)) say('creak', { p: c, strength: 0.25, bulk: 0.6 });
+          for (let k = 0; k < 3; k++) if (crossed(1.3 + 0.1 * k)) say('tick', { p: { x: F.x, y: F.y + RINGS[k].r * F.s, z: F.z }, strength: 0.3, bulk: 0.15 });
+          // the lock: every click is heard on the frame the ring takes it, heavier for the outer ring;
+          // quieter before they sing, so the choir's voice comes with the mouths
+          CLICKS.forEach((cl, k) => cl.forEach((at) => {
+            if (crossed(at)) say('snap', { p: { x: F.x + RINGS[k].r * F.s * (k === 1 ? -1 : 1), y: F.y, z: F.z }, strength: (at < SING ? 0.38 : 0.5) + 0.05 * (2 - k), bulk: 0.7 - 0.2 * k });
+          }));
+          // the mouths open and the choir sings; the neck starts to gather
+          if (crossed(SING + 0.05)) { say('thud', { p: c, strength: 0.6, bulk: 0.5 }); say('wet', { p: c, strength: 0.4, bulk: 0.3 }); }
+          if (crossed(2.2)) say('creak', { p: head, strength: 0.35, bulk: 0.35 });
+          // they all stop: every mouth shut at once; then the lurch and the eye
+          if (crossed(STOP) && heard.t < STOP) say('snap', { p: c, strength: 0.6, bulk: 0.5 });
+          if (heard.t < STOP + STOP_FOR && t >= STOP + STOP_FOR) { say('snap', { p: head, strength: 1, bulk: 0.4 }); say('wet', { p: head, strength: 0.45, bulk: 0.1 }); }
+          // the eye's cuts to the pointer
+          if (pAim.n !== heard.aimN && t - heard.minor > 0.25) { heard.minor = t; say('tick', { p: head, strength: 0.2, bulk: 0.05 }); }
           // the settle: the neck draws back in, then the rose is home
           if (s.settle > 0 && heard.settle === 0) say('creak', { p: head, strength: 0.4, bulk: 0.4 });
           if (s.settle >= 0.98 && heard.settle < 0.98) say('thud', { p: c, strength: 0.3, bulk: 0.8 });
         }
+        heard.aimN = pAim.n;
         heard.settle = s.settle;
-        heard.ring = ringT.slice();
         heard.t = t;
-        probe = { u: +(riseU(t) * P.uK).toFixed(3), x: +F.x.toFixed(3), z: +F.z.toFixed(3), s: +F.s.toFixed(3), ring: ringT.map((v) => +v.toFixed(3)) };
+        probe = { u: +(riseU(tf) * P.uK).toFixed(3), x: +F.x.toFixed(3), z: +F.z.toFixed(3), s: +F.s.toFixed(3), tf: +tf.toFixed(3), aim: lastAim.map((v) => +v.toFixed(3)) };
       },
       look(s) {
+        // woken: the heads lift, the conductor's hood parts a crack and its eye finds the pointer
         const pt = s.pointer;
         const g = aim.update(Math.max(-0.6, Math.min(0.6, Math.atan2(pt.x - F.x, 1.2))), Math.max(-0.4, Math.min(0.4, Math.atan2(pt.y - F.y, 1.2))), s);
-        W.yaw = g.yaw; W.pitch = g.pitch; W.lift = 0.45 * s.wake;
+        W.yaw = g.yaw * 0.5; W.pitch = g.pitch * 0.5; W.lift = 0.45 * s.wake;
+        W.open = 0.45 * M.ease.smooth((s.wake - 0.2) / 0.6);
+        W.eyeY = g.yaw * 1.4; W.eyeP = g.pitch * 1.4;
         pose({ phase: 'static', settle: 1, t: 0, dt: 0 });
-        W.yaw = W.pitch = W.lift = 0;
+        // the eye opening is heard once each waking, a wet click and the choir's voice under it
+        if (W.open > 0.2 && woke.open <= 0.2) { const c = theEye.group.position; (s.cue || kit.cue)('wet', { p: c, strength: 0.55, bulk: 0.2 }); (s.cue || kit.cue)('snap', { p: c, strength: 0.5, bulk: 0.3 }); }
+        woke.open = W.open;
+        W.yaw = W.pitch = W.lift = W.open = W.eyeY = W.eyeP = 0;
       },
     };
   },
