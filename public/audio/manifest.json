@@ -1,0 +1,615 @@
+{
+  "note": "Textures generated once with ElevenLabs sound generation (POST /v1/sound-generation, model eleven_text_to_sound_v2) by tools/audio/sfx.mjs. Raw responses are cached in tools/audio/raw/ and never regenerated; the shipped files are mono, loudness-levelled, Opus 40 kb/s in WebM and MP3 56 kb/s.",
+  "files": {
+    "rust-scrape": {
+      "prompt": "a short dry scrape of a corroded iron edge dragged slowly across rusted steel plate, close microphone, dry, no reverb, no music",
+      "use": "scrape cue and rust emits: a part dragged on corroded metal",
+      "loop": false,
+      "request": {
+        "duration_seconds": 2,
+        "prompt_influence": 0.6,
+        "loop": false,
+        "model_id": "eleven_text_to_sound_v2"
+      },
+      "generated": 3,
+      "pick": "all variants kept",
+      "variants": [
+        {
+          "i": 1,
+          "file": "rust-scrape-1",
+          "raw": "tools/audio/raw/rust-scrape-1.mp3",
+          "rawSha256": "0412fa9d488e38cb5532c5e21855ba08258ad90c8da8d6529a515c1d7f5523de",
+          "bytes": {
+            "webm": 5935,
+            "mp3": 14489
+          }
+        },
+        {
+          "i": 2,
+          "file": "rust-scrape-2",
+          "raw": "tools/audio/raw/rust-scrape-2.mp3",
+          "rawSha256": "5a798bdb24fbd87f07bb34d7e7a1a98e8022ba451e2b7e38c7d6d0fb5668f3bf",
+          "bytes": {
+            "webm": 5806,
+            "mp3": 13941
+          }
+        },
+        {
+          "i": 3,
+          "file": "rust-scrape-3",
+          "raw": "tools/audio/raw/rust-scrape-3.mp3",
+          "rawSha256": "104a2a324f4e004ad010f8f28587c8f1a60e53a693adaca024d3718e372874f6",
+          "bytes": {
+            "webm": 5845,
+            "mp3": 14307
+          }
+        }
+      ]
+    },
+    "scratch": {
+      "prompt": "slow hesitant scratching of hard nails on the back of a thick old wooden board, muffled through the wood, close, dry, quiet, no voice",
+      "use": "scrape cue on wood: something scratching the back of a board",
+      "loop": false,
+      "request": {
+        "duration_seconds": 1.5,
+        "prompt_influence": 0.6,
+        "loop": false,
+        "model_id": "eleven_text_to_sound_v2"
+      },
+      "generated": 3,
+      "pick": "all variants kept",
+      "variants": [
+        {
+          "i": 1,
+          "file": "scratch-1",
+          "raw": "tools/audio/raw/scratch-1.mp3",
+          "rawSha256": "250c10eaa9f02cb5e97cabd15527d830cc693597225688e05d1806ffda16e7b4",
+          "bytes": {
+            "webm": 2470,
+            "mp3": 4981
+          }
+        },
+        {
+          "i": 2,
+          "file": "scratch-2",
+          "raw": "tools/audio/raw/scratch-2.mp3",
+          "rawSha256": "b05268e9f5c261d813ae9498a5610c71c76865946f519c68a7412d126b6ede06",
+          "bytes": {
+            "webm": 4241,
+            "mp3": 9552
+          }
+        },
+        {
+          "i": 3,
+          "file": "scratch-3",
+          "raw": "tools/audio/raw/scratch-3.mp3",
+          "rawSha256": "6f1d22a2fbed2603b38f2b516393d8f299e52dfba0c610e9d0c1a927f270d538",
+          "bytes": {
+            "webm": 4231,
+            "mp3": 9735
+          }
+        }
+      ]
+    },
+    "tick": {
+      "prompt": "one tiny dry tick of a small bone or hard shell tapping old wood, very short, close microphone, single hit",
+      "use": "tick cue: a small hard part jumping",
+      "loop": false,
+      "request": {
+        "duration_seconds": 0.6,
+        "prompt_influence": 0.7,
+        "loop": false,
+        "model_id": "eleven_text_to_sound_v2"
+      },
+      "generated": 4,
+      "pick": "1 and 4 near-silent (peak -45, -49 dBFS)",
+      "variants": [
+        {
+          "i": 2,
+          "file": "tick-2",
+          "raw": "tools/audio/raw/tick-2.mp3",
+          "rawSha256": "5f2b82e9f5fe581cd8d02a802dc2935d11eeaf43446de2732b6aac919aa47410",
+          "bytes": {
+            "webm": 3246,
+            "mp3": 2238
+          }
+        },
+        {
+          "i": 3,
+          "file": "tick-3",
+          "raw": "tools/audio/raw/tick-3.mp3",
+          "rawSha256": "08e4e62076bd74cc78bfed8df129b9d4456a2dd790dcc5ab02da0d518b02f526",
+          "bytes": {
+            "webm": 1363,
+            "mp3": 2238
+          }
+        }
+      ]
+    },
+    "wet-click": {
+      "prompt": "three separate small wet organic clicks, like a tongue or a mouth parting slowly, close microphone, dry, quiet room, no voice",
+      "use": "wet cue: a mouth, a membrane, a sucker letting go",
+      "loop": false,
+      "request": {
+        "duration_seconds": 1,
+        "prompt_influence": 0.6,
+        "loop": false,
+        "model_id": "eleven_text_to_sound_v2"
+      },
+      "generated": 3,
+      "pick": "all variants kept",
+      "variants": [
+        {
+          "i": 1,
+          "file": "wet-click-1",
+          "raw": "tools/audio/raw/wet-click-1.mp3",
+          "rawSha256": "3478c285e8e40c8ac2cccd74c52fac3a6c459b9a80baa3a557718a8933e6b82e",
+          "bytes": {
+            "webm": 2326,
+            "mp3": 4615
+          }
+        },
+        {
+          "i": 2,
+          "file": "wet-click-2",
+          "raw": "tools/audio/raw/wet-click-2.mp3",
+          "rawSha256": "643e5031dc5b3c9b16f7eee175566e6feda6783e17fd5dd8dc364702a9b1c3fe",
+          "bytes": {
+            "webm": 2882,
+            "mp3": 6261
+          }
+        },
+        {
+          "i": 3,
+          "file": "wet-click-3",
+          "raw": "tools/audio/raw/wet-click-3.mp3",
+          "rawSha256": "8811db5284c317d7bd152a7c50dc87fe5c8fc4f9134c1db4bbad1ee98e382faf",
+          "bytes": {
+            "webm": 1818,
+            "mp3": 3335
+          }
+        }
+      ]
+    },
+    "knock": {
+      "prompt": "a single dull heavy knock on a thick old wooden board from the other side, muffled, low, one hit only",
+      "use": "knock and give moves: a knock from inside the box",
+      "loop": false,
+      "request": {
+        "duration_seconds": 1,
+        "prompt_influence": 0.6,
+        "loop": false,
+        "model_id": "eleven_text_to_sound_v2"
+      },
+      "generated": 3,
+      "pick": "all variants kept",
+      "variants": [
+        {
+          "i": 1,
+          "file": "knock-1",
+          "raw": "tools/audio/raw/knock-1.mp3",
+          "rawSha256": "a3da9bcb99df9e0817a6cb9c2f0b56ab0945a02424f544de977fcc86f2142d6b",
+          "bytes": {
+            "webm": 3481,
+            "mp3": 7541
+          }
+        },
+        {
+          "i": 2,
+          "file": "knock-2",
+          "raw": "tools/audio/raw/knock-2.mp3",
+          "rawSha256": "41ae1ce70623d386a7e83924a2ac72283848f0b31db68fb5a7d305fb33639420",
+          "bytes": {
+            "webm": 3489,
+            "mp3": 7541
+          }
+        },
+        {
+          "i": 3,
+          "file": "knock-3",
+          "raw": "tools/audio/raw/knock-3.mp3",
+          "rawSha256": "b4dc364bbf4dfd4ed9c5c20212e363ed73896187ee27222113db9829ac01f6f3",
+          "bytes": {
+            "webm": 2088,
+            "mp3": 3884
+          }
+        }
+      ]
+    },
+    "thud": {
+      "prompt": "a single soft deep low thud of a heavy body settling against the inside of a wooden cabinet, muffled, bass, one hit only, no reverb",
+      "use": "thud cue and push: something heavy settling behind wood",
+      "loop": false,
+      "request": {
+        "duration_seconds": 1,
+        "prompt_influence": 0.6,
+        "loop": false,
+        "model_id": "eleven_text_to_sound_v2"
+      },
+      "generated": 3,
+      "pick": "3 has a pre-hit 285 ms before the main one",
+      "variants": [
+        {
+          "i": 1,
+          "file": "thud-1",
+          "raw": "tools/audio/raw/thud-1.mp3",
+          "rawSha256": "d1b81ca2809d4678d32b5e6df47b7862332767ca862a3aa6f62b033cb6b831e3",
+          "bytes": {
+            "webm": 3456,
+            "mp3": 7541
+          }
+        },
+        {
+          "i": 2,
+          "file": "thud-2",
+          "raw": "tools/audio/raw/thud-2.mp3",
+          "rawSha256": "679f9d4269bc61ae54ce0d0205478eeb48976e92e454535eaabf7dad7e757f1b",
+          "bytes": {
+            "webm": 3236,
+            "mp3": 6809
+          }
+        }
+      ]
+    },
+    "latch": {
+      "prompt": "an old small iron latch clacking open once, dry metallic clack, close, one sound only",
+      "use": "lift move: an iron latch springing",
+      "loop": false,
+      "request": {
+        "duration_seconds": 1,
+        "prompt_influence": 0.6,
+        "loop": false,
+        "model_id": "eleven_text_to_sound_v2"
+      },
+      "generated": 2,
+      "pick": "all variants kept",
+      "variants": [
+        {
+          "i": 1,
+          "file": "latch-1",
+          "raw": "tools/audio/raw/latch-1.mp3",
+          "rawSha256": "4db3a655f3f66f64ac0f50f61a966ea7e52752de9bbb4a9415ee50e7a2bcee02",
+          "bytes": {
+            "webm": 2452,
+            "mp3": 4798
+          }
+        },
+        {
+          "i": 2,
+          "file": "latch-2",
+          "raw": "tools/audio/raw/latch-2.mp3",
+          "rawSha256": "14a3f417ec2a89574fb0e878482467ade5fb6b6fbbfc7796909233fdc080b88b",
+          "bytes": {
+            "webm": 1430,
+            "mp3": 2421
+          }
+        }
+      ]
+    },
+    "creak": {
+      "prompt": "a slow low creak of an old thick wooden board pressed and bending, quiet, close, dry",
+      "use": "creak cue and contact: an old board pressed",
+      "loop": false,
+      "request": {
+        "duration_seconds": 2,
+        "prompt_influence": 0.6,
+        "loop": false,
+        "model_id": "eleven_text_to_sound_v2"
+      },
+      "generated": 3,
+      "pick": "all variants kept",
+      "variants": [
+        {
+          "i": 1,
+          "file": "creak-1",
+          "raw": "tools/audio/raw/creak-1.mp3",
+          "rawSha256": "2cc1b57770255ceb27e165cc9a54bfdf9e0443eb25ec863b7f45e92567489633",
+          "bytes": {
+            "webm": 5745,
+            "mp3": 13941
+          }
+        },
+        {
+          "i": 2,
+          "file": "creak-2",
+          "raw": "tools/audio/raw/creak-2.mp3",
+          "rawSha256": "aae2f09592742b83ac69d0b6219f223de4e1faea8e97da24fce1c10d7d839e3e",
+          "bytes": {
+            "webm": 5768,
+            "mp3": 13758
+          }
+        },
+        {
+          "i": 3,
+          "file": "creak-3",
+          "raw": "tools/audio/raw/creak-3.mp3",
+          "rawSha256": "8b845e5b80ffd005161fc0e5ab0ad5278a473ee81ff23c99c2c9c65749a8a82d",
+          "bytes": {
+            "webm": 5317,
+            "mp3": 12661
+          }
+        }
+      ]
+    },
+    "press": {
+      "prompt": "a soft close dull press of a fingertip on a painted wooden cabinet door, faint wood flex, very quiet, short, dry",
+      "use": "contact: a fingertip pressing a painted wooden door, the wood taking the weight",
+      "loop": false,
+      "request": {
+        "duration_seconds": 0.8,
+        "prompt_influence": 0.6,
+        "loop": false,
+        "model_id": "eleven_text_to_sound_v2"
+      },
+      "generated": 3,
+      "pick": "1 attacks 366 ms late",
+      "variants": [
+        {
+          "i": 2,
+          "file": "press-2",
+          "raw": "tools/audio/raw/press-2.mp3",
+          "rawSha256": "5c10e3591ba5b5818fa905674343781dd528b7bcb0482e96da630790fbb1f2d3",
+          "bytes": {
+            "webm": 1649,
+            "mp3": 2969
+          }
+        },
+        {
+          "i": 3,
+          "file": "press-3",
+          "raw": "tools/audio/raw/press-3.mp3",
+          "rawSha256": "e63ded0f4e169a7714a9ffef9ec777d7b25a3b9d2d77f087cb7ba799ebecf7c5",
+          "bytes": {
+            "webm": 1974,
+            "mp3": 3518
+          }
+        }
+      ]
+    },
+    "grit": {
+      "prompt": "a small trickle of rust flakes and grit falling onto a steel floor, close, dry, short",
+      "use": "rust and paint emits: flakes and grit falling on metal",
+      "loop": false,
+      "request": {
+        "duration_seconds": 1.5,
+        "prompt_influence": 0.6,
+        "loop": false,
+        "model_id": "eleven_text_to_sound_v2"
+      },
+      "generated": 2,
+      "pick": "all variants kept",
+      "variants": [
+        {
+          "i": 1,
+          "file": "grit-1",
+          "raw": "tools/audio/raw/grit-1.mp3",
+          "rawSha256": "2baf940675681a35b9fd108d6bc15b91d8aa525428a81a974d60c9692110992f",
+          "bytes": {
+            "webm": 4664,
+            "mp3": 10832
+          }
+        },
+        {
+          "i": 2,
+          "file": "grit-2",
+          "raw": "tools/audio/raw/grit-2.mp3",
+          "rawSha256": "aac62422b98cb11d71427d39dde1cdab058e192ffc33fb9a8c79f442147e1526",
+          "bytes": {
+            "webm": 3741,
+            "mp3": 8455
+          }
+        }
+      ]
+    },
+    "drip": {
+      "prompt": "a few slow single water drips falling into a shallow metal tray in a small dark space, sparse, close",
+      "use": "drip emits: water from the seams",
+      "loop": false,
+      "request": {
+        "duration_seconds": 2,
+        "prompt_influence": 0.6,
+        "loop": false,
+        "model_id": "eleven_text_to_sound_v2"
+      },
+      "generated": 2,
+      "pick": "all variants kept",
+      "variants": [
+        {
+          "i": 1,
+          "file": "drip-1",
+          "raw": "tools/audio/raw/drip-1.mp3",
+          "rawSha256": "3809fefea7defbcce105cc9e7e075b59871f938b0111a002d41847eedf05100a",
+          "bytes": {
+            "webm": 4339,
+            "mp3": 10284
+          }
+        },
+        {
+          "i": 2,
+          "file": "drip-2",
+          "raw": "tools/audio/raw/drip-2.mp3",
+          "rawSha256": "2f33965be27cb476b7c35f47280e841ade8c9d041d3bd682f3e51057fe5df4bb",
+          "bytes": {
+            "webm": 3077,
+            "mp3": 6809
+          }
+        }
+      ]
+    },
+    "hull-groan": {
+      "prompt": "deep low groan of a huge rusted steel shipping container hull slowly flexing under pressure at sea, distant, metallic, ominous, no music",
+      "use": "lurch, jerk and the lightning swell: the hull flexing",
+      "loop": false,
+      "request": {
+        "duration_seconds": 5,
+        "prompt_influence": 0.5,
+        "loop": false,
+        "model_id": "eleven_text_to_sound_v2"
+      },
+      "generated": 3,
+      "pick": "all variants kept",
+      "variants": [
+        {
+          "i": 1,
+          "file": "hull-groan-1",
+          "raw": "tools/audio/raw/hull-groan-1.mp3",
+          "rawSha256": "766e39a8ffb5c388ad4f1fe7f4ff68d18e9e99950d0e2ee791590f42921118c9",
+          "bytes": {
+            "webm": 12656,
+            "mp3": 33141
+          }
+        },
+        {
+          "i": 2,
+          "file": "hull-groan-2",
+          "raw": "tools/audio/raw/hull-groan-2.mp3",
+          "rawSha256": "8121db4e137389e10b46b4674c400aa8558f20ff8b3819dc8c9762fc791e8f7d",
+          "bytes": {
+            "webm": 13279,
+            "mp3": 34787
+          }
+        },
+        {
+          "i": 3,
+          "file": "hull-groan-3",
+          "raw": "tools/audio/raw/hull-groan-3.mp3",
+          "rawSha256": "999c6a4b33505bd094f9a7fcf075fc37fcfbbf843ff25db767f10f14b3090d48",
+          "bytes": {
+            "webm": 12677,
+            "mp3": 33324
+          }
+        }
+      ]
+    },
+    "thunder": {
+      "prompt": "very distant low thunder rolling far out over the sea at night, deep sub rumble, no rain, no crack, no music",
+      "use": "lightning in the cloud: a far rumble that arrives after the light",
+      "loop": false,
+      "request": {
+        "duration_seconds": 7,
+        "prompt_influence": 0.5,
+        "loop": false,
+        "model_id": "eleven_text_to_sound_v2"
+      },
+      "generated": 3,
+      "pick": "size; 2 and 3 have the clearest roll",
+      "variants": [
+        {
+          "i": 2,
+          "file": "thunder-2",
+          "raw": "tools/audio/raw/thunder-2.mp3",
+          "rawSha256": "1f494369b712b64f6d88a4374db01c6a3458a73b76724d48d238c9cc53dbc777",
+          "bytes": {
+            "webm": 18506,
+            "mp3": 49049
+          }
+        },
+        {
+          "i": 3,
+          "file": "thunder-3",
+          "raw": "tools/audio/raw/thunder-3.mp3",
+          "rawSha256": "87b7fb7e60d8df2c0dfe890e066912b0ce5b0319cab9b0b75cb9a84a59e1411a",
+          "bytes": {
+            "webm": 18152,
+            "mp3": 48135
+          }
+        }
+      ]
+    },
+    "sub-rumble": {
+      "prompt": "a slow deep sub bass rumble swelling and fading, felt more than heard, like a large ship engine far below, no music, no melody",
+      "use": "push, lurch and the beam: a felt low swell under everything",
+      "loop": false,
+      "request": {
+        "duration_seconds": 4,
+        "prompt_influence": 0.5,
+        "loop": false,
+        "model_id": "eleven_text_to_sound_v2"
+      },
+      "generated": 2,
+      "pick": "all variants kept",
+      "variants": [
+        {
+          "i": 1,
+          "file": "sub-rumble-1",
+          "raw": "tools/audio/raw/sub-rumble-1.mp3",
+          "rawSha256": "24f80fbee62762b0081b7b5533aa54d595251b8cc22a6f4faea28e40b7009c82",
+          "bytes": {
+            "webm": 10743,
+            "mp3": 27838
+          }
+        },
+        {
+          "i": 2,
+          "file": "sub-rumble-2",
+          "raw": "tools/audio/raw/sub-rumble-2.mp3",
+          "rawSha256": "b8853d6cc2a2e9615f66a1093eb3a7e3b8da501de79ed5ba08b6d4f84f0690e2",
+          "bytes": {
+            "webm": 11045,
+            "mp3": 28569
+          }
+        }
+      ]
+    },
+    "sea-hull": {
+      "prompt": "low muffled sea swell slowly lapping against a steel hull at night heard from inside the hull, deep and dark, no seagulls, no wind, no music",
+      "use": "bed layer: the sea heard through the hull, looped and crossfaded",
+      "loop": true,
+      "request": {
+        "duration_seconds": 14,
+        "prompt_influence": 0.4,
+        "loop": true,
+        "model_id": "eleven_text_to_sound_v2"
+      },
+      "generated": 2,
+      "pick": "all variants kept",
+      "variants": [
+        {
+          "i": 1,
+          "file": "sea-hull-1",
+          "raw": "tools/audio/raw/sea-hull-1.mp3",
+          "rawSha256": "3c952ef01d235cbd61d0d95fd2f1fb6c7e3789c0af15a0d274686dec43354b07",
+          "bytes": {
+            "webm": 47571,
+            "mp3": 84393
+          }
+        },
+        {
+          "i": 2,
+          "file": "sea-hull-2",
+          "raw": "tools/audio/raw/sea-hull-2.mp3",
+          "rawSha256": "c3d6b85dfc505622f7e008fac3a0c316dd92bc105bb99ac3484ca15ed84192e3",
+          "bytes": {
+            "webm": 47679,
+            "mp3": 84393
+          }
+        }
+      ]
+    },
+    "drone-hold": {
+      "prompt": "dark low room tone of a large empty steel ship hold at night, faint distant metallic resonance and air movement, very low, still, no melody, no music, no voices",
+      "use": "bed layer: the air of a closed steel hold, under the synthesised drone",
+      "loop": true,
+      "request": {
+        "duration_seconds": 20,
+        "prompt_influence": 0.4,
+        "loop": true,
+        "model_id": "eleven_text_to_sound_v2"
+      },
+      "generated": 3,
+      "pick": "1 wraps cleanest (2 and 3 jump 3 dB at the loop point)",
+      "variants": [
+        {
+          "i": 1,
+          "file": "drone-hold-1",
+          "raw": "tools/audio/raw/drone-hold-1.mp3",
+          "rawSha256": "2f907d50ea221a0cd5e23bda6c403ff0f2fb4545729c08c4021fcfbd332e7296",
+          "bytes": {
+            "webm": 51728,
+            "mp3": 120442
+          }
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,156 @@
+[
+  {
+    "name": "rust-scrape",
+    "variants": 3,
+    "use": "scrape cue and rust emits: a part dragged on corroded metal",
+    "duration": 2,
+    "influence": 0.6,
+    "text": "a short dry scrape of a corroded iron edge dragged slowly across rusted steel plate, close microphone, dry, no reverb, no music"
+  },
+  {
+    "name": "scratch",
+    "variants": 3,
+    "use": "scrape cue on wood: something scratching the back of a board",
+    "duration": 1.5,
+    "influence": 0.6,
+    "text": "slow hesitant scratching of hard nails on the back of a thick old wooden board, muffled through the wood, close, dry, quiet, no voice"
+  },
+  {
+    "name": "tick",
+    "variants": 4,
+    "use": "tick cue: a small hard part jumping",
+    "duration": 0.6,
+    "influence": 0.7,
+    "text": "one tiny dry tick of a small bone or hard shell tapping old wood, very short, close microphone, single hit",
+    "ship": [
+      2,
+      3
+    ],
+    "pick": "1 and 4 near-silent (peak -45, -49 dBFS)"
+  },
+  {
+    "name": "wet-click",
+    "variants": 3,
+    "use": "wet cue: a mouth, a membrane, a sucker letting go",
+    "duration": 1,
+    "influence": 0.6,
+    "text": "three separate small wet organic clicks, like a tongue or a mouth parting slowly, close microphone, dry, quiet room, no voice"
+  },
+  {
+    "name": "knock",
+    "variants": 3,
+    "use": "knock and give moves: a knock from inside the box",
+    "duration": 1,
+    "influence": 0.6,
+    "text": "a single dull heavy knock on a thick old wooden board from the other side, muffled, low, one hit only"
+  },
+  {
+    "name": "thud",
+    "variants": 3,
+    "use": "thud cue and push: something heavy settling behind wood",
+    "duration": 1,
+    "influence": 0.6,
+    "text": "a single soft deep low thud of a heavy body settling against the inside of a wooden cabinet, muffled, bass, one hit only, no reverb",
+    "ship": [
+      1,
+      2
+    ],
+    "pick": "3 has a pre-hit 285 ms before the main one"
+  },
+  {
+    "name": "latch",
+    "variants": 2,
+    "use": "lift move: an iron latch springing",
+    "duration": 1,
+    "influence": 0.6,
+    "text": "an old small iron latch clacking open once, dry metallic clack, close, one sound only"
+  },
+  {
+    "name": "creak",
+    "variants": 3,
+    "use": "creak cue and contact: an old board pressed",
+    "duration": 2,
+    "influence": 0.6,
+    "text": "a slow low creak of an old thick wooden board pressed and bending, quiet, close, dry"
+  },
+  {
+    "name": "press",
+    "variants": 3,
+    "use": "contact: a fingertip pressing a painted wooden door, the wood taking the weight",
+    "duration": 0.8,
+    "influence": 0.6,
+    "text": "a soft close dull press of a fingertip on a painted wooden cabinet door, faint wood flex, very quiet, short, dry",
+    "ship": [
+      2,
+      3
+    ],
+    "pick": "1 attacks 366 ms late"
+  },
+  {
+    "name": "grit",
+    "variants": 2,
+    "use": "rust and paint emits: flakes and grit falling on metal",
+    "duration": 1.5,
+    "influence": 0.6,
+    "text": "a small trickle of rust flakes and grit falling onto a steel floor, close, dry, short"
+  },
+  {
+    "name": "drip",
+    "variants": 2,
+    "use": "drip emits: water from the seams",
+    "duration": 2,
+    "influence": 0.6,
+    "text": "a few slow single water drips falling into a shallow metal tray in a small dark space, sparse, close"
+  },
+  {
+    "name": "hull-groan",
+    "variants": 3,
+    "use": "lurch, jerk and the lightning swell: the hull flexing",
+    "duration": 5,
+    "influence": 0.5,
+    "text": "deep low groan of a huge rusted steel shipping container hull slowly flexing under pressure at sea, distant, metallic, ominous, no music"
+  },
+  {
+    "name": "thunder",
+    "variants": 3,
+    "use": "lightning in the cloud: a far rumble that arrives after the light",
+    "duration": 7,
+    "influence": 0.5,
+    "text": "very distant low thunder rolling far out over the sea at night, deep sub rumble, no rain, no crack, no music",
+    "ship": [
+      2,
+      3
+    ],
+    "pick": "size; 2 and 3 have the clearest roll"
+  },
+  {
+    "name": "sub-rumble",
+    "variants": 2,
+    "use": "push, lurch and the beam: a felt low swell under everything",
+    "duration": 4,
+    "influence": 0.5,
+    "text": "a slow deep sub bass rumble swelling and fading, felt more than heard, like a large ship engine far below, no music, no melody"
+  },
+  {
+    "name": "sea-hull",
+    "variants": 2,
+    "loop": true,
+    "use": "bed layer: the sea heard through the hull, looped and crossfaded",
+    "duration": 14,
+    "influence": 0.4,
+    "text": "low muffled sea swell slowly lapping against a steel hull at night heard from inside the hull, deep and dark, no seagulls, no wind, no music"
+  },
+  {
+    "name": "drone-hold",
+    "variants": 3,
+    "loop": true,
+    "use": "bed layer: the air of a closed steel hold, under the synthesised drone",
+    "duration": 20,
+    "influence": 0.4,
+    "text": "dark low room tone of a large empty steel ship hold at night, faint distant metallic resonance and air movement, very low, still, no melody, no music, no voices",
+    "ship": [
+      1
+    ],
+    "pick": "1 wraps cleanest (2 and 3 jump 3 dB at the loop point)"
+  }
+]
