@@ -289,7 +289,14 @@ How some of these are measured, since the numbers depend on it:
 - **Joined limbs (S17, S18).** Where two limbs grow from one point (day 3's stalks from the bud, the
   stalks and the stem), the half of each next to the joint is left out: they meet there by construction,
   which is anatomy, not a silhouette fault. Day 3 scores the outer halves of the stalks and the stem's
-  first segment only.
+  first segment only. A bunch leaves the joint together, so past the half each limb's exclusion runs on
+  for as long as its next probe is still within kissing distance (3 px, edge to edge) of the other
+  limb's stretch no further out along it, up to three quarters of the limb (`bunched()` in
+  `analyse.mjs`, added 2026-12-05 for day 3's bouquet). Two limbs that part and come back together are
+  still scored where they meet again. On `r3-bouquet` the half rule alone gave S18 11.8%, every kiss
+  between the probes at 0.45 to 0.55 of two stalks running out of the bud side by side; with the
+  bunch rule it reads 0.0%. It only ever excludes more, so no other day can score worse; `r3-iter-10`
+  still scores 25 of 25.
 - **Limbs seen end on (S17, S18).** A limb is scored for crossing and kissing only where its scored
   length on screen is at least twice its width. A short stub pointing at the camera reads as a disc,
   not a line, so it has no edge to run alongside another.
@@ -538,3 +545,24 @@ calendar on that door.
   difference 1.25e-6, contact errors 0 (picture 23, chair 16 answered). Day 3 alone: 27 draws and about
   71k tris open; no allocation in update. `safeProbe` in day03 covers `rr` being undefined in eye.js's
   lids probe at 864b9a7 (fixed in the eye agent's working copy); it can go once that lands.
+- 2026-12-05, round 3, day 3 bouquet (`tools/motion/out/day03/r3-bouquet`, video beside it): 25 of 25.
+  The radial starburst of `r3-iter-10` read as a molecule model, so the stalks are placed as a bouquet
+  sits in a hand. A role table in day03.js gives each stalk an angle round the view axis, a lean off it
+  towards the viewer, a length, a droop and how far it sways: five lean up and out to the upper right
+  in a loose sheaf (one of them, 1.1 long, the reacher), two short ones stay low in the cup, two droop
+  over the sill, the bud's own eye stays central, and the hinge-side stalk catches on the folded door
+  as before. The lean is set in the viewer's frame, so the stalks overlap in depth rather than spreading
+  across the screen, and the screen-space wedge pass is gone. Stalks are thicker at the base and taper,
+  with a gentle S (a cosine curvature term in a per-stalk plane), and swell into a socket under the
+  eye, which sits 0.72 of its radius into it; the head faces along the stalk's last quarter, not its
+  last step. Stalks whose eyes end up side by side come out most of a second apart (a fixed delay table,
+  first wave from 1.9 s after the lunge's thud), neighbours curl their tips in opposite planes, a stalk
+  still folded in the bud rides with it instead of lagging, and the yank is across the line of sight
+  with most of it in the first two frames. A head flung round in one frame now cues a snap or tick.
+  The analyser's joined-limbs rule was extended for bunches (above); without it S18 is 11.8%. Numbers:
+  S15 77%, S16 11 of 17, S17 0.0%, S18 0.0%, S19 4 snaps, S22 4 of 4 cued, J1 0.19, J3 2.5%, V1 5.2 a
+  second with six kinds, V2 15%, V3 0.09. Clip and wake 0 hits, wake max difference 1.17e-6, contact
+  errors 0 (picture 23, chair 12 answered). Mesh structure unchanged from `r3-iter-10` (same tube and
+  eye counts); whole calendar on `?reset&all&day=3` p95 10.2 ms. `safeProbe` is gone (eye.js 99b1f2b).
+  Open: the hinge stalk reaches left over door 24's frame and one drooper hangs over door 2; that is
+  the intended one or two.

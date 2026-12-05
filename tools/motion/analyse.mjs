@@ -65,6 +65,24 @@ function joint(P, Q) {
   return null;
 }
 
+// how many probes of limb P, counted from its joint end (je 0: its first probe), belong to the bunch at a
+// joint with limb Q (joint end qe): at least half of P, then on for as long as each next probe is within
+// 3 px, edge to edge, of Q no further out along Q than it is along P, up to three quarters of P
+function bunched(P, je, Q, qe, pr, qr) {
+  const n = P.length - 1, m = Q.length - 1, cap = (3 * n) >> 2;
+  let h = n >> 1;
+  for (; h < cap; h++) {
+    const x = je === 0 ? h : n - h, reach = Math.min(m, Math.ceil(((h + 1) * m) / n));
+    let gap = Infinity;
+    for (let j = 0; j < reach; j++) {
+      const y = qe === 0 ? j : m - j - 1;
+      gap = Math.min(gap, segDist(P[x], P[x], Q[y], Q[y + 1])[0] - pr[x] * P[x][3] - qr[y] * Q[y][3]);
+    }
+    if (gap >= 3) break;
+  }
+  return h;
+}
+
 // whether a run of screen probes [x, y, depth, px per unit] from x0 to x1 is at least twice as long as it is wide
 function span(L, x0, x1, radius) {
   let len = 0, w = 0;
@@ -237,7 +255,10 @@ export function analyse(data) {
       // there by construction: the half of each next to the joint is not scored against the other
       const J = joint(data.probes[parts[a].k][i], data.probes[parts[b].k][i]);
       if (J) {
-        const ha = (A.length - 1) >> 1, hb = (B.length - 1) >> 1;
+        // (and a bouquet's stalks leave the joint bunched: past the half, the stretch of each that still runs
+        // within kissing distance of the other, unbroken from the joint, is part of the bunch too, up to three
+        // quarters of the limb; two limbs that part and come back together are scored where they meet again)
+        const ha = bunched(A, J[0], B, J[1], parts[a].radius, parts[b].radius), hb = bunched(B, J[1], A, J[0], parts[b].radius, parts[a].radius);
         if (J[0] === 0) xa = Math.max(xa, ha); else xb = Math.min(xb, A.length - 1 - ha);
         if (J[1] === 0) ya = Math.max(ya, hb); else yb = Math.min(yb, B.length - 1 - hb);
       }

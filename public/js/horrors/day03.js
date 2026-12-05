@@ -148,20 +148,49 @@ export default {
 
     // ---- Stalks, each ending in an eye. Each has its own action clock (keys every D seconds), its own
     // waves, the way its tip curls (mostly outward, twisted to one side) and its own yanks.
+    // A bouquet held in a hand, not a burst: each stalk has a part in it. Seen from the viewer: the screen
+    // angle it leans to (0 right, 90 up), how far it leans off the line towards the viewer (so most come
+    // at you and overlap in depth, short on screen), its length, how hard the eye's weight bends it down,
+    // how far it splays from that lean, and how big its moves are.
+    // The sheaf's stalks move mostly in their own plane (towards and away from the viewer and along their
+    // lean), not across the screen into their neighbours: the last column scales their sideways moves.
+    //   az   off   len   droop splay amp  side
+    const ROLE = [
+      [90, 16, 0.95, 0.10, 0.5, 0.6, 0.5],     // the bud's own eye, up out of its tip
+      [58, 44, 0.92, 0.22, 0.3, 1, 0.35],      // the sheaf, up and to the right, towards the viewer,
+      [76, 36, 0.8, 0.18, 0.25, 1, 0.35],      // bunched nearly parallel where they leave the bud
+      [30, 50, 1.1, 0.28, 0.4, 1, 0.45],       // the one that reaches out past the door
+      [100, 42, 0.72, 0.22, 0.3, 1, 0.35],
+      [44, 24, 0.66, 0.16, 0.25, 0.8, 0.35],   // nearly straight at the viewer
+      [204, 20, 0.32, 0.04, 0.3, 0.5, 1],      // two short ones, low in the cup
+      [330, 24, 0.28, 0.04, 0.3, 0.5, 1],
+      [252, 48, 0.62, 0.75, 0.35, 0.7, 0.6],   // two that droop over the sill under the eye's weight
+      [286, 40, 0.52, 0.6, 0.3, 0.7, 0.6],
+      [172, 36, 0.72, 0.3, 0.6, 1, 0.6],       // the hinge side: catches on the folded boards
+    ];
+    // each stalk's slot round the bouquet, as the viewer sees it
+    const SLOT = ROLE.map((_, i) => i).sort((x, y) => ROLE[x][0] - ROLE[y][0]).reduce((o, i, q) => { o[i] = q; return o; }, []);
+    // when each comes out: the stalks whose eyes end up side by side come out most of a second apart, so
+    // the sheaf unrolls in two waves that interleave rather than as one movement
+    const DELAY = [1.3, 1.9, 2.55, 2.7, 2.15, 2.0, 2.85, 2.75, 2.1, 2.9, 1.95];
     const stalks = [];
     for (let i = 0; i < STALKS; i++) {
       const a = (i / STALKS) * Math.PI * 2 + 0.3 * r.range(-0.15, 0.15);
-      const thick = r.range(0.016, 0.021);
-      const radius = (s) => thick * (1 - 0.45 * s) + 0.004;
+      const thick = r.range(0.022, 0.028);
+      // flesh: thick at the bud, tapering, then swelling into a socket the eye sits in (scaled with the
+      // eye as it grows), so the eye is held, not stuck on a pin
+      const taper = (s) => thick * (1.45 - 0.95 * s) + 0.003;
+      let k = null;
+      const radius = (s) => { const w = smooth(0.8, 1, s); return taper(s) + ((k ? 0.6 * k.R * k.grow : 0) - taper(s)) * w * Math.sqrt(w); };
       const m = outward(kit.tube(stalkMat, { segments: SEG, radial: RAD, radius, crease: 0.3, under: true }));
-      const k = {
+      k = {
         m, a, thick, radius, girth: (sv) => radius(sv) * lerp(1, k.gir, smooth(0.15, 0.45, sv)),
         len: i === 0 ? 0.95 : r.range(0.8, 1.3), seed: 31 + i * 7,
         catches: i !== 0 && Math.cos(a) < -0.55,       // the hinge side meets the folded boards
         darts: i % 4 === 2,                           // these eyes look about before the tilt
         spread: i === 0 ? 0.62 : r.range(0.55, 1.0),
-        delay: i === 0 ? 1.3 : 1.2 + (i % 2 ? 0 : 0.6) + 0.45 * M.hash(i, 17),   // neighbours come out in turn
-        T: r.range(1.1, 1.6),                         // how long it takes to unroll
+        delay: DELAY[i] + (i ? 0.12 * M.hash(i, 17) : 0),   // stalks whose eyes end up side by side come out apart
+        T: r.range(0.95, 1.3),                         // how long it takes to unroll
         R: i === 0 ? 0.088 : r.range(0.062, 0.082),
         D: r.range(0.55, 0.8), t0: -r.range(0, 0.8),
         twist: r.range(-0.9, 0.9),                    // the plane its tip curls in: 0 straight out, +-1 sideways
@@ -169,25 +198,31 @@ export default {
         fw: 0.3 + 0.2 * M.hash(i, 55), fw2: 0.25 + 0.2 * M.hash(i, 56), fF: 1.2 + 0.5 * M.hash(i, 57),
         ph3: 6.28 * M.hash(i, 59), ph4: 6.28 * M.hash(i, 61), ph5: 6.28 * M.hash(i, 63), ph6: 6.28 * M.hash(i, 65),
         pts: Array.from({ length: CP }, () => new THREE.Vector3()),
-        pos: new THREE.Vector3(), dir: new THREE.Vector3(0, 0, 1),
+        pos: new THREE.Vector3(), face: new THREE.Vector3(), dir: new THREE.Vector3(0, 0, 1),
         hid: false, held: false, gir: 1, yk: 0, ykRaw: 0, grow: 0,
       };
-      k.rad = new THREE.Vector3(Math.cos(a), Math.sin(a), 0);
-      k.tang = new THREE.Vector3(-Math.sin(a), Math.cos(a), 0);
+      const Ro = ROLE[i];
+      k.az = Ro[0] * Math.PI / 180; k.off = Ro[1] * Math.PI / 180; k.len = Ro[2]; k.droop = Ro[3]; k.spread = Ro[4]; k.amp = Ro[5]; k.side = Ro[6]; k.twist = (SLOT[i] % 2 ? 1 : -1) * Math.max(0.4, Math.abs(k.twist)) * Ro[6];   // neighbours curl their tips in opposite planes
+      k.catches = i === 10;
+      // (the static form: straight out of the bud along its axis, round it at angle a, as it always was)
+      k.rad0 = new THREE.Vector3(Math.cos(a), Math.sin(a), 0);
+      k.ax = new THREE.Vector3(0, 0, 1); k.rad = k.rad0.clone(); k.tang = new THREE.Vector3(-Math.sin(a), Math.cos(a), 0); k.yd = k.tang.clone();
+      k.axL = new THREE.Vector3(); k.radL = new THREE.Vector3();
+      k.sS = (M.hash(i, 81) < 0.5 ? -1 : 1) * (1.2 + 0.8 * M.hash(i, 83)); k.sTw = 1.2 * (M.hash(i, 85) - 0.5);
       // underside: towards the bouquet's axis and down
       k.m.underFn = (Tg, s, U) => U.set(-k.rad.x * 0.6, -k.rad.y * 0.6 - 0.8, 0).normalize();
       // the hinge side unrolls early, while the bud is still crawling, so it is inside the box when the
       // bud lunges and drags across the folded boards
       if (k.catches) { k.delay -= 0.95; k.T = 1.1; }
       k.start = k.delay - 0.2;
-      k.yopt = { every: 1.3, chance: 0.32, hold: 0.3, back: 0.8, from: k.delay + k.T * 0.8 };
+      k.yopt = { every: 1.1, chance: 0.4, hold: 0.3, back: 0.8, from: k.delay + k.T * 0.5 };
       stalks.push(k);
     }
 
     // each petal flinches with the stalk nearest it round the bud
     for (const p of petals) {
       let best = 9;
-      for (let i = 1; i < STALKS; i++) { const dd = Math.abs(Math.atan2(Math.sin(p.a - stalks[i].a), Math.cos(p.a - stalks[i].a))); if (dd < best) { best = dd; p.near = i; } }
+      for (let i = 1; i < STALKS; i++) { const dd = Math.abs(Math.atan2(Math.sin(p.a - stalks[i].az), Math.cos(p.a - stalks[i].az))); if (dd < best) { best = dd; p.near = i; } }
     }
 
     // ---- The stalks and the thorns as one mesh: each stalk's tube is posed by kit.tube and copied in.
@@ -217,7 +252,7 @@ export default {
     // stalks' own green skin.
     const eyes = stalks.map((k, i) => {
       const e = makeEye(kit, { radius: k.R, pupil: 'slit', seed: 40 + i * 3, detail: i === 0 ? 1 : 0.5, membrane: i === 0,
-        inner: Math.cos(k.a) > 0 ? 1 : -1, palette: { skin: kit.shade(PALETTE.green, 0.08) } });
+        inner: Math.cos(k.az) > 0 ? 1 : -1, palette: { skin: kit.shade(PALETTE.green, 0.08) } });
       root.add(e.group);
       return e;
     });
@@ -288,17 +323,18 @@ export default {
     };
     const NEUTRAL = [1, 0, 0, 0, 0, 0];
     const ORDER = ['reach', 'curl', 'flap', 'hold', 'uncurl', 'sweep', 'withdraw', 'fetch'];
-    // a stalk's key j: neighbours (i and i+1) are 5 apart in the order, so never the same when their keys line up
-    const keyOf = (k, i, j, o) => {
-      const A = ACTS[ORDER[(((3 * j + 5 * i) % 8) + 8) % 8]], h = M.hash(i * 31 + j, 71) - 0.5;
-      o[0] = A[0] * (1 + 0.1 * h); o[1] = A[1] * (1 + 0.3 * h); o[2] = A[2] * (M.hash(i, j + 90) < 0.5 ? 0.35 : -0.35);
+    // a stalk's key j: neighbours round the bouquet (slots q and q+1) are 5 apart in the order, so never the
+    // same when their keys line up
+    const keyOf = (k, q, j, o) => {
+      const A = ACTS[ORDER[(((3 * j + 5 * q) % 8) + 8) % 8]], h = M.hash(q * 31 + j, 71) - 0.5;
+      o[0] = A[0] * (1 + 0.1 * h); o[1] = A[1] * (1 + 0.3 * h); o[2] = A[2] * (M.hash(q, j + 90) < 0.5 ? 0.35 : -0.35);
       o[3] = A[3] * (1 + 0.4 * h); o[4] = A[4]; o[5] = A[5];
       return o;
     };
     const K0 = [0, 0, 0, 0, 0, 0], K1 = [0, 0, 0, 0, 0, 0], K2 = [0, 0, 0, 0, 0, 0], K3 = [0, 0, 0, 0, 0, 0];
     function actsAt(k, i, tau, o) {
       const x = (tau - k.t0) / k.D, j = Math.floor(x), f = x - j;
-      keyOf(k, i, j - 1, K0); keyOf(k, i, j, K1); keyOf(k, i, j + 1, K2); keyOf(k, i, j + 2, K3);
+      const q = SLOT[i]; keyOf(k, q, j - 1, K0); keyOf(k, q, j, K1); keyOf(k, q, j + 1, K2); keyOf(k, q, j + 2, K3);
       for (let n = 0; n < 6; n++) {
         const a = K0[n], b = K1[n], c = K2[n], dd = K3[n];
         o[n] = 0.5 * (2 * b + (c - a) * f + (2 * a - 5 * b + 4 * c - dd) * f * f + (3 * b - a - 3 * c + dd) * f * f * f);
@@ -317,6 +353,9 @@ export default {
       kt -= A[5] * (2.0 / (0.115 * OUT)) * Math.exp(-(((sN - 0.42) / 0.065) ** 2));
       const tq = 0.6 * Math.sin(6.283 * 1.1 * tau + k.ph5) + 0.4 * Math.sin(6.283 * 1.7 * tau + k.ph3);
       kp += (1.6 / OUT) * tq * smooth(0.78, 1, sN);
+      // a gentle S: bent one way near the bud and back the other way further out
+      const sc = (k.sS / OUT) * Math.cos(Math.PI * sN);
+      kt += sc * Math.cos(k.sTw); kp += sc * Math.sin(k.sTw);
       KAP[0] = kt; KAP[1] = kp;
     }
 
@@ -344,12 +383,12 @@ export default {
     // The hinge side's unrolling, caught on the boards: it reaches 0.42, is held there while the length
     // behind it piles up, then slips past in a few frames.
     const catchAt = (s) => (s <= 0.42 ? s : s <= 0.72 ? 0.42 : s - 0.3 * (1 - smooth(0, 1, (s - 0.72) / 0.1)));
-    // A yank, smeared: the pull lands over eight frames, fastest on the first, so it reads as a fast pull
-    const YW = [8, 7, 6, 5, 4, 3, 2, 1];
+    // A yank, smeared: the pull lands over eight frames, most of it on the first two, so it reads as a snap
+    const YW = [14, 8, 5, 3, 2, 2, 1, 1];
     const yankS = (k, t) => { let s = 0; for (let j = 0; j < 8; j++) s += YW[j] * M.yank(t - j / 60, k.seed, k.yopt); return s / 36; };
 
     // One stalk point c at time t, into out. Each point is on its own late time.
-    const A = [0, 0, 0, 0, 0, 0], Bp = new THREE.Vector3();
+    const A = [0, 0, 0, 0, 0, 0], Bp = new THREE.Vector3(), dv = new THREE.Vector3();
     const ST = { g: 0, Lv: 0, Lfull: 1, spread: 0, ext: 1 };
     function stalkState(k, i, ct, t, live) {
       let gr = clamp01((ct - k.delay) / k.T);
@@ -369,29 +408,36 @@ export default {
       ST.spread = lerp(i === 0 ? 0 : 0.2, lerp(lerp(0.2, k.spread, smooth(0, 0.3, gr)), 1.2, feel * Math.min(1, gr * 4)) + 0.1 * tl, live);
     }
     function stalkPoint(k, i, c, ctNow, t, live, out) {
-      const u = c / (CP - 1), w = Math.pow(1 - u, 1.1);
+      // (a stalk still folded in the bud rides with it; the thick end lags the tip only once it is out)
+      const u = c / (CP - 1), w = Math.pow(1 - u, 1.1) * smooth(0, 0.5, k.g || 0);
       const ct = ctNow - LAG * w;
       budAt(ct, live, Bp);
       stalkState(k, i, ct, t, live);
       const Lv = ST.Lv, OUT = Math.max(ST.Lfull, Lv), sc = u * Lv;
-      // (out of the bud it splays out first, then bends round towards the viewer: seen from the front the
-      // stalks are spokes, and their outer halves stand clear of one another)
+      // (out of the bud it splays a little first, then bends up and out along its lean in the bouquet)
       const k0 = (lerp(0.9, 0.15, live) * ST.spread) / Math.max(0.05, Lv);
-      let th = lerp(0.35 * ST.spread, 0.5 + 0.5 * ST.spread, live) + live * 0.5 * A[3], ph = live * A[2];
-      let lz = 0, lr = 0, lt = 0;
+      let th = lerp(0.35 * ST.spread, 0.3 * ST.spread + 0.4 * A[3], live), ph = live * A[2] * k.side;
+      // the eye's weight: a stalk held out bends down most near the bud (a loaded cantilever)
+      const dro = live * k.droop * ST.g;
       const n = Math.max(2, Math.ceil(sc / 0.025)), ds = sc / n;
+      out.copy(Bp).addScaledVector(k.rad, i === 0 ? 0.015 * live : 0.02);
       for (let s = 0; s < n; s++) {
         const sN = ((s + 0.5) * ds + OUT - Lv) / OUT;
         curvature(k, sN, OUT, ct, A);
-        th += (k0 + live * KAP[0]) * ds * 0.5; ph += live * KAP[1] * ds * 0.5;
+        th += (k0 + live * KAP[0]) * ds * 0.5; ph += live * KAP[1] * k.side * ds * 0.5;
         const cp = Math.cos(ph);
-        lz += Math.cos(th) * cp * ds; lr += Math.sin(th) * cp * ds; lt += Math.sin(ph) * ds;
-        th += (k0 + live * KAP[0]) * ds * 0.5; ph += live * KAP[1] * ds * 0.5;
+        dv.copy(k.ax).multiplyScalar(Math.cos(th) * cp).addScaledVector(k.rad, Math.sin(th) * cp).addScaledVector(k.tang, Math.sin(ph));
+        if (dro > 0) {
+          const f = Math.min(1, ((s + 0.5) * ds) / Math.max(1e-3, Lv)), cA = Math.max(-1, Math.min(1, -dv.y)), al = Math.acos(cA);
+          const al2 = Math.max(0, al - dro * f * (2 - f));
+          if (al > 1e-4) { const k1 = Math.sin(al2) / Math.sin(al); dv.y += cA; dv.multiplyScalar(k1); dv.y -= Math.cos(al2); }
+        }
+        out.addScaledVector(dv, ds);
+        th += (k0 + live * KAP[0]) * ds * 0.5; ph += live * KAP[1] * k.side * ds * 0.5;
       }
       // pulled sideways by nothing now and then, hardest at the tip
       const yk = live > 0 ? yankS(k, ct) : 0;
-      lt += yk * 0.11 * u * u * live;
-      out.copy(Bp).addScaledVector(Z, lz).addScaledVector(k.rad, lr + (i === 0 ? 0.015 * live : 0.02)).addScaledVector(k.tang, lt);
+      out.addScaledVector(k.yd, yk * 0.15 * u * u * live);
       // it sags a little under its own weight, more the further out it is
       out.y -= 0.07 * u * u * live * ST.g * Lv;
       if (c === CP - 1) { k.yk = yk; k.g = ST.g; k.gir = lerp(1, 1 / Math.sqrt(Math.max(0.6, ST.ext)), live); }
@@ -420,7 +466,7 @@ export default {
       out[0] = dd; out[1] = sc; out[2] = tc; out[3] = dd > 1e-12 ? dx / dd : 1; out[4] = dd > 1e-12 ? dy / dd : 0;
       return out;
     }
-    const gapOut = [0, 0, 0, 0, 0], sideW = new THREE.Vector3();
+    const gapOut = [0, 0, 0, 0, 0], sideW = new THREE.Vector3(), hv = new THREE.Vector3();
     const rStalk = (k, c) => k.radius(c / (CP - 1)) * (c / (CP - 1) > 0.25 ? k.gir : 1);
     function push(pts, c, s, nx, ny, z, amt) {
       // a screen-space nudge on a segment's two ends, as world offsets at that depth
@@ -440,6 +486,13 @@ export default {
       return false;
     }
     vF.set(4.3775, 0.0328, 11.5397).sub(VIEW).normalize(); vR.crossVectors(vF, UP).normalize(); vU.crossVectors(vR, vF);
+    // each stalk's lean in the bouquet, from the viewer's screen axes
+    for (const k of stalks) {
+      const sx = Math.cos(k.az), sy = Math.sin(k.az);
+      hv.copy(vR).multiplyScalar(sx).addScaledVector(vU, sy);
+      k.axL.copy(vF).negate().multiplyScalar(Math.cos(k.off)).addScaledVector(hv, Math.sin(k.off)).normalize();
+      k.radL.copy(hv).addScaledVector(k.axL, -hv.dot(k.axL)).normalize();
+    }
     const was = stalks.map(() => stalks.map(() => false)), kept = stalks.map(() => Array.from({ length: CP }, () => new THREE.Vector3()));
     function apart(live) {
       // (two stalks lying along one line on screen, one behind the other, must not be eased through each
@@ -475,44 +528,6 @@ export default {
       }
     }
 
-    // Wedges: seen from the viewer the stalks fan out from the bud like spokes, and each keeps to its own
-    // slice of the fan. A point's angle round the bud on screen is eased softly (tanh) into its slice,
-    // short of the edges by the stalk's own width and a couple of pixels, so neighbours can reach, curl,
-    // flap and swing as far as they like towards and away from the viewer and along their own spoke, but
-    // never across one another. The ease is turned about the view ray through the bud, so depth is kept.
-    const home = new Float32Array(STALKS), wLo = new Float32Array(STALKS), wHi = new Float32Array(STALKS), ordr = Array.from({ length: STALKS }, (_, i) => i);
-    const sBud = [0, 0, 0], sP = [0, 0, 0], axis = new THREE.Vector3(), hv = new THREE.Vector3();
-    const wrap = (x) => Math.atan2(Math.sin(x), Math.cos(x)), byHome = (x, y) => home[x] - home[y];
-    function wedges(live) {
-      scr(bud, sBud);
-      for (let i = 0; i < STALKS; i++) {
-        const k = stalks[i];
-        hv.copy(bud).addScaledVector(k.rad, 0.3).addScaledVector(Z, 0.25);
-        scr(hv, sP); home[i] = Math.atan2(sP[1] - sBud[1], sP[0] - sBud[0]);
-      }
-      ordr.sort(byHome);
-      for (let n = 0; n < STALKS; n++) {
-        const i = ordr[n], lo = ordr[(n + STALKS - 1) % STALKS], hi = ordr[(n + 1) % STALKS];
-        wLo[i] = 0.5 * Math.abs(wrap(home[i] - home[lo])); wHi[i] = 0.5 * Math.abs(wrap(home[hi] - home[i]));
-      }
-      axis.copy(bud).sub(VIEW).normalize();
-      for (let i = 0; i < STALKS; i++) {
-        const k = stalks[i];
-        if (k.hid) continue;
-        for (let c = 1; c < CP; c++) {
-          const p = k.pts[c];
-          scr(p, sP);
-          const dx = sP[0] - sBud[0], dy = sP[1] - sBud[1], rho = Math.hypot(dx, dy);
-          if (rho < 1e-6) continue;
-          const d = wrap(Math.atan2(dy, dx) - home[i]);
-          const margin = (rStalk(k, c) / sP[2] + 1.8 * PX) / rho;
-          const hh = Math.max(0.03, (d > 0 ? wHi[i] : wLo[i]) - margin);
-          const dd = lerp(d, hh * Math.tanh(d / hh), live) - d;
-          if (Math.abs(dd) < 1e-7) continue;
-          p.sub(bud).applyAxisAngle(axis, -dd).add(bud);
-        }
-      }
-    }
 
     // Copy each stalk's tube into the one mesh (a stalk not yet out collapses to the bud), and pose the
     // thorns on the stem.
@@ -564,21 +579,6 @@ export default {
     const GW = [6, 5, 4, 3, 2, 1];
     const glanceS = (t, seed) => { let s = 0; for (let j = 0; j < 6; j++) s += GW[j] * M.glance(t - j / 60, seed, { every: 0.8 }); return s / 21; };
 
-    // (eye.js's lids probe reads an undefined `rr` at 864b9a7; until it is fixed, the lid margins are
-    // taken as the points above and below the globe's front, at the lids' opening)
-    const lidP = new THREE.Vector3();
-    function safeProbe(pt, e, k) {
-      try { return pt.probe(); } catch (err) {
-        if (!/lids$/.test(pt.name)) throw err;
-        const st = e.state(), R = k.R, out = [];
-        for (const h of [st.upper, -st.lower]) {
-          lidP.set(0, Math.sin(h) * R * 1.08, Math.cos(h) * R * 1.08);
-          e.group.localToWorld(lidP); root.worldToLocal(lidP);
-          out.push([lidP.x, lidP.y, lidP.z, R * 0.12]);
-        }
-        return out;
-      }
-    }
     let probe = {};
     const PROBE = {};
     root.userData.probe = () => probe;
@@ -592,12 +592,13 @@ export default {
       ...stalks.map((k, i) => ({ name: `stalk ${i + 1}${k.catches ? ' (hinge)' : ''}`, group: `stalk ${i + 1}`, objects: [stalkMesh],
         probe: () => k.pts.map((p, c) => [p.x, p.y, p.z, k.hid ? 0 : rStalk(k, c)]) })),
       ...stalks.flatMap((k, i) => eyes[i].parts(root, `eye ${i + 1}`).map((pt) => ({ ...pt, group: `stalk ${i + 1}`,
-        probe: () => { const x = safeProbe(pt, eyes[i], k); if (k.grow < 0.05 || k.hid) for (const y of x) y[3] = 0; return x; } }))),
+        probe: () => { const x = pt.probe(); if (k.grow < 0.05 || k.hid) for (const y of x) y[3] = 0; return x; } }))),
     ];
 
     // sound (docs/HORROR-CONTRACT.md, "Sound"): what was heard last frame, to cue each change once
     const heard = { t: -1e9, minor: -1e9, last: {}, recent: [], peel: petals.map(() => 0), yk: stalks.map(() => 0), grow: stalks.map(() => 0),
-      held: stalks.map(() => false), tip: stalks.map(() => new THREE.Vector3()), usual: stalks.map(() => -1), mem: 0 };
+      held: stalks.map(() => false), tip: stalks.map(() => new THREE.Vector3()), usual: stalks.map(() => -1),
+      face: stalks.map(() => new THREE.Vector3()), fusual: stalks.map(() => -1), mem: 0 };
     let nowT = 0;
     function cue(name, o, minor = false, must = false) {
       // (one sound covers a cluster: the same cue again within a few frames is the same event; and the
@@ -672,6 +673,12 @@ export default {
         // Stalks: each point on its own late time.
         for (let i = 0; i < STALKS; i++) {
           const k = stalks[i];
+          // its lean, from straight out of the closed bud to its place in the bouquet
+          k.ax.copy(Z).lerp(k.axL, live).normalize();
+          k.rad.copy(k.rad0).lerp(k.radL, live); k.rad.addScaledVector(k.ax, -k.rad.dot(k.ax)).normalize();
+          k.tang.crossVectors(k.ax, k.rad);
+          // (a yank is across the line of sight, so it reads as one)
+          k.yd.copy(k.tang).addScaledVector(vF, -k.tang.dot(vF)); if (k.yd.lengthSq() > 1e-6) k.yd.normalize(); else k.yd.copy(k.tang);
           for (let c = 0; c < CP; c++) stalkPoint(k, i, c, ct, t, live, k.pts[c]);
           k.held = k.catches && live > 0 && k.g > 0.4199 && k.g < 0.4201;
           // leaning on the boards while it is caught; brushing them otherwise
@@ -683,7 +690,7 @@ export default {
           k.hid = !staticPose && live >= 1 && i > 0 && ct < k.start;
         }
         if (!staticPose) {
-          apart(live); wedges(live);
+          apart(live);
           // (the easing round the fan can turn a stalk back into the boards: they win)
           // and a chord round a board's edge cuts the corner, so the midpoints are kept off too
           for (let i = 0; i < STALKS; i++) {
@@ -705,8 +712,10 @@ export default {
           k.m.setRadius(k.girth);
           k.m.setPoints(k.pts);
           const fr = k.m.frameAt(1);
-          k.dir.copy(fr.t);
-          k.pos.copy(fr.p).addScaledVector(fr.t, R * 0.82);
+          // (the head faces along the last quarter of the stalk, not its last step, which on a short or
+          // pressed stalk is too small to give a steady direction)
+          k.dir.copy(k.pts[CP - 1]).sub(k.pts[CP - 4]).addScaledVector(fr.t, 0.03).normalize();
+          k.pos.copy(fr.p).addScaledVector(k.dir, R * 0.72);
           kit.keepOut(k.pos, R * 1.25, staticPose ? 0 : 0.6 * live);
           // feeling about the room it knocks what it passes (kit.interior): the chair rocks, the picture swings
           if (!staticPose && kit.interior && R > 1e-3) kit.interior.touch(k.pos, 0.6 * live, R);
@@ -723,6 +732,7 @@ export default {
           let roll = 0.62 * tilt;
           if (woke && i === 0) roll = woke.roll;
           headTowards(e, d, roll);
+          k.face.copy(d).normalize().multiplyScalar(R).add(k.pos);
           // the globe: on the viewer (or the pointer), with a staring eye's drift; a few look about
           gazeOf(e, g, GZ);
           let yaw = Math.max(-0.6, Math.min(0.6, GZ[0])) * look, pitch = Math.max(-0.45, Math.min(0.45, GZ[1])) * look;
@@ -766,13 +776,18 @@ export default {
             if (heard.usual[i] >= 0 && jump > 0.09 && jump > 6 * heard.usual[i]) cue('snap', { p: k.pts[CP - 1], strength: Math.min(0.5, 0.2 + jump), bulk: k.thick * 10 });
             else if (heard.usual[i] >= 0 && jump > Math.max(0.03, 5 * heard.usual[i])) cue('tick', { p: k.pts[CP - 1], strength: Math.min(0.45, 0.1 + jump * 4), bulk: 0.1 }, true);
             heard.usual[i] = heard.usual[i] < 0 ? jump : heard.usual[i] + (jump - heard.usual[i]) * 0.08;
+            // and a head flung round in one frame (as it pokes out, or as its stalk bends under it) snaps or ticks
+            const fj = k.grow > 0.02 ? k.face.distanceTo(heard.face[i]) : 0;
+            if (heard.fusual[i] >= 0 && fj > Math.max(0.04, 6 * heard.fusual[i])) cue('snap', { p: k.face, strength: Math.min(0.45, 0.2 + fj * 2), bulk: 0.2 });
+            else if (heard.fusual[i] >= 0 && fj > Math.max(0.012, 4 * heard.fusual[i])) cue('tick', { p: k.face, strength: Math.min(0.4, 0.1 + fj * 4), bulk: 0.05 }, true);
+            heard.fusual[i] = k.grow <= 0.02 ? -1 : heard.fusual[i] < 0 ? 0.004 : heard.fusual[i] + (fj - heard.fusual[i]) * 0.08;
           }
         }
         if (!woke) {
-          if (t < heard.t) { heard.minor = -1e9; heard.last = {}; heard.usual.fill(-1); heard.recent.length = 0; }   // replayed from the start
+          if (t < heard.t) { heard.minor = -1e9; heard.last = {}; heard.usual.fill(-1); heard.fusual.fill(-1); heard.recent.length = 0; }   // replayed from the start
           heard.t = staticPose || s.settle >= 1 ? -1e9 : t;
           for (let j = 0; j < petals.length; j++) heard.peel[j] = peels[j];
-          for (let i = 0; i < STALKS; i++) { const k = stalks[i]; heard.yk[i] = k.yk; heard.held[i] = k.held; heard.grow[i] = k.grow; heard.tip[i].copy(k.pts[CP - 1]); }
+          for (let i = 0; i < STALKS; i++) { const k = stalks[i]; heard.yk[i] = k.yk; heard.held[i] = k.held; heard.grow[i] = k.grow; heard.tip[i].copy(k.pts[CP - 1]); heard.face[i].copy(k.face); }
           probe = PROBE; PROBE.ct = ct; PROBE.out = out; PROBE.live = live; PROBE.tilt = tilt; PROBE.budZ = bud.z;
         }
       },
