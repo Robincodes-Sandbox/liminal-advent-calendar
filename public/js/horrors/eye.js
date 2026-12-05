@@ -53,10 +53,10 @@ export function makeEye(kit, o = {}) {
   const seed = o.seed ?? 7;
   const detail = o.detail ?? 1;
   const pal = {
-    iris: PALETTE.amber, inner: tint(PALETTE.amber, 0.28), deep: blend(PALETTE.redDark, PALETTE.ink, 0.45),
+    iris: PALETTE.amber, inner: tint(PALETTE.amber, 0.16), deep: blend(PALETTE.redDark, PALETTE.ink, 0.45),
     limbus: blend(PALETTE.slate, PALETTE.ink, 0.35), sclera: PALETTE.bone, vein: blend(PALETTE.purple, PALETTE.redDark, 0.55),
-    skin: blend(PALETTE.purple, PALETTE.slate, 0.25), wet: blend(PALETTE.red, PALETTE.purple, 0.45),
-    caruncle: blend(PALETTE.red, PALETTE.bone, 0.35), membrane: blend(PALETTE.bone, PALETTE.purple, 0.18),
+    skin: blend(PALETTE.purple, PALETTE.slate, 0.25), wet: blend(PALETTE.redDark, PALETTE.purple, 0.5),
+    caruncle: blend(blend(PALETTE.red, PALETTE.purple, 0.3), PALETTE.bone, 0.2), membrane: blend(PALETTE.bone, PALETTE.purple, 0.18),
     shine: blend(PALETTE.green, PALETTE.amber, 0.25), fleckA: tint(PALETTE.green, 0.25), fleckB: tint(PALETTE.amber, 0.4),
     ...(o.palette || {}),
   };
@@ -164,7 +164,7 @@ export function makeEye(kit, o = {}) {
     // seen into: the dark layer, on its own deeper plane, with its own furrows
     const deepPat = n3(vec3(P2.mul(5.5), s.add(17))).mul(0.5).add(0.5);
     const deep = color(pal.deep).mul(mix(0.55, 1.0, deepPat));
-    iris = mix(iris, deep, crypt.mul(0.85));
+    iris = mix(iris, deep, crypt.mul(0.6));
     // the ruff at the pupil's edge, and the limbal ring darkening the rim
     iris = mix(iris, color(pal.deep).mul(0.6), down(0.045, 0.0, pd).mul(0.8));
     iris = mix(iris, color(pal.limbus), smoothstep(0.74, 0.98, rho).mul(0.85));
@@ -172,12 +172,17 @@ export function makeEye(kit, o = {}) {
     iris = mix(iris, color(pal.limbus), smoothstep(0.98, 1.02, rho));
 
     // the pupil: dark, with the eyeshine at the back when the eye looks straight down the view line
+    // eyeshine is retro-reflection: it comes back only along the light's own line, so it shows when
+    // the light sits near the viewer and the eye faces them both, and slides green to gold off-axis
     const along = clamp(V.z.negate(), 0, 1);
-    const line = pow(along, 9);
-    const tap = mix(color(pal.shine), color(tint(PALETTE.green, 0.1)), down(0.985, 0.9, along));
+    const Lr = normalize(modelWorldMatrixInverse.mul(vec4(U.light, 0)).xyz);
+    const retro = clamp(dot(Lr, V.negate()), 0, 1);
+    const line = pow(along, 3).mul(pow(retro, 20));
+    const tap = mix(color(pal.shine), color(tint(PALETTE.green, 0.1)), down(0.995, 0.96, retro));
     const fundus = down(1.1, 0.2, length(P3)).mul(0.7).add(0.3);
-    const shineK = line.mul(U.shine).mul(fundus);
-    const pupilCol = mix(color(PALETTE.ink).mul(0.35), tap.mul(0.25), shineK);
+    // deep in the pupil only: its edge stays dark, so the shine sits back inside the eye, not on it
+    const shineK = line.mul(U.shine).mul(fundus).mul(down(-0.01, -0.09, pd));
+    const pupilCol = mix(color(PALETTE.ink).mul(0.25), tap.mul(0.1), shineK);
 
     // flecks: scattered plates in the stroma, each tilted its own way, flashing when it lines up
     // with the light; broad enough (a few pixels at the size the eye is seen) to flash, not crawl
@@ -205,8 +210,8 @@ export function makeEye(kit, o = {}) {
     const inside = mix(iris, pupilCol, inPupil);
     globeMat.colorNode = greyed(mix(sclera, inside, cornea));
     globeMat.roughnessNode = mix(float(0.24), float(0.07), cornea);
-    globeMat.emissiveNode = tap.mul(shineK.mul(inPupil).mul(cornea).mul(0.55))
-      .add(fleckCol.mul(flash.mul(cornea).mul(0.4)))
+    globeMat.emissiveNode = tap.mul(shineK.mul(inPupil).mul(cornea).mul(0.28))
+      .add(fleckCol.mul(flash.mul(cornea).mul(0.3)))
       .mul(alive);
   }
   const globeMesh = kit.mesh(gGeo, globeMat);
@@ -224,7 +229,7 @@ export function makeEye(kit, o = {}) {
   prof.push({ s: 0.1, r: 0.002 * R, wet: 1, crease: 0 });                // the tear line, against the globe
   for (let k = 0; k <= 6; k++) {                                         // the rim, rounded
     const b = -Math.PI / 2 + (k / 6) * Math.PI;
-    prof.push({ s: (rr - rr * Math.cos(b)) / R + 0.004, r: 0.01 * R + rr + rr * Math.sin(b), wet: k < 4 ? 1 : 0.5, crease: 0 });
+    prof.push({ s: (rr - rr * Math.cos(b)) / R + 0.004, r: 0.01 * R + rr + rr * Math.sin(b), wet: k < 3 ? 1 : k < 5 ? 0.45 : 0.15, crease: 0 });
   }
   const fold = (s) => 0.55 * Math.exp(-(((s - 0.34) / 0.09) ** 2)) - 0.35 * Math.exp(-(((s - 0.5) / 0.05) ** 2));
   for (const s of [0.1, 0.2, 0.28, 0.34, 0.41, 0.5, 0.58, 0.72, 0.95, 1.2, 1.45]) {
@@ -255,7 +260,7 @@ export function makeEye(kit, o = {}) {
   const lidMat = kit.mat(pal.skin, { rough: 0.6 });
   {
     const wet = clamp(uv().x, 0, 1), car = step(1.5, uv().x), crease = uv().y;
-    const mottle = mx_noise_float(positionLocal.mul(38 / R * 0.14)).mul(0.06);
+    const mottle = mx_noise_float(positionLocal.mul(5.3 / R)).mul(0.035);
     let c = mix(color(pal.skin), color(pal.wet), wet.mul(0.85));
     c = c.mul(float(1).sub(crease.mul(0.35))).add(mottle.mul(float(1).sub(wet)));
     c = mix(c, color(pal.caruncle), car);
@@ -286,11 +291,13 @@ export function makeEye(kit, o = {}) {
       const H = st > 0 ? hu : hl;
       const mx = W * ct, my = H * st * skew + (st > 0 ? 0.004 : -0.004);
       q2.set(ct * 0.75, st * 1.15).normalize();
+      // the rim thins into the corners; the upper lid is the heavier fold and hangs over the iris
+      const taper = 0.55 + 0.45 * Math.abs(st), heavy = st > 0 ? 1.25 : 0.9;
       for (let r = 0; r < ROWS; r++) {
-        const pr = prof[r], s = pr.s * (pr.fold ? bumps[c] : 1);
+        const pr = prof[r], s = pr.s * (pr.fold ? bumps[c] : taper);
         const qx = mx + q2.x * s, qy = my + q2.y * s, g = Math.hypot(qx, qy);
         const w = pr.fold ? kit.clamp01((pr.s - 0.1) / 0.2) : 0;
-        const lift = pr.r + (pr.r - 0.01 * R) * ((0.85 + 0.3 * (1 - op)) * bumps[c] - 1) * w;
+        const lift = (pr.r + (pr.r - 0.01 * R) * ((0.85 + 0.3 * (1 - op)) * bumps[c] - 1) * w) * (pr.fold ? heavy : taper * heavy);
         toSphere(qx, qy, clear(g) + lift, v3);
         const i = (c * ROWS + r) * 3;
         lpos[i] = v3.x; lpos[i + 1] = v3.y; lpos[i + 2] = v3.z;
@@ -302,11 +309,11 @@ export function makeEye(kit, o = {}) {
   // the caruncle sits in the inner corner on the globe, tucked under where the lids meet
   {
     const cp = carGeo.attributes.position;
-    const at = toSphere(side * (W - 0.12), 0, R + 0.02 * R, new THREE.Vector3());
+    const at = toSphere(side * (W - 0.22), -0.025, R + 0.005 * R, new THREE.Vector3());
     for (let k = 0; k < CAR; k++) {
       const i = (nLid + k) * 3;
       const wob = 1 + 0.15 * Math.sin(cp.getX(k) * 5 + cp.getY(k) * 3);
-      lpos[i] = at.x + cp.getX(k) * 0.13 * R * wob; lpos[i + 1] = at.y + cp.getY(k) * 0.085 * R * wob; lpos[i + 2] = at.z + cp.getZ(k) * 0.07 * R;
+      lpos[i] = at.x + cp.getX(k) * 0.1 * R * wob; lpos[i + 1] = at.y + cp.getY(k) * 0.075 * R * wob; lpos[i + 2] = at.z + cp.getZ(k) * 0.04 * R;
     }
   }
   poseLids();
