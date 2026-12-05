@@ -1,17 +1,24 @@
-/* Day 15: the nest. Threads spin themselves out of the dark and weave, over and under, into a
- * bowl that hangs in front of the door, held to the frame by a few taut guy lines. Inside it a
- * clutch of amber eggs pulses. The weave never sits still: threads slide through it like
- * something swallowing. Static form: everything wound into a tight small ball of thread at the
- * back of the box, the eggs hidden inside. */
+/* Day 15: the nest. A small net hangs low at the back of the attic, a clutch of amber eggs inside it,
+ * tied by a rope to an iron ring in the floor. It crawls forward on its rope, breaks into speed with
+ * the rope snapping taut, and its mouth stops dead in the doorway while its back end is still coming;
+ * the rest of it slams in behind, and everything holds. It opens in three held cuts like a pot being turned out.
+ * Guy lines shoot from its rim, one pinned to the face, one round the edge, and one from its collar hooks
+ * the folded boards and keeps tugging them. The eggs have been facing away the whole time. All but one
+ * turn round at once to look at you, through horizontal slits; the last turns a beat later. Settling,
+ * the lines let go, the net closes in steps and is drawn back on its rope into the dark.
+ * Motion: docs/MOTION.md. The body is smooth and its back end late (motion.mass); each thread's outer
+ * length twitches on its own grid along its own shell, so the two families of threads, blue one way and
+ * bone the other on separate shells, cross without ever touching. The eggs sit inside the inner shell.
+ * Static form: the small net low at the back, eggs looking out, one still turned away.
+ * Woken by the pointer: the eggs follow it a little. */
 
-const BLUE_THREADS = 11, BONE_THREADS = 10;
-const RINGS = 150, RADIAL = 5;
-const GUYS = 6, GUY_RINGS = 26;
-const EGGS = 5, KNOTS = 44;
+const NA = 5, NB = 5, RINGS = 90, RADIAL = 6, K = 9;
+const T_A = 0.012, T_B = 0.0105, T_HOOP = 0.016, T_TETHER = 0.013, T_GUY = 0.0065;
+const GAP = (T_A + T_B) * 1.75;          // shell B sits this far outside shell A
+const AL_MIN = 0.44, TWIST = 1.25 * Math.PI, LAG = 0.08;
+const EGGS = 7, LATE = 4, GUYS = 3, EGG_LEVEL = 1;
+const R_STATIC = 0.24, AL_STATIC = 2.45, R_OPEN = 0.6, AL_OPEN = 1.8;
 
-/* Many tubes in one geometry, so one draw call. Write each strand's points (`pts`, Vector3s)
- * and radii (`rad`), then call update(): positions and normals are rebuilt in place, with
- * rotation-minimising frames (the double reflection method) so nothing twists. */
 function makeStrands(kit, material, count, rings, radial) {
   const { THREE } = kit;
   const cols = radial + 1, per = rings * cols, total = count * per;
@@ -91,164 +98,350 @@ function makeStrands(kit, material, count, rings, radial) {
 
 export default {
   name: 'The nest',
-  presentFor: 4.4,
+  presentFor: 4.6,
 
   build(kit) {
-    const { THREE, PALETTE, ease, smooth, clamp01, lerp, cavity } = kit;
-    const r = kit.rng(1515);
+    const { THREE, PALETTE, clamp01, lerp, cavity, motion: M } = kit;
     const root = new THREE.Group();
+    const w2 = cavity.w / 2, h2 = cavity.h / 2;
 
-    const blueMat = kit.mat(PALETTE.blue, { rough: 0.7 });
-    const boneMat = kit.mat(PALETTE.bone, { rough: 0.75 });
-    const guyMat = kit.mat(kit.tint(PALETTE.bone, 0.2), { rough: 0.8, transient: true });
-    const eggMat = kit.mat(PALETTE.amber, { rough: 0.45, emissive: 0.55, print: 'dots', printScale: 9 });
-    const knotMat = kit.mat(kit.shade(PALETTE.blue, 0.25), { rough: 0.6 });
+    const blue = makeStrands(kit, kit.mat(PALETTE.blue, { rough: 0.62 }), NA, RINGS, RADIAL);
+    const bone = makeStrands(kit, kit.mat(PALETTE.bone, { rough: 0.7 }), NB, RINGS, RADIAL);
+    const frame = makeStrands(kit, kit.mat(PALETTE.slate, { rough: 0.55 }), 3, 64, 7);   // hoop, collar, rope
+    const guys = makeStrands(kit, kit.mat(kit.tint(PALETTE.bone, 0.15), { rough: 0.8, transient: true }), GUYS, 18, 4);
+    const eggGeo = new THREE.SphereGeometry(1, 22, 16); eggGeo.scale(0.8, 1.05, 0.8);
+    const eggs = kit.instanced(eggGeo, kit.mat(PALETTE.amber, { rough: 0.42, emissive: 0.4 }), EGGS);
+    const slits = kit.instanced(new THREE.SphereGeometry(1, 14, 8), kit.mat(PALETTE.ink, { rough: 0.3 }), EGGS);
+    const tackGeo = new THREE.CylinderGeometry(1, 1, 1, 10); tackGeo.rotateX(Math.PI / 2);
+    const tacks = kit.instanced(tackGeo, kit.mat(PALETTE.slate, { rough: 0.5, transient: true }), 2);
+    root.add(blue, bone, frame, guys, eggs, slits, tacks);
+    const [hoop, collar, rope] = frame.strands;
 
-    const blue = makeStrands(kit, blueMat, BLUE_THREADS, RINGS, RADIAL);
-    const bone = makeStrands(kit, boneMat, BONE_THREADS, RINGS, RADIAL);
-    const guys = makeStrands(kit, guyMat, GUYS, GUY_RINGS, 4);
-    root.add(blue, bone, guys);
-
-    const eggGeo = new THREE.SphereGeometry(1, 24, 18); eggGeo.scale(0.8, 1.05, 0.8);
-    const eggs = kit.instanced(eggGeo, eggMat, EGGS);
-    const knots = kit.instanced(new THREE.IcosahedronGeometry(1, 1), knotMat, KNOTS);
-    root.add(eggs, knots);
-
-    // Each thread: its own weave (how often it goes over and under), its own start round the
-    // bowl, its own moment to start spinning.
+    // the threads: two families winding opposite ways, each on its own shell, each thread on its own grid
     const threads = [];
-    for (let i = 0; i < BLUE_THREADS + BONE_THREADS; i++) {
-      threads.push({
-        mesh: i < BLUE_THREADS ? blue : bone,
-        s: i < BLUE_THREADS ? i : i - BLUE_THREADS,
-        m: 0,
-        b0: r.range(0, Math.PI * 2),
-        span: r.range(3.4, 4.6) * Math.PI,
-        ph: r.range(0, 6.28),
-        delay: r.range(0, 0.7),
-        grow: r.range(1.0, 1.5),
-        slide: r.range(0.35, 0.8) * r.sign(),
-        thick: i < BLUE_THREADS ? r.range(0.012, 0.016) : r.range(0.009, 0.012),
-        dir: r.sign(),
-        lift: r.range(-0.05, 0.05),
-        loose: i % 4 === 1 ? 0.7 : 0,
-      });
+    for (let f = 0; f < 2; f++) for (let i = 0; i < 5; i++) {
+      const n = f * 5 + i;
+      threads.push({ st: (f ? bone : blue).strands[i], f, b0: (i / 5) * Math.PI * 2 + f * Math.PI / 5, dir: f ? -1 : 1, T: f ? T_B : T_A,
+        n: f ? 2 : 3, ph: Math.floor(M.hash(n, 17) * (f ? 2 : 3)), seed: 100 + n * 7 });
     }
-    // over-and-under counts: spread so the crossings fall all over the bowl
-    threads.forEach((th, i) => { th.m = 2.15 + (i * 0.618 % 1) * 1.9; });
+    // the clutch, in the net's frame (units of its radius): one in the middle, six round it
+    const EGG = [new THREE.Vector3(0, 0, -0.52)];
+    for (let i = 0; i < 6; i++) { const a = (i / 6) * Math.PI * 2 + 0.26; EGG.push(new THREE.Vector3(Math.cos(a) * 0.34, Math.sin(a) * 0.34, -0.4)); }
+    const S_EGG = 0.14;
+    const AWAY = EGG.map((p, i) => new THREE.Vector3(p.x * 2.2 + 0.35 * (M.hash(i, 3) - 0.5), p.y * 2.2 - 0.25, -1).normalize());
 
-    const eggsAt = [];
-    for (let i = 0; i < EGGS; i++) {
-      const a = (i / EGGS) * Math.PI * 2 + r.range(-0.3, 0.3);
-      eggsAt.push({ x: Math.cos(a) * 0.13 * (i ? 1 : 0), y: Math.sin(a) * 0.13 * (i ? 1 : 0) - 0.02, z: i ? -0.3 : -0.22, s: i ? r.range(0.075, 0.095) : 0.11, ph: r.range(0, 6.28), rate: r.range(4.5, 7) });
+    // Everything runs on one clock with one dead stop in it, on arrival (motion time; real time is 0.28 s on after it)
+    const STOP = 2.05, HOLD = 0.34, fz = M.freeze([[STOP, HOLD, 0]]);
+    const DASH = 1.69;                                  // where the crawl breaks into speed and the rope goes taut
+    const OPEN0 = 2.07, OPEN1 = 2.67;                   // three held cuts, at 2.27, 2.47, 2.67
+    const GUY_AT = [2.72, 2.88, 3.06];
+    const TURN = 3.34, TURN_LATE = 3.92;
+    // guy lines: two from the rim to the face (top, right), one from the collar to the boards
+    const FACE = [[0.12, h2 + 0.2], [w2 + 0.22, -0.08]];
+    const GUY_AZ = [Math.PI / 2, 0];
+    const PULL = [new THREE.Vector3(0.1, 0.7, -0.5), new THREE.Vector3(0.7, -0.1, -0.5), new THREE.Vector3(-0.8, 0.1, -0.6)].map((x) => x.normalize());
+
+    // the path: low at the back, where the static form rests, out to the doorway
+    const C_STATIC = new THREE.Vector3(0.06, -0.17, -0.8);
+    const cxT = M.track([[0, C_STATIC.x], [0.5, C_STATIC.x, 'cut'], [STOP, 0.0, 'jhk']]);
+    const cyT = M.track([[0, C_STATIC.y], [0.5, C_STATIC.y, 'cut'], [STOP, 0.03, 'jhk']]);
+    const czT = M.track([[0, C_STATIC.z], [0.5, C_STATIC.z, 'cut'], [STOP, 0.5, 'jhk']]);
+    const aimT = M.track([[0, 0], [0.5, 0, 'cut'], [STOP, 1, 'jhk']]);
+    const openT = (tm) => M.steps((tm - OPEN0) / (OPEN1 - OPEN0), 3);
+
+    const UP = new THREE.Vector3(0, 1, 0), ORIGIN = new THREE.Vector3(), Zf = new THREE.Vector3(0, 0, 1);
+    const m4 = new THREE.Matrix4();
+    const lookQ = (dir, out) => out.setFromRotationMatrix(m4.lookAt(dir, ORIGIN, UP));
+    const Q_LIVE = lookQ(new THREE.Vector3(0.03, 0.06, 1).normalize(), new THREE.Quaternion());
+    const Q_STATIC = lookQ(new THREE.Vector3(0, 0.5, 0.87).normalize(), new THREE.Quaternion());
+    const LOOK_STATIC = new THREE.Vector3(0, 0.25, 1).normalize();
+    const RING_AT = new THREE.Vector3(-0.225, -0.49, -1.066), JARS_AT = new THREE.Vector3(-0.24, 0.28, -1.2);
+
+    const v = new THREE.Vector3(), w = new THREE.Vector3(), sc = new THREE.Vector3(), axisW = new THREE.Vector3();
+    const qs = new THREE.Quaternion(), qa = new THREE.Quaternion(), qb = new THREE.Quaternion(), qe = new THREE.Quaternion();
+    const ringP = new THREE.Vector3(), P0 = new THREE.Vector3(), P1 = new THREE.Vector3(), P2 = new THREE.Vector3();
+    const H = new THREE.Vector3(), A = new THREE.Vector3(), eul = new THREE.Euler(), sA = new THREE.Vector3(), sB = new THREE.Vector3(), nrm = new THREE.Vector3();
+    const camWorld = new THREE.Vector3(), camLocal = new THREE.Vector3();
+    let camSeen = false;
+    eggs.onBeforeRender = (r, s, camera) => { if (camera.isPerspectiveCamera) { camera.getWorldPosition(camWorld); camSeen = true; } };
+    const eggAt = Array.from({ length: EGGS }, () => ({ p: new THREE.Vector3(), s: 0, q: new THREE.Quaternion() }));
+    const slitAt = Array.from({ length: EGGS }, () => new THREE.Vector3());
+
+    // The body at K points along it, collar (0) to rim (K-1): each on its own late time, so the rim leads
+    // and the back end follows (motion.mass). All smooth; the stepping is in the threads, on top.
+    const lv = Array.from({ length: K }, () => ({ c: new THREE.Vector3(), q: new THREE.Quaternion(), qi: new THREE.Quaternion(), R: R_STATIC, al: AL_STATIC }));
+    const EL = { c: new THREE.Vector3(), q: new THREE.Quaternion(), qi: new THREE.Quaternion(), R: R_STATIC, al: AL_STATIC };
+    let release = 0, close = 0, away = 0, hk = 0, shapeT = 0;
+    function bodyAt(tm, L, loose = false) {
+      v.set(cxT(tm), cyT(tm), czT(tm));
+      for (let i = 0; i < GUYS; i++) {
+        const ext = M.snap(tm, GUY_AT[i], 0.1, 3) * (1 - release);
+        if (ext >= 1) v.addScaledVector(PULL[i], 0.012 * Math.abs(M.yank(tm, 40 + i, { every: 0.85, chance: 0.6, hit: 0.05, hold: 0.22, back: 0.55, from: GUY_AT[i] + 0.25 })) * (1 - release));
+      }
+      v.x += 0.04 * (M.heave(tm, 11, 2.1) - 0.5) * hk;
+      v.y += 0.05 * (M.heave(tm, 12, 2.6) - 0.5) * hk;
+      v.z += 0.03 * (M.heave(tm, 13, 1.7) - 0.5) * hk;
+      L.c.lerpVectors(v, C_STATIC, away);
+      // (the shape is one for the whole net, on the rim's time, so the shell never kinks between body points)
+      const openK = (loose ? M.ease.smooth(clamp01((tm - OPEN0) / (OPEN1 - OPEN0 + 0.15))) : openT(shapeT)) * (1 - close);
+      L.R = lerp(R_STATIC, R_OPEN, openK) * (1 + 0.03 * (M.heave(loose ? tm : shapeT, 7, 2.3) - 0.5) * hk);
+      L.al = lerp(AL_STATIC, AL_OPEN, openK);
+      kit.keepOut(L.c, L.R + GAP + T_B + 0.006);
+      L.q.slerpQuaternions(Q_STATIC, Q_LIVE, aimT(tm) * (1 - away));
+      L.q.multiply(qs.setFromEuler(eul.set(0.07 * (M.heave(tm, 14, 2.4) - 0.5) * hk, 0.09 * (M.heave(tm, 15, 3.0) - 0.5) * hk, 0)));
+      L.qi.copy(L.q).invert();
     }
-    const knotAt = [];
-    for (let i = 0; i < KNOTS; i++) knotAt.push({ th: Math.floor(r() * threads.length), u: r.range(0.08, 0.92), s: r.range(0.018, 0.03) });
-
-    // where the guy lines hold on: round the inside of the door frame
-    const anchors = [];
-    for (let i = 0; i < GUYS; i++) {
-      const a = (i / GUYS) * Math.PI * 2 + 0.4 + r.range(-0.2, 0.2);
-      const k = 0.5 / Math.max(Math.abs(Math.cos(a)), Math.abs(Math.sin(a)));
-      anchors.push({ p: new THREE.Vector3(Math.cos(a) * k * cavity.w * 0.98, Math.sin(a) * k * cavity.h * 0.98, -0.02), rim: (i / GUYS) * Math.PI * 2 + 0.3, delay: 0.15 + i * 0.07 });
-    }
-
-    const centre = new THREE.Vector3(), cLive = new THREE.Vector3(), cStatic = new THREE.Vector3(0, -0.04, -0.56);
-    const q = new THREE.Quaternion(), qLive = new THREE.Quaternion(), qStatic = new THREE.Quaternion().setFromEuler(new THREE.Euler(0.5, 0.4, 0.2));
-    const eu = new THREE.Euler();
-    const v = new THREE.Vector3(), m4 = new THREE.Matrix4(), sc = new THREE.Vector3(), qi = new THREE.Quaternion();
-    const rimP = new THREE.Vector3();
-
-    // A point on the weave. th: angle round the bowl; the thread rises and falls over the bowl's
-    // depth as it goes. live 1: an open bowl facing the viewer; live 0: a closed ball.
-    function weave(th, w, out, R, live, t, tip, lash) {
-      const a = th.b0 + w * th.dir + lash;
-      const depthLive = 1.12 + 0.82 * Math.sin(w * th.m + th.ph);
-      const depthStatic = Math.PI / 2 + 1.42 * Math.sin(w * th.m * 0.92 + th.ph);
-      const al = lerp(depthStatic, depthLive, live);
-      // the weave breathes, a ripple running round it
-      const rr = R * (1 + live * (0.07 * Math.sin(2.3 * w - t * 5.2 + th.ph) + th.lift) + tip);
+    const onShell = (L, al, az, rad, out) => {
       const sa = Math.sin(al);
-      out.set(sa * Math.cos(a) * rr, sa * Math.sin(a) * rr, -Math.cos(al) * rr * lerp(1, 0.82, live));
-      return out;
+      return out.set(sa * Math.cos(az) * rad, sa * Math.sin(az) * rad, -Math.cos(al) * rad).applyQuaternion(L.q).add(L.c);
+    };
+    // a point of the net at u along it (0 collar, 1 rim): the two body points either side, mixed
+    function netPt(u, dal, az, dr, out) {
+      const f = u * (K - 1), i0 = Math.min(K - 2, Math.floor(f)), fr = f - i0, L0 = lv[i0], L1 = lv[i0 + 1];
+      onShell(L0, lerp(AL_MIN, L0.al, u) + dal, az, L0.R + dr, sA);
+      onShell(L1, lerp(AL_MIN, L1.al, u) + dal, az, L1.R + dr, sB);
+      return out.lerpVectors(sA, sB, fr);
     }
+    // keep a line's point out of the net's shells (lines that pass close to it go round it)
+    function offNet(p, r) {
+      for (const L of [lv[0], lv[K >> 1], lv[K - 1]]) {
+        v.copy(p).sub(L.c);
+        const d = v.length(), out = L.R + GAP + T_B + r + 0.004;
+        if (d >= out || d < 1e-6) continue;
+        v.applyQuaternion(L.qi);
+        const al = Math.acos(Math.max(-1, Math.min(1, -v.z / d)));
+        if (al < AL_MIN - 0.1 || al > L.al + 0.3) continue;
+        p.sub(L.c).multiplyScalar(out / d).add(L.c);
+      }
+      return p;
+    }
+
+    // sound: a cue the frame a pose changes, never in the static pose or a wake
+    let prevZ = -1, prevT = -1, prevK = -1, now = 0, lastName = '', lastAt = -1, lastTick = -1;
+    const prevY = new Float32Array(GUYS), prevExt = new Float32Array(GUYS);
+    let prevOpen = 0;
+    function say(name, o) {
+      if (name !== 'scrape' && name === lastName && now === lastAt) return;
+      if (name === 'tick') { if (now - lastTick < 0.09 && now >= lastTick) return; lastTick = now; }
+      lastName = name; lastAt = now;
+      kit.cue(name, o);
+    }
+
+    let woke = null;
+    const aimF = kit.follow({ hold: 0.5, cut: 0.7, rate: 0.9 });
+    const g = new THREE.Vector3();
+
+    const pt = (p, r) => [p.x, p.y, p.z, r];
+    const along = (st, k) => { const j = Math.round((k / 5) * (RINGS - 1)); return pt(st.pts[j], st.rad[j]); };
+    root.userData.parts = [
+      { name: 'blue thread', group: 'net', objects: [blue], probe: () => [0, 1, 2, 3, 4, 5].map((k) => along(blue.strands[0], k)) },
+      { name: 'bone thread', group: 'net', objects: [bone], probe: () => [0, 1, 2, 3, 4, 5].map((k) => along(bone.strands[2], k)) },
+      { name: 'hoop', group: 'net', objects: [frame], probe: () => [pt(hoop.pts[16], T_HOOP)] },
+      { name: 'rope', group: 'net', objects: [], probe: () => [14, 26, 38].map((j) => pt(rope.pts[j], rope.rad[j])) },
+      ...guys.strands.map((st, i) => ({ name: `guy line ${i + 1}`, group: 'net', objects: i ? [] : [guys, tacks], probe: () => [pt(st.pts[6], st.rad[6]), pt(st.pts[12], st.rad[12])] })),
+      { name: 'middle egg', group: 'eggs', objects: [eggs, slits], probe: () => [pt(slitAt[0], eggAt[0].s * 0.2)] },
+      { name: 'ring eggs', group: 'eggs', objects: [], probe: () => [1, 3, 5].map((i) => pt(slitAt[i], eggAt[i].s * 0.2)) },
+      { name: 'late egg', group: 'eggs', objects: [], probe: () => [pt(slitAt[LATE], eggAt[LATE].s * 0.2)] },
+    ];
+
+    function update(s) {
+      const staticPose = s.phase === 'static';
+      const t = staticPose ? 0 : s.t;
+      const k = staticPose ? 1 : s.settle;
+      const perform = !staticPose && !woke;
+      const cue = perform && k < 1 ? say : null;
+      const tz = fz(t);
+      now = t;
+      if (t < prevT) { prevZ = -1; prevT = -1; prevK = -1; prevOpen = 0; prevExt.fill(0); }
+      const crossed = (at) => prevZ >= 0 && prevZ < at && tz >= at;
+      const crossedK = (at) => prevK >= 0 && prevK < at && k >= at;
+      const room = perform && kit.interior ? kit.interior : null;
+      const ringProp = kit.interior?.prop?.('ring') ?? null, jarsProp = kit.interior?.prop?.('jars') ?? null;
+
+      // the settle: the lines let go, the net closes in cuts, then it is drawn back on its rope in held steps
+      release = M.snap(k, 0.02, 0.06, 2);
+      close = M.steps(clamp01(k / 0.38), 6);
+      { const x = clamp01((k - 0.32) / 0.68); away = 0.8 * M.steps(x, 10) + 0.2 * x; }   // hauled in held pulls, never quite still
+      hk = 1 - k;
+
+      // ---- the body, collar to rim, each point on its own late time
+      // (late in real time, then frozen: the rim stops dead and the back end slams in behind it, five frames on;
+      // the thinner it is, the more of its time is on the grid)
+      shapeT = staticPose ? 0 : M.onGrid(tz, 3, 0);
+      for (let i = 0; i < K; i++) {
+        const ms = M.mass(1 - i / (K - 1), { lag: LAG }), ts = staticPose ? 0 : fz(t - ms.lag);
+        bodyAt(lerp(M.onGrid(ts, 3, 0), ts, ms.smooth), lv[i]);
+      }
+      // the eggs ride the body loose and smooth, off its grid: they lurch on their own, not with the threads
+      // (in the dash they are jostled out of step with the rim, on the off frames of its grid)
+      { const ms = M.mass(1 - EGG_LEVEL / (K - 1), { lag: LAG }), te = staticPose ? 0 : fz(t - ms.lag);
+        bodyAt(te > DASH - 0.1 && te < STOP ? Math.min(STOP, M.onGrid(te, 3, 1) + 2 / 60) : te, EL, true); }
+      const RIM = lv[K - 1], BACK = lv[0];
+      axisW.copy(Zf).applyQuaternion(BACK.q);
+
+      // ---- threads: laid on their shells; the outer length twitches along the shell on the thread's own grid
+      for (const th of threads) {
+        const gt = M.onGrid(tz, th.n, th.ph);
+        const gAz = M.glance(gt, th.seed, { every: 0.23, jitter: 0.8, hit: 1 / 60 }), gAl = M.glance(gt, th.seed + 1, { every: 0.31, jitter: 0.8, hit: 1 / 60 });
+        const bA = M.boil(tz, th.seed + 2, th.n, th.ph), bB = M.boil(tz, th.seed + 3, th.n, th.ph);
+        const rad = th.f ? GAP : 0;
+        for (let j = 0; j < RINGS; j++) {
+          const u = j / (RINGS - 1), out = clamp01((u - 0.25) / 0.75), tw = out * out * hk;   // the thick root takes none
+          const daz = tw * (0.05 * gAz + 0.012 * bA), dal = Math.sin(Math.PI * u) * out * hk * (0.035 * gAl + 0.01 * bB);
+          netPt(u, dal, th.b0 + th.dir * TWIST * u + daz, rad, th.st.pts[j]);
+          kit.keepOut(th.st.pts[j], th.T);
+          th.st.rad[j] = th.T * (1 - 0.4 * u) * Math.min(1, 0.3 + u * 12, 0.25 + (1 - u) * 14);
+        }
+      }
+      blue.update(); bone.update();
+
+      // ---- hoop round the rim, collar round the base
+      const dH = (T_HOOP + T_A + 0.008) / RIM.R, dC = (T_HOOP + T_A + 0.008) / BACK.R;
+      for (let j = 0; j < 64; j++) {
+        const az = (j / 63) * Math.PI * 2;
+        kit.keepOut(onShell(RIM, RIM.al + dH, az, RIM.R + GAP / 2, hoop.pts[j]), T_HOOP); hoop.rad[j] = T_HOOP;
+        kit.keepOut(onShell(BACK, AL_MIN - dC, az, BACK.R + GAP / 2, collar.pts[j]), T_HOOP); collar.rad[j] = T_HOOP * 0.85;
+      }
+
+      // ---- the rope: from the bottom of the collar, back, and down to the ring in the floor
+      ringP.copy(ringProp ? ringProp.p : RING_AT);
+      kit.keepOut(ringP, T_TETHER + 0.004);
+      onShell(BACK, AL_MIN - dC, -Math.PI / 2, BACK.R + GAP / 2, P0);
+      P1.copy(P0).addScaledVector(axisW, -0.2);
+      const dist = P1.distanceTo(ringP), taut = clamp01((dist - 0.6) / 0.6) * hk;
+      P2.copy(P1).lerp(ringP, 0.5); P2.y -= 0.18 * clamp01(1 - dist / 1.4);
+      for (let j = 0; j < 64; j++) {
+        const u = j / 63, a = (1 - u) ** 3, b = 3 * (1 - u) ** 2 * u, cc = 3 * (1 - u) * u * u, d = u ** 3;
+        const p = rope.pts[j].set(0, 0, 0).addScaledVector(P0, a).addScaledVector(P1, b).addScaledVector(P2, cc).addScaledVector(ringP, d);
+        if (j > 0) offNet(p, T_TETHER);
+        kit.keepOut(p, T_TETHER + 0.004);
+        rope.rad[j] = T_TETHER * Math.min(1, 0.6 + (1 - u) * 20);
+      }
+      frame.update();
+
+      // ---- guy lines: fired from the rim in three held cuts, pinned to the face; the last hooks the boards
+      for (let i = 0; i < GUYS; i++) {
+        const st = guys.strands[i];
+        const ext = M.snap(tz, GUY_AT[i], 0.1, 3) * (1 - release);
+        const yk = ext >= 1 ? M.yank(tz, 40 + i, { every: 0.85, chance: 0.6, hit: 0.05, hold: 0.22, back: 0.55, from: GUY_AT[i] + 0.25 }) : 0;
+        if (i < 2) {
+          onShell(RIM, RIM.al + dH, GUY_AZ[i], RIM.R + GAP / 2, H);
+          A.set(FACE[i][0], FACE[i][1], 0); kit.keepOut(A, T_GUY);
+        } else {
+          onShell(BACK, AL_MIN - dC, Math.PI, BACK.R + GAP / 2, H);
+          const f = kit.fold;
+          if (f) A.set(f.x1 - 0.004, 0.16, Math.max(f.z0 + 0.03, Math.min(f.z1 - 0.004, H.z)));
+          else A.set(-w2 + 0.1, 0.16, -0.15);
+          const press = perform && ext >= 1 ? (0.32 + 0.35 * Math.abs(yk)) * (1 - release) : 0;
+          kit.keepOut(A, T_GUY, press);
+        }
+        // the line hums on its own grid, sideways at its middle
+        nrm.copy(A).sub(H).cross(Zf); if (nrm.lengthSq() < 1e-8) nrm.set(0, 1, 0); nrm.normalize();
+        const hum = 0.012 * hk * M.glance(M.onGrid(tz, 2, i), 70 + i, { every: 0.21, jitter: 0.8, hit: 1 / 60 });
+        for (let j = 0; j < 18; j++) {
+          const u = (ext * j) / 17;
+          const p = st.pts[j].lerpVectors(H, A, u).addScaledVector(nrm, hum * Math.sin(Math.PI * j / 17) * ext);
+          if (j > 0) offNet(p, T_GUY);
+          kit.keepOut(p, T_GUY);
+          st.rad[j] = ext > 0 ? T_GUY * (1.5 - 0.6 * j / 17) : 0;
+        }
+        if (i < 2) {
+          const on = ext >= 1 ? 1 : 0;
+          tacks.setMatrixAt(i, m4.compose(v.set(A.x, A.y, 0.0045), qa.identity(), sc.set(0.013 * on, 0.013 * on, 0.008 * on)));
+        }
+        if (cue && crossed(GUY_AT[i])) cue('tick', { p: H, strength: 0.25, bulk: 0.15 });
+        if (cue && ext >= 1 && prevExt[i] < 1) cue('snap', { p: A, strength: 0.4, bulk: 0.15 });   // pinned
+        if (perform) prevExt[i] = ext;
+        if (cue && Math.abs(yk) > Math.abs(prevY[i]) + 0.25) {
+          cue('tick', { p: H, strength: 0.22, bulk: 0.3 });
+          if (room) room.touch(ringP, 0.35 * Math.abs(yk), 0.03);
+        }
+        prevY[i] = yk;
+      }
+      guys.update(); tacks.instanceMatrix.needsUpdate = true;
+
+      // ---- eggs: facing away into the net; all but one turn round at once to look out, the last later
+      if (camSeen) { camLocal.copy(camWorld); root.updateWorldMatrix(true, false); root.worldToLocal(camLocal); }
+      else camLocal.set(0.4, 0.5, 7);
+      for (let i = 0; i < EGGS; i++) {
+        const E = eggAt[i];
+        E.p.copy(EGG[i]).multiplyScalar(EL.R).applyQuaternion(EL.q).add(EL.c);
+        E.s = S_EGG * EL.R;
+        kit.keepOut(E.p, E.s * 1.1);
+        lookQ(w.copy(AWAY[i]).applyQuaternion(EL.q), qa);
+        const turn = M.snap(tz, i === LATE ? TURN_LATE : TURN, 0.1, 3);
+        w.copy(camLocal).sub(E.p).normalize();
+        w.x += 0.03 * M.fixate(tz, 60 + i * 2) * hk; w.y += 0.03 * M.fixate(tz, 61 + i * 2) * hk;
+        lookQ(w, qb);
+        qe.slerpQuaternions(qa, qb, turn);
+        if (i === LATE) qb.copy(qa);
+        else {
+          w.copy(LOOK_STATIC);
+          if (woke) w.applyEuler(eul.set(-woke.pitch, woke.yaw, 0));
+          lookQ(w, qb);
+        }
+        E.q.slerpQuaternions(qe, qb, away);
+        eggs.setMatrixAt(i, m4.compose(E.p, E.q, sc.setScalar(E.s)));
+        slitAt[i].set(0, 0, 0.76 * E.s).applyQuaternion(E.q).add(E.p);
+        slits.setMatrixAt(i, m4.compose(slitAt[i], E.q, sc.set(0.38 * E.s, 0.075 * E.s, 0.1 * E.s)));
+      }
+      eggs.instanceMatrix.needsUpdate = true; slits.instanceMatrix.needsUpdate = true;
+
+      // ---- contact: the rope hauls on its ring while it is taut; the jars on the back wall rattle as the eggs turn
+      if (room) {
+        if (taut > 0.25) room.touch(ringP, 0.5 + 0.4 * taut, 0.03);
+        if (tz >= TURN && tz < TURN + 0.15) room.touch(jarsProp ? jarsProp.p : JARS_AT, 0.6, 0);
+        if (tz >= TURN_LATE && tz < TURN_LATE + 0.1) room.touch(jarsProp ? jarsProp.p : JARS_AT, 0.3, 0);
+      }
+      // ---- sound
+      if (cue) {
+        if ((tz > 1.3 && tz < STOP) || (k > 0.32 && k < 0.97)) cue('scrape', { p: rope.pts[48], strength: tz < STOP ? 0.15 + 0.35 * clamp01((tz - 1.3) / 0.75) : 0.18, bulk: 0.35 });
+        if (crossed(DASH)) cue('snap', { p: rope.pts[40], strength: 0.45, bulk: 0.3 });
+        if (crossed(STOP)) cue('thud', { p: RIM.c, strength: 0.8, bulk: 0.85 });
+        if (prevT >= 0 && prevT < STOP + LAG && t >= STOP + LAG) cue('thud', { p: BACK.c, strength: 0.45, bulk: 0.7 });
+        const op = openT(shapeT);
+        if (op > prevOpen) cue(op < 0.5 ? 'creak' : 'tick', { p: hoop.pts[16], strength: 0.3, bulk: 0.45 });
+        prevOpen = op;
+        if (crossed(TURN)) cue('wet', { p: EL.c, strength: 0.55, bulk: 0.25 });
+        if (crossed(TURN_LATE)) cue('wet', { p: eggAt[LATE].p, strength: 0.3, bulk: 0.06 });
+        if (crossedK(0.02)) cue('snap', { p: RIM.c, strength: 0.4, bulk: 0.2 });
+        if (crossedK(0.05)) cue('creak', { p: RIM.c, strength: 0.3, bulk: 0.55 });
+      }
+      if (perform) { prevZ = tz; prevT = t; prevK = k; }
+    }
+
+    // Own parts: thread against thread, eggs against everything, rope and lines against the net.
+    root.userData.selfCheck = () => {
+      let pen = -1, info = '';
+      const f3 = (p) => `${p.x.toFixed(3)},${p.y.toFixed(3)},${p.z.toFixed(3)}`;
+      const hit = (a, ra, b, rb, what) => { const d = ra + rb - a.distanceTo(b); if (d > pen) { pen = d; info = `${what} (${f3(a)}) (${f3(b)})`; } };
+      const A_ = threads.filter((x) => x.f === 0), B_ = threads.filter((x) => x.f === 1);
+      for (const a of A_) for (const b of B_) for (let i = 0; i < RINGS; i += 2) {
+        if (!a.st.rad[i]) continue;
+        for (let j = 0; j < RINGS; j += 2) if (b.st.rad[j]) hit(a.st.pts[i], a.st.rad[i], b.st.pts[j], b.st.rad[j], 'blue x bone');
+      }
+      const lists = [...threads.map((x) => [x.st, 'thread']), [hoop, 'hoop'], [collar, 'collar'], [rope, 'rope'], ...guys.strands.map((x) => [x, 'guy'])];
+      for (let i = 0; i < EGGS; i++) {
+        const E = eggAt[i];
+        for (let j = i + 1; j < EGGS; j++) hit(E.p, E.s * 1.1, eggAt[j].p, eggAt[j].s * 1.1, 'egg x egg');
+        for (const [st, nm] of lists) for (let j = 0; j < st.pts.length; j++) if (st.rad[j]) hit(E.p, E.s * 1.1, st.pts[j], st.rad[j], 'egg x ' + nm);
+      }
+      for (const [st, nm] of [[rope, 'rope'], ...guys.strands.map((x) => [x, 'guy'])]) for (let j = 3; j < st.pts.length; j++) {
+        if (!st.rad[j]) continue;
+        for (const th of threads) for (let i = 0; i < RINGS; i += 2) if (th.st.rad[i]) hit(st.pts[j], st.rad[j], th.st.pts[i], th.st.rad[i], nm + ' x thread');
+      }
+      return { pen, info };
+    };
 
     return {
       root,
-      update(s) {
-        const live = 1 - ease.inOutCubic(s.settle);
-        const t = s.phase === 'static' ? 0 : s.t;
-
-        // the nest lunges forward out of the door, then hangs, turning a little
-        const out = ease.outBack(clamp01(t / 0.55), 1.3);
-        cLive.set(0.02 + Math.sin(t * 1.1) * 0.04, -0.02 + Math.sin(t * 1.7) * 0.03, lerp(-0.55, 0.78, out));
-        centre.lerpVectors(cStatic, cLive, live);
-        eu.set(-0.35 + Math.sin(t * 1.3) * 0.12, Math.sin(t * 0.9) * 0.22, t * 0.35, 'XYZ');
-        qLive.setFromEuler(eu);
-        q.slerpQuaternions(qStatic, qLive, live);
-        const R = lerp(0.21, 0.7 * lerp(0.6, 1, out), live);
-
-        for (const th of threads) {
-          const st = th.mesh.strands[th.s];
-          const g = lerp(1, smooth(th.delay, th.delay + th.grow, t), live);
-          const len = th.span * Math.max(g, 0.002);
-          const slide = th.slide * t * live;         // threads creep through the weave
-          for (let i = 0; i < RINGS; i++) {
-            const u = i / (RINGS - 1);
-            const w = slide + u * len;
-            // the growing end lifts off the bowl and wavers, like a needle mid-stitch
-            // a few loose ends keep lashing after the weave is done
-            const tipK = live * Math.max(1 - g, th.loose * smooth(1.2, 1.8, t)) * smooth(0.78, 1, u);
-            const tip = tipK * (0.45 + 0.18 * Math.sin(t * 11 + th.ph));
-            const lash = tipK * 0.5 * Math.sin(t * 8.5 + th.ph + u * 6);
-            weave(th, w, st.pts[i], R, live, t, tip, lash).applyQuaternion(q).add(centre);
-            const taper = Math.min(1, u * 14, (1 - u) * 10);
-            st.rad[i] = th.thick * lerp(0.75, 1, live) * taper * smooth(0, 0.04, g);
-          }
-        }
-        blue.update(); bone.update();
-
-        // guy lines: from the frame to the bowl's rim, snapping taut one by one
-        for (let i = 0; i < GUYS; i++) {
-          const gy = anchors[i], st = guys.strands[i];
-          const k = smooth(gy.delay, gy.delay + 0.35, t) * live;
-          const sR = R * 1.02;
-          rimP.set(Math.cos(gy.rim) * sR * 0.93, Math.sin(gy.rim) * sR * 0.93, sR * 0.3).applyQuaternion(q).add(centre);
-          for (let j = 0; j < GUY_RINGS; j++) {
-            const u = j / (GUY_RINGS - 1);
-            const uu = u * k;
-            st.pts[j].lerpVectors(rimP, gy.p, uu);
-            // a sag that pulls taut, and a thrum along it
-            const sag = Math.sin(Math.PI * u) * (0.12 * (1 - k) + 0.015 * Math.sin(t * 30 + i));
-            st.pts[j].y -= sag;
-            st.rad[j] = k > 0.01 ? 0.0095 * Math.min(1, u * 8 + 0.4, (1 - u) * 8 + 0.4) : 0;
-          }
-        }
-        guys.update();
-        guys.visible = live > 0.001;
-
-        // eggs: a clutch in the bottom of the bowl, pulsing out of step; at rest, shut in the ball
-        for (let i = 0; i < EGGS; i++) {
-          const e = eggsAt[i];
-          const beat = Math.pow(Math.max(0, Math.sin(t * e.rate + e.ph)), 6) * 0.12 * live;
-          const show = smooth(0.35 + i * 0.08, 0.8 + i * 0.08, t);
-          const sz = e.s * lerp(0.55, show * (1 + beat) * 1.2, live);
-          v.set(e.x * lerp(0.4, 1, live), e.y * lerp(0.4, 1, live), lerp(-0.02, e.z, live) * R / 0.58).applyQuaternion(q).add(centre);
-          qi.copy(q);
-          m4.compose(v, qi, sc.set(sz, sz, sz));
-          eggs.setMatrixAt(i, m4);
-        }
-        eggs.instanceMatrix.needsUpdate = true;
-
-        // knots: small beads caught on the threads
-        for (let i = 0; i < KNOTS; i++) {
-          const k = knotAt[i], th = threads[k.th], st = th.mesh.strands[th.s];
-          const p = st.pts[Math.round(k.u * (RINGS - 1))];
-          const sz = k.s * lerp(0.6, 1, live) * smooth(0.05, 0.3, st.rad[Math.round(k.u * (RINGS - 1))] / th.thick);
-          m4.compose(p, q, sc.set(sz, sz, sz));
-          knots.setMatrixAt(i, m4);
-        }
-        knots.instanceMatrix.needsUpdate = true;
+      update,
+      // the static form, re-posed with the pointer's pull: the eggs follow it a little, the turned one never
+      look(s) {
+        g.copy(s.pointer).sub(C_STATIC).normalize();
+        const a = aimF.update(Math.max(-0.5, Math.min(0.5, Math.atan2(g.x, g.z))), Math.max(-0.35, Math.min(0.35, Math.asin(Math.max(-1, Math.min(1, g.y))))), s);
+        woke = { yaw: a.yaw, pitch: a.pitch };
+        try { update({ phase: 'static', settle: 1, t: 0, dt: s.dt, cavity: s.cavity }); } finally { woke = null; }
       },
     };
   },
