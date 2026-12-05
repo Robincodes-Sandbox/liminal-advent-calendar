@@ -492,8 +492,9 @@ export default {
         const A = anchor();
         if (!ropesStill) {
           const tf = tc, ta = tc;
-          const dragDt = t - prevRopeT, dragOn = !isStatic && prevRopeT >= 0 && dragDt > 0 && dragDt < 0.1;
-          prevRopeT = isStatic ? -1 : t;
+          // on the door's clock, not t: t stops at PRESENT, and the settle's re-lie needs the drag too
+          const dragDt = s.t - prevRopeT, dragOn = !isStatic && prevRopeT >= 0 && dragDt > 0 && dragDt < 0.1;
+          prevRopeT = isStatic ? -1 : s.t;
           for (let n = 0; n < ropes.length; n++) {
             const rope = ropes[n], isArm = rope.kind === 'arm', P = isArm ? PB.slice(0, A_ROWS) : PB, R = RB;
             const rowsN = rope.rows, tie = !isArm && rope.k === TETHER;
@@ -529,7 +530,7 @@ export default {
               if (down > 0) for (let i = 0; i < rowsN; i++) P[i].lerp(staticP[n][i], down);
             } else {
               const centre = bell.position;
-              const free = (!isStatic && t >= rope.slipAt) || sK > 0;
+              const free = (!isStatic && t >= rope.slipAt) || (sK > 0 && overRem(Rt, rope, L) <= 0);   // in the settle a rope still over the sill stays on it until it is drawn short enough to slip
               const m = ropeKeys(Rt, rope, L, centre, free);
               if (m > 0) {
                 sampleKeys(m, L, P, rowsN);
@@ -577,7 +578,7 @@ export default {
             if (dragOn && !tie && down < 1) {
               const S = store[n];
               for (let i = 1; i < rowsN; i++) {
-                const f = i / (rowsN - 1), k = 1 - Math.exp(-dragDt * lerp(40, 11, f) * (t > YS && t < YS + HOLD ? 4 : 1));
+                const f = i / (rowsN - 1), k = Math.max(down, 1 - Math.exp(-dragDt * lerp(40, 11, f) * (t > YS && t < YS + HOLD ? 4 : 1)));   // caught up by the time they lie still
                 P[i].set(S[i * 4] + (P[i].x - S[i * 4]) * k, S[i * 4 + 1] + (P[i].y - S[i * 4 + 1]) * k, S[i * 4 + 2] + (P[i].z - S[i * 4 + 2]) * k);
               }
             }
