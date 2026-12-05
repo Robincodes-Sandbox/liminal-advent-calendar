@@ -153,7 +153,7 @@ const fit = () => {
 fit();
 
 const today = new Date();
-const allowAll = params.has('all') || today.getMonth() !== 11;
+const allowAll = params.has('all') || today.getMonth() !== 11 || /(^|\.)localhost$/.test(location.hostname);
 const allowed = (day) => allowAll || day <= today.getDate();
 
 let precompile = null;
