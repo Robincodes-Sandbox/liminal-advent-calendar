@@ -411,6 +411,14 @@ export default {
             }
             kit.keepOut(P, TR[i] + 0.002);
           }
+          // a row apart, a racing thread's straight segment can cut the corner of the folded stack:
+          // where a segment's middle is held off, its two ends go with it
+          for (let i = 0; i < TH_ROWS - 1; i++) {
+            const r = Math.max(TR[i], TR[i + 1]) + 0.004;
+            sq.copy(TP[i]).add(TP[i + 1]).multiplyScalar(0.5); dTip.copy(sq);
+            kit.keepOut(sq, r);
+            if (sq.distanceToSquared(dTip) > 1e-12) { sq.sub(dTip); TP[i].add(sq); TP[i + 1].add(sq); }
+          }
           threads.set(n, TP, TR, WUP);
           const tpi = [0, 5, 10].indexOf(n);
           if (tpi >= 0) { const e = threadProbe[tpi], P = TP[TH_ROWS - 1]; e[0] = P.x; e[1] = P.y; e[2] = P.z; e[3] = TR[TH_ROWS - 1] + 0.004; }
