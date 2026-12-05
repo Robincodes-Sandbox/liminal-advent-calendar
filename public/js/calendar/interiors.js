@@ -266,7 +266,16 @@ function waterTank(ctx, { level = 0.3, rise = 0.07, slosh = 0.006, kick = 0.06, 
     const live = smoothstep(front, front.sub(0.02), r).mul(exp(age.mul(-1.1))).mul(exp(r.mul(-4)));
     h = h.add(sin(r.mul(90).sub(age.mul(38))).mul(live).mul(u.w).mul(0.0022));
   }
-  const sm = litMat(ctx, { col: color('#0B0F0D'), rough: float(0.06), h, bumpK: 1, glow: 0.6 });
+  // lit from above by the lamp, it reads as water (Robin, 2026-12-05: "the water there needs to look like it
+  // fills the whole place ... it's just too dark"): a murky teal, glossy, with the light it focuses moving on it
+  const sx = positionLocal.x, sy = positionLocal.y;
+  const caustics = (x, y, s) => {
+    const w1 = noise(vec3(x.mul(7), y.mul(9), time.mul(0.3).add(s))).mul(5), w2 = noise(vec3(x.mul(6).add(3), y.mul(8), time.mul(0.27).add(s + 5))).mul(5);
+    return sin(x.mul(29).add(y.mul(13)).add(time.mul(1.1)).add(w1)).abs().oneMinus().pow(8)
+      .add(sin(x.mul(-21).add(y.mul(27)).sub(time.mul(0.8)).add(w2)).abs().oneMinus().pow(8)).mul(0.6);
+  };
+  const sCaust = caustics(sx, sy, 0);
+  const sm = litMat(ctx, { col: mix(color('#21403A'), color('#5F8676'), sCaust.mul(0.6)), rough: float(0.05), h, bumpK: 1, glow: 1.1 });
   sm.positionNode = positionLocal.add(vec3(0, 0, eta(positionLocal.x, sz)));
   const sheet = new THREE.Mesh(new THREE.PlaneGeometry(W, Dw, 24, 12), sm);
   sheet.rotation.x = -Math.PI / 2;
@@ -278,14 +287,17 @@ function waterTank(ctx, { level = 0.3, rise = 0.07, slosh = 0.006, kick = 0.06, 
   const fx = positionLocal.x, fy = positionLocal.y, etaF = eta(fx, zF);
   const dd = float(1).sub(uv().y).mul(etaF.add(level));                    // metres below the surface
   const murk = noise(vec3(fx.mul(4), fy.mul(6), time.mul(0.06))).mul(0.5).add(0.5);
-  let fc = mix(color('#4A5643'), color('#0E1512'), smoothstep(0, level * 0.85, dd)).mul(murk.mul(0.4).add(0.78));
+  let fc = mix(color('#6F9282'), color('#1C3230'), smoothstep(0, level * 0.9, dd)).mul(murk.mul(0.3).add(0.85));
   const mp = vec2(fx.mul(80), fy.mul(80).add(time.mul(0.35))), mc = floor(mp), mf = fract(mp).sub(0.5);
   const mote = hash2(mc, 7).greaterThan(0.94).select(1, 0).mul(smoothstep(0.24, 0.06, length(mf)));
   fc = mix(fc, color('#B5B095'), mote.mul(0.45).mul(float(1).sub(smoothstep(0, level, dd).mul(0.7))));
-  const caust = sin(fx.mul(38).add(time.mul(1.2)).add(noise(vec3(fx.mul(5), time.mul(0.25), 2)).mul(4))).mul(0.5).add(0.5);
-  fc = fc.add(color('#7C8866').mul(caust.mul(smoothstep(0.09, 0, dd)).mul(0.22)));
-  fc = mix(fc, color('#C6CCB0'), smoothstep(0.008, 0.0015, dd).mul(0.75));
-  const fm = litMat(ctx, { col: fc, rough: float(0.25), glow: 0.95 });
+  // the lamp's light focused by the moving surface: bright crossing threads near the top, fading with depth
+  const caust = caustics(fx, fy, 9);
+  fc = fc.add(color('#B9D2B0').mul(caust.mul(smoothstep(0.22, 0, dd)).mul(0.55)));
+  // the bright line where the surface meets the glass, and the lit band just under it
+  fc = fc.add(color('#9FBFA8').mul(smoothstep(0.05, 0.004, dd).mul(0.25)));
+  fc = mix(fc, color('#F2F6E2'), smoothstep(0.014, 0.002, dd));
+  const fm = litMat(ctx, { col: fc, rough: float(0.25), glow: 1.5 });
   fm.positionNode = positionLocal.add(vec3(0, etaF.mul(uv().y), 0));
   const face = new THREE.Mesh(new THREE.PlaneGeometry(W, level, 48, 1), fm);
   face.position.set(0, y0 + level / 2, zF);
@@ -1300,7 +1312,7 @@ const pow09 = (seg) => float(0.9).pow(seg);
  * tray as it is, for a space specified in docs/HORROR-CONTRACT.md but not built yet. */
 
 export const INTERIORS = {
-  1: { kind: 'dressed', surface: ['tiles', { waterY: 0.36, tileHex: '#9C9886' }], props: [['water', { level: 0.36, glass: true }], ['pipe', { side: 1, high: 0.16, r: 0.045, down: 0.75 }], ['bulb', { x: 0.62, z: 0.55, cord: 0.55 }]] },
+  1: { kind: 'dressed', surface: ['tiles', { waterY: 0.36, tileHex: '#9C9886' }], props: [['water', { level: 0.36, glass: true, inset: 0.3 }], ['pipe', { side: 1, high: 0.16, r: 0.045, down: 0.75 }], ['bulb', { x: 0.62, z: 0.55, cord: 0.55 }]] },
   2: { kind: 'dressed', surface: ['plaster', {}], props: [['jars', { x: 0.5, y: -0.24, count: 6, width: 0.62 }], ['pipe', { side: -1, high: 0.08, r: 0.028, down: 0.6 }]] },
   3: { kind: 'dressed', surface: ['wallpaper', {}], props: [['picture', { x: -0.12, y: 0.06 }], ['chair', { x: 0.21, z: 0.42, size: 0.34, turn: -0.6 }]] },
   4: { kind: 'dressed', surface: ['wallpaper', { paperHex: '#5D3A36', motifHex: '#7F6A55', seed: 4 }], damage: { holes: 1 }, props: [['picture', { x: 0.24, y: 0.14, tilt: 0.06 }]] },

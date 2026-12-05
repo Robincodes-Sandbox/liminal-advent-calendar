@@ -613,3 +613,18 @@ calendar on that door.
   tip's step jumps past 4x the last one (every snap is heard, S22 7 of 7), ticks yielding to wets within
   0.2 s (S23 at 8). Open: S16 (6 of 17), S17 (5.3%, the right tendril crosses the cord of flesh for 14 frames
   from frame 214) and S18 (16%); left as they are to ship.
+- 2026-12-05, day 1 round 6 (`tools/motion/out/day01/r6-l`): 25 of 25. Robin (voice note 152844): *"the
+  tentacles are clipping the eye as well"*. Every arm point is kept outside the eye and its lids (0.19 from
+  the eye's centre at full size, measured, times its scale) by its own thickness plus 0.012, pushed out
+  sideways at its own depth (`clearEye`, in the performance, the replay, the wake and the static coil), and
+  the roots sit on a ring of 0.13 at 0.045 in front of the back wall, where the eye hides them. Minimum
+  clearance over the performance, a wake and a replay: 0.012, nothing inside (it was -0.10, through the
+  eye). Arm points and the webs between them stop at the wall when the pushes drive the roots back. Sound
+  rebalanced for the new roots: a jolt counts from 5 times the arm's usual step (was 5.5), knocks may come
+  2.5 frames apart (was 4), a swish waits 0.1 s after a knock, and the flops over the lip come at most every
+  half second, 0.3 s clear of a knock. Numbers: S5 14 frames at 2.25 s, S19 9 snaps, S22 8 of 9, S23 8,
+  J1 0.28, J2 0.41, V2 33%. Clip and wake 0 hits, wake max difference 9.15e-6; replay ramps from 0.
+  The tank stands 0.3 m back from the tray's front (`inset`), behind the folded door, and its water is
+  lit: a paler green-teal body, a bright meniscus, a lit band under it and moving caustics on the face and
+  the surface (Robin: *"the water there needs to look like it fills the whole place ... it's just too
+  dark"*, and *"it needs to be behind the door"*). No arm crosses the glass (minimum clearance 0.043).

@@ -42,8 +42,10 @@ export default {
 
     // The eye floats in front of the back wall, clear of it with its slam and heave (Robin, 2026-12-05: "just
     // make sure the eyeball is kind of just floating in front of the wall so it doesn't clip the wall and
-    // the tentacles come out from behind the eyeball"); the arms are rooted on a ring behind it
-    const wallZ = -cavity.d, eyeZ = wallZ + 0.2, ROOT = 0.09;
+    // the tentacles come out from behind the eyeball"); the arms are rooted on a ring behind it, wide enough
+    // that no arm touches the eye or its lids ("the tentacles are clipping the eye", same day): EYE_R is the
+    // eye with its lids at scale 1 (eye.js, measured: the lids reach 0.19 from its centre)
+    const wallZ = -cavity.d, eyeZ = wallZ + 0.2, ROOT = 0.13, ROOT_Z = wallZ + 0.045, EYE_R = 0.19, EYE_GAP = 0.012;
     // water held behind glass across the front (interiors.js, waterTank): nothing inside crosses its frame
     const tank = kit.interior?.tank ?? null;
     // two flat colours: dark on top, paler beneath where the suckers are (kit.tube's `under`)
@@ -77,7 +79,7 @@ export default {
       const rimY = tank ? Math.max(sn * toRim, tank.top + thick + 0.045) : sn * toRim;
       arms.push({
         m, suckers, a, c, sn, radius, thick,
-        base: new THREE.Vector3(c * ROOT, sn * ROOT, eyeZ - 0.07),
+        base: new THREE.Vector3(c * ROOT, sn * ROOT, ROOT_Z),
         rim: new THREE.Vector3(c * toRim, rimY, 0.02),
         out: r.range(0.75, 1.0),          // how far it crawls over the face
         stub: r.range(0.42, 0.55),
@@ -155,7 +157,7 @@ export default {
           const u = d * w.depth * live * (1 - 0.6 * bow);
           alongArm(w.a, u, wA); alongArm(w.b, u, wB);
           wA.lerp(wB, v);
-          wA.z -= sag * bow * d;
+          wA.z = Math.max(wA.z - sag * bow * d, wallZ + 0.012);   // sags back, never into the wall behind the roots
           pos.setXYZ(rr * (WC + 1) + cc, wA.x * (1 - 0.06 * bow * d), wA.y * (1 - 0.06 * bow * d), wA.z);
         }
         pos.needsUpdate = true;
@@ -180,6 +182,21 @@ export default {
         if (arm.coil[k].z > -0.06) arm.coil[k].z = -0.06;
         clearTank(arm.coil[k], arm.radius(f));
       }
+      eyeC.set(0, 0, eyeZ); eyeRad = EYE_R * 0.85 * 1.04;   // its resting size, and the wake's few percent more
+      for (let k = 0; k < POINTS; k++) clearEye(arm.coil[k], arm.radius(k / (POINTS - 1)), arm);
+    }
+    // Nothing touches the eye: a point within the eye's reach (eyeC, eyeRad, set where the eye is posed) plus its
+    // own thickness and EYE_GAP is moved straight out sideways, keeping its depth, so it never shoves an arm into
+    // the wall behind. The arms only come near it behind and beside it, so the move is always small and smooth.
+    const eyeC = new THREE.Vector3(0, 0, eyeZ);
+    let eyeRad = EYE_R * 0.85;
+    function clearEye(p, rad, arm) {
+      const R = eyeRad + rad + EYE_GAP, dz = p.z - eyeC.z;
+      if (Math.abs(dz) >= R) return;
+      const need = Math.sqrt(R * R - dz * dz), dx = p.x - eyeC.x, dy = p.y - eyeC.y, rr = Math.hypot(dx, dy);
+      if (rr >= need) return;
+      if (rr < 1e-5) { p.x = eyeC.x + arm.c * need; p.y = eyeC.y + arm.sn * need; return; }
+      p.x = eyeC.x + (dx / rr) * need; p.y = eyeC.y + (dy / rr) * need;
     }
     // Nothing passes through the tank's glass: a point in front of the pane (or within its own thickness
     // of it) is lifted to the rail. Behind the pane is water, which it may dip into.
@@ -536,6 +553,17 @@ export default {
           for (let k = 0; k < POINTS; k++) arm.pts[k].lerp(arm.held[k], fs);
           arm.gir = lerp(arm.gir, 1, fs);
         }
+        // the eye where it is drawn this frame (set again below), and every arm kept off it
+        {
+          const mb = motionTime(t - LAG), hv = M.heave(mb, 3, 1.9) - 0.5, hv2 = M.heave(mb, 4, 2.7) - 0.5;
+          eyeC.set(0.014 * hv2 * live, 0.018 * hv * live, eyeZ + 0.02 * hv * live - slam).lerp(held.pos, fs);
+          eyeRad = EYE_R * lerp(lerp(0.85, 1, live), held.scale, fs);
+          // and off the wall behind the roots, which the pushes drive back
+          for (const arm of arms) for (let k = 0; k < POINTS; k++) {
+            arm.pts[k].z = Math.max(arm.pts[k].z, wallZ + radAt(arm, k) + 0.012);
+            clearEye(arm.pts[k], radAt(arm, k), arm);
+          }
+        }
         for (const arm of arms) setArm(arm, uncurl * (1 - fs), mts0(t, uncurl, mt));
         setWebs(s.phase === 'static' ? 0 : uncurl * (1 - fs));
         // The eye cracks open before anything else moves, and stares straight out, never quite still:
@@ -608,19 +636,20 @@ export default {
             if (a.lip === 2 && b.lip !== 2) arm.overAt = t;
             // two ways to be heard: a step far over the arm's usual (a jolt), or a smooth swing that gets
             // fast enough to read as a smear (a wet swish as it passes the speed, not a knock)
-            a.fast = jump > Math.max(0.034, 5.5 * b.usual);
+            a.fast = jump > Math.max(0.034, 5 * b.usual);
             a.swing = jump > 0.046;
             const jolt = a.fast && !b.fast, swish = a.swing && !b.swing;
-            if (s.settle === 0 && (jolt || swish) && !(t - (a.cued ?? -1) < 0.1) && t - heard.big > 4 / 60 && t - heard.wall > 0.1) {
+            // a swish straight after another arm's knock is lost in it, so it waits a tenth of a second
+            if (s.settle === 0 && (jolt || swish) && !(t - (a.cued ?? -1) < 0.1) && t - heard.big > (jolt ? 2.5 / 60 : 0.1) && t - heard.wall > 0.1) {
               const landed = t - (arm.overAt ?? -1) < 0.25;   // just over the lip: the wet slap of landing
               if (jolt) cue(landed ? 'wet' : 'tick', { p: tipP, strength: Math.min(0.5, 0.15 + jump * 4), bulk: landed ? 0.4 : 0.35 }, true);
               else cue('wet', { p: tipP, strength: 0.18, bulk: 0.25 }, true);
               a.cued = t; heard.big = heard.minor = t;
             }
             // a length of it flopping forward over the lip, a few frames apart as it pours: a soft wet slap,
-            // at most one every third of a second between all the arms, clear of the jolts
+            // at most one every half second between all the arms, clear of the jolts
             let flop = 0; for (let k = 1; k < POINTS; k++) flop = Math.max(flop, arm.pts[k].z - arm.last[k].z);
-            if (flop > 0.15 && t - heard.flop > 0.33 && t - heard.big > 0.1 && t - heard.minor > 1 / 60) {
+            if (flop > 0.15 && t - heard.flop > 0.5 && t - heard.big > 0.3 && t - heard.minor > 1 / 60) {
               cue('wet', { p: tipP, strength: 0.08, bulk: 0.2 }); heard.flop = heard.minor = t;
             }
             // dragged along the boards
@@ -643,6 +672,7 @@ export default {
         theEye.setLids(0.5 + 0.2 * s.wake);
         theEye.setPupil(0.22 + 0.2 * s.wake);
         eye.scale.setScalar(0.85 * (1 + 0.03 * s.wake));
+        eyeC.copy(eye.position); eyeRad = EYE_R * eye.scale.x;
         // the stubs lean their tips towards the pointer and reach a few percent further
         const lean = armAim.update(1, 0, s).yaw;   // held, a step, then slowly all the way
         if (s.t <= s.dt + 1e-6) lagged.copy(p); else lagged.lerp(p, 1 - Math.exp(-s.dt * 0.8));
@@ -657,6 +687,7 @@ export default {
             // now and then one is pulled sideways, hard, and creeps back
             arm.pts[k].x += M.yank(s.t, arm.seed, { every: 0.9, chance: 0.5, hold: 0.25, back: 0.6 }) * 0.045 * f * s.wake;
             if (k > 0) kit.keepOut(arm.pts[k], arm.radius(k / (POINTS - 1)) + 0.01, 0.5 * s.wake);
+            clearEye(arm.pts[k], arm.radius(k / (POINTS - 1)), arm);
           }
           arm.gir = 1;
           setArm(arm, 0, 0);
