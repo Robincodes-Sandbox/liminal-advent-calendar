@@ -187,6 +187,7 @@ be heard. It is a no-op while sound is off or not yet started, so call it freely
 | `'scrape'` | a part dragged along a surface; call every frame it drags | a rasp that lasts while the calls do |
 | `'wet'` | a mouth, a membrane, a sucker letting go, an eye opening | a short wet click |
 | `'creak'` | strain: a part pressing and holding | a low groan, slow to start |
+| `'crumble'` | something breaks and falls: plaster off a wall, grit, rubble | a trickle of grit falling, about a second |
 
 - `o.p`: where, in horror units (a Vector3 or `{x, y, z}`); it places the sound left to right and
   front to back. Read at once and never kept, so scratch vectors are fine.

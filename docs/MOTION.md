@@ -566,3 +566,21 @@ calendar on that door.
   eye counts); whole calendar on `?reset&all&day=3` p95 10.2 ms. `safeProbe` is gone (eye.js 99b1f2b).
   Open: the hinge stalk reaches left over door 24's frame and one drooper hangs over door 2; that is
   the intended one or two.
+- 2026-12-05, day 1 wall (`tools/motion/out/day01/wall-final`): 25 of 25. Robin (voice note
+  2026-12-05-135059) saw the knot pressing into the back wall and asked for it to smash through, holes
+  in the plaster crumbling down, the smoothness kept. Three break-throughs, each a fixed time: a tip at
+  0.95 s (small, high right), the lunge at the dead stop (`HOLD_AT`, upper left) and the top of the
+  shove (`SHOVE_AT + 0.9`, lower right, the largest). Each pushes the bulk back a couple of centimetres
+  into the wall (`slamAt`, eased in over 0.3 s, held, let go after the hold, 0 at static), cracks run out
+  ahead of it, the hole opens half in three frames and the rest over 0.4 s, and plaster falls: 28 tile
+  shards that sink into the water, flakes and grit that float, one instanced mesh each, every piece's
+  flight and rest a function of its seed and t, so a scrub or replay lands the same. The holes are a
+  shader mask on the back wall (`spec.damage` in interiors.js, `kit.interior.damage.set`): ragged rim,
+  tiles knocked off round it, lath slats with parallax, a dark cavity. Damage is a pure function of t
+  (Infinity at static), so the static pose shows all three holes and the debris at rest. Sound: a thud at
+  the first break (the other two already had one), a new `'crumble'` cue (grit sample) 80 ms after each,
+  and a shard landing touches the water. A break's thud covers any snap cue in the next 0.1 s, which
+  keeps S23 at 8. Numbers: S19 10 snaps, S22 9 of 10, S23 8, S5 19 frames at 2.25 s, J1 0.25, J2 0.38,
+  V2 34% (all as `iter-57-final` bar V2 35%). Clip and wake 0 hits, wake max difference 9.05e-6, contact
+  errors 0. Cost: +4 draws and +4k tris with door 1 open; day 1 update p95 1.3 to 1.8 ms against 1.6 to
+  1.7 ms before, under a machine load of about 7 (the 0.1 ms timer cannot split them).

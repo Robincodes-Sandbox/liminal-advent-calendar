@@ -1101,6 +1101,65 @@ const BEYOND = {
   },
 };
 
+/* ---------------------------------------------------------------- damage
+ * Holes broken through the back wall by a horror, drawn in the liner's own shader (no geometry per
+ * hole). Each hole is one vec4 uniform, box-local metres: centre x, y, radius, crack length. Cracks
+ * run out ahead of the hole; round it the tiles have come off to the plaster; inside, the plaster's
+ * broken edge, then the lath, then the dark behind it, each at its depth for the camera (a parallax
+ * offset per layer). A hole of radius 0 and crack 0 draws nothing. Set through api.damage. */
+function damaged(s, { P, n }, holes, { tile = 0.085, plasterHex = '#C2B8A2', lathHex = '#5A4430' } = {}) {
+  const back = n.z.lessThan(-0.5).select(1, 0);
+  // to the camera; the room's axes are the world's near enough (the calendar faces the camera)
+  const V = cameraPosition.sub(positionWorld).normalize();
+  const at = (depth) => P.xy.sub(V.xy.mul(float(depth).div(V.z.max(0.2))));
+  const id = floor(P.xy.div(tile)), cellC = id.add(0.5).mul(tile);
+  let bare = float(0), hole = float(0), crack = float(0), dust = float(0), edge = float(0), lath = float(0), deep = float(0);
+  holes.forEach((U, i) => {
+    const sd = 31 + i * 17;
+    const c = U.xy, R = U.z.max(1e-4), live = U.z.greaterThan(1e-4).select(1, 0);
+    const q = P.xy.sub(c), d = length(q), ang = atan(q.y, q.x);
+    const ring = vec3(cos(ang).mul(1.7), sin(ang).mul(1.7), sd);
+    const Rr = R.mul(float(1).add(noise(ring).mul(0.32)).add(noise(vec3(P.xy.mul(55), sd + 1)).mul(0.08)));
+    // tiles knocked off round it, one whole tile at a time, more of them as it grows
+    const dc = length(cellC.sub(c)).div(R);
+    const off = hash2(id, sd).mul(0.75).add(0.85).greaterThan(dc).select(1, 0).mul(live);
+    bare = max(bare, max(crisp(0, Rr.sub(d)).mul(live), off));
+    const inner = Rr.mul(0.74);
+    const in_ = crisp(0, inner.sub(d)).mul(live);   // each layer only inside its own hole
+    hole = max(hole, in_);
+    // through the plaster's thickness: where the ray is still inside the plaster, its broken edge
+    edge = max(edge, crisp(0, length(at(0.012).sub(c)).sub(inner.mul(0.97))).mul(in_));
+    // the lath, 2.5 cm back: horizontal slats, snapped short of the middle
+    const L = at(0.025), dl = length(L.sub(c));
+    const slat = crisp(0.58, fract(L.y.div(0.062).add(i * 0.31)));
+    const snapped = crisp(0, dl.sub(R.mul(noise(vec3(L.y.mul(28), 0, sd + 2)).mul(0.3).add(0.6))));
+    lath = max(lath, slat.mul(snapped).mul(in_));
+    deep = max(deep, smoothstep(inner.mul(0.15), inner, d).mul(in_));
+    // cracks: rays out from the hole, each its own length, wandering, thinning to their ends
+    const C = U.w;
+    for (const [K, k0, w0] of [[9, 0.25, 0.016], [17, 0.55, 0.009]]) {
+      const a = ang.add(noise(vec3(P.xy.mul(9), sd + K)).mul(0.22)).mul(K / 6.2832);
+      const ray = hash(floor(a).add(8192 + sd * K)), len = C.mul(ray.mul(1 - k0).add(k0));
+      const along = d.sub(R.mul(0.6)).div(len.max(1e-4)).clamp(0, 1);
+      const w = float(w0).mul(float(1).sub(along)).mul(ray.greaterThan(0.18).select(1, 0));
+      const line = abs(fract(a).sub(0.5)).mul(6.2832 / K).mul(d);
+      crack = max(crack, crisp(0, w.sub(line)).mul(d.lessThan(R.mul(0.6).add(len)).select(1, 0)).mul(C.greaterThan(1e-4).select(1, 0)));
+    }
+    dust = max(dust, smoothstep(R.mul(2.4), R.mul(0.8), d).mul(live));
+  });
+  const nb = noise(vec3(P.xy.mul(70), 5)).mul(0.5).add(0.5);
+  const plaster = color(plasterHex).mul(nb.mul(0.25).add(0.8));
+  const inside = mix(mix(color('#070605'), color(lathHex).mul(nb.mul(0.4).add(0.5)), lath.mul(0.85)).mul(mix(float(1), float(0.45), deep)),
+    color(plasterHex).mul(0.42), edge);
+  let col = mix(s.col, color('#CFC7B4'), dust.mul(0.3).mul(back));
+  col = mix(col, color('#1A1712'), crack.mul(0.9).mul(back));
+  col = mix(col, plaster, bare.mul(back));
+  col = mix(col, inside, hole.mul(back));
+  const h = s.h.sub(bare.mul(back).mul(0.006)).sub(hole.mul(back).mul(0.02)).sub(crack.mul(back).mul(0.002));
+  const rough = mix(s.rough, float(0.97), bare.mul(back));
+  return { ...s, col, h, rough };
+}
+
 const pow09 = (seg) => float(0.9).pow(seg);
 
 /* ---------------------------------------------------------------- the 24 doors
@@ -1108,7 +1167,7 @@ const pow09 = (seg) => float(0.9).pow(seg);
  * tray as it is, for a space specified in docs/HORROR-CONTRACT.md but not built yet. */
 
 export const INTERIORS = {
-  1: { kind: 'dressed', surface: ['tiles', { waterY: 0.36, tileHex: '#9C9886' }], props: [['water', { level: 0.36 }], ['pipe', { side: 1, high: 0.16, r: 0.045, down: 0.75 }], ['bulb', { x: 0.62, z: 0.55, cord: 0.55 }]] },
+  1: { kind: 'dressed', surface: ['tiles', { waterY: 0.36, tileHex: '#9C9886' }], damage: { holes: 3 }, props: [['water', { level: 0.36 }], ['pipe', { side: 1, high: 0.16, r: 0.045, down: 0.75 }], ['bulb', { x: 0.62, z: 0.55, cord: 0.55 }]] },
   2: { kind: 'dressed', surface: ['plaster', {}], props: [['jars', { x: 0.5, y: -0.24, count: 6, width: 0.62 }], ['pipe', { side: -1, high: 0.08, r: 0.028, down: 0.6 }]] },
   3: { kind: 'dressed', surface: ['wallpaper', {}], props: [['picture', { x: -0.12, y: 0.06 }], ['chair', { x: 0.21, z: 0.42, size: 0.34, turn: -0.6 }]] },
   4: { kind: 'beyond', space: ['corridor', {}] },
@@ -1162,7 +1221,11 @@ export function buildInterior(day, d, spec = INTERIORS[day]) {
     const [name, opts] = spec.surface;
     const box = new THREE.BoxGeometry(ctx.W - 0.004, ctx.H - 0.004, ctx.D, 1, 1, 1);
     const P = positionLocal, n = normalLocal;
-    const s = SURFACES[name]({ st: planarST(P, n), P, n, size: { w: ctx.W, h: ctx.H, d: ctx.D } }, opts);
+    let s = SURFACES[name]({ st: planarST(P, n), P, n, size: { w: ctx.W, h: ctx.H, d: ctx.D } }, opts);
+    if (spec.damage) {
+      ctx.holes = Array.from({ length: spec.damage.holes ?? 3 }, () => uniform(new THREE.Vector4()));
+      s = damaged(s, { P, n }, ctx.holes, { tile: opts.tile, ...spec.damage });
+    }
     const liner = new THREE.Mesh(box, litMat(ctx, { col: s.col, rough: s.rough, h: s.h, glow: s.glow ?? 1.3, side: THREE.BackSide }));
     liner.position.z = zc - 0.002;
     liner.receiveShadow = true;
@@ -1232,6 +1295,15 @@ export function buildInterior(day, d, spec = INTERIORS[day]) {
     prop(name) { return api.props.find((x) => x.name === name) || null; },
     /** Water level in horror units (y), or null if the room is dry. */
     waterLevel: props.find((x) => x.name === 'water')?.level ?? null,
+    /**
+     * The back wall broken through (spec.damage), or null. set(i, x, y, r, crack) in horror units:
+     * hole i's centre on the back wall, its radius (0 for none) and how far its cracks run beyond it.
+     * The horror sets every hole every frame from its own clock, so the damage replays with it.
+     */
+    damage: ctx.holes ? {
+      count: ctx.holes.length,
+      set(i, x, y, r, crack) { ctx.holes[i]?.value.set(x * d.scale, y * d.scale, r * d.scale, crack * d.scale); },
+    } : null,
   };
 
   root.userData.interior = api; // for checks: scene.getObjectByName('interior-N').userData.interior

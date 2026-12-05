@@ -410,6 +410,7 @@ export function makeEngine(ctx, { seed = 7, bank = {}, mix = {} } = {}) {
       case 'thud': if (!play('thud', at, { gain: g(-4), pan, rate, lp: Math.min(lp, 1500) })) thud(at, g(-6), pan, 70 - 30 * big, 0.25 + 0.3 * big); break;
       case 'wet': play('wet-click', at, { gain: g(-6), pan, rate: rate * pickR(0.85, 1.1), from: 'slice', len: 0.22, lp }); break;
       case 'creak': play('creak', at, { gain: g(-12), pan, rate: rate * 0.85, from: 'slice', len: 0.5, fadeOut: 0.2, lp: 2200 }); break;
+      case 'crumble': play('grit', at, { gain: g(-8), pan, rate: rate * pickR(0.75, 0.95), len: 1.1, fadeOut: 0.4, lp: Math.min(lp, 3200) }); break;
       case 'scrape': {
         // a held voice: started on the first call, kept while the calls keep coming, let go 0.12 s after the last
         let v = scrapes.get(key);
