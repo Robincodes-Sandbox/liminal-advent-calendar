@@ -249,7 +249,10 @@ export default {
         wings.setMatrixAt(j, Wm);
         let ox = fx, oy = fy;
         if (look && lk > 0) {
-          lp.copy(look).applyMatrix4(inv.copy(Wm).invert());
+          // woken, the eyes read the pointer off the wing as if it lay flat: the lift against the pin
+          // tilts each wing a few tenths, enough to hold both eyes to one side of the box
+          if (woke && i === 0) { inv.copy(Mm); if (s) inv.multiply(MIR); inv.multiply(HING); } else inv.copy(Wm);
+          lp.copy(look).applyMatrix4(inv.invert());
           const dz = Math.max(0.05, lp.z);
           let gx = ((lp.x - E.x) / dz) * G, gy = ((lp.y - E.y) / dz) * G;
           const l = Math.hypot(gx, gy);
