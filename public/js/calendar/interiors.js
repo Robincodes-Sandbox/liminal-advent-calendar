@@ -441,7 +441,9 @@ function portalCard(ctx, shade) {
   const { col, far } = shade({ C, D, R: D.normalize(), F, C0 });
   m.colorNode = vec4(col, 1);
   // pressed into the slice just behind the tray back: s is how far along the ray the back plane lies
-  const s = float(zb - 0.004).sub(C.z).div(Pp.z.sub(C.z));
+  // The liner's walls keep their own depth, so they cover the neighbouring trays as the iron did.
+  const back = Pp.z.lessThan(zb - 0.01);
+  const s = select(back, float(zb - 0.004).sub(C.z).div(Pp.z.sub(C.z)), float(1));
   m.depthNode = viewZToPerspectiveDepth(positionView.z.mul(s), cameraNear, cameraFar).add(far.clamp(0, 1).mul(EPS));
   // a flat, camera-facing normal for SSGI and no colour to bounce: the space is not in the room
   m.mrtNode = mrt({ normal: packNormalToRGB(vec3(0, 0, 1)), diffuseColor: vec4(0, 0, 0, 1) });
@@ -452,7 +454,19 @@ function portalCard(ctx, shade) {
   card.position.set(0, 0, zb - 0.05);
   card.castShadow = card.receiveShadow = false;
   card.frustumCulled = false;
+  card.userData.portal = true;
   ctx.w.add(card);
+  // The space carries on over the tray's walls, floor and ceiling (the tray itself is hidden), so
+  // from a steep angle the opening still reads as a way through rather than an empty box. Same
+  // material, so the same ray: the walls show what lies beyond them.
+  m.side = THREE.DoubleSide;
+  const box = new THREE.BoxGeometry(W - 0.004, H - 0.004, ctx.D, 1, 1, 1);
+  box.setDrawRange(0, 24); // px, nx, py, ny: the four walls, no front or back
+  const liner = new THREE.Mesh(box, m);
+  liner.position.z = zb + ctx.D / 2 - 0.002;
+  liner.frustumCulled = false;
+  liner.userData.portal = true;
+  ctx.w.add(liner);
   return card;
 }
 
@@ -716,9 +730,8 @@ export function buildInterior(day, d, spec = INTERIORS[day]) {
 
   function mount() {
     if (root.parent !== d.anchor) d.anchor.add(root);
-    if (spec.kind === 'dressed') tray.visible = false;
-    // beyond: drop the tray's back face (BoxGeometry draws px, nx, py, ny, pz, nz, 6 indices each)
-    else tray.geometry.setDrawRange(0, 24);
+    // dressed: the liner is the room; beyond: the space is drawn over the walls and through the back
+    tray.visible = false;
   }
   return { root, api, mount };
 }
