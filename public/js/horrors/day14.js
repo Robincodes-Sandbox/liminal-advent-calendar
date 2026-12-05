@@ -1,10 +1,14 @@
 /* Day 14: the neck. A tall door. A small head with too many eyes is already at the top of the
- * cavity when the door opens, every eye on the viewer. It does not look anywhere else. The long
- * green neck carries it slowly out over the calendar, where it holds still; then, between one
- * frame and the next, the head is tipped on its side, and the eyes along the neck are open too.
- * It comes down, slowly, to hang in front of the viewer, head still on its side.
+ * cavity when the door opens, every eye on the viewer. It does not look anywhere else: the eyes
+ * follow the pointer while it plays. Beats (seconds): 0.34 the bowed head jerks up, and 0.42 it
+ * snaps its face square to the viewer; 0.4-1.9 it rises out past the folded boards, the frill
+ * pressing them, the neck paying out of the shaft behind and lagging the head, the frill trailing
+ * every turn and half raised; 1.95 it holds dead still. 2.3, between one frame and the next, the head is tipped on its
+ * side and the frill flares; 2.35 the eyes along the neck are open too and the head jumps again. 2.4-3.9 it comes down, slowly,
+ * with one more jolt of the head at 3.05, to hang in front of the viewer, head still on its side,
+ * swaying, the frill rippling; 4.2 a blink runs round the head's eyes; 4.4 it jerks at the viewer.
  * Static form: the neck folded up the back wall like a swan's, the head hanging bowed, eyes shut
- * but one. */
+ * but one. Woken, the lids part a little and the eyes follow the pointer. */
 
 const HEAD_EYES = 13;
 const HA = 0.165, HB = 0.148, HC = 0.2;   // the head's half-sizes
@@ -47,27 +51,18 @@ function makeEyes(kit, n, { lid, iris, glow = 0.7, slit = 0.42 }) {
   };
 }
 
-/* The head's path while present: time, position, roll. The head always faces the viewer; only
- * its roll and place change. Segments ease evenly ('e'), hold, or cut ('c': a stepped jump over
- * three frames, the one jarring beat). */
-const KEYS = [
-  [0.00, [0.00, -0.62, -0.62], 0.00, 'e'],
-  [1.05, [0.04, 0.62, -0.42], 0.00, 'e'],
-  [2.05, [0.28, 1.05, 0.92], 0.00, 'e'],
-  [2.65, [0.28, 1.05, 0.92], 0.00, 'c'],
-  [2.72, [0.33, 1.0, 0.98], 1.15, 'e'],
-  [3.30, [0.33, 1.0, 0.98], 1.15, 'e'],
-  [4.40, [0.46, 0.46, 2.05], 1.25, 'e'],
-  [4.80, [0.46, 0.46, 2.05], 1.25, 'e'],
-];
-const CUT = 2.65;        // the beat: head tipped, neck eyes open
+const CUT = 2.3;         // the beat: head tipped, neck eyes open
+const HOLD = 1.95;       // out over the calendar and dead still until the beat
+const ARRIVE = 3.9;      // hanging in front of the viewer
 
 export default {
   name: 'The neck',
   presentFor: 4.8,
+  replayFrom: 0,
 
   build(kit) {
     const { THREE, PALETTE, ease, smooth, clamp01, lerp } = kit;
+    const TWO_PI = Math.PI * 2;
     const r = kit.rng(1414);
     const root = new THREE.Group();
 
@@ -152,9 +147,8 @@ export default {
     const hq = new THREE.Quaternion(), hqLive = new THREE.Quaternion(), hqStatic = new THREE.Quaternion().setFromEuler(new THREE.Euler(1.25, 0.22, 0.12, 'YXZ'));
     const attach = V(), attachLocal = V(0, -0.065, -0.14), back = V(), down = V();
     const tmp = V(), tmp2 = V(), dorsal = V(), side = V(), refBack = V(0, 0.6, -1).normalize();
-    const q = new THREE.Quaternion(), qi = new THREE.Quaternion(), qLook = new THREE.Quaternion(), qRoll = new THREE.Quaternion(), m4 = new THREE.Matrix4();
-    const bx = V(), by = V(), bz = V(), sc = V(), Z = V(0, 0, 1), UPV = V(0, 1, 0);
-    let roll = 0, prevT = -1;
+    const q = new THREE.Quaternion(), qi = new THREE.Quaternion(), qLook = new THREE.Quaternion(), qRoll = new THREE.Quaternion(), qNod = new THREE.Quaternion(), m4 = new THREE.Matrix4();
+    const bx = V(), by = V(), bz = V(), sc = V(), Z = V(0, 0, 1), XV = V(1, 0, 0), UPV = V(0, 1, 0);
     const push = V(), finM = Array.from({ length: FINS }, () => new THREE.Matrix4());
     // points that must stay clear: each fin's tip and middle (fin-local), the skull's sides, top, chin and back
     const probes = [];
@@ -165,96 +159,181 @@ export default {
     // static neck: up the back wall, arching over, down to the bowed head
     const STATIC_PTS = [[0, -0.8, -0.9], [0, -0.4, -0.96], [0.02, 0.05, -0.96], [0.03, 0.45, -0.86], [0.05, 0.66, -0.7], [0.05, 0.6, -0.56]];
 
-    // the head's place and roll at time t, then a rotation that keeps its face on the viewer
-    function headPose(t) {
-      let i = 0;
-      while (i < KEYS.length - 2 && t > KEYS[i + 1][0]) i++;
-      const a = KEYS[i], b = KEYS[i + 1];
-      const f = clamp01((t - a[0]) / (b[0] - a[0]));
-      const k = a[3] === 'c' ? Math.floor(f * 3) / 3 : ease.inOutCubic(f);
-      hpLive.set(lerp(a[1][0], b[1][0], k), lerp(a[1][1], b[1][1], k), lerp(a[1][2], b[1][2], k));
-      kit.keepOut(hpLive, 0.3);
-      roll = lerp(a[2], b[2], k);
-      tmp.subVectors(viewer, hpLive).normalize();
+    // The head's path while present: place, roll (onto its side) and nod (bowed forward). Its face is
+    // always turned to the viewer; only these change.
+    const MO = kit.motion;
+    const HX = MO.track([[0, 0.04], [0.3, 0.06, 'creep'], [0.34, 0.02, 'snap'], [0.9, -0.13, 'smooth'], [HOLD, 0.28, 'smooth'],
+      [CUT + 0.05, 0.28], [CUT + 0.1, 0.33, 'snap'], [ARRIVE, 0.46, 'smooth']]);
+    // (it stays under the lintel until it is out of the door: y is still low when z passes the lip)
+    const HY = MO.track([[0, 0.47], [0.3, 0.52, 'creep'], [0.34, 0.68, 'snap'], [HOLD, 1.05, 'strike'],
+      [CUT + 0.05, 1.05], [CUT + 0.1, 0.98, 'snap'], [ARRIVE, 0.46, 'creep']]);
+    const HZ = MO.track([[0, -0.62], [0.3, -0.6, 'creep'], [0.34, -0.48, 'snap'], [HOLD, 0.92, 'smooth'],
+      [CUT + 0.05, 0.92], [CUT + 0.1, 0.99, 'snap'], [ARRIVE, 2.05, 'smooth'], [4.4, 2.05], [4.46, 2.22, 'snap'], [4.8, 2.12, 'smooth']]);
+    const ROLL = MO.track([[0, 0], [0.9, -0.1, 'smooth'], [1.5, 0.06, 'smooth'], [HOLD, 0, 'smooth'], [CUT, 0], [CUT + 0.05, 1.15, 'snap'],
+      [3.0, 1.15], [3.05, 1.42, 'snap'], [ARRIVE, 1.28, 'smooth']]);
+    const JOLT = MO.track([[0, 0], [3.0, 0], [3.05, 1, 'snap'], [3.6, 0, 'smooth']]);   // the jolt drops it a little
+    const NOD = MO.track([[0, 0.56], [0.3, 0.48, 'creep'], [0.37, 0.48], [0.42, -0.1, 'snap'], [1.0, 0.05, 'smooth'], [HOLD, 0, 'smooth']]);
+    // the frill: folded back along the neck, half raised on the way out, flared at the beat
+    const FLARE = MO.track([[0, 0], [1.3, 0], [1.85, 0.35, 'smooth'], [CUT + 0.03, 0.35], [CUT + 0.09, 1, 'snap']]);
+    // the neck's reach: drawn up behind the head, then out of the door
+    const REACH = MO.track([[0, 0], [0.4, 0.05, 'smooth'], [HOLD, 1, 'smooth']]);
+    // how much it sways once it hangs, and the blink that runs round the head
+    const SWAY = MO.track([[0, 0], [2.4, 0], [ARRIVE, 1, 'smooth']]);
+    const BLINK = 4.2;
+
+    // where the head is and how it is turned at time t, facing a viewer at `from`
+    function headPose(t, outP, outQ, press = 0) {
+      outP.set(HX(t), HY(t) - 0.07 * JOLT(t), HZ(t));
+      const sw = SWAY(t);
+      if (sw > 0) {
+        const a = TWO_PI * (t - 2.4) / 1.9;
+        outP.x += 0.07 * sw * Math.sin(a); outP.y += 0.03 * sw * Math.sin(2 * a + 0.6); outP.z += 0.03 * sw * Math.sin(a + 1.3);
+      }
+      kit.keepOut(outP, 0.3, press);
+      tmp.subVectors(viewer, outP).normalize();
       m4.lookAt(tmp, bx.set(0, 0, 0), UPV);   // z axis of the head towards the viewer
-      hqLive.setFromRotationMatrix(m4).multiply(qRoll.setFromAxisAngle(Z, roll));
+      const rl = ROLL(t) + (sw > 0 ? -0.1 * sw * Math.sin(TWO_PI * (t - 2.4) / 1.9 - 0.7) : 0);
+      outQ.setFromRotationMatrix(m4).multiply(qRoll.setFromAxisAngle(Z, rl)).multiply(qNod.setFromAxisAngle(XV, NOD(t)));
+      return outP;
     }
 
     function bez(p0, p1, p2, p3, u, out) {
       const v = 1 - u;
       return out.set(0, 0, 0).addScaledVector(p0, v * v * v).addScaledVector(p1, 3 * v * v * u).addScaledVector(p2, 3 * v * u * u).addScaledVector(p3, u * u * u);
     }
-    const b0 = V(), b1 = V(), b2 = V(), b3 = V();
+    const b0 = V(), b1 = V(), b2 = V(), b3 = V(), lagP = V(), lagQ = new THREE.Quaternion();
 
-    return {
+    // The eyes watch the pointer while it plays (s.pointerNow): a point out in front of the head moved
+    // with the pointer, re-aimed in a cut every quarter second or so. The camera when it is off the door.
+    const pAim = { p: V(0, 0.2, 7), at: -1e9 };
+    const pointerAt = (s, t, hold) => {
+      if (t < pAim.at) pAim.at = -1e9;
+      if (!hold && t - pAim.at > 0.22 + 0.1 * MO.hash(Math.floor(t * 4), 5)) {
+        pAim.at = t;
+        const P = s.pointerNow;
+        if (P) pAim.p.set(P.x * 1.8, P.y * 1.8, Math.max(1.8, hpLive.z + 1.8)); else pAim.p.copy(viewer);
+      }
+      return pAim.p;
+    };
+    // woken: the stare and the pointer, held so a replay starts from what was on screen
+    const aim = kit.follow({ hold: 0.3, cut: 0.8, rate: 1.3 });
+    const woke = { on: false, wake: 0, yaw: 0, pitch: 0 };
+    const held = { wake: 0, yaw: 0, pitch: 0 };
+    const tgt = V(), tgtW = V();
+    let prevT = -1;
+
+    // Sound: snaps and contacts, never more than seven cues in a second.
+    const heard = [];
+    const say = (t, name, o) => {
+      while (heard.length && (heard[0] > t || heard[0] <= t - 1)) heard.shift();
+      if (heard.length >= 7) return;
+      heard.push(t); kit.cue(name, o);
+    };
+    let scraped = false;
+
+    // Parts for the motion lab and the clip check, in root space.
+    const pp = V();
+    const NECK_U = [0.12, 0.3, 0.48, 0.66, 0.84];
+    root.userData.parts = [
+      { name: 'neck', objects: [neck, ridges], probe: () => NECK_U.map((u) => { const fr = neck.frameAt(u); return [fr.p.x, fr.p.y, fr.p.z, fr.r]; }) },
+      { name: 'head', objects: [head], probe: () => [[0, 0, 0], [0, HB, 0], [0, -HB, 0]].map(([x, y, z]) => { pp.set(x, y, z).applyMatrix4(head.matrix); return [pp.x, pp.y, pp.z, 0.07]; }) },
+      { name: 'frill', objects: [fins], probe: () => [0, 4, 8].map((i) => { pp.set(0, 0.21, -0.07).applyMatrix4(finM[i]).applyMatrix4(fins.matrix).applyMatrix4(head.matrix); return [pp.x, pp.y, pp.z, 0.016]; }) },
+    ];
+
+    const self = {
       root,
       update(s) {
-        const live = 1 - ease.inOutCubic(s.settle);
-        const t = s.phase === 'static' ? 0 : s.t;
+        const isStatic = s.phase === 'static';
+        const present = s.phase === 'present';
+        const live = isStatic ? 0 : 1 - ease.inOutCubic(s.settle);
+        const t = isStatic ? 0 : s.t;
+        const fs = present ? (s.fromStatic || 0) : 0;
+        const k = live * (1 - fs);              // static (with any wake) to live
+        const passed = (at) => present && prevT >= 0 && prevT < at && t >= at;
+        if (isStatic && !woke.on) held.wake = 0;
+        if (present && (prevT < 0 || t < prevT)) { heard.length = 0; pAim.at = -1e9; scraped = false; }
+        const wk = woke.on ? woke : held;       // the woken offsets the static form carries
         root.updateWorldMatrix(true, false);
         root.worldToLocal(viewer.copy(camWorld));
 
-        // head: live path blended to the bowed static pose
-        headPose(t);
-        hp.lerpVectors(hpStatic, hpLive, live);
-        hq.slerpQuaternions(hqStatic, hqLive, live);
-        // frill: folded back along the neck, raised slowly once it is out and still
-        const flare = live * (smooth(1.6, 2.6, t) * 0.6 + smooth(3.4, 4.4, t) * 0.4);
+        // head: live path blended from the bowed static pose
+        headPose(t, hpLive, hqLive, present ? 0.5 * k : 0);
+        hp.lerpVectors(hpStatic, hpLive, k);
+        hq.slerpQuaternions(hqStatic, hqLive, k);
+        const flare = k * FLARE(t);
+        const sw = SWAY(t) * k;
         for (let i = 0; i < FINS; i++) {
           const f = finDirs[i];
-          const spread = lerp(0.22, 1.0, flare);
+          const ripple = sw * 0.1 * Math.sin(TWO_PI * t / 1.1 - i * 0.55);
+          const spread = lerp(0.22, 1.0, flare) + ripple;
           by.set(Math.sin(f.th) * spread, Math.cos(f.th) * spread * 0.9 + 0.08, lerp(-1, -0.28, flare)).normalize();
           bz.set(0, 0, -1).addScaledVector(by, by.z).normalize();
           bx.crossVectors(by, bz).normalize(); bz.crossVectors(bx, by);
           m4.makeBasis(bx, by, bz);
-          m4.scale(sc.setScalar(f.len * lerp(1.0, 1.4, live)));
+          m4.scale(sc.setScalar(f.len * lerp(1.0, 1.4, k)));
           m4.setPosition(tmp.set(Math.sin(f.th) * 0.075, Math.cos(f.th) * 0.065 + 0.03, -0.1));
           fins.setMatrixAt(i, m4); finM[i].copy(m4);
         }
         fins.instanceMatrix.needsUpdate = true;
+        // the frill trails the head: it lags its jumps and turns by a few frames, then catches up
+        if (k > 0) {
+          const d1 = Math.max(0, t - 0.1);
+          fins.rotation.set(k * (0.6 * (NOD(t) - NOD(d1)) - 1.6 * (HY(t) - HY(d1))), k * 1.2 * (HX(t) - HX(d1)), -k * 0.6 * (ROLL(t) - ROLL(d1)));
+        } else fins.rotation.set(0, 0, 0);
+        fins.updateMatrix();
         head.position.copy(hp); head.quaternion.copy(hq);
         // keep the head and its frill off the walls, the lip and the folded boards (#7): the whole head
-        // gives way to the deepest press among the frill tips and the skull's edges
+        // gives way to the deepest press among the frill tips and the skull's edges; pressing the boards
+        // makes them give
+        let pressed = 0;
         for (let pass = 0; pass < 2; pass++) {
           head.updateMatrix();
           push.set(0, 0, 0);
-          for (let k = 0; k < probes.length; k++) {
-            const pr = probes[k];
+          for (let j = 0; j < probes.length; j++) {
+            const pr = probes[j];
             tmp.copy(pr.p);
-            if (pr.fin >= 0) tmp.applyMatrix4(finM[pr.fin]);
+            if (pr.fin >= 0) tmp.applyMatrix4(finM[pr.fin]).applyMatrix4(fins.matrix);
             tmp.applyMatrix4(head.matrix);
             tmp2.copy(tmp);
-            kit.keepOut(tmp, pr.r, s.phase === 'present' ? 0.4 * live : 0);
+            kit.keepOut(tmp, pr.r, present ? 0.5 * k : 0);
             tmp.sub(tmp2);
             if (tmp.lengthSq() > push.lengthSq()) push.copy(tmp);
           }
           if (push.lengthSq() < 1e-12) break;
+          pressed = Math.max(pressed, push.length());
           hp.add(push); head.position.copy(hp);
         }
+        head.updateMatrix();
         attach.copy(attachLocal).applyQuaternion(hq).add(hp);
         back.set(0, -0.55, -1).normalize().applyQuaternion(hq);
 
-        // live neck: a cubic from the root, up and out, into the back of the head
-        const reach = smooth(0.6, 2.0, t);
+        // live neck: a cubic from the root, up and out, into the back of the head. Its middle follows
+        // the head late, so the head leads and the thick of the neck catches up.
+        const reach = REACH(t - 0.12);
+        headPose(Math.max(0, t - 0.1), lagP, lagQ);
         b0.copy(base);
         b1.set(0, -0.3 + 0.1 * reach, lerp(-0.9, 0.0, reach));
+        b1.x += 0.03 * (MO.heave(t < HOLD ? t : Math.max(HOLD, t - (CUT - HOLD)), 3, 1.7) - 0.5) + 0.05 * sw * Math.sin(TWO_PI * (t - 2.4) / 1.9 - 1.3);
         b3.copy(attachLocal).applyQuaternion(hqLive).add(hpLive);
-        down.set(0, -0.55, -1).normalize().applyQuaternion(hqLive);
-        b2.copy(b3).addScaledVector(down, 0.3).add(tmp.set(0, -0.3 * reach, 0));
+        down.set(0, -0.55, -1).normalize().applyQuaternion(lagQ);
+        b2.copy(attachLocal).applyQuaternion(lagQ).add(lagP).addScaledVector(down, 0.3).add(tmp.set(0, -0.3 * reach, 0));
+        b2.x += 0.04 * sw * Math.sin(TWO_PI * (t - 2.4) / 1.9 - 0.7);
         for (let i = 0; i < CTRL; i++) {
           const u = i / (CTRL - 1);
           bez(b0, b1, b2, b3, u, ctrlLive[i]);
           const fu = u * (STATIC_PTS.length - 1), k0 = Math.floor(fu), k1 = Math.min(STATIC_PTS.length - 1, k0 + 1), ff = fu - k0;
           ctrlStatic[i].set(lerp(STATIC_PTS[k0][0], STATIC_PTS[k1][0], ff), lerp(STATIC_PTS[k0][1], STATIC_PTS[k1][1], ff), lerp(STATIC_PTS[k0][2], STATIC_PTS[k1][2], ff));
-          ctrl[i].lerpVectors(ctrlStatic[i], ctrlLive[i], live);
+          ctrl[i].lerpVectors(ctrlStatic[i], ctrlLive[i], k);
         }
         // the last two points always meet the head where it is
         ctrl[CTRL - 1].copy(attach);
         ctrl[CTRL - 2].copy(attach).addScaledVector(back, 0.14);
-        for (let i = 0; i < CTRL; i++) kit.keepOut(ctrl[i], neckR(i / (CTRL - 1)) + 0.012);
+        for (let i = 0; i < CTRL; i++) kit.keepOut(ctrl[i], neckR(i / (CTRL - 1)) + 0.012, present ? 0.4 * k : 0);
         neck.setPoints(ctrl);
+        // the neck pays out of the shaft behind: its root drags on the shaft's mouth while it does
+        if (present && kit.interior && t > 0.34 && t < HOLD) kit.interior.touch(ctrl[1], 0.3 * k, neckR(1 / (CTRL - 1)));
 
-        // spine ridges, leaning back towards the root
+        // spine ridges, leaning back towards the root, rising one after another on the way out
         for (let i = 0; i < RIDGES; i++) {
           const u = 0.06 + (i / (RIDGES - 1)) * 0.84;
           const fr = neck.frameAt(u);
@@ -262,7 +341,7 @@ export default {
           by.copy(dorsal).addScaledVector(fr.t, -0.55).normalize();
           bz.copy(fr.t); bx.crossVectors(by, bz).normalize(); bz.crossVectors(bx, by);
           m4.makeBasis(bx, by, bz);
-          const grow = lerp(0.55, smooth(0.3 + u * 0.8, 0.9 + u * 1.0, t), live);
+          const grow = lerp(0.55, smooth(0.3 + u * 0.7, 0.8 + u * 0.95, t), k);
           const h = (0.075 - 0.035 * u) * grow;
           m4.scale(sc.set(fr.r * 0.16, h, fr.r * 0.55));
           tmp.copy(fr.p).addScaledVector(dorsal, fr.r * 0.82);
@@ -271,21 +350,32 @@ export default {
         }
         ridges.instanceMatrix.needsUpdate = true;
 
+        // where the eyes look: live, the pointer (or the viewer), held still through the stop; static,
+        // the woken stare, out in front of the bowed head
+        const still = t >= HOLD && t < CUT;
+        tgt.copy(present ? pointerAt(s, t, still) : viewer);
+        tgtW.set(hpStatic.x + wk.yaw * 2.2, hpStatic.y + wk.pitch * 2.2 + 0.3, hpStatic.z + 2);
+        tgt.lerpVectors(tgtW, tgt, k);
+        const lookAmt = lerp(clamp01(wk.wake / 0.35), 1, k);
+        const jit = present && !still ? 1 : 0;
 
-        // eyes on the head: open from the first frame, on the viewer, never blinking; narrowed
+        // eyes on the head: open as the door opens, on the pointer, never blinking but once
         qi.copy(hq).invert();
+        const blink = present ? 1 - MO.snap(t, BLINK, 0.05, 2) + MO.snap(t, BLINK + 0.12, 0.05, 2) : 1;
         for (let i = 0; i < headEyes.length; i++) {
           const e = headEyes[i];
           tmp.copy(e.pos).applyQuaternion(hq).add(hp);
           q.copy(hq).multiply(e.base);
-          tmp2.subVectors(viewer, tmp).applyQuaternion(qi).applyQuaternion(e.baseInv);
-          const vy = Math.atan2(tmp2.x, tmp2.z), vp = -Math.atan2(tmp2.y, Math.hypot(tmp2.x, tmp2.z));
-          eLook.set(Math.max(-0.7, Math.min(0.7, vp)) * live, Math.max(-0.8, Math.min(0.8, vy)) * live, 0, 'YXZ'); qLook.setFromEuler(eLook);
-          const open = lerp(i === 0 ? 0.22 : 0, smooth(e.delay, e.delay + 0.35, t) * 0.62, live);
-          eyes.set(i, tmp, q, e.r * lerp(0.92, 1, live), qLook, open);
+          tmp2.subVectors(tgt, tmp).applyQuaternion(qi).applyQuaternion(e.baseInv);
+          const vy = Math.atan2(tmp2.x, tmp2.z) + jit * 0.03 * MO.fixate(t, i * 2), vp = -Math.atan2(tmp2.y, Math.hypot(tmp2.x, tmp2.z)) + jit * 0.03 * MO.fixate(t, i * 2 + 1);
+          eLook.set(Math.max(-0.7, Math.min(0.7, vp)) * lookAmt, Math.max(-0.8, Math.min(0.8, vy)) * lookAmt, 0, 'YXZ'); qLook.setFromEuler(eLook);
+          const rest = (i === 0 ? 0.22 + 0.3 * wk.wake : 0.14 * wk.wake * (0.5 + MO.hash(i, 6)));
+          const bl = i % 2 ? Math.min(1, blink + MO.snap(t, BLINK + 0.08, 0.04, 2)) : blink;
+          const opened = MO.steps((t - e.delay * 0.5) / 0.2, 3) * 0.62 * bl;
+          eyes.set(i, tmp, q, e.r * lerp(0.92, 1, k), qLook, lerp(rest, opened, k));
         }
 
-        // eyes along the neck, half sunk in its sides: shut until the beat, then open and on the viewer
+        // eyes along the neck, half sunk in its sides: shut until the beat, then open and on the pointer
         const beat = t >= CUT + 0.04 ? 1 : 0;
         for (let i = 0; i < neckEyes.length; i++) {
           const e = neckEyes[i];
@@ -297,25 +387,44 @@ export default {
           bx.crossVectors(by, bz);
           m4.makeBasis(bx, by, bz); q.setFromRotationMatrix(m4);
           tmp2.copy(fr.p).addScaledVector(side, fr.r * 0.72);
-          // look at the viewer from the eye's own frame
           qi.copy(q).invert();
-          bx.subVectors(viewer, tmp2).applyQuaternion(qi);
+          bx.subVectors(tgt, tmp2).applyQuaternion(qi);
           const vy = Math.atan2(bx.x, bx.z), vp = -Math.atan2(bx.y, Math.hypot(bx.x, bx.z));
-          eLook.set(Math.max(-0.7, Math.min(0.7, vp)) * live, Math.max(-0.8, Math.min(0.8, vy)) * live, 0, 'YXZ'); qLook.setFromEuler(eLook);
-          eyes.set(headEyes.length + i, tmp2, q, e.r * lerp(0.75, 1, live), qLook, beat * live * 0.62);
+          eLook.set(Math.max(-0.7, Math.min(0.7, vp)) * k, Math.max(-0.8, Math.min(0.8, vy)) * k, 0, 'YXZ'); qLook.setFromEuler(eLook);
+          eyes.set(headEyes.length + i, tmp2, q, e.r * lerp(0.75, 1, k), qLook, beat * k * 0.62);
         }
         eyes.commit();
 
-        // sound: the slow rise creaks, the beat snaps, the neck's eyes open wet, it settles with a creak
-        const cueing = s.phase === 'present';
-        const passed = (at) => cueing && prevT >= 0 && prevT < at && t >= at;
-        if (passed(0.6)) kit.cue('creak', { p: head.position, strength: 0.35, bulk: 0.8 });
-        if (passed(CUT)) kit.cue('snap', { p: head.position, strength: 0.85, bulk: 0.35 });
-        if (passed(CUT + 0.04)) kit.cue('wet', { p: neck.frameAt(0.5).p, strength: 0.45, bulk: 0.2 });
-        if (passed(3.3)) kit.cue('creak', { p: head.position, strength: 0.3, bulk: 0.7 });
-        if (cueing && t > 1.0 && t < 1.9) kit.cue('scrape', { p: neck.frameAt(0.1).p, strength: 0.18, bulk: 0.9 });
-        prevT = cueing ? t : -1;
+        // sound: the lift, the frill on the boards, the stop, the beat (where it finds its voice), the
+        // jolt on the way down, the blink and the lunge
+        if (present) {
+          const hpos = head.position;
+          if (passed(0.3)) say(t, 'snap', { p: hpos, strength: 0.4, bulk: 0.35 });
+          if (passed(0.34)) say(t, 'tick', { p: hpos, strength: 0.25, bulk: 0.1 });
+          if (passed(0.42)) say(t, 'tick', { p: hpos, strength: 0.3, bulk: 0.15 });
+          if (pressed > 0.002 && !scraped && t < 1.4) { scraped = true; say(t, 'creak', { p: hpos, strength: 0.4, bulk: 0.6 }); }
+          if (passed(1.0)) say(t, 'creak', { p: neck.frameAt(0.3).p, strength: 0.3, bulk: 0.8 });
+          if (passed(1.5)) say(t, 'tick', { p: hpos, strength: 0.2, bulk: 0.15 });
+          if (passed(HOLD)) say(t, 'tick', { p: hpos, strength: 0.3, bulk: 0.2 });
+          if (passed(CUT)) say(t, 'snap', { p: hpos, strength: 0.9, bulk: 0.35 });
+          if (passed(CUT + 0.04)) say(t, 'wet', { p: neck.frameAt(0.5).p, strength: 0.5, bulk: 0.2 });
+          if (passed(CUT + 0.1)) say(t, 'tick', { p: hpos, strength: 0.35, bulk: 0.15 });
+          if (passed(2.7)) say(t, 'creak', { p: neck.frameAt(0.4).p, strength: 0.3, bulk: 0.8 });
+          if (passed(3.05)) say(t, 'snap', { p: hpos, strength: 0.4, bulk: 0.3 });
+          if (passed(3.5)) say(t, 'creak', { p: neck.frameAt(0.6).p, strength: 0.25, bulk: 0.7 });
+          if (passed(BLINK)) say(t, 'wet', { p: hpos, strength: 0.3, bulk: 0.1 });
+          if (passed(4.4)) say(t, 'thud', { p: hpos, strength: 0.4, bulk: 0.5 });
+        }
+        prevT = present ? t : -1;
+      },
+      look(s) {
+        const g = aim.update(Math.max(-1, Math.min(1, s.pointer.x)), Math.max(-0.8, Math.min(0.8, s.pointer.y)), s);
+        woke.on = true; woke.wake = s.wake; woke.yaw = g.yaw; woke.pitch = g.pitch;
+        held.wake = s.wake; held.yaw = g.yaw; held.pitch = g.pitch;
+        try { self.update({ phase: 'static', settle: 1, t: 0 }); } finally { woke.on = false; }
       },
     };
+    self.update({ phase: 'static', settle: 1, t: 0 });
+    return self;
   },
 };
