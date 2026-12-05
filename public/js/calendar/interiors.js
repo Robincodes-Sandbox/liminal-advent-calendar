@@ -834,7 +834,7 @@ export const INTERIORS = {
   4: { kind: 'beyond', space: ['corridor', {}] },
   5: { kind: 'dressed', surface: ['planks', { woodHex: '#4A3F33', seed: 5 }], props: [] },
   6: { kind: 'dressed', surface: ['paint', { lowHex: '#1E1F25', highHex: '#2E2F36', stripeHex: '#3A1E1A', seed: 6 }], props: [] },
-  7: { kind: 'dressed', surface: ['paint', { lowHex: '#5A4A3C', highHex: '#B2AA93', seed: 7 }], props: [] },
+  7: { kind: 'dressed', surface: ['paint', { lowHex: '#2C2723', highHex: '#5E584C', stripeHex: '#3B2420', seed: 7 }], props: [['chair', { x: 0.03, z: 0.6, size: 0.4, turn: -0.12 }], ['picture', { x: -0.22, y: 0.12, tilt: -0.09 }]] },
   8: { kind: 'beyond', space: ['cavern', {}] },
   9: { kind: 'dressed', surface: ['planks', { woodHex: '#3F3830', seed: 9, board: 0.14 }], props: [['ring', { x: -0.2, z: 0.9 }]] },
   10: { kind: 'plain', spec: 'open sea' },
