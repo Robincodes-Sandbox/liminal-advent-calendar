@@ -5,6 +5,7 @@
       "prompt": "a short dry scrape of a corroded iron edge dragged slowly across rusted steel plate, close microphone, dry, no reverb, no music",
       "use": "scrape cue and rust emits: a part dragged on corroded metal",
       "loop": false,
+      "lazy": false,
       "request": {
         "duration_seconds": 2,
         "prompt_influence": 0.6,
@@ -20,7 +21,7 @@
           "raw": "tools/audio/raw/rust-scrape-1.mp3",
           "rawSha256": "0412fa9d488e38cb5532c5e21855ba08258ad90c8da8d6529a515c1d7f5523de",
           "bytes": {
-            "webm": 5935,
+            "webm": 12648,
             "mp3": 14489
           }
         },
@@ -30,7 +31,7 @@
           "raw": "tools/audio/raw/rust-scrape-2.mp3",
           "rawSha256": "5a798bdb24fbd87f07bb34d7e7a1a98e8022ba451e2b7e38c7d6d0fb5668f3bf",
           "bytes": {
-            "webm": 5806,
+            "webm": 11917,
             "mp3": 13941
           }
         },
@@ -40,7 +41,7 @@
           "raw": "tools/audio/raw/rust-scrape-3.mp3",
           "rawSha256": "104a2a324f4e004ad010f8f28587c8f1a60e53a693adaca024d3718e372874f6",
           "bytes": {
-            "webm": 5845,
+            "webm": 12676,
             "mp3": 14307
           }
         }
@@ -50,6 +51,7 @@
       "prompt": "slow hesitant scratching of hard nails on the back of a thick old wooden board, muffled through the wood, close, dry, quiet, no voice",
       "use": "scrape cue on wood: something scratching the back of a board",
       "loop": false,
+      "lazy": false,
       "request": {
         "duration_seconds": 1.5,
         "prompt_influence": 0.6,
@@ -65,7 +67,7 @@
           "raw": "tools/audio/raw/scratch-1.mp3",
           "rawSha256": "250c10eaa9f02cb5e97cabd15527d830cc693597225688e05d1806ffda16e7b4",
           "bytes": {
-            "webm": 2470,
+            "webm": 3985,
             "mp3": 4981
           }
         },
@@ -75,7 +77,7 @@
           "raw": "tools/audio/raw/scratch-2.mp3",
           "rawSha256": "b05268e9f5c261d813ae9498a5610c71c76865946f519c68a7412d126b6ede06",
           "bytes": {
-            "webm": 4241,
+            "webm": 7077,
             "mp3": 9552
           }
         },
@@ -85,7 +87,7 @@
           "raw": "tools/audio/raw/scratch-3.mp3",
           "rawSha256": "6f1d22a2fbed2603b38f2b516393d8f299e52dfba0c610e9d0c1a927f270d538",
           "bytes": {
-            "webm": 4231,
+            "webm": 6739,
             "mp3": 9735
           }
         }
@@ -95,6 +97,7 @@
       "prompt": "one tiny dry tick of a small bone or hard shell tapping old wood, very short, close microphone, single hit",
       "use": "tick cue: a small hard part jumping",
       "loop": false,
+      "lazy": false,
       "request": {
         "duration_seconds": 0.6,
         "prompt_influence": 0.7,
@@ -110,7 +113,7 @@
           "raw": "tools/audio/raw/tick-2.mp3",
           "rawSha256": "5f2b82e9f5fe581cd8d02a802dc2935d11eeaf43446de2732b6aac919aa47410",
           "bytes": {
-            "webm": 3246,
+            "webm": 1668,
             "mp3": 2238
           }
         },
@@ -120,7 +123,7 @@
           "raw": "tools/audio/raw/tick-3.mp3",
           "rawSha256": "08e4e62076bd74cc78bfed8df129b9d4456a2dd790dcc5ab02da0d518b02f526",
           "bytes": {
-            "webm": 1363,
+            "webm": 1655,
             "mp3": 2238
           }
         }
@@ -130,6 +133,7 @@
       "prompt": "three separate small wet organic clicks, like a tongue or a mouth parting slowly, close microphone, dry, quiet room, no voice",
       "use": "wet cue: a mouth, a membrane, a sucker letting go",
       "loop": false,
+      "lazy": false,
       "request": {
         "duration_seconds": 1,
         "prompt_influence": 0.6,
@@ -145,7 +149,7 @@
           "raw": "tools/audio/raw/wet-click-1.mp3",
           "rawSha256": "3478c285e8e40c8ac2cccd74c52fac3a6c459b9a80baa3a557718a8933e6b82e",
           "bytes": {
-            "webm": 2326,
+            "webm": 3414,
             "mp3": 4615
           }
         },
@@ -155,7 +159,7 @@
           "raw": "tools/audio/raw/wet-click-2.mp3",
           "rawSha256": "643e5031dc5b3c9b16f7eee175566e6feda6783e17fd5dd8dc364702a9b1c3fe",
           "bytes": {
-            "webm": 2882,
+            "webm": 4477,
             "mp3": 6261
           }
         },
@@ -165,7 +169,7 @@
           "raw": "tools/audio/raw/wet-click-3.mp3",
           "rawSha256": "8811db5284c317d7bd152a7c50dc87fe5c8fc4f9134c1db4bbad1ee98e382faf",
           "bytes": {
-            "webm": 1818,
+            "webm": 2608,
             "mp3": 3335
           }
         }
@@ -175,6 +179,7 @@
       "prompt": "a single dull heavy knock on a thick old wooden board from the other side, muffled, low, one hit only",
       "use": "knock and give moves: a knock from inside the box",
       "loop": false,
+      "lazy": false,
       "request": {
         "duration_seconds": 1,
         "prompt_influence": 0.6,
@@ -190,7 +195,7 @@
           "raw": "tools/audio/raw/knock-1.mp3",
           "rawSha256": "a3da9bcb99df9e0817a6cb9c2f0b56ab0945a02424f544de977fcc86f2142d6b",
           "bytes": {
-            "webm": 3481,
+            "webm": 4657,
             "mp3": 7541
           }
         },
@@ -200,7 +205,7 @@
           "raw": "tools/audio/raw/knock-2.mp3",
           "rawSha256": "41ae1ce70623d386a7e83924a2ac72283848f0b31db68fb5a7d305fb33639420",
           "bytes": {
-            "webm": 3489,
+            "webm": 5193,
             "mp3": 7541
           }
         },
@@ -210,7 +215,7 @@
           "raw": "tools/audio/raw/knock-3.mp3",
           "rawSha256": "b4dc364bbf4dfd4ed9c5c20212e363ed73896187ee27222113db9829ac01f6f3",
           "bytes": {
-            "webm": 2088,
+            "webm": 2684,
             "mp3": 3884
           }
         }
@@ -220,6 +225,7 @@
       "prompt": "a single soft deep low thud of a heavy body settling against the inside of a wooden cabinet, muffled, bass, one hit only, no reverb",
       "use": "thud cue and push: something heavy settling behind wood",
       "loop": false,
+      "lazy": false,
       "request": {
         "duration_seconds": 1,
         "prompt_influence": 0.6,
@@ -235,7 +241,7 @@
           "raw": "tools/audio/raw/thud-1.mp3",
           "rawSha256": "d1b81ca2809d4678d32b5e6df47b7862332767ca862a3aa6f62b033cb6b831e3",
           "bytes": {
-            "webm": 3456,
+            "webm": 5093,
             "mp3": 7541
           }
         },
@@ -245,7 +251,7 @@
           "raw": "tools/audio/raw/thud-2.mp3",
           "rawSha256": "679f9d4269bc61ae54ce0d0205478eeb48976e92e454535eaabf7dad7e757f1b",
           "bytes": {
-            "webm": 3236,
+            "webm": 4773,
             "mp3": 6809
           }
         }
@@ -255,6 +261,7 @@
       "prompt": "an old small iron latch clacking open once, dry metallic clack, close, one sound only",
       "use": "lift move: an iron latch springing",
       "loop": false,
+      "lazy": false,
       "request": {
         "duration_seconds": 1,
         "prompt_influence": 0.6,
@@ -270,7 +277,7 @@
           "raw": "tools/audio/raw/latch-1.mp3",
           "rawSha256": "4db3a655f3f66f64ac0f50f61a966ea7e52752de9bbb4a9415ee50e7a2bcee02",
           "bytes": {
-            "webm": 2452,
+            "webm": 3892,
             "mp3": 4798
           }
         },
@@ -280,7 +287,7 @@
           "raw": "tools/audio/raw/latch-2.mp3",
           "rawSha256": "14a3f417ec2a89574fb0e878482467ade5fb6b6fbbfc7796909233fdc080b88b",
           "bytes": {
-            "webm": 1430,
+            "webm": 2001,
             "mp3": 2421
           }
         }
@@ -290,6 +297,7 @@
       "prompt": "a slow low creak of an old thick wooden board pressed and bending, quiet, close, dry",
       "use": "creak cue and contact: an old board pressed",
       "loop": false,
+      "lazy": false,
       "request": {
         "duration_seconds": 2,
         "prompt_influence": 0.6,
@@ -305,7 +313,7 @@
           "raw": "tools/audio/raw/creak-1.mp3",
           "rawSha256": "2cc1b57770255ceb27e165cc9a54bfdf9e0443eb25ec863b7f45e92567489633",
           "bytes": {
-            "webm": 5745,
+            "webm": 11214,
             "mp3": 13941
           }
         },
@@ -315,7 +323,7 @@
           "raw": "tools/audio/raw/creak-2.mp3",
           "rawSha256": "aae2f09592742b83ac69d0b6219f223de4e1faea8e97da24fce1c10d7d839e3e",
           "bytes": {
-            "webm": 5768,
+            "webm": 10655,
             "mp3": 13758
           }
         },
@@ -325,7 +333,7 @@
           "raw": "tools/audio/raw/creak-3.mp3",
           "rawSha256": "8b845e5b80ffd005161fc0e5ab0ad5278a473ee81ff23c99c2c9c65749a8a82d",
           "bytes": {
-            "webm": 5317,
+            "webm": 11229,
             "mp3": 12661
           }
         }
@@ -335,6 +343,7 @@
       "prompt": "a soft close dull press of a fingertip on a painted wooden cabinet door, faint wood flex, very quiet, short, dry",
       "use": "contact: a fingertip pressing a painted wooden door, the wood taking the weight",
       "loop": false,
+      "lazy": false,
       "request": {
         "duration_seconds": 0.8,
         "prompt_influence": 0.6,
@@ -350,7 +359,7 @@
           "raw": "tools/audio/raw/press-2.mp3",
           "rawSha256": "5c10e3591ba5b5818fa905674343781dd528b7bcb0482e96da630790fbb1f2d3",
           "bytes": {
-            "webm": 1649,
+            "webm": 2268,
             "mp3": 2969
           }
         },
@@ -360,7 +369,7 @@
           "raw": "tools/audio/raw/press-3.mp3",
           "rawSha256": "e63ded0f4e169a7714a9ffef9ec777d7b25a3b9d2d77f087cb7ba799ebecf7c5",
           "bytes": {
-            "webm": 1974,
+            "webm": 2725,
             "mp3": 3518
           }
         }
@@ -370,6 +379,7 @@
       "prompt": "a small trickle of rust flakes and grit falling onto a steel floor, close, dry, short",
       "use": "rust and paint emits: flakes and grit falling on metal",
       "loop": false,
+      "lazy": false,
       "request": {
         "duration_seconds": 1.5,
         "prompt_influence": 0.6,
@@ -385,7 +395,7 @@
           "raw": "tools/audio/raw/grit-1.mp3",
           "rawSha256": "2baf940675681a35b9fd108d6bc15b91d8aa525428a81a974d60c9692110992f",
           "bytes": {
-            "webm": 4664,
+            "webm": 7838,
             "mp3": 10832
           }
         },
@@ -395,7 +405,7 @@
           "raw": "tools/audio/raw/grit-2.mp3",
           "rawSha256": "aac62422b98cb11d71427d39dde1cdab058e192ffc33fb9a8c79f442147e1526",
           "bytes": {
-            "webm": 3741,
+            "webm": 6957,
             "mp3": 8455
           }
         }
@@ -405,6 +415,7 @@
       "prompt": "a few slow single water drips falling into a shallow metal tray in a small dark space, sparse, close",
       "use": "drip emits: water from the seams",
       "loop": false,
+      "lazy": false,
       "request": {
         "duration_seconds": 2,
         "prompt_influence": 0.6,
@@ -420,7 +431,7 @@
           "raw": "tools/audio/raw/drip-1.mp3",
           "rawSha256": "3809fefea7defbcce105cc9e7e075b59871f938b0111a002d41847eedf05100a",
           "bytes": {
-            "webm": 4339,
+            "webm": 7397,
             "mp3": 10284
           }
         },
@@ -430,7 +441,7 @@
           "raw": "tools/audio/raw/drip-2.mp3",
           "rawSha256": "2f33965be27cb476b7c35f47280e841ade8c9d041d3bd682f3e51057fe5df4bb",
           "bytes": {
-            "webm": 3077,
+            "webm": 5450,
             "mp3": 6809
           }
         }
@@ -440,6 +451,7 @@
       "prompt": "deep low groan of a huge rusted steel shipping container hull slowly flexing under pressure at sea, distant, metallic, ominous, no music",
       "use": "lurch, jerk and the lightning swell: the hull flexing",
       "loop": false,
+      "lazy": false,
       "request": {
         "duration_seconds": 5,
         "prompt_influence": 0.5,
@@ -455,7 +467,7 @@
           "raw": "tools/audio/raw/hull-groan-1.mp3",
           "rawSha256": "766e39a8ffb5c388ad4f1fe7f4ff68d18e9e99950d0e2ee791590f42921118c9",
           "bytes": {
-            "webm": 12656,
+            "webm": 22870,
             "mp3": 33141
           }
         },
@@ -465,7 +477,7 @@
           "raw": "tools/audio/raw/hull-groan-2.mp3",
           "rawSha256": "8121db4e137389e10b46b4674c400aa8558f20ff8b3819dc8c9762fc791e8f7d",
           "bytes": {
-            "webm": 13279,
+            "webm": 24480,
             "mp3": 34787
           }
         },
@@ -475,7 +487,7 @@
           "raw": "tools/audio/raw/hull-groan-3.mp3",
           "rawSha256": "999c6a4b33505bd094f9a7fcf075fc37fcfbbf843ff25db767f10f14b3090d48",
           "bytes": {
-            "webm": 12677,
+            "webm": 24341,
             "mp3": 33324
           }
         }
@@ -485,6 +497,7 @@
       "prompt": "very distant low thunder rolling far out over the sea at night, deep sub rumble, no rain, no crack, no music",
       "use": "lightning in the cloud: a far rumble that arrives after the light",
       "loop": false,
+      "lazy": false,
       "request": {
         "duration_seconds": 7,
         "prompt_influence": 0.5,
@@ -500,7 +513,7 @@
           "raw": "tools/audio/raw/thunder-2.mp3",
           "rawSha256": "1f494369b712b64f6d88a4374db01c6a3458a73b76724d48d238c9cc53dbc777",
           "bytes": {
-            "webm": 18506,
+            "webm": 32499,
             "mp3": 49049
           }
         },
@@ -510,7 +523,7 @@
           "raw": "tools/audio/raw/thunder-3.mp3",
           "rawSha256": "87b7fb7e60d8df2c0dfe890e066912b0ce5b0319cab9b0b75cb9a84a59e1411a",
           "bytes": {
-            "webm": 18152,
+            "webm": 32187,
             "mp3": 48135
           }
         }
@@ -520,6 +533,7 @@
       "prompt": "a slow deep sub bass rumble swelling and fading, felt more than heard, like a large ship engine far below, no music, no melody",
       "use": "push, lurch and the beam: a felt low swell under everything",
       "loop": false,
+      "lazy": false,
       "request": {
         "duration_seconds": 4,
         "prompt_influence": 0.5,
@@ -535,7 +549,7 @@
           "raw": "tools/audio/raw/sub-rumble-1.mp3",
           "rawSha256": "24f80fbee62762b0081b7b5533aa54d595251b8cc22a6f4faea28e40b7009c82",
           "bytes": {
-            "webm": 10743,
+            "webm": 19406,
             "mp3": 27838
           }
         },
@@ -545,7 +559,7 @@
           "raw": "tools/audio/raw/sub-rumble-2.mp3",
           "rawSha256": "b8853d6cc2a2e9615f66a1093eb3a7e3b8da501de79ed5ba08b6d4f84f0690e2",
           "bytes": {
-            "webm": 11045,
+            "webm": 21227,
             "mp3": 28569
           }
         }
@@ -555,6 +569,7 @@
       "prompt": "low muffled sea swell slowly lapping against a steel hull at night heard from inside the hull, deep and dark, no seagulls, no wind, no music",
       "use": "bed layer: the sea heard through the hull, looped and crossfaded",
       "loop": true,
+      "lazy": false,
       "request": {
         "duration_seconds": 14,
         "prompt_influence": 0.4,
@@ -590,6 +605,7 @@
       "prompt": "dark low room tone of a large empty steel ship hold at night, faint distant metallic resonance and air movement, very low, still, no melody, no music, no voices",
       "use": "bed layer: the air of a closed steel hold, under the synthesised drone",
       "loop": true,
+      "lazy": false,
       "request": {
         "duration_seconds": 20,
         "prompt_influence": 0.4,
@@ -607,6 +623,998 @@
           "bytes": {
             "webm": 51728,
             "mp3": 120442
+          }
+        }
+      ]
+    },
+    "hinge-creak": {
+      "prompt": "a long slow creak of a heavy old wooden door swinging open on badly rusted iron hinges, groaning squealing rusty hinge, close, dry, no footsteps, no music",
+      "use": "door opening: the long rusty creak of the hinges as the boards fold",
+      "loop": false,
+      "lazy": false,
+      "request": {
+        "duration_seconds": 3,
+        "prompt_influence": 0.6,
+        "loop": false,
+        "model_id": "eleven_text_to_sound_v2"
+      },
+      "generated": 4,
+      "pick": "all four kept for variety: each a 2.5 to 2.8 s rusty groan with stick-slip judder (spectrogram); 1 bends in pitch and judders at the end, 2 is dense stick-slip throughout",
+      "variants": [
+        {
+          "i": 1,
+          "file": "hinge-creak-1",
+          "raw": "tools/audio/raw/hinge-creak-1.mp3",
+          "rawSha256": "09dc15090a991dbf9724846b9b0ecaec03f9685a9aace752f2bac41790ded376",
+          "bytes": {
+            "webm": 18655,
+            "mp3": 20889
+          }
+        },
+        {
+          "i": 2,
+          "file": "hinge-creak-2",
+          "raw": "tools/audio/raw/hinge-creak-2.mp3",
+          "rawSha256": "a34bc07039fe617c05bf30cda6fd2716215e09fb0c811e5239d58a048d15b9aa",
+          "bytes": {
+            "webm": 17155,
+            "mp3": 21438
+          }
+        },
+        {
+          "i": 3,
+          "file": "hinge-creak-3",
+          "raw": "tools/audio/raw/hinge-creak-3.mp3",
+          "rawSha256": "004000f630ff5dfbd4c782b6dd2a2e185763c27ce2af1d01ad995662f44136bf",
+          "bytes": {
+            "webm": 18407,
+            "mp3": 20707
+          }
+        },
+        {
+          "i": 4,
+          "file": "hinge-creak-4",
+          "raw": "tools/audio/raw/hinge-creak-4.mp3",
+          "rawSha256": "f3ae8b0b1235bb2cb52a030d37030ac6cbbbb23b46981006d8112671f9a908c1",
+          "bytes": {
+            "webm": 16638,
+            "mp3": 20341
+          }
+        }
+      ]
+    },
+    "door-strain": {
+      "prompt": "the dry crack and strain of a swollen old wooden door forced open by one shove, wood fibres creaking under pressure, close, dry, one movement only",
+      "use": "door opening: the first shove, wood straining",
+      "loop": false,
+      "lazy": false,
+      "request": {
+        "duration_seconds": 1.2,
+        "prompt_influence": 0.6,
+        "loop": false,
+        "model_id": "eleven_text_to_sound_v2"
+      },
+      "generated": 3,
+      "pick": "1 and 3 attack in 9 and 117 ms; 2 starts 174 ms late",
+      "variants": [
+        {
+          "i": 1,
+          "file": "door-strain-1",
+          "raw": "tools/audio/raw/door-strain-1.mp3",
+          "rawSha256": "5669bf4644977a8000d9210693e5f7891242292afb09b259fce5068ea2f530f3",
+          "bytes": {
+            "webm": 4965,
+            "mp3": 7358
+          }
+        },
+        {
+          "i": 3,
+          "file": "door-strain-3",
+          "raw": "tools/audio/raw/door-strain-3.mp3",
+          "rawSha256": "09e6c960b8e042623b777f2e5a695e32061ef6521cb5d10924fe6b075edd9378",
+          "bytes": {
+            "webm": 4838,
+            "mp3": 7175
+          }
+        }
+      ]
+    },
+    "door-thud": {
+      "prompt": "a heavy solid old wooden door swinging back and hitting a wooden wall, one deep dull thud and a short rattle of loose iron hinges, close, dry, no reverb, single impact",
+      "use": "door opening: the boards hitting the side and settling",
+      "loop": false,
+      "lazy": false,
+      "request": {
+        "duration_seconds": 1.5,
+        "prompt_influence": 0.6,
+        "loop": false,
+        "model_id": "eleven_text_to_sound_v2"
+      },
+      "generated": 4,
+      "pick": "centroids 41 to 62 Hz, attacks 10 to 45 ms; 1 is near silent (peak -12 dBFS, rms -33)",
+      "variants": [
+        {
+          "i": 2,
+          "file": "door-thud-2",
+          "raw": "tools/audio/raw/door-thud-2.mp3",
+          "rawSha256": "570ca8987da96f1ae9960ffa02089b0d1fb30565df2c0db93c9ceae982a342f6",
+          "bytes": {
+            "webm": 6348,
+            "mp3": 10832
+          }
+        },
+        {
+          "i": 3,
+          "file": "door-thud-3",
+          "raw": "tools/audio/raw/door-thud-3.mp3",
+          "rawSha256": "5f25e07cbc6ffda8a978dd1517344d4498923a4d5c5afeca87a99b34395ebc48",
+          "bytes": {
+            "webm": 6645,
+            "mp3": 10832
+          }
+        },
+        {
+          "i": 4,
+          "file": "door-thud-4",
+          "raw": "tools/audio/raw/door-thud-4.mp3",
+          "rawSha256": "6f2007c3de3e7417c42ca6d67df8766763dbf483ae610b6ae0f7f399ff36da0b",
+          "bytes": {
+            "webm": 6794,
+            "mp3": 10832
+          }
+        }
+      ]
+    },
+    "squelch": {
+      "prompt": "a single thick wet squelch of a heavy slimy mass shifting and slumping, viscous, gloopy, close, dry, no voice",
+      "use": "ooze profile: snap and thud of a heavy wet mass",
+      "loop": false,
+      "lazy": false,
+      "request": {
+        "duration_seconds": 1.2,
+        "prompt_influence": 0.6,
+        "loop": false,
+        "model_id": "eleven_text_to_sound_v2"
+      },
+      "generated": 3,
+      "pick": "3 is the quietest (peak -9 dBFS) and the slowest to attack",
+      "variants": [
+        {
+          "i": 1,
+          "file": "squelch-1",
+          "raw": "tools/audio/raw/squelch-1.mp3",
+          "rawSha256": "fb2cde772dff13e4ca467d72432a292c05dcc1986214fc705e6592d52691db58",
+          "bytes": {
+            "webm": 6382,
+            "mp3": 8821
+          }
+        },
+        {
+          "i": 2,
+          "file": "squelch-2",
+          "raw": "tools/audio/raw/squelch-2.mp3",
+          "rawSha256": "d5d8ac91070f3bcf4c01949064946928b713a0a0188a00b05cdb37ab04e6fac9",
+          "bytes": {
+            "webm": 5221,
+            "mp3": 6992
+          }
+        }
+      ]
+    },
+    "bubble": {
+      "prompt": "three slow thick bubbles rising and popping in a pot of dark viscous tar-like slime, gloopy, close, dry, quiet",
+      "use": "ooze profile: tick and wet, bubbles in the mass",
+      "loop": false,
+      "lazy": false,
+      "request": {
+        "duration_seconds": 2,
+        "prompt_influence": 0.6,
+        "loop": false,
+        "model_id": "eleven_text_to_sound_v2"
+      },
+      "generated": 3,
+      "pick": "2 has the most separate pops (sliced), 3 is sparser and lower; 1 attacks 1.4 s late",
+      "variants": [
+        {
+          "i": 2,
+          "file": "bubble-2",
+          "raw": "tools/audio/raw/bubble-2.mp3",
+          "rawSha256": "914db4f81f45e49fee1d936528cd958ec8e4c7284df56190ee032da10b73eee5",
+          "bytes": {
+            "webm": 10137,
+            "mp3": 14489
+          }
+        },
+        {
+          "i": 3,
+          "file": "bubble-3",
+          "raw": "tools/audio/raw/bubble-3.mp3",
+          "rawSha256": "b885d4bf0f33cc2a0b41ac735d049025afc04a7b870a43601a9e7369dc55dd30",
+          "bytes": {
+            "webm": 10579,
+            "mp3": 14307
+          }
+        }
+      ]
+    },
+    "flesh-slap": {
+      "prompt": "a single heavy wet slap of a thick rubbery octopus tentacle hitting old wood, meaty, close, dry, one hit only",
+      "use": "flesh profile: snap and thud of a tentacle",
+      "loop": false,
+      "lazy": false,
+      "request": {
+        "duration_seconds": 1,
+        "prompt_influence": 0.6,
+        "loop": false,
+        "model_id": "eleven_text_to_sound_v2"
+      },
+      "generated": 3,
+      "pick": "1 is near silent (peak -31 dBFS)",
+      "variants": [
+        {
+          "i": 2,
+          "file": "flesh-slap-2",
+          "raw": "tools/audio/raw/flesh-slap-2.mp3",
+          "rawSha256": "16bf1b7a80e87f6b5f7356ec0858f50a5731cf4b2fc94901b6f7d77ec67a156a",
+          "bytes": {
+            "webm": 4232,
+            "mp3": 6809
+          }
+        },
+        {
+          "i": 3,
+          "file": "flesh-slap-3",
+          "raw": "tools/audio/raw/flesh-slap-3.mp3",
+          "rawSha256": "d859a6be463c3f7b2c0bfa819a342deea8f77a4c4ae952c604d2a81c60a5109a",
+          "bytes": {
+            "webm": 3765,
+            "mp3": 5712
+          }
+        }
+      ]
+    },
+    "sucker": {
+      "prompt": "three small wet suction pops of octopus suckers letting go of a wooden board, sticky, close, dry, quiet",
+      "use": "flesh profile: tick and wet, suckers letting go",
+      "loop": false,
+      "lazy": false,
+      "request": {
+        "duration_seconds": 1.5,
+        "prompt_influence": 0.6,
+        "loop": false,
+        "model_id": "eleven_text_to_sound_v2"
+      },
+      "generated": 3,
+      "pick": "all three kept; played as slices",
+      "variants": [
+        {
+          "i": 1,
+          "file": "sucker-1",
+          "raw": "tools/audio/raw/sucker-1.mp3",
+          "rawSha256": "7fcde8b9f5ea11e70560e6d83e8c498bcccf4de4dc938fc11b3a96394bb2816b",
+          "bytes": {
+            "webm": 5648,
+            "mp3": 7724
+          }
+        },
+        {
+          "i": 2,
+          "file": "sucker-2",
+          "raw": "tools/audio/raw/sucker-2.mp3",
+          "rawSha256": "b19e277a950aa847ca66102cda5af834d8ab3e833113a975e0c996a29a9357c1",
+          "bytes": {
+            "webm": 7273,
+            "mp3": 9918
+          }
+        },
+        {
+          "i": 3,
+          "file": "sucker-3",
+          "raw": "tools/audio/raw/sucker-3.mp3",
+          "rawSha256": "2d6ca7b00b378b392113dcdcc43e4e52f2bd166b1027bd20022ad72ce79cea94",
+          "bytes": {
+            "webm": 7685,
+            "mp3": 9735
+          }
+        }
+      ]
+    },
+    "slither": {
+      "prompt": "slow wet slithering of a thick tentacle dragged across old wooden boards, sticky, continuous, close, dry",
+      "use": "flesh profile: scrape, a tentacle dragged on boards",
+      "loop": false,
+      "lazy": false,
+      "request": {
+        "duration_seconds": 3,
+        "prompt_influence": 0.6,
+        "loop": false,
+        "model_id": "eleven_text_to_sound_v2"
+      },
+      "generated": 2,
+      "pick": "both kept: 1 brighter (centroid 2266 Hz), 2 lower (1003 Hz)",
+      "variants": [
+        {
+          "i": 1,
+          "file": "slither-1",
+          "raw": "tools/audio/raw/slither-1.mp3",
+          "rawSha256": "8c52279fbcc45d5fdeb076bb97b4faee35ff99be8e22bc5223ec7c7059ec1875",
+          "bytes": {
+            "webm": 14318,
+            "mp3": 19975
+          }
+        },
+        {
+          "i": 2,
+          "file": "slither-2",
+          "raw": "tools/audio/raw/slither-2.mp3",
+          "rawSha256": "6adaaacabffd653b59cfa4f12ae78efc470dba80d250fedddb23f660a579e1d9",
+          "bytes": {
+            "webm": 13975,
+            "mp3": 17964
+          }
+        }
+      ]
+    },
+    "stalk": {
+      "prompt": "a thick green plant stalk bending and squeaking, fibrous fleshy stem creaks, a few short squeaks, close, dry, quiet",
+      "use": "stalk profile: creak and tick, green stems bending",
+      "loop": false,
+      "lazy": false,
+      "request": {
+        "duration_seconds": 1.5,
+        "prompt_influence": 0.6,
+        "loop": false,
+        "model_id": "eleven_text_to_sound_v2"
+      },
+      "generated": 3,
+      "pick": "2 is mostly silence (rms -49 dBFS)",
+      "variants": [
+        {
+          "i": 1,
+          "file": "stalk-1",
+          "raw": "tools/audio/raw/stalk-1.mp3",
+          "rawSha256": "bcbb6002b3412c80545c624b3cbbc3be0f9998a4dbe0e3f6234124afd11c2039",
+          "bytes": {
+            "webm": 9419,
+            "mp3": 9369
+          }
+        },
+        {
+          "i": 3,
+          "file": "stalk-3",
+          "raw": "tools/audio/raw/stalk-3.mp3",
+          "rawSha256": "15c86a1503db730623230f039a88d6e559751dfc915aca5acb17dab2bd6e58aa",
+          "bytes": {
+            "webm": 7184,
+            "mp3": 7724
+          }
+        }
+      ]
+    },
+    "stem-snap": {
+      "prompt": "one quick fibrous snap of a thick juicy green plant stem being flicked and bent, crisp vegetal, close, dry, one sound only",
+      "use": "stalk profile: snap, a stem flicking",
+      "loop": false,
+      "lazy": false,
+      "request": {
+        "duration_seconds": 0.8,
+        "prompt_influence": 0.6,
+        "loop": false,
+        "model_id": "eleven_text_to_sound_v2"
+      },
+      "generated": 3,
+      "pick": "2 is quieter and less sharp",
+      "variants": [
+        {
+          "i": 1,
+          "file": "stem-snap-1",
+          "raw": "tools/audio/raw/stem-snap-1.mp3",
+          "rawSha256": "a3fb661f90104dc47474446ba55ddb46d5a24669e8e1182152949ec2933a8115",
+          "bytes": {
+            "webm": 2651,
+            "mp3": 3335
+          }
+        },
+        {
+          "i": 3,
+          "file": "stem-snap-3",
+          "raw": "tools/audio/raw/stem-snap-3.mp3",
+          "rawSha256": "7779faa05d5910d0cf12a1f59c116a14dc5f44b45ed003d083ab59a818e72d24",
+          "bytes": {
+            "webm": 1531,
+            "mp3": 1872
+          }
+        }
+      ]
+    },
+    "panel-clack": {
+      "prompt": "a single dry clack of a small stiff hinged wooden panel snapping shut on a hollow box, close, dry, one hit only",
+      "use": "panel profile: tick and snap, hinged panels folding",
+      "loop": false,
+      "lazy": false,
+      "request": {
+        "duration_seconds": 1,
+        "prompt_influence": 0.6,
+        "loop": false,
+        "model_id": "eleven_text_to_sound_v2"
+      },
+      "generated": 3,
+      "pick": "2 attacks 318 ms late",
+      "variants": [
+        {
+          "i": 1,
+          "file": "panel-clack-1",
+          "raw": "tools/audio/raw/panel-clack-1.mp3",
+          "rawSha256": "940c3d4743bd43411b8f25d324a0dc1c15b91876d557e30a221548877cae460d",
+          "bytes": {
+            "webm": 1432,
+            "mp3": 958
+          }
+        },
+        {
+          "i": 3,
+          "file": "panel-clack-3",
+          "raw": "tools/audio/raw/panel-clack-3.mp3",
+          "rawSha256": "1d7d7febb8a35683103d2cd411860b7358fc6ebc476f1773f7db68eace8475f8",
+          "bytes": {
+            "webm": 1212,
+            "mp3": 1324
+          }
+        }
+      ]
+    },
+    "bone-click": {
+      "prompt": "hard bone ridges ratcheting round against each other, three slow dry bony clicks, close, dry, quiet",
+      "use": "bone profile: tick and snap, ridges of bone ratcheting",
+      "loop": false,
+      "lazy": false,
+      "request": {
+        "duration_seconds": 1.5,
+        "prompt_influence": 0.6,
+        "loop": false,
+        "model_id": "eleven_text_to_sound_v2"
+      },
+      "generated": 3,
+      "pick": "2 is near silent (peak -20 dBFS)",
+      "variants": [
+        {
+          "i": 1,
+          "file": "bone-click-1",
+          "raw": "tools/audio/raw/bone-click-1.mp3",
+          "rawSha256": "d26b97b443163ed85e5a8d19463f4a075be84d797ba6596b42e5f4f5717119f8",
+          "bytes": {
+            "webm": 6749,
+            "mp3": 8821
+          }
+        },
+        {
+          "i": 3,
+          "file": "bone-click-3",
+          "raw": "tools/audio/raw/bone-click-3.mp3",
+          "rawSha256": "1420aca45bdb4e7188e63cd84fb68632be7ee081fdf385b0083a80bfa55f9346",
+          "bytes": {
+            "webm": 7132,
+            "mp3": 7541
+          }
+        }
+      ]
+    },
+    "roar": {
+      "prompt": "a colossal monster roaring from very far away across a dark sea at night, extremely deep, slow, bass, distant and muffled by miles of air, no music, no voice",
+      "use": "bed: a giant thing roaring miles away, rare",
+      "loop": false,
+      "lazy": false,
+      "request": {
+        "duration_seconds": 8,
+        "prompt_influence": 0.5,
+        "loop": false,
+        "model_id": "eleven_text_to_sound_v2"
+      },
+      "generated": 4,
+      "pick": "all four: 96 to 100% of 1 and 3 under 200 Hz, 2 and 4 a little higher; each a 4.5 to 6 s swell",
+      "variants": [
+        {
+          "i": 1,
+          "file": "roar-1",
+          "raw": "tools/audio/raw/roar-1.mp3",
+          "rawSha256": "cc7ee12f2d643f5983c127e2368a86592694a7d6a771ceca0423d5b6cde38a54",
+          "bytes": {
+            "webm": 38706,
+            "mp3": 56547
+          }
+        },
+        {
+          "i": 2,
+          "file": "roar-2",
+          "raw": "tools/audio/raw/roar-2.mp3",
+          "rawSha256": "8bf249096e70af256acb07a33135f43188b61807954e6667a8891fdd80df8901",
+          "bytes": {
+            "webm": 39116,
+            "mp3": 56547
+          }
+        },
+        {
+          "i": 3,
+          "file": "roar-3",
+          "raw": "tools/audio/raw/roar-3.mp3",
+          "rawSha256": "f9a9fa67a170d7e351d6e8f4018479396ee6e76912a379eebe5e5b4d3e778092",
+          "bytes": {
+            "webm": 37273,
+            "mp3": 51427
+          }
+        },
+        {
+          "i": 4,
+          "file": "roar-4",
+          "raw": "tools/audio/raw/roar-4.mp3",
+          "rawSha256": "e9c670c6044989ad98478192aa6af4a3a521d5902cccacb87fe747a879ac898c",
+          "bytes": {
+            "webm": 36805,
+            "mp3": 53987
+          }
+        }
+      ]
+    },
+    "far-rumble": {
+      "prompt": "distant deep ominous rumbling rolling from far beyond the horizon at night, very low, no thunder crack, no rain, no music",
+      "use": "bed: distant rumbling with no lightning",
+      "loop": false,
+      "lazy": false,
+      "request": {
+        "duration_seconds": 8,
+        "prompt_influence": 0.5,
+        "loop": false,
+        "model_id": "eleven_text_to_sound_v2"
+      },
+      "generated": 2,
+      "pick": "both kept",
+      "variants": [
+        {
+          "i": 1,
+          "file": "far-rumble-1",
+          "raw": "tools/audio/raw/far-rumble-1.mp3",
+          "rawSha256": "940098b48f19418282018d4a69cfc397192901ca31e443ea326b0ad281f68bbb",
+          "bytes": {
+            "webm": 35189,
+            "mp3": 53438
+          }
+        },
+        {
+          "i": 2,
+          "file": "far-rumble-2",
+          "raw": "tools/audio/raw/far-rumble-2.mp3",
+          "rawSha256": "f70c0701016710b12e106eeb4f26e243ab4db1402ce97bc160642d986c96ee4e",
+          "bytes": {
+            "webm": 36541,
+            "mp3": 55084
+          }
+        }
+      ]
+    },
+    "drone-music": {
+      "prompt": "dark ambient drone music, slowly evolving low sustained cello and organ drone in E, deep and ominous, no melody, no rhythm, no percussion, very still",
+      "use": "bed layer: ambient drone music under the synthesised drone",
+      "loop": true,
+      "lazy": false,
+      "request": {
+        "duration_seconds": 22,
+        "prompt_influence": 0.45,
+        "loop": true,
+        "model_id": "eleven_text_to_sound_v2"
+      },
+      "generated": 3,
+      "pick": "1 sits on E (96% of its pitch energy on E, with B), the bed's key; 2 and 3 are on D#, a semitone under the bed",
+      "variants": [
+        {
+          "i": 1,
+          "file": "drone-music-1",
+          "raw": "tools/audio/raw/drone-music-1.mp3",
+          "rawSha256": "9cb3f1acf1eda23191b8fdb94f7389702c1bf21726d976cc41f07e64d64e9bf4",
+          "bytes": {
+            "webm": 69972,
+            "mp3": 132511
+          }
+        }
+      ]
+    },
+    "motif-strings": {
+      "prompt": "slow eerie detuned solo cello, microtonal sliding glissandi, sul ponticello bowing, dissonant, sparse, quiet, dark horror film score, no percussion",
+      "use": "motif while a door is open: day 1 the knot: detuned solo cello sliding",
+      "loop": true,
+      "lazy": true,
+      "request": {
+        "duration_seconds": 20,
+        "prompt_influence": 0.5,
+        "loop": true,
+        "model_id": "eleven_text_to_sound_v2"
+      },
+      "generated": 2,
+      "pick": "2 is near silent for its first 13 s, then loud; 1 has F# against F, sliding",
+      "variants": [
+        {
+          "i": 1,
+          "file": "motif-strings-1",
+          "raw": "tools/audio/raw/motif-strings-1.mp3",
+          "rawSha256": "8828c200f0ce60e6c655e0c0ab9be83fe411eac27d4ad38f91f0e20c398245cd",
+          "bytes": {
+            "webm": 48131,
+            "mp3": 100406
+          }
+        }
+      ]
+    },
+    "motif-organ": {
+      "prompt": "an old out-of-tune pump reed organ wheezing slow dissonant clusters that swell and sag, bellows breathing, dark, quiet, no melody, no percussion",
+      "use": "motif while a door is open: day 2 the bubbling mass: wheezing reed organ",
+      "loop": true,
+      "lazy": true,
+      "request": {
+        "duration_seconds": 20,
+        "prompt_influence": 0.5,
+        "loop": true,
+        "model_id": "eleven_text_to_sound_v2"
+      },
+      "generated": 2,
+      "pick": "1 is an F# and F cluster; 2 is a single F",
+      "variants": [
+        {
+          "i": 1,
+          "file": "motif-organ-1",
+          "raw": "tools/audio/raw/motif-organ-1.mp3",
+          "rawSha256": "ff6e38332977d10c1ad04ff3e3826e04d6290184bc4cee26de33190ffa10f7cb",
+          "bytes": {
+            "webm": 59482,
+            "mp3": 100406
+          }
+        }
+      ]
+    },
+    "motif-glass": {
+      "prompt": "bowed wine glasses and glass harmonica, slow high detuned tones beating against each other, eerie, sparse, quiet, dissonant, no melody, no percussion",
+      "use": "motif while a door is open: day 3 the bouquet: bowed glass",
+      "loop": true,
+      "lazy": true,
+      "request": {
+        "duration_seconds": 20,
+        "prompt_influence": 0.5,
+        "loop": true,
+        "model_id": "eleven_text_to_sound_v2"
+      },
+      "generated": 2,
+      "pick": "both kept and played together: 1 is a B, 2 an F, a tritone apart",
+      "variants": [
+        {
+          "i": 1,
+          "file": "motif-glass-1",
+          "raw": "tools/audio/raw/motif-glass-1.mp3",
+          "rawSha256": "dbb769f899c5f7d61682ce75285f989f160932b35b37f3eab3b8fd8e0be48930",
+          "bytes": {
+            "webm": 52908,
+            "mp3": 100406
+          }
+        },
+        {
+          "i": 2,
+          "file": "motif-glass-2",
+          "raw": "tools/audio/raw/motif-glass-2.mp3",
+          "rawSha256": "d8b62c8bd6a73454ac80c69c7ae98dd453d310dd72cac2da58d797391f258659",
+          "bytes": {
+            "webm": 56476,
+            "mp3": 100406
+          }
+        }
+      ]
+    },
+    "motif-piano": {
+      "prompt": "prepared piano with bolts and paper on the strings, sparse slow dissonant plucked and muted notes, angular, quiet, dark, long gaps, no melody",
+      "use": "motif while a door is open: day 4 the fold: prepared piano",
+      "loop": true,
+      "lazy": true,
+      "request": {
+        "duration_seconds": 20,
+        "prompt_influence": 0.5,
+        "loop": true,
+        "model_id": "eleven_text_to_sound_v2"
+      },
+      "generated": 2,
+      "pick": "both kept: single prepared-piano strikes ringing out, 1 has two strikes, 2 one lower",
+      "variants": [
+        {
+          "i": 1,
+          "file": "motif-piano-1",
+          "raw": "tools/audio/raw/motif-piano-1.mp3",
+          "rawSha256": "25ab46cf7776ebad4792af1677f0d7d58159298f1517dc0d39d235a444b25857",
+          "bytes": {
+            "webm": 40406,
+            "mp3": 100406
+          }
+        },
+        {
+          "i": 2,
+          "file": "motif-piano-2",
+          "raw": "tools/audio/raw/motif-piano-2.mp3",
+          "rawSha256": "77be668dd95cdd9506435cfb045a0d751f4ae53e0159f7564cd31badcb701afe",
+          "bytes": {
+            "webm": 37742,
+            "mp3": 100406
+          }
+        }
+      ]
+    },
+    "motif-metal": {
+      "prompt": "bowed metal, a bowed cymbal and bowed steel rods, slow shimmering dissonant metallic drones, eerie, quiet, no percussion, no melody",
+      "use": "motif while a door is open: day 5 the maw-flower: bowed metal",
+      "loop": true,
+      "lazy": true,
+      "request": {
+        "duration_seconds": 20,
+        "prompt_influence": 0.5,
+        "loop": true,
+        "model_id": "eleven_text_to_sound_v2"
+      },
+      "generated": 2,
+      "pick": "both kept: 1 a C# and G tritone, 2 on F; slow swells",
+      "variants": [
+        {
+          "i": 1,
+          "file": "motif-metal-1",
+          "raw": "tools/audio/raw/motif-metal-1.mp3",
+          "rawSha256": "5065f66594492f73fcb23f79235add8d3a6e0edbb0cb4b64802a3b5dd1c9d5a0",
+          "bytes": {
+            "webm": 46722,
+            "mp3": 100406
+          }
+        },
+        {
+          "i": 2,
+          "file": "motif-metal-2",
+          "raw": "tools/audio/raw/motif-metal-2.mp3",
+          "rawSha256": "20b060eac9bf20c1a5c7b76baa560e7a7ba054f48cd4bf6545508515f7a45738",
+          "bytes": {
+            "webm": 50776,
+            "mp3": 100406
+          }
+        }
+      ]
+    },
+    "motif-musicbox": {
+      "prompt": "a broken old music box slowly winding down, detuned warped tines, dissonant wrong notes, very sparse, quiet, dark, no melody",
+      "use": "motif while a door is open: shared: a music box winding down wrong",
+      "loop": true,
+      "lazy": true,
+      "request": {
+        "duration_seconds": 20,
+        "prompt_influence": 0.5,
+        "loop": true,
+        "model_id": "eleven_text_to_sound_v2"
+      },
+      "generated": 2,
+      "pick": "1 has 80 onsets in 20 s, too much tune; 2 wavers around E, F and D#, played at half speed",
+      "variants": [
+        {
+          "i": 2,
+          "file": "motif-musicbox-2",
+          "raw": "tools/audio/raw/motif-musicbox-2.mp3",
+          "rawSha256": "b9b3fb3016db3208f20afa14b8fd183da9733ea55beec4f069497a35e685d37e",
+          "bytes": {
+            "webm": 57785,
+            "mp3": 100406
+          }
+        }
+      ]
+    },
+    "motif-reeds": {
+      "prompt": "low bass clarinet and contrabassoon, slow dissonant sustained notes with breathy multiphonics, dark, quiet, no melody, no percussion",
+      "use": "motif while a door is open: shared: low reeds",
+      "loop": true,
+      "lazy": true,
+      "request": {
+        "duration_seconds": 20,
+        "prompt_influence": 0.5,
+        "loop": true,
+        "model_id": "eleven_text_to_sound_v2"
+      },
+      "generated": 2,
+      "pick": "1 sits on A with an F rub; 2 is almost all under 200 Hz and muddies the drone",
+      "variants": [
+        {
+          "i": 1,
+          "file": "motif-reeds-1",
+          "raw": "tools/audio/raw/motif-reeds-1.mp3",
+          "rawSha256": "2b6d5b09ed9278d880da6c8ed3dfd8d747a1eed0e33c52c864af29f69c56102f",
+          "bytes": {
+            "webm": 51135,
+            "mp3": 100406
+          }
+        }
+      ]
+    },
+    "gurgle": {
+      "prompt": "a wet monstrous gurgle from deep in a slimy throat, thick bubbling liquid, a creature gargling, close, dry studio, no music",
+      "use": "a horror's voice: wet throat gurgle (day 2's mass, days 1 and 5)",
+      "loop": false,
+      "lazy": false,
+      "request": {
+        "duration_seconds": 2,
+        "prompt_influence": 0.6,
+        "loop": false,
+        "model_id": "eleven_text_to_sound_v2"
+      },
+      "generated": 4,
+      "pick": "bubbling throat gurgles, continuous; 2 drops out for 0.3 s halfway (a gap in its spectrogram)",
+      "variants": [
+        {
+          "i": 1,
+          "file": "gurgle-1",
+          "raw": "tools/audio/raw/gurgle-1.mp3",
+          "rawSha256": "b97df16e1578d44e1b79c63fc6c9509a92304798df73fe19f94594a08d0a1f29",
+          "bytes": {
+            "webm": 15122,
+            "mp3": 14124
+          }
+        },
+        {
+          "i": 3,
+          "file": "gurgle-3",
+          "raw": "tools/audio/raw/gurgle-3.mp3",
+          "rawSha256": "a5ecbfaaddabf6c3bdd2aba6cde8a93dcd484aa261502438c630d55f10a24a4b",
+          "bytes": {
+            "webm": 11030,
+            "mp3": 14489
+          }
+        },
+        {
+          "i": 4,
+          "file": "gurgle-4",
+          "raw": "tools/audio/raw/gurgle-4.mp3",
+          "rawSha256": "d81a0fe688ac4b927b3f8352fe64f62c82472170273810fdb0568d70d3174b9c",
+          "bytes": {
+            "webm": 12287,
+            "mp3": 14489
+          }
+        }
+      ]
+    },
+    "eye-pop": {
+      "prompt": "a single wet squelchy pop, an eyeball popping out of a socket, slimy, gross, close, dry, no music",
+      "use": "a horror's voice: an eye popping out wet (day 3's eyes, eyes elsewhere)",
+      "loop": false,
+      "lazy": false,
+      "request": {
+        "duration_seconds": 0.6,
+        "prompt_influence": 0.5,
+        "loop": false,
+        "model_id": "eleven_text_to_sound_v2"
+      },
+      "generated": 4,
+      "pick": "4 one clear wet pop with a short ringing tail; 3 a cluster of small pops; 1 is near silent (peak -22 dBFS), 2 a sparse hiss",
+      "variants": [
+        {
+          "i": 3,
+          "file": "eye-pop-3",
+          "raw": "tools/audio/raw/eye-pop-3.mp3",
+          "rawSha256": "0b7bdd93f9db4ab7aacd57bcda57838ae4b9e55343258448d6d782696b006b68",
+          "bytes": {
+            "webm": 2440,
+            "mp3": 2969
+          }
+        },
+        {
+          "i": 4,
+          "file": "eye-pop-4",
+          "raw": "tools/audio/raw/eye-pop-4.mp3",
+          "rawSha256": "b936ddf4a4972269c47a04c918cc950ea49c4219841f6f2939a76847da143b13",
+          "bytes": {
+            "webm": 2442,
+            "mp3": 2969
+          }
+        }
+      ]
+    },
+    "shriek": {
+      "prompt": "a short inhuman creature shriek, thin, high, raspy, unsettling, like a monster in a horror film, dry, no music, no reverb",
+      "use": "a horror's voice: thin inhuman shriek, punctuation on a sharp move",
+      "loop": false,
+      "lazy": false,
+      "request": {
+        "duration_seconds": 1.6,
+        "prompt_influence": 0.5,
+        "loop": false,
+        "model_id": "eleven_text_to_sound_v2"
+      },
+      "generated": 4,
+      "pick": "tonal rasping shrieks gliding down at the end; 1 starts at 123 ms, 2 at 539; 3 and 4 start later still (717, 865 ms)",
+      "variants": [
+        {
+          "i": 1,
+          "file": "shriek-1",
+          "raw": "tools/audio/raw/shriek-1.mp3",
+          "rawSha256": "32ac486e2a13a8d96c0aa566a5231044ad02a61603d4411870da3071c26a0ca1",
+          "bytes": {
+            "webm": 8743,
+            "mp3": 11747
+          }
+        },
+        {
+          "i": 2,
+          "file": "shriek-2",
+          "raw": "tools/audio/raw/shriek-2.mp3",
+          "rawSha256": "5ecc006a9b467880ea3d70be0ee7cd509ee91230ca4fb69d253ee6074ab85fcc",
+          "bytes": {
+            "webm": 8814,
+            "mp3": 11747
+          }
+        }
+      ]
+    },
+    "wail": {
+      "prompt": "a deep guttural monstrous scream from a huge wet throat, inhuman, rattling, horror creature, dry, no music, no reverb",
+      "use": "a horror's voice: a deep guttural scream from a big throat (day 5's maw)",
+      "loop": false,
+      "lazy": false,
+      "request": {
+        "duration_seconds": 2.5,
+        "prompt_influence": 0.5,
+        "loop": false,
+        "model_id": "eleven_text_to_sound_v2"
+      },
+      "generated": 3,
+      "pick": "broad guttural roars, 1 and 3 start within 200 ms; 2 is late (536 ms) and stops early",
+      "variants": [
+        {
+          "i": 1,
+          "file": "wail-1",
+          "raw": "tools/audio/raw/wail-1.mp3",
+          "rawSha256": "b741fbf0776bf261ba03476520508376f91511429c0bfb5fb102e17b166aff64",
+          "bytes": {
+            "webm": 12741,
+            "mp3": 17781
+          }
+        },
+        {
+          "i": 3,
+          "file": "wail-3",
+          "raw": "tools/audio/raw/wail-3.mp3",
+          "rawSha256": "5ca4cbeea1084ee0521704b4bbc24322f4ad7797fc88d76f088f426c297f68c2",
+          "bytes": {
+            "webm": 12332,
+            "mp3": 17781
+          }
+        }
+      ]
+    },
+    "chitter": {
+      "prompt": "a wet insectile chitter, clicking mandibles and a rattling throat, a creature chattering, close, dry, no music",
+      "use": "a horror's voice: wet clicking chitter (insect-like days, the folding solid)",
+      "loop": false,
+      "lazy": false,
+      "request": {
+        "duration_seconds": 1.2,
+        "prompt_influence": 0.5,
+        "loop": false,
+        "model_id": "eleven_text_to_sound_v2"
+      },
+      "generated": 3,
+      "pick": "rattling clicks under 6 kHz; 3 is thin (centroid 7.5 kHz)",
+      "variants": [
+        {
+          "i": 1,
+          "file": "chitter-1",
+          "raw": "tools/audio/raw/chitter-1.mp3",
+          "rawSha256": "b88bdb4dc600e9f427dd5e71f2f092428bcf2aeee237d8642850ec0727305862",
+          "bytes": {
+            "webm": 7657,
+            "mp3": 7358
+          }
+        },
+        {
+          "i": 2,
+          "file": "chitter-2",
+          "raw": "tools/audio/raw/chitter-2.mp3",
+          "rawSha256": "241edc126e7d079f75374174b1d4b3567e4ad53bcb2fcc030d5073603bf1af42",
+          "bytes": {
+            "webm": 3618,
+            "mp3": 4798
           }
         }
       ]

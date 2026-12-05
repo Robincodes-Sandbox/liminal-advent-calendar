@@ -9,7 +9,7 @@ import { loadBank } from './assets.js';
 
 export async function renderTape(tape, { seconds, from = 0, sampleRate = 48000, seed = 7, only = null, mix = {} } = {}) {
   const ctx = new OfflineAudioContext(2, Math.ceil(seconds * sampleRate), sampleRate);
-  const bank = await loadBank(ctx, {});
+  const bank = await loadBank(ctx, {}, { lazy: true });
   const eng = makeEngine(ctx, { seed, bank, mix });
   let started = false;
   for (const [name, at, , ...args] of tape) {

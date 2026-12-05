@@ -54,7 +54,115 @@ function room(ctx, seconds, decay, rand) {
 /* ---- The engine ---- */
 
 // The bed's stage levels in dB; makeEngine({ mix }) overrides them (tools/audio/tape.mjs uses it to solo a part).
-export const MIX = { bed: -1.5, drone: -30, saw: -29, sea: -15, band: -14, hi: -44, layers: -11, fx: -4 };
+export const MIX = { bed: -5, drone: -30, saw: -29, sea: -15, band: -14, hi: -44, layers: -11, music: -21, far: -6, fx: -4, motif: -27 };
+
+/* ---- What each horror is made of: which recordings its cues and the sonifier's hits play ----
+ * A cue kind maps to one or more layers: [recording, level dB, rate low, rate high, options]. Options: slice
+ * (start on one of the recording's hits), len and fadeOut (cut it short), lp (a low-pass ceiling). Bulk and
+ * strength (docs/HORROR-CONTRACT.md, "Sound") still scale level and pitch on top. docs/SOUND.md has the reasons. */
+const S = { slice: true };
+export const MATERIALS = {
+  // old wood and small hard things on it: the default
+  wood: {
+    tick: [['tick', -9, 0.8, 1.0, { lp: 3500 }]],
+    snap: [['knock', -8, 1.0, 1.2, { lp: 2400 }], ['tick', -10, 0.7, 0.85, { lp: 3000 }]],
+    thud: [['thud', -4, 0.85, 1.0, { lp: 1500 }]],
+    wet: [['wet-click', -6, 0.85, 1.1, { ...S, len: 0.22 }]],
+    creak: [['creak', -12, 0.8, 0.95, { ...S, len: 0.5, fadeOut: 0.2, lp: 2200 }]],
+    scrape: 'scratch',
+  },
+  // tentacles and meat: slaps, suckers letting go, a wet drag
+  flesh: {
+    tick: [['sucker', -11, 0.9, 1.15, { ...S, len: 0.18, lp: 4500 }]],
+    snap: [['flesh-slap', -7, 0.85, 1.05, { lp: 3500 }], ['sucker', -16, 0.8, 1.0, { ...S, len: 0.2 }]],
+    thud: [['flesh-slap', -5, 0.6, 0.75, { lp: 1400 }], ['thud', -12, 0.8, 0.9, { lp: 900 }]],
+    wet: [['sucker', -8, 0.85, 1.05, { ...S, len: 0.25 }]],
+    creak: [['creak', -13, 0.7, 0.85, { ...S, len: 0.5, fadeOut: 0.2, lp: 1800 }]],
+    scrape: 'slither',
+  },
+  // a heavy wet mass: bubbles for the small moves, squelches for the big ones
+  ooze: {
+    tick: [['bubble', -10, 0.7, 1.0, { ...S, len: 0.3, lp: 3000 }]],
+    snap: [['squelch', -7, 0.8, 1.0, { len: 0.55, fadeOut: 0.2, lp: 3500 }]],
+    thud: [['squelch', -5, 0.55, 0.7, { len: 0.8, fadeOut: 0.3, lp: 1000 }], ['thud', -12, 0.75, 0.85, { lp: 700 }]],
+    wet: [['bubble', -8, 0.8, 1.1, { ...S, len: 0.35 }]],
+    creak: [['squelch', -12, 0.45, 0.55, { len: 0.8, fadeOut: 0.4, lp: 700 }]],
+    scrape: 'slither',
+  },
+  // green stalks and petals: stems flicking and squeaking, a soft fleshy stop
+  stalk: {
+    tick: [['stalk', -13, 1.0, 1.2, { ...S, len: 0.15, lp: 5000 }]],
+    snap: [['stem-snap', -8, 0.85, 1.05, { ...S, len: 0.3, lp: 5000 }], ['stalk', -18, 0.9, 1.0, { ...S, len: 0.2 }]],
+    thud: [['flesh-slap', -9, 0.65, 0.8, { lp: 1600 }], ['thud', -12, 0.85, 0.95, { lp: 1000 }]],
+    wet: [['wet-click', -6, 0.85, 1.1, { ...S, len: 0.22 }]],
+    creak: [['stalk', -10, 0.75, 0.95, { ...S, len: 0.6, fadeOut: 0.25 }]],
+    scrape: 'scratch',
+  },
+  // hinged panels and lids: dry clacks, a small rusty hinge
+  panel: {
+    tick: [['panel-clack', -11, 1.05, 1.3, { ...S, len: 0.2, lp: 4500 }]],
+    snap: [['panel-clack', -6, 0.75, 0.95, { ...S, len: 0.35, lp: 3500 }], ['knock', -15, 0.9, 1.1, { lp: 1800 }]],
+    thud: [['knock', -6, 0.75, 0.9, { lp: 1800 }], ['thud', -10, 0.85, 0.95, { lp: 1200 }]],
+    wet: [['wet-click', -7, 0.85, 1.1, { ...S, len: 0.22 }]],
+    creak: [['hinge-creak', -18, 0.7, 0.85, { from: 'any', len: 0.45, fadeOut: 0.2, lp: 3000, hp: 200 }]],
+    scrape: 'scratch',
+  },
+  // ridges of bone ratcheting, petals of meat round them
+  bone: {
+    tick: [['bone-click', -10, 0.8, 1.0, { ...S, len: 0.12, lp: 5000 }]],
+    snap: [['bone-click', -6, 0.62, 0.78, { ...S, len: 0.2, lp: 4000 }], ['flesh-slap', -16, 0.8, 0.95, { lp: 2500 }]],
+    thud: [['flesh-slap', -6, 0.58, 0.7, { lp: 1200 }], ['thud', -11, 0.8, 0.9, { lp: 900 }]],
+    wet: [['wet-click', -6, 0.8, 1.0, { ...S, len: 0.22 }]],
+    creak: [['creak', -12, 0.65, 0.8, { ...S, len: 0.5, fadeOut: 0.2, lp: 1800 }]],
+    scrape: 'scratch',
+  },
+  // iron: latches, rusty hinges, corroded plate
+  metal: {
+    tick: [['latch', -12, 1.0, 1.25, { lp: 3500 }]],
+    snap: [['latch', -7, 0.7, 0.85, { lp: 3000 }], ['knock', -14, 0.85, 1.0, { lp: 1600 }]],
+    thud: [['thud', -4, 0.75, 0.9, { lp: 1200 }]],
+    wet: [['wet-click', -7, 0.85, 1.1, { ...S, len: 0.22 }]],
+    creak: [['hinge-creak', -16, 0.6, 0.75, { from: 'any', len: 0.6, fadeOut: 0.25, lp: 2600, hp: 200 }]],
+    scrape: 'rust-scrape',
+  },
+};
+
+/* The horrors' own voices (Robin, 5 Dec: "make things shriek and scream and gurgle"): punctuation on a horror's
+ * sharpest moves, never a constant chatter. On a cue of a listed kind at `min` strength or more, one recording from
+ * `say` ([name, dB, rateLo, rateHi]) plays, then that horror is quiet for `rest` seconds. */
+export const VOICES = {
+  flesh: { on: ['snap', 'thud', 'wet'], min: 0.45, rest: [5, 10], say: [['gurgle', -9, 0.7, 0.9], ['shriek', -15, 0.55, 0.7]] },
+  ooze: { on: ['wet', 'thud', 'snap', 'creak'], min: 0.3, rest: [2.5, 6], say: [['gurgle', -7, 0.6, 0.85], ['gurgle', -9, 0.85, 1]] },
+  // eyes popping out on their stalks, and now and then a thin keen
+  stalk: { on: ['snap', 'wet', 'tick'], min: 0.35, rest: [1.2, 3], say: [['eye-pop', -7, 0.85, 1.15], ['eye-pop', -8, 0.7, 0.9], ['shriek', -17, 0.9, 1.05]] },
+  panel: { on: ['snap', 'creak'], min: 0.35, rest: [5, 10], say: [['chitter', -11, 0.7, 0.9], ['shriek', -15, 0.75, 0.9]] },
+  bone: { on: ['thud', 'snap'], min: 0.45, rest: [6, 12], say: [['wail', -9, 0.55, 0.72], ['gurgle', -12, 0.55, 0.7]] },
+  metal: { on: ['snap', 'thud'], min: 0.5, rest: [7, 14], say: [['shriek', -14, 0.45, 0.6], ['wail', -13, 0.75, 0.9]] },
+};
+// Days 1 to 5 were chosen from the horror files and the lab; the rest by their line in docs/HORRORS.md.
+export const DAY_MATERIAL = {
+  1: 'flesh', 2: 'ooze', 3: 'stalk', 4: 'panel', 5: 'bone', 6: 'panel', 7: 'bone', 8: 'flesh', 9: 'ooze', 10: 'ooze',
+  11: 'bone', 12: 'stalk', 13: 'metal', 14: 'flesh', 15: 'stalk', 16: 'bone', 17: 'metal', 18: 'bone', 19: 'ooze', 20: 'bone',
+  21: 'metal', 22: 'panel', 23: 'flesh', 24: 'flesh',
+};
+
+/* ---- A motif while a door is open: an instrument per entity, far back, never a tune ----
+ * Each is one or more recorded loops (public/audio/motif-*, loaded only when their door opens) played as drift
+ * loops at a fixed transposition (rate), so days that share an instrument sit in different keys. */
+export const MOTIFS = {
+  1: [['motif-strings', 0, 1]],                                // the eye: a detuned cello sliding, F# on F
+  2: [['motif-organ', 0, 0.94]],                               // the mass: a reed organ wheezing a cluster
+  3: [['motif-glass', 0, 1]],                                  // the bouquet: bowed glass, B and F together
+  4: [['motif-piano', 0, 0.89]],                               // the present: a prepared piano struck now and then
+  5: [['motif-metal', 0, 0.84]],                               // the maw: bowed metal
+  6: [['motif-musicbox', -2, 0.5]], 7: [['motif-piano', 0, 0.75]], 8: [['motif-strings', 0, 0.84]], 9: [['motif-glass', 0, 0.89]],
+  10: [['motif-reeds', 0, 1]], 11: [['motif-metal', 0, 0.94]], 12: [['motif-organ', 0, 0.84]], 13: [['motif-metal', 0, 0.75]],
+  14: [['motif-strings', 0, 0.75]], 15: [['motif-musicbox', -2, 0.42]], 16: [['motif-glass', 0, 0.79]], 17: [['motif-reeds', 0, 0.84]],
+  18: [['motif-piano', 0, 1]], 19: [['motif-organ', 0, 0.79]], 20: [['motif-musicbox', -2, 0.56]], 21: [['motif-reeds', 0, 0.94]],
+  22: [['motif-piano', 0, 0.84]], 23: [['motif-glass', 0, 0.94]], 24: [['motif-strings', 0, 0.89], ['motif-reeds', -4, 0.84]],
+};
+export const motifNames = (day) => [...new Set((MOTIFS[day] || []).map((l) => l[0]))];
+
 
 export function makeEngine(ctx, { seed = 7, bank = {}, mix = {} } = {}) {
   const M = { ...MIX, ...mix };
@@ -66,15 +174,30 @@ export function makeEngine(ctx, { seed = 7, bank = {}, mix = {} } = {}) {
   const limiter = ctx.createDynamicsCompressor();
   limiter.threshold.value = -3; limiter.knee.value = 0; limiter.ratio.value = 20; limiter.attack.value = 0.001; limiter.release.value = 0.12;
   const sum = ctx.createGain(); sum.gain.value = 1;
-  sum.connect(limiter).connect(master).connect(ctx.destination);
+  // the compressor's 1 ms attack lets a sharp hit through, so a soft clip after it holds peaks under -3.3 dBFS:
+  // straight below -6 dBFS, a tanh knee above, oversampled so the true peak holds as well
+  const ceil = ctx.createWaveShaper(); ceil.oversample = '4x';
+  { const n = 4097, c = dB(-3.3), t = dB(-6), curve = new Float32Array(n);
+    for (let i = 0; i < n; i++) { const x = (i / (n - 1)) * 2 - 1, a = Math.abs(x);
+      curve[i] = Math.sign(x) * (a <= t ? a : t + (c - t) * Math.tanh((a - t) / (c - t))); }
+    ceil.curve = curve; }
+  sum.connect(limiter).connect(ceil).connect(master).connect(ctx.destination);
   const meter = ctx.createAnalyser(); meter.fftSize = 2048; master.connect(meter);
 
   const verb = ctx.createConvolver(); verb.normalize = false; verb.buffer = room(ctx, 3.4, 0.75, rand);
   const verbOut = ctx.createGain(); verbOut.gain.value = dB(-9);
   verb.connect(verbOut).connect(sum);
 
+  // far things (thunder, rumbles, roars) belong to the bed: their own bus, at the bed's level, outside its low-pass
+  const farBus = ctx.createGain(); farBus.gain.value = dB(M.far) * dB(M.bed); farBus.connect(sum);
   const bed = makeBed();
   const fxBus = ctx.createGain(); fxBus.gain.value = dB(M.fx); fxBus.connect(sum);
+  // the motif: dark, a little room on it, its own level
+  const motifIn = ctx.createGain(); motifIn.gain.value = dB(M.motif);
+  const motifLp = ctx.createBiquadFilter(); motifLp.type = 'lowpass'; motifLp.frequency.value = 2600; motifLp.Q.value = 0.4;
+  const motifHp = ctx.createBiquadFilter(); motifHp.type = 'highpass'; motifHp.frequency.value = 90; motifHp.Q.value = 0.5;
+  motifIn.connect(motifHp).connect(motifLp).connect(sum);
+  const motifSend = ctx.createGain(); motifSend.gain.value = 0.35; motifLp.connect(motifSend).connect(verb);
 
   function makeBed() {
     const out = ctx.createGain(); out.gain.value = 0;              // the bed's fade and breathing
@@ -157,11 +280,18 @@ export function makeEngine(ctx, { seed = 7, bank = {}, mix = {} } = {}) {
     layers.connect(layersG).connect(out);
     const loops = [drift(['sea-hull'], layers, dB(-2), [8, 14]), drift(['drone-hold'], layers, dB(0), [10, 18])];
 
-    return { out, hiOut, tone, lfos, partials, saw, sea, layers, loops };
+    // drone music in E, the drone's key: a slow cello and organ pad, kept in tune (rates within 9 cents)
+    const music = ctx.createBiquadFilter(); music.type = 'lowpass'; music.frequency.value = 1100; music.Q.value = 0.3;
+    const musicG = ctx.createGain(); musicG.gain.value = 0;
+    const musicL = ctx.createGain(); musicL.gain.value = dB(M.music);
+    music.connect(musicL).connect(musicG).connect(trim);
+    loops.push(drift(['drone-music'], music, 1, [12, 20], 6, [0.995, 1.005]));
+
+    return { out, hiOut, musicG, tone, lfos, partials, saw, sea, layers, loops };
   }
 
   /** Long crossfades between random points of a loop at slightly different speeds: never the same twice. */
-  function drift(names, to, level, len, fade = 4) {
+  function drift(names, to, level, len, fade = 4, rates = [0.93, 1.02], norm = 0) {
     let next = -1;
     const curveIn = new Float32Array(64).map((_, i) => Math.sin((i / 63) * Math.PI / 2) * level);
     const curveOut = new Float32Array(64).map((_, i) => Math.cos((i / 63) * Math.PI / 2) * level);
@@ -172,17 +302,30 @@ export function makeEngine(ctx, { seed = 7, bank = {}, mix = {} } = {}) {
         if (next < at) next = at;
         while (next < at + 6) {
           const b = bufs[Math.floor(rand() * bufs.length)], dur = pickR(len[0], len[1]);
-          const s = ctx.createBufferSource(); s.buffer = b.buffer; s.loop = true; s.playbackRate.value = pickR(0.93, 1.02);
+          const s = ctx.createBufferSource(); s.buffer = b.buffer; s.loop = true; s.playbackRate.value = pickR(rates[0], rates[1]);
           const g = ctx.createGain(); g.gain.value = 0;
           g.gain.setValueCurveAtTime(curveIn, next, fade);
           g.gain.setValueCurveAtTime(curveOut, next + fade + dur, fade);
-          s.connect(g).connect(to);
+          let src = s;
+          if (norm) { const n = ctx.createGain(); n.gain.value = normGain(b, norm); s.connect(n); src = n; }
+          src.connect(g).connect(to);
           s.start(next, rand() * b.buffer.duration);
           s.stop(next + 2 * fade + dur + 0.05);
           next += dur + fade;
         }
       },
     };
+  }
+
+  /** A gain that brings a loop to an RMS of `target` (linear), its peak kept under 0.9. Worked out once per buffer. */
+  function normGain(b, target) {
+    if (b.norm === undefined) {
+      const d = b.buffer.getChannelData(0);
+      let e = 0, pk = 0;
+      for (let i = 0; i < d.length; i += 4) { e += d[i] * d[i]; pk = Math.max(pk, Math.abs(d[i])); }
+      b.rms = Math.sqrt(e / Math.ceil(d.length / 4)) || 1e-4; b.peak = pk || 1e-4; b.norm = 1;
+    }
+    return Math.min(target / b.rms, 0.9 / b.peak);
   }
 
   /* ---- Scene: lightning, the beam, an open door ---- */
@@ -196,7 +339,7 @@ export function makeEngine(ctx, { seed = 7, bank = {}, mix = {} } = {}) {
     if (fadeAt < 0) master.gain.setValueAtTime(1, at);
     else { master.gain.setValueAtTime(master.gain.value, at); master.gain.linearRampToValueAtTime(1, at + 0.08); }
     if (fadeAt < 0) {
-      for (const g of [bed.out.gain, bed.hiOut.gain]) { g.setValueAtTime(0, at); g.linearRampToValueAtTime(1, at + fade); }
+      for (const g of [bed.out.gain, bed.hiOut.gain, bed.musicG.gain]) { g.setValueAtTime(0, at); g.linearRampToValueAtTime(1, at + fade); }
       fadeAt = at + fade;
     }
   }
@@ -210,6 +353,7 @@ export function makeEngine(ctx, { seed = 7, bank = {}, mix = {} } = {}) {
    *  open: a door open with its horror live (0..1), az: pan of the light in the cloud (-1..1). */
   function scene(at, { L = 0, G = 0, open = 0, az = 0 } = {}) {
     for (const l of bed.loops) l.schedule(at);
+    for (const d of motifNow.drifts) d.schedule(at);
     // a random walk under everything, a new step every few seconds
     if (at >= walk.at) {
       walk.tone = clamp(walk.tone + pickR(-90, 90), 360, 700);
@@ -221,24 +365,56 @@ export function makeEngine(ctx, { seed = 7, bank = {}, mix = {} } = {}) {
     bed.tone.frequency.setTargetAtTime(tone, at, 1.2);
     bed.out.gain.setTargetAtTime(dB(walk.level + 4 * L - 5 * open), at, open > 0 ? 1.0 : 2.5);
     bed.hiOut.gain.setTargetAtTime(dB(walk.level + 2 * G - 6 * open), at, 2);
+    bed.musicG.gain.setTargetAtTime(dB(walk.level + 2 * L - 4 * open), at, 2.5);
     bed.sea.flt.frequency.setTargetAtTime(105 + 90 * L + 40 * G, at, 1.5);
     bed.layers.frequency.setTargetAtTime(420 + 500 * G + 300 * L, at, 1.5);
     for (const p of bed.partials) p.detune.setTargetAtTime(14 * G - 20 * open, at, 2);
     // the light in the cloud swells, and its thunder comes a while after
-    if (!lit && L > 0.3) { lit = true; thunder(at + pickR(1.4, 3.2), L, az); }
+    if (!lit && L > 0.3) { lit = true; thunder(at + pickR(1.4, 3.2), L, az); far.roarAt = Math.max(far.roarAt, at + 12); }
     if (lit && L < 0.08) lit = false;
+    // far off, with no light to warn of it: a rumble now and then, and more rarely something huge calling
+    if (far.rumbleAt < 0) { far.rumbleAt = at + pickR(18, 35); far.roarAt = at + pickR(40, 75); }
+    if (at >= far.rumbleAt) { rumble(at); far.rumbleAt = at + pickR(35, 80); far.roarAt = Math.max(far.roarAt, at + 8); }
+    if (at >= far.roarAt) { roar(at); far.roarAt = at + pickR(75, 160); far.rumbleAt = Math.max(far.rumbleAt, at + 10); }
+  }
+
+  const far = { rumbleAt: -1, roarAt: -1 };
+  function rumble(at) {
+    const opt = { gain: dB(-12) * pickR(0.6, 1), pan: pickR(-0.7, 0.7), rate: pickR(0.6, 0.8), lp: pickR(150, 220), send: 0, fadeIn: 1.5, bus: farBus };
+    if (rand() < 0.5 || !play('far-rumble', at, opt)) play('thunder', at, { ...opt, gain: opt.gain * dB(-4) });
+  }
+  /** A giant thing miles away: a roar slowed and low-passed to its chest, softened by distance, one echo off the sea. */
+  function roar(at) {
+    const bufs = bank.roar; if (!bufs) return;
+    const pick = Math.floor(rand() * bufs.length), pan = pickR(-0.8, 0.8), rate = pickR(0.5, 0.68), k = pickR(0.7, 1);
+    play('roar', at, { pick, gain: dB(-10) * k, pan, rate, lp: pickR(170, 260), fadeIn: 1.2, send: 0.08, bus: farBus });
+    play('roar', at + pickR(0.9, 1.6), { pick, gain: dB(-22) * k, pan: -pan * 0.5, rate, lp: 140, fadeIn: 1.5, send: 0.15, bus: farBus });
+    play('sub-rumble', at + 0.3, { gain: dB(-18) * k, pan: pan * 0.3, rate: pickR(0.7, 0.85), lp: 110, send: 0, fadeIn: 1, bus: farBus });
+  }
+
+  /* ---- The motif while a door is open (MOTIFS above): faded in when its door opens, out when it settles ---- */
+  let motifNow = { day: 0, g: null, drifts: [] };
+  function motif(at, day) {
+    if (day === motifNow.day) return;
+    if (motifNow.g) { motifNow.g.gain.cancelScheduledValues(at); motifNow.g.gain.setValueAtTime(motifNow.g.gain.value, at); motifNow.g.gain.setTargetAtTime(0, at, 1.6); }
+    motifNow = { day, g: null, drifts: [] };
+    if (!day || !MOTIFS[day]) return;
+    const g = ctx.createGain(); g.gain.setValueAtTime(0, at); g.gain.setTargetAtTime(1, at + 0.6, 1.4); g.connect(motifIn);
+    motifNow.g = g;
+    motifNow.drifts = MOTIFS[day].map(([name, lv, r]) => drift([name], g, dB(lv), [9, 16], 3, [r * 0.997, r * 1.003], 0.1));
+    for (const d of motifNow.drifts) d.schedule(at);
   }
 
   function thunder(at, k, pan) {
     // a sub swell under the roll, arriving a little first: felt more than heard
-    play('sub-rumble', at - 0.4, { gain: dB(-12) * (0.5 + 0.5 * k), pan: pan * 0.3, lp: 140, send: 0, rate: pickR(0.85, 1) });
-    if (!play('thunder', at, { gain: dB(-7) * (0.5 + 0.5 * k), pan: pan * 0.6, lp: 320, send: 0 })) {
+    play('sub-rumble', at - 0.4, { gain: dB(-12) * (0.5 + 0.5 * k), pan: pan * 0.3, lp: 140, send: 0, rate: pickR(0.85, 1), bus: farBus });
+    if (!play('thunder', at, { gain: dB(-7) * (0.5 + 0.5 * k), pan: pan * 0.6, lp: 320, send: 0, bus: farBus })) {
       // no recording yet: a slow swell of filtered noise
       const s = ctx.createBufferSource(); s.buffer = noise(ctx, 6, true, rand);
       const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 70;
       const g = ctx.createGain(); g.gain.value = 0;
       g.gain.setValueAtTime(0, at); g.gain.linearRampToValueAtTime(dB(-4) * k, at + 1.6); g.gain.setTargetAtTime(0, at + 2, 1.2);
-      s.connect(f).connect(g).connect(sum); s.start(at); s.stop(at + 6);
+      s.connect(f).connect(g).connect(farBus); s.start(at); s.stop(at + 6);
     }
   }
 
@@ -249,7 +425,7 @@ export function makeEngine(ctx, { seed = 7, bank = {}, mix = {} } = {}) {
   const last = {};
 
   /** Play a variant of a recorded sound. Returns false when it is not loaded (the caller synthesises). */
-  function play(name, at, { gain = 1, pan = 0, rate = 1, lp = 0, hp = 0, send = 0.15, from = null, len = 0, fadeOut = 0.05 } = {}) {
+  function play(name, at, { gain = 1, pan = 0, rate = 1, rateTo = 0, lp = 0, hp = 0, send = 0.15, from = null, len = 0, fadeOut = 0.05, fadeIn = 0, pick = -1, bus = null } = {}) {
     const bufs = bank[name];
     if (!bufs || !bufs.length) return false;
     ends = ends.filter((e) => e > at);
@@ -257,19 +433,24 @@ export function makeEngine(ctx, { seed = 7, bank = {}, mix = {} } = {}) {
     // a different variant from last time
     let i = Math.floor(rand() * bufs.length);
     if (bufs.length > 1 && i === last[name]) i = (i + 1) % bufs.length;
+    if (pick >= 0) i = pick % bufs.length;
     last[name] = i;
     const b = bufs[i];
     let off = 0;
     if (from === 'slice' && b.slices.length) off = b.slices[Math.floor(rand() * b.slices.length)];
-    else if (typeof from === 'number') off = from;
+    else if (from === 'any') off = rand() * Math.max(0, b.buffer.duration - (len || 0.5) * rate);
+    else if (typeof from === 'number') off = Math.min(from, Math.max(0, b.buffer.duration - 0.1));
     const s = ctx.createBufferSource(); s.buffer = b.buffer; s.playbackRate.value = rate;
     let node = s;
     if (lp) { const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = lp; node.connect(f); node = f; }
     if (hp) { const f = ctx.createBiquadFilter(); f.type = 'highpass'; f.frequency.value = hp; node.connect(f); node = f; }
     const g = ctx.createGain(); g.gain.value = gain; node.connect(g);
     const dur = len || (b.buffer.duration - off) / rate;
-    if (len) { g.gain.setValueAtTime(gain, at + Math.max(0, len - fadeOut)); g.gain.linearRampToValueAtTime(0, at + len); }
-    out(g, pan, send);
+    if (rateTo) { s.playbackRate.setValueAtTime(rate, at); s.playbackRate.linearRampToValueAtTime(rateTo, at + dur); }
+    if (fadeIn) { g.gain.setValueAtTime(0, at); g.gain.linearRampToValueAtTime(gain, at + fadeIn); }
+    if (len) { g.gain.setValueAtTime(gain, at + Math.max(fadeIn, len - fadeOut)); g.gain.linearRampToValueAtTime(0, at + len); }
+    if (bus) { const p = ctx.createStereoPanner(); p.pan.value = clamp(pan, -1, 1); g.connect(p).connect(bus); if (send > 0) { const v = ctx.createGain(); v.gain.value = send; p.connect(v).connect(verb); } }
+    else out(g, pan, send);
     s.start(at, off); s.stop(at + dur + 0.02);
     ends.push(at + dur);
     return true;
@@ -375,8 +556,8 @@ export function makeEngine(ctx, { seed = 7, bank = {}, mix = {} } = {}) {
       case 'flicker': rattle(at, dB(-30) * k, pan, prm.dur ?? 0.5, 12, 3500); break;
       case 'lurch': {
         const m = Math.abs(prm.x || 0) + Math.abs(prm.y || 0) + Math.abs(prm.z || 0) + Math.abs(prm.rz || 0) * 4;
-        const s = k * clamp(m / 0.025, 0.4, 2);
-        if (!play('thud', at, { gain: dB(-4) * s, pan, rate: pickR(0.75, 0.9) })) thud(at, dB(-4) * s, pan, 45, 0.5);
+        const s = k * clamp(m / 0.025, 0.4, 1.4);
+        if (!play('thud', at, { gain: dB(-7) * s, pan, rate: pickR(0.75, 0.9) })) thud(at, dB(-4) * s, pan, 45, 0.5);
         play('hull-groan', at + 0.05, { gain: dB(-16) * s, pan, rate: pickR(0.8, 1), lp: 500, len: 1.6, fadeOut: 0.8, from: pickR(0, 2) });
         break;
       }
@@ -397,10 +578,34 @@ export function makeEngine(ctx, { seed = 7, bank = {}, mix = {} } = {}) {
 
   /* ---- Horror cues (docs/HORROR-CONTRACT.md, "Sound") ---- */
   const scrapes = new Map();
-  function cue(at, name, { strength = 0.5, bulk = 0.3, pan = 0, depth = 0, key = 0 } = {}) {
+  /** Play a material's layers for one cue. False when none of its recordings is loaded yet. */
+  function layers(at, list, g, rate, lp, pan) {
+    let any = false;
+    for (const [name, d, r0, r1, o = {}] of list) {
+      any = play(name, at, { gain: g(d), pan, rate: rate * pickR(r0, r1), lp: Math.min(lp, o.lp || 20000), hp: o.hp || 0,
+        from: o.slice ? 'slice' : o.from || null, len: o.len || 0, fadeOut: o.fadeOut || 0.05 }) || any;
+    }
+    return any;
+  }
+  const voiceAt = new Map();
+  function voice(at, v, name, s, pan, lp, day) {
+    if (!v || !v.on.includes(name) || s < v.min || at < (voiceAt.get(day) ?? -1)) return;
+    const [n, d, r0, r1] = v.say[Math.floor(rand() * v.say.length)];
+    if (!play(n, at + pickR(0, 0.04), { gain: dB(d) * clamp(0.55 + 0.5 * s, 0, 1.1), pan, rate: pickR(r0, r1), lp: Math.max(lp, 1800), send: 0.14, fadeOut: 0.15 })) return;
+    voiceAt.set(day, at + pickR(v.rest[0], v.rest[1]));
+  }
+  function cue(at, name, { strength = 0.5, bulk = 0.3, pan = 0, depth = 0, key = 0, day = 0 } = {}) {
     const s = clamp(strength, 0, 1.5), big = clamp(bulk);
     const rate = 1.15 - 0.45 * big, lp = 5000 * (1 - 0.7 * clamp(depth)) + 300;
     const g = (d) => dB(d) * s * (0.6 + 0.6 * big);
+    const d = day || Math.floor(key / 100), fam = DAY_MATERIAL[d], mat = MATERIALS[fam] || MATERIALS.wood;
+    voice(at, VOICES[fam], name, s, pan, lp, d);
+    // the horror's own material; the synthesised clicks below only stand in until the recordings have loaded
+    if (name !== 'scrape' && name !== 'crumble' && mat[name] && layers(at, mat[name], g, rate, lp, pan)) {
+      // a heavy move also moves air: a little sub under the big ones
+      if ((name === 'thud' || name === 'snap') && big > 0.5) thud(at, g(-20), pan, 50 - 15 * big, 0.3);
+      return;
+    }
     switch (name) {
       case 'tick': if (!play('tick', at, { gain: g(-8), pan, rate: rate * pickR(0.9, 1.1), lp })) tick(at, g(-12), pan, 1600 / rate); break;
       case 'snap':
@@ -415,7 +620,7 @@ export function makeEngine(ctx, { seed = 7, bank = {}, mix = {} } = {}) {
         // a held voice: started on the first call, kept while the calls keep coming, let go 0.12 s after the last
         let v = scrapes.get(key);
         if (!v || v.until < at) {
-          const bufs = bank['rust-scrape'] || bank['scratch'];
+          const bufs = bank[mat.scrape] || bank['rust-scrape'] || bank['scratch'];
           if (!bufs) break;
           const b = bufs[Math.floor(rand() * bufs.length)];
           const src = ctx.createBufferSource(); src.buffer = b.buffer; src.loop = true; src.playbackRate.value = rate;
@@ -454,11 +659,24 @@ export function makeEngine(ctx, { seed = 7, bank = {}, mix = {} } = {}) {
     c.p = pressure;
   }
 
-  /** The boards fold open (doors.js foldCurve): wood bending, then the stack settling. */
-  function fold(at, pan, k = 1) {
-    play('creak', at, { gain: dB(-17) * k, pan, rate: pickR(0.6, 0.72), from: 'slice', len: 1.1, fadeOut: 0.5, lp: 1400 });
-    thud(at + 1.05, dB(-14) * k, pan, 52, 0.35);
+  /** The boards fold open (doors.js foldCurve: a jolt to a third by 0.14 s, caught until 0.3 s, then faster and
+   *  faster into a dead stop at 1.2 s). A heavy old door pushed on rusted hinges: the wood takes the shove, the
+   *  hinges squeal through the jolt, catch, then groan rising in pitch as the swing speeds up, and the boards hit
+   *  the side with a deep thud and a rattle. Each door has its own hinge (which recording, where in it, its pitch),
+   *  and a little chance on top, so twenty-four openings are not one sample. */
+  function fold(at, pan, k = 1, day = 0) {
+    const r = rng(day * 7919 + 13), dr = (a, b) => a + r() * (b - a);
+    const hinge = Math.floor(r() * 4), rate = dr(0.72, 0.95) * pickR(0.97, 1.03), from = dr(0.1, 1.2);
+    const STOP = 1.18; // FOLD_TIME, less the frame between the fold starting and this call
+    play('door-strain', at, { pick: Math.floor(r() * 2), gain: dB(-9) * k, pan, rate: dr(0.8, 1) * pickR(0.95, 1.05), lp: 3200, send: 0.1 });
+    play('hinge-creak', at + 0.01, { pick: hinge, gain: dB(-17) * k, pan, rate: rate * 1.08, from, len: 0.26, fadeIn: 0.02, fadeOut: 0.1, lp: 5000, hp: 220, send: 0.12 });
+    play('hinge-creak', at + 0.28, { pick: hinge, gain: dB(-13) * k, pan, rate: rate * 0.82, rateTo: rate * 1.12, from: from + 0.3,
+      len: STOP - 0.28 + 0.06, fadeIn: 0.12, fadeOut: 0.05, lp: 5500, hp: 200, send: 0.15 });
+    play('door-thud', at + STOP, { gain: dB(-4) * k, pan, rate: dr(0.8, 0.95) * pickR(0.97, 1.03), lp: 2600, send: 0.18 });
+    thud(at + STOP, dB(-18) * k, pan, 46, 0.4);
+    // the stack settling a moment later: a short groan of the wood
+    play('creak', at + STOP + dr(0.25, 0.45), { gain: dB(-24) * k, pan, rate: dr(0.55, 0.7), from: 'slice', len: 0.5, fadeOut: 0.3, lp: 1400 });
   }
 
-  return { ctx, start, stop, scene, move, cue, contact, fold, master, meter, limiter, bank };
+  return { ctx, start, stop, scene, move, cue, contact, fold, motif, master, meter, limiter, bank };
 }
