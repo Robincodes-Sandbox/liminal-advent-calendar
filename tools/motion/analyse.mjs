@@ -236,7 +236,7 @@ export function analyse(data) {
       // a limb seen end on (its scored length on screen under twice its width) reads as a disc: it has no
       // edge to cross or kiss along, so it is not scored for either
       const edged = A.length > 3 && B.length > 3 && span(A, xa, xb, parts[a].radius) && span(B, ya, yb, parts[b].radius);
-      if (cross && edged) { crossed = true; const ck = `${parts[a].name} x ${parts[b].name}`; crossPairs[ck] = (crossPairs[ck] || 0) + 1; }
+      if (cross && edged) { crossed = true; const ck = `${parts[a].name} x ${parts[b].name}`; (crossPairs[ck] ||= []).push(i); }
       else if (edged && dMin >= rr && dMin < rr + 3) tangent = true;   // edges kissing: within 3 px
       if (overlap) {
         const [front, back] = za < zb ? [a, b] : [b, a];

@@ -207,7 +207,7 @@ export default {
     // it comes in surges and slips back a little between them, each arm out of step with the next
     function freeOf(arm, mt) {
       const L = inLen(arm) + arm.out, p = M.ease.creep((mt - arm.delay) / REACH);
-      return L * (p + 0.09 * Math.sin(6.283 * 2.5 * p + arm.seed * 0.7) * 4 * p * (1 - p));
+      return L * (p + 0.05 * Math.sin(6.283 * 2 * p + arm.seed * 0.7) * 4 * p * (1 - p));
     }
     // An arm's gross state at one moment: how far it has crawled, how hard it hugs or shoves the boards,
     // its turn and its yank. `back` draws it in along its own path (over the lip, then down its line to
@@ -220,7 +220,7 @@ export default {
       const shoving = arm.hinge && arm.sn < 0 ? shove(t) * (1 - back) : 0;
       const hug = arm.hinge && live > 0 ? clamp01((total - inLen(arm) * 0.6) / 0.25) * (1 - back) : 0;
       const turn = live > 0 ? -0.5 * shoving : 0;
-      const jerk = live > 0 ? M.yank(t, arm.seed, { every: 1.3, chance: 0.18, from: HOLD_AT + HOLD_FOR + 0.2 }) * 0.13 : 0;
+      const jerk = live > 0 ? M.yank(t, arm.seed, { every: 1.3, chance: 0.18, from: HOLD_AT + HOLD_FOR + 0.2 }) * 0.08 : 0;
       return { total, shoving, hug, turn, jerk };
     }
     // where along the arm control point u sits: once it is out, a third of the points stay inside and the
@@ -278,16 +278,16 @@ export default {
     const sepA = new THREE.Vector2(), sepB = new THREE.Vector2();
     function separate(live) {
       if (live <= 0) return;
-      for (let pass = 0; pass < 2; pass++) for (let i = 0; i + 1 < arms.length; i++) {
+      for (let pass = 0; pass < 3; pass++) for (let i = 0; i + 1 < arms.length; i++) {
         const A = arms[i], B = arms[i + 1];
-        for (let ka = 4; ka < POINTS; ka++) for (let kb = 4; kb < POINTS - 1; kb++) {
+        for (let ka = 3; ka < POINTS; ka++) for (let kb = 3; kb < POINTS - 1; kb++) {
           const p = A.pts[ka], b0 = B.pts[kb], b1 = B.pts[kb + 1];
           sepB.set(b1.x - b0.x, b1.y - b0.y);
           const L2 = sepB.lengthSq(), f = L2 > 1e-9 ? clamp01(((p.x - b0.x) * sepB.x + (p.y - b0.y) * sepB.y) / L2) : 0;
           sepA.set(p.x - (b0.x + sepB.x * f), p.y - (b0.y + sepB.y * f));
-          const d = sepA.length(), need = radAt(A, ka) + radAt(B, kb) + 0.03;
+          const d = sepA.length(), need = radAt(A, ka) + radAt(B, kb) + 0.09;
           if (d >= need || d < 1e-6) continue;
-          const push = 0.5 * (need - d) * live;
+          const x = (need - d) / need, push = 0.5 * need * x * x * (1.6 - 0.6 * x) * live;   // soft at first, firm close in
           sepA.multiplyScalar(push / d);
           p.x += sepA.x; p.y += sepA.y;
           b0.x -= sepA.x * (1 - f); b0.y -= sepA.y * (1 - f); b1.x -= sepA.x * f; b1.y -= sepA.y * f;
