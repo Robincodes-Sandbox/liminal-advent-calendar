@@ -17,7 +17,7 @@ static, so they stop being re-sent every render call, and makes them dynamic aga
 ```js
 export default {
   name: 'The knot',        // shown to screen readers when the door opens; short, sentence case
-  presentFor: 4.2,         // seconds of full performance, 3 to 5 (clamped)
+  presentFor: 4.2,         // seconds of full performance, 3 to 9 (clamped; most sit at 4 to 5)
   build(kit) {             // called once when the door opens
     const root = new kit.THREE.Group();
     // ... build meshes with kit.mat / kit.mesh / kit.instanced / kit.tube

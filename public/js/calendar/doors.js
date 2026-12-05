@@ -266,7 +266,7 @@ export function makeDirector({ doors, onEvent = () => {}, compile = null, allowe
     r.module = mod;
     r.kit = kit;
     r.horror = h;
-    r.presentFor = Math.min(5, Math.max(3, mod.presentFor || 4));
+    r.presentFor = Math.min(9, Math.max(3, mod.presentFor || 4));
     if (inter) inter.mount();
     d.anchor.add(h.root);
   }
