@@ -10,7 +10,7 @@ distinct from the rest of this list and update the line here.
 | 1 | 2x2 | The knot: tentacles round an eye | shoot out, flail, slap the air | coiled stubs round a half-shut eye |
 | 2 | 2x1 | The bubbling mass | a dark mass swells out, oozes over the sill and bubbles down the front of the calendar | a low lumpy puddle with a few frozen bubbles |
 | 3 | 1x1 | The bouquet: eyes on stalks | stalks bloom open like a flower, every eye turns to the viewer, blinks out of step | a closed bud with one eye showing |
-| 4 | 1x1 | The fold: an impossible solid | unfolds face after face, more inside than out, refolds wrong | a small folded solid, one face ajar |
+| 4 | 1x1 | The present: a Christmas present that is not one | punches out of a cracked hole in the back wall, its ribbon unties and falls, the lid pops and the box unfolds into a crown of eyes; tendrils snake out over the face and into any open neighbour | the box split open in a ring of eyes, the ribbon on the floor, tendrils curled short |
 | 5 | 1x1 | The maw-flower | petals peel back on rings of rounded bone ridges spiralling inwards, rotating | petals closed, a ring of ridges showing |
 | 6 | 1x1 | Moths | dusty moths come up out of the sky below the box, ring the opening, stop and turn forty eyes on you | one moth pinned to the back wall, wings open, over the night sky below |
 | 7 | 1x1 | The fingers | long jointed fingers reach over the frame and drum on the neighbouring doors | fingers folded in on themselves like a dead spider |

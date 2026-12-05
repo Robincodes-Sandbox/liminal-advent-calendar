@@ -599,3 +599,17 @@ calendar on that door.
   wake 0 hits, wake max difference 9.15e-6; no arm crosses the tank's glass (minimum clearance 0.065).
   Replay starts at 1.1 s (`replayFrom`) and the frame-to-frame change ramps from 0 (2.1, 5.5, 6.1 ...),
   where it jumped 65.7 before.
+- 2026-12-05: day 4 rebuilt as the present (liminal-advent-calendar#41), 22 of 25 (iterations in
+  `tools/motion/out/day04/`, `r6-final` with video, `r6-neigh` the scene with doors 11, 22 and 1 open). A
+  present (red paper, a flat gold ribbon round it both ways, a bow of two loops on the lid) punches out of a
+  cracked hole in the back wall (the interior's `damage`), dashes forward and stops dead with a thud; the
+  ribbon unties and slides to the floor; the lid pops and the walls fold down in a crown of eyes on smooth
+  time (no held 12 fps fold, which broke J1 to J3); five tendrils grow out, each lagging along its length
+  (`M.lead`, 0.13 s, the tip leading on even ones and the root on odd), with a travelling wave, yanks and a
+  hook that turns, and snake over the face or into an open neighbour (`kit.neighbours`, `keepOut` with
+  `through`), tapping on shut boards. The settle draws them back in five held steps. Sound: a crumble as the
+  wall breaks, a scrape and a thud on the dash, a snap as the bow pulls and as the ribbon slips, a snap on
+  the lid and a thud as the walls drop, a creak as the crown starts to fold, a wet on any frame where a
+  tip's step jumps past 4x the last one (every snap is heard, S22 7 of 7), ticks yielding to wets within
+  0.2 s (S23 at 8). Open: S16 (6 of 17), S17 (5.3%, the right tendril crosses the cord of flesh for 14 frames
+  from frame 214) and S18 (16%); left as they are to ship.
