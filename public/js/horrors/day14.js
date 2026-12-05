@@ -154,7 +154,12 @@ export default {
     const tmp = V(), tmp2 = V(), dorsal = V(), side = V(), refBack = V(0, 0.6, -1).normalize();
     const q = new THREE.Quaternion(), qi = new THREE.Quaternion(), qLook = new THREE.Quaternion(), qRoll = new THREE.Quaternion(), m4 = new THREE.Matrix4();
     const bx = V(), by = V(), bz = V(), sc = V(), Z = V(0, 0, 1), UPV = V(0, 1, 0);
-    let roll = 0;
+    let roll = 0, prevT = -1;
+    const push = V(), finM = Array.from({ length: FINS }, () => new THREE.Matrix4());
+    // points that must stay clear: each fin's tip and middle (fin-local), the skull's sides, top, chin and back
+    const probes = [];
+    for (let i = 0; i < FINS; i++) probes.push({ fin: i, p: V(0, 0.21, -0.07), r: 0.016 }, { fin: i, p: V(0, 0.11, -0.02), r: 0.02 });
+    for (const [x, y, z] of [[HA, 0, 0], [-HA, 0, 0], [0, HB, 0], [0, -HB, 0], [0, 0, -HC], [0, 0, HC]]) probes.push({ fin: -1, p: V(x, y, z), r: 0.015 });
     const eLook = new THREE.Euler(0, 0, 0, 'YXZ');
 
     // static neck: up the back wall, arching over, down to the bowed head
@@ -193,7 +198,39 @@ export default {
         headPose(t);
         hp.lerpVectors(hpStatic, hpLive, live);
         hq.slerpQuaternions(hqStatic, hqLive, live);
+        // frill: folded back along the neck, raised slowly once it is out and still
+        const flare = live * (smooth(1.6, 2.6, t) * 0.6 + smooth(3.4, 4.4, t) * 0.4);
+        for (let i = 0; i < FINS; i++) {
+          const f = finDirs[i];
+          const spread = lerp(0.22, 1.0, flare);
+          by.set(Math.sin(f.th) * spread, Math.cos(f.th) * spread * 0.9 + 0.08, lerp(-1, -0.28, flare)).normalize();
+          bz.set(0, 0, -1).addScaledVector(by, by.z).normalize();
+          bx.crossVectors(by, bz).normalize(); bz.crossVectors(bx, by);
+          m4.makeBasis(bx, by, bz);
+          m4.scale(sc.setScalar(f.len * lerp(1.0, 1.4, live)));
+          m4.setPosition(tmp.set(Math.sin(f.th) * 0.075, Math.cos(f.th) * 0.065 + 0.03, -0.1));
+          fins.setMatrixAt(i, m4); finM[i].copy(m4);
+        }
+        fins.instanceMatrix.needsUpdate = true;
         head.position.copy(hp); head.quaternion.copy(hq);
+        // keep the head and its frill off the walls, the lip and the folded boards (#7): the whole head
+        // gives way to the deepest press among the frill tips and the skull's edges
+        for (let pass = 0; pass < 2; pass++) {
+          head.updateMatrix();
+          push.set(0, 0, 0);
+          for (let k = 0; k < probes.length; k++) {
+            const pr = probes[k];
+            tmp.copy(pr.p);
+            if (pr.fin >= 0) tmp.applyMatrix4(finM[pr.fin]);
+            tmp.applyMatrix4(head.matrix);
+            tmp2.copy(tmp);
+            kit.keepOut(tmp, pr.r, s.phase === 'present' ? 0.4 * live : 0);
+            tmp.sub(tmp2);
+            if (tmp.lengthSq() > push.lengthSq()) push.copy(tmp);
+          }
+          if (push.lengthSq() < 1e-12) break;
+          hp.add(push); head.position.copy(hp);
+        }
         attach.copy(attachLocal).applyQuaternion(hq).add(hp);
         back.set(0, -0.55, -1).normalize().applyQuaternion(hq);
 
@@ -234,20 +271,6 @@ export default {
         }
         ridges.instanceMatrix.needsUpdate = true;
 
-        // frill: folded back along the neck, raised slowly once it is out and still
-        const flare = live * (smooth(1.6, 2.6, t) * 0.6 + smooth(3.4, 4.4, t) * 0.4);
-        for (let i = 0; i < FINS; i++) {
-          const f = finDirs[i];
-          const spread = lerp(0.22, 1.0, flare);
-          by.set(Math.sin(f.th) * spread, Math.cos(f.th) * spread * 0.9 + 0.08, lerp(-1, -0.28, flare)).normalize();
-          bz.set(0, 0, -1).addScaledVector(by, by.z).normalize();
-          bx.crossVectors(by, bz).normalize(); bz.crossVectors(bx, by);
-          m4.makeBasis(bx, by, bz);
-          m4.scale(sc.setScalar(f.len * lerp(1.0, 1.4, live)));
-          m4.setPosition(tmp.set(Math.sin(f.th) * 0.075, Math.cos(f.th) * 0.065 + 0.03, -0.1));
-          fins.setMatrixAt(i, m4);
-        }
-        fins.instanceMatrix.needsUpdate = true;
 
         // eyes on the head: open from the first frame, on the viewer, never blinking; narrowed
         qi.copy(hq).invert();
@@ -282,6 +305,16 @@ export default {
           eyes.set(headEyes.length + i, tmp2, q, e.r * lerp(0.75, 1, live), qLook, beat * live * 0.62);
         }
         eyes.commit();
+
+        // sound: the slow rise creaks, the beat snaps, the neck's eyes open wet, it settles with a creak
+        const cueing = s.phase === 'present';
+        const passed = (at) => cueing && prevT >= 0 && prevT < at && t >= at;
+        if (passed(0.6)) kit.cue('creak', { p: head.position, strength: 0.35, bulk: 0.8 });
+        if (passed(CUT)) kit.cue('snap', { p: head.position, strength: 0.85, bulk: 0.35 });
+        if (passed(CUT + 0.04)) kit.cue('wet', { p: neck.frameAt(0.5).p, strength: 0.45, bulk: 0.2 });
+        if (passed(3.3)) kit.cue('creak', { p: head.position, strength: 0.3, bulk: 0.7 });
+        if (cueing && t > 1.0 && t < 1.9) kit.cue('scrape', { p: neck.frameAt(0.1).p, strength: 0.18, bulk: 0.9 });
+        prevT = cueing ? t : -1;
       },
     };
   },
