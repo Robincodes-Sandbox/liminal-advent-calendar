@@ -42,6 +42,7 @@
     <button type="button" id="scene" aria-pressed="false">In-scene size</button>
   </div>
   <h2>Eye</h2>
+  <div class="row"><label style="display:flex">Kind <select id="kind"><option value="full">Full eye (makeEye)</option><option value="light">Light eye (makeEyes, one)</option><option value="many">Light eyes, eleven</option></select></label></div>
   <div class="row"><label style="display:flex">Pupil <select id="shape"><option>slit</option><option>round</option><option>keyhole</option></select></label></div>
   <label>Lids <input type="range" id="lids" min="0" max="1" step="0.01" value="0.75"><output></output></label>
   <label>Pupil <input type="range" id="pupil" min="0" max="1" step="0.01" value="0.22"><output></output></label>
@@ -61,7 +62,7 @@
 <script type="module">
 import * as THREE from 'three/webgpu';
 import { makeKit } from '../js/horrors/kit.js';
-import { makeEye } from '../js/horrors/eye.js';
+import { makeEye, makeEyes } from '../js/horrors/eye.js';
 import { makePipeline } from '../js/render/pipeline.js';
 
 const $ = (id) => document.getElementById(id);
@@ -111,9 +112,29 @@ let eye = null;
 const holder = new THREE.Group();
 holder.position.set(0, 0, -cav.d * 0.82 + 0.08);
 scene.add(holder);
+/* The light eye behind the same calls as the full one, so the controls drive either: one at the
+ * full eye's size, or eleven small ones in a loose cluster as on day 3's stalks. */
+function lightEye(n) {
+  const eyes = makeEyes(kit, n, { pupil: $('shape').value === 'round' ? 'round' : 'slit' });
+  const rn = kit.rng(3), q = new THREE.Quaternion(), e3 = new THREE.Euler();
+  for (let i = 0; i < n; i++) {
+    if (n === 1) { eyes.at(0).place(new THREE.Vector3(), q.identity(), 0.14); continue; }
+    const a = i / n * Math.PI * 2 * 1.618, rr = 0.06 + 0.13 * Math.sqrt(i / n);
+    e3.set((rn() - 0.5) * 0.6, (rn() - 0.5) * 0.6, (rn() - 0.5) * 0.5);
+    eyes.at(i).place(new THREE.Vector3(Math.cos(a) * rr, Math.sin(a) * rr, -rr * 0.4), q.setFromEuler(e3), 0.035 + 0.02 * rn());
+  }
+  const all = (f) => (...a) => { let r; eyes.each((h) => { r = h[f](...a); }); return r; };
+  return {
+    group: eyes.group, eyes,
+    setLids: all('setLids'), setPupil: all('setPupil'), setShine: all('setShine'), setGaze: all('setGaze'), aim: all('aim'),
+    setMembrane() {}, setFlecks() {}, setLight() {},
+    state: () => eyes.at(0).state(),
+  };
+}
 function build() {
   if (eye) { holder.remove(eye.group); eye.group.traverse((o) => o.geometry?.dispose()); }
-  eye = makeEye(kit, { radius: 0.14, pupil: $('shape').value });
+  const kind = $('kind').value;
+  eye = kind === 'full' ? makeEye(kit, { radius: 0.14, pupil: $('shape').value }) : lightEye(kind === 'many' ? 11 : 1);
   holder.add(eye.group);
   apply();
 }
@@ -126,6 +147,7 @@ function apply() {
 }
 for (const id of inputs) $(id).addEventListener('input', apply);
 $('shape').addEventListener('change', build);
+$('kind').addEventListener('change', build);
 let mode = 'close';
 for (const id of ['close', 'scene']) $(id).addEventListener('click', () => { mode = id; $('close').setAttribute('aria-pressed', mode === 'close'); $('scene').setAttribute('aria-pressed', mode === 'scene'); });
 
@@ -148,7 +170,7 @@ const target = new THREE.Vector3();
 let last = performance.now(), t = 0, frames = 0, acc = 0;
 let frameNo = 0;
 const RAW = new URLSearchParams(location.search).has('raw');
-const lab = window.__eyeLab = { drive: null, after: null, get eye() { return eye; }, kit, camera, renderer, set: (o) => { for (const [k, v] of Object.entries(o)) { if (k === 'mode') mode = v; else if (k === 'shape') { $('shape').value = v; build(); } else if (k === 'follow') $('follow').checked = v; else { $(k).value = v; } } apply(); } };
+const lab = window.__eyeLab = { drive: null, after: null, get eye() { return eye; }, kit, camera, renderer, set: (o) => { for (const [k, v] of Object.entries(o)) { if (k === 'mode') mode = v; else if (k === 'shape' || k === 'kind') { $(k).value = v; build(); } else if (k === 'follow') $('follow').checked = v; else { $(k).value = v; } } apply(); } };
 renderer.setAnimationLoop(() => {
   const now = performance.now(), dt = Math.min(0.1, (now - last) / 1000); last = now; t += dt;
   // the camera: close enough to fill the view, or as far as the eye is seen in the calendar (about

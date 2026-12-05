@@ -20,10 +20,112 @@
 import {
   vec2, vec3, vec4, float, mix, smoothstep, step, max, min, abs, length, normalize, dot, pow, sqrt, clamp,
   fwidth, refract, positionLocal, modelWorldMatrixInverse, cameraPosition, mx_noise_float, uniform, uv, color,
-  luminance, select, attribute, sin, cross, sign, normalView, positionView, faceDirection,
+  luminance, select, attribute, sin, cross, sign, normalView, positionView, faceDirection, cos, acos,
+  positionGeometry, varying,
 } from 'three/tsl';
 
 const IOR = 1.336;   // aqueous humour; the cornea's own index barely bends it more
+const TILT = 0.05;   // the canthal tilt: the outer corner sits higher than the inner
+
+/* ---- Shared between the full eye and the light one ---- */
+
+/** a unit globe with its cornea: the limbus at irisK, the apex BULGE in front, as fractions of the radius */
+function corneaOf(irisK, R = 1) {
+  const rL = irisK * R, zL = Math.sqrt(R * R - rL * rL), BULGE = 0.13 * R;
+  const apex = R + BULGE;
+  const cz = (apex * apex - rL * rL - zL * zL) / (2 * (apex - zL));
+  const Rc = apex - cz;
+  /** distance from the centre to the surface along a direction at polar angle g from the axis */
+  const surfaceAt = (g) => {
+    if (g >= Math.asin(irisK)) return R;
+    const dc = cz * Math.cos(g);
+    return dc + Math.sqrt(dc * dc - cz * cz + Rc * Rc);
+  };
+  return { rL, zL, apex, cz, Rc, surfaceAt };
+}
+
+/** TSL: a point in the globe's own space turned back into the socket's (undoing setGaze's Euler(-pitch, yaw, 0)) */
+function toSocket(v, yaw, pitch) {
+  const cy = cos(yaw), sy = sin(yaw), cp = cos(pitch), sp = sin(pitch);
+  const x1 = v.x.mul(cy).add(v.z.mul(sy)), z1 = v.z.mul(cy).sub(v.x.mul(sy));
+  return vec3(x1, v.y.mul(cp).add(z1.mul(sp)), z1.mul(cp).sub(v.y.mul(sp)));
+}
+
+/**
+ * TSL: where a point on the globe is seen against the lids. The lid margins sit out from the globe
+ * (they clear the cornea as it turns under them), so the line where lid meets globe on screen is
+ * not the margin's own direction: follow the ray from the point back towards the viewer to the
+ * lids' height and read the angles there. ps and ws, the point (radius units) and the direction to
+ * the viewer, both in the socket's frame.
+ */
+function seenAngles(ps, ws, cn, irisK, lift) {
+  const g0 = acos(clamp(normalize(ps).z, -1, 1));
+  const gg = max(g0.sub(0.45), 0);
+  const dc = cos(gg).mul(cn.cz);
+  const rc = dc.add(sqrt(max(dc.mul(dc).sub(cn.cz * cn.cz - cn.Rc * cn.Rc), 0)));
+  const rl = select(gg.lessThan(Math.asin(irisK)), rc, float(1)).add(lift);
+  const b = dot(ps, ws);
+  const t = sqrt(max(b.mul(b).sub(dot(ps, ps)).add(rl.mul(rl)), 0)).sub(b);
+  return toAngles(normalize(ps.add(ws.mul(max(t, 0)))));
+}
+
+/** TSL: a unit direction in the socket to the lids' angle space (polar angle from +z, turned round it) */
+function toAngles(n) {
+  const g = acos(clamp(n.z, -1, 1));
+  return n.xy.mul(g.div(max(length(n.xy), 1e-4)));
+}
+
+/**
+ * TSL: how far a point q (angle space, radians) is inside the lid opening: `up` below the upper
+ * margin, `lo` above the lower one, `x` in from the corners; all positive inside. The same lens as
+ * makeEye's marginY: pointed corners, the outer one higher, upper margin height hu and lower hl.
+ */
+function openingAt(q, hu, hl, W, side) {
+  const ct = clamp(q.x.div(W), -1, 1);
+  const sp = pow(max(sqrt(max(float(1).sub(ct.mul(ct)), 0)), 1e-5), 1.35);
+  const tilt = ct.mul(TILT * side);
+  const yU = hu.mul(sp).mul(ct.mul(0.16 * side).add(1)).sub(tilt).add(0.003);
+  const yL = hl.mul(sp).mul(ct.mul(-0.16 * side).add(1)).negate().sub(tilt).sub(0.003);
+  return { up: yU.sub(q.y), lo: q.y.sub(yL), x: float(W).sub(abs(q.x)), ct };
+}
+
+/**
+ * TSL: what the lids do to the globe's colour, from how far inside the opening the point is.
+ *  - ao: the upper lid's shadow, a soft band under its margin (the lid overhangs and its lashes and
+ *    thickness keep light off the globe), and a weaker one over the lower lid
+ *  - men: the tear meniscus, a thin wet line where the lower lid meets the globe
+ *  - conj: how much of the conjunctiva's pink and warmth shows: in the corners and under the lids
+ */
+function lidCues(op, W, side) {
+  const fwU = fwidth(op.up), fwL = fwidth(op.lo);
+  const ao = float(1).sub(down(0.16, 0.0, op.up).mul(0.42)).mul(float(1).sub(down(0.07, 0.0, op.lo).mul(0.22)));
+  // the meniscus is about a fiftieth of a radian wide. It starts under the lid (where exactly the
+  // lid's edge falls varies along it), so what shows is a line hugging the margin. Once it would be
+  // under a pixel it fades rather than flickers.
+  const mw = max(min(fwL, 0.02).mul(1.5), 0.03);
+  // gone once a pixel spans more than the line (calendar size), so TRAA's jitter has nothing to crawl on
+  const edgeK = float(0.03).div(mw).mul(smoothstep(0.0, 0.12, op.x)).mul(down(0.022, 0.01, fwL));
+  const men = down(mw.add(0.008), mw, op.lo).mul(smoothstep(-0.035, -0.025, op.lo)).mul(edgeK);
+  // and above it the meniscus's concave top, which mirrors the dark lid: a fine dark line
+  const menTop = smoothstep(mw, mw.add(0.008), op.lo).mul(down(mw.add(0.026), mw.add(0.012), op.lo)).mul(edgeK);
+  const corner = smoothstep(0.5, 0.98, abs(op.ct));
+  const inner = smoothstep(0.3, 0.95, op.ct.mul(side));   // the inner corner is pinker still
+  const near = down(0.22, 0.0, min(op.up, op.lo.mul(1.6)));
+  const conj = clamp(corner.mul(0.75).add(inner.mul(0.35)).add(near.mul(0.55)), 0, 1);
+  return { ao: ao.mul(float(1).sub(menTop.mul(0.35))), men, conj, fwU };
+}
+/** 1 below lo, 0 above hi, smooth between (smoothstep with its edges the right way round) */
+function down(hi, lo, x) { return float(1).sub(smoothstep(lo, hi, x)); }
+
+/**
+ * TSL: the colour the tapetum throws back. Eyeshine shifts with the angle it is seen at, and over the
+ * fundus from the centre out: gold dead on, green, then blue at the edge of where it shows at all.
+ * k: 0 dead on .. 2 well off the line.
+ */
+function tapetum(PALETTE, tint, blend, k) {
+  const gold = color(blend(PALETTE.amber, '#F2D040', 0.45)), green = color(tint(PALETTE.green, 0.18)), blue = color(tint(PALETTE.blue, 0.3));
+  return mix(mix(gold, green, smoothstep(0.0, 1.0, k)), blue, smoothstep(1.0, 2.0, k));
+}
 
 /**
  * @param {object} kit  the door's kit
@@ -31,7 +133,7 @@ const IOR = 1.336;   // aqueous humour; the cornea's own index barely bends it m
  * @param {number} [o.radius=0.14]       the globe's radius, horror units
  * @param {number} [o.iris=0.6]          limbus radius as a fraction of the globe's
  * @param {'slit'|'round'|'keyhole'} [o.pupil='slit']
- * @param {object} [o.palette]           {iris, inner, deep, limbus, sclera, vein, skin, wet, caruncle, membrane, shine, fleckA, fleckB}
+ * @param {object} [o.palette]           {iris, inner, deep, limbus, sclera, vein, skin, wet, caruncle, membrane, shine, sector, fleckA, fleckB}
  * @param {number} [o.width=1.0]         half-width of the opening (the canthi), radians round the globe
  * @param {number} [o.lidOpen=0.72]      how far the upper lid lifts at setLids(1), radians
  * @param {number} [o.thick=0.17]        lid thickness, fraction of the radius
@@ -57,7 +159,7 @@ export function makeEye(kit, o = {}) {
     limbus: blend(PALETTE.slate, PALETTE.ink, 0.35), sclera: PALETTE.bone, vein: blend(PALETTE.purple, PALETTE.redDark, 0.55),
     skin: blend(PALETTE.purple, PALETTE.slate, 0.25), wet: blend(PALETTE.redDark, PALETTE.purple, 0.5),
     caruncle: blend(blend(PALETTE.red, PALETTE.purple, 0.3), PALETTE.bone, 0.2), membrane: blend(PALETTE.bone, PALETTE.purple, 0.18),
-    shine: blend(PALETTE.green, PALETTE.amber, 0.25), fleckA: tint(PALETTE.green, 0.25), fleckB: tint(PALETTE.amber, 0.4),
+    shine: blend(PALETTE.green, PALETTE.amber, 0.25), sector: blend(PALETTE.greenDark, PALETTE.slate, 0.45), fleckA: tint(PALETTE.green, 0.25), fleckB: tint(PALETTE.amber, 0.4),
     ...(o.palette || {}),
   };
   const u = kit.uniforms;
@@ -67,7 +169,6 @@ export function makeEye(kit, o = {}) {
   };
   const alive = float(1).sub(u.grey);
   /** 1 below lo, 0 above hi, smooth between (smoothstep with its edges the right way round) */
-  const down = (hi, lo, x) => float(1).sub(smoothstep(lo, hi, x));
 
   // The cornea: a smaller sphere through the limbus circle, its apex BULGE in front of the globe.
   const rL = irisK * R, zL = Math.sqrt(R * R - rL * rL), BULGE = 0.13 * R;
@@ -87,6 +188,8 @@ export function makeEye(kit, o = {}) {
   /* ---- Uniforms the motion drives ---- */
   const U = {
     pupil: uniform(0.25), shine: uniform(1), flecks: uniform(1), membrane: uniform(0),
+    // the lids as the globe's shader sees them: margin heights (radians) and the gaze they are posed for
+    hu: uniform(0.36), hl: uniform(0.22), yaw: uniform(0), pitch: uniform(0), lidK: uniform(o.lids === false ? 0 : 1),
     // 1: the eyeshine assumes a lamp just above the viewer (the calendar's pointer lamp); 0: it uses `light`
     fromView: uniform(o.shineFromView === false ? 0 : 1),
     light: uniform(new THREE.Vector3(0.1, 0.55, 1).normalize()),   // world direction to the light the flecks catch
@@ -178,13 +281,21 @@ export function makeEye(kit, o = {}) {
     const furrowPh = rho.mul(26).add(n3(vec3(dir.mul(5), s.add(19))).mul(2.2));
     const furrow = pow(abs(furrowPh.sin()), 10).mul(smoothstep(0.2, 0.5, n3(vec3(dir.mul(9), s.add(29)))))
       .mul(smoothstep(0.5, 0.65, rho)).mul(down(0.92, 0.8, rho)).mul(down(0.2, 0.08, fwidth(furrowPh)));
-    // colour: an uneven wash, lighter and warmer inside the collarette, darker towards the rim
+    // colour: an uneven wash, greyed: a real iris is far less saturated than its name. Lightest at the
+    // collarette, darker and duller out to the rim, with one wedge the wrong colour (sectoral
+    // heterochromia: a patch of the stroma with more or less pigment than the rest)
     const wash = n3(vec3(P.mul(2.2), s.add(41)));
-    let iris = mix(color(pal.iris).mul(0.86), color(blend(pal.iris, pal.deep, 0.3)), smoothstep(-0.3, 0.6, wash).mul(0.6));
-    // the pupillary zone: lighter and yellower, but only by a little, and broken up by the same fibres
-    iris = mix(iris, color(blend(pal.inner, pal.iris, 0.4)), innerZone.mul(mix(0.25, 0.45, fibre2)));
-    iris = mix(iris, iris.mul(color(blend(pal.iris, pal.deep, 0.5))).mul(1.4), smoothstep(0.45, 0.95, rho).mul(0.55));
-    iris = mix(iris, vec3(luminance(iris)), 0.12);
+    let iris = mix(color(pal.iris).mul(0.8), color(blend(pal.iris, pal.deep, 0.35)), smoothstep(-0.3, 0.6, wash).mul(0.65));
+    iris = mix(iris, vec3(luminance(iris)).mul(vec3(0.97, 0.9, 0.84)).mul(0.92), 0.38);
+    // the pupillary zone and the collarette: lighter, but broken up by the same fibres
+    const collarLift = innerZone.mul(mix(0.3, 0.5, fibre2)).add(down(0.08, 0.0, abs(collar.sub(0.02))).mul(0.25));
+    iris = mix(iris, color(blend(pal.inner, pal.iris, 0.35)).mul(1.04), collarLift);
+    const outer = smoothstep(0.45, 0.97, rho);
+    iris = mix(iris, vec3(luminance(iris)).mul(0.62).add(iris.mul(0.18)), outer.mul(0.6));
+    const sa = seed * 2.399;   // the wedge's direction, its edge ragged
+    const wedge = smoothstep(Math.cos(0.3), Math.cos(0.17), dot(dir, vec2(Math.cos(sa), Math.sin(sa))).add(n3(vec3(P.mul(6), s.add(61))).mul(0.06)))
+      .mul(smoothstep(0.16, 0.3, rho)).mul(down(0.95, 0.85, rho));
+    iris = mix(iris, color(pal.sector).mul(mix(0.85, 1.05, fibre)), wedge.mul(0.55));
     const fibs = fibre.mul(0.45).add(fibre2.mul(0.35)).add(fibre3.mul(0.2));
     iris = iris.mul(mix(0.84, 1.1, fibs));
     iris = mix(iris, color(tint(pal.inner, 0.1)), ridge.mul(0.12));
@@ -207,9 +318,12 @@ export function makeEye(kit, o = {}) {
     const Lr = normalize(mix(normalize(modelWorldMatrixInverse.mul(vec4(U.light, 0)).xyz), V.negate().add(vec3(0, 0.06, 0)), U.fromView));
     const retro = clamp(dot(Lr, V.negate()), 0, 1);
     const line = pow(along, 3).mul(pow(retro, 20));
-    const tap = mix(color(pal.shine), color(tint(PALETTE.green, 0.1)), down(0.995, 0.96, retro));
-    // the tapetum is speckled, and seen on the back plane it slides behind the pupil as the eye turns
-    const fundus = down(1.1, 0.2, length(P3)).mul(0.7).add(0.3).mul(mix(0.6, 1.15, smoothstep(-0.4, 0.5, n3(vec3(P3.mul(9), s.add(51))))));
+    // the tapetum is speckled, and seen on the back plane it slides behind the pupil as the eye turns;
+    // its colour runs gold to green to blue with the angle off the line and out across the fundus
+    const fundusN = n3(vec3(P3.mul(9), s.add(51)));
+    const fundus = down(1.1, 0.2, length(P3)).mul(0.7).add(0.3).mul(mix(0.6, 1.15, smoothstep(-0.4, 0.5, fundusN)));
+    const tapK = float(1).sub(along.mul(retro)).mul(9).add(length(P3).mul(0.55)).add(fundusN.mul(0.25));
+    const tap = mix(tapetum(PALETTE, tint, blend, tapK), color(pal.shine), 0.15);
     // deep in the pupil only: its edge stays dark, so the shine sits back inside the eye, not on it
     const shineK = line.mul(U.shine).mul(fundus).mul(down(-0.01, -0.09, pd));
     const pupilCol = mix(color(PALETTE.ink).mul(0.25), tap.mul(0.1), shineK);
@@ -228,20 +342,32 @@ export function makeEye(kit, o = {}) {
     // sclera: bone, warmer towards the back and the corners, a cool grey ring round the limbus,
     // and a few faint veins running in from the corners
     const g = p.div(R);
-    const warm = down(0.75, -0.2, g.z).mul(0.5).add(smoothstep(0.55, 0.95, abs(g.x)).mul(0.3));
-    let sclera = mix(color(pal.sclera), color(blend(pal.sclera, pal.wet, 0.45)), warm);
+    // where this point sits against the lids: back in the socket's frame, then into the lids' angles
+    const op = openingAt(seenAngles(toSocket(g, U.yaw, U.pitch), toSocket(V.negate(), U.yaw, U.pitch), corneaOf(irisK), irisK, 0.026),
+      U.hu.add(0.02), U.hl.add(0.028), W, side);   // the lids' wet back edge lies a little out from the margin line
+    const cue = lidCues(op, W, side);
+    // the conjunctiva over the sclera: warmer, darker and faintly red in the corners and under the
+    // lids, where it is thicker and its vessels show; bone only where the opening is widest
+    const conj = cue.conj.mul(U.lidK);
+    let sclera = mix(color(pal.sclera), color(blend(pal.sclera, pal.wet, 0.4)), down(0.75, -0.2, g.z).mul(0.5));
+    sclera = mix(sclera, color(blend(blend(pal.sclera, PALETTE.red, 0.3), pal.wet, 0.2)).mul(0.86), conj.mul(0.75));
     sclera = mix(sclera, color(blend(pal.sclera, pal.limbus, 0.4)), down(rL + 0.18 * R, rL, rxy).mul(0.6));
     const vn = abs(n3(g.mul(vec3(2.2, 5.0, 2.2)).add(vec3(s, 0, 0))).add(n3(g.mul(9)).mul(0.12)));
     const vw = fwidth(vn).mul(1.2).add(0.035);
     const vein = down(vw, 0, vn).mul(smoothstep(0.4, 0.85, abs(g.x))).mul(down(0.9, 0.3, g.z))
       .mul(down(0.07, 0.02, fwidth(g.x)));
-    sclera = mix(sclera, color(pal.vein), vein.mul(0.42));
+    sclera = mix(sclera, color(pal.vein), vein.mul(mix(0.42, 0.6, conj)));
 
     const inside = mix(iris, pupilCol, inPupil);
-    globeMat.colorNode = greyed(mix(sclera, inside, cornea));
-    globeMat.roughnessNode = mix(float(0.24), float(0.07), cornea);
-    globeMat.emissiveNode = tap.mul(shineK.mul(inPupil).mul(cornea).mul(0.28))
+    // the lids' shadow over everything they overhang, iris included, then the tear line on top
+    const ao = mix(float(1), cue.ao, U.lidK);
+    const men = cue.men.mul(U.lidK);
+    const wetLine = color(tint(blend(pal.sclera, pal.wet, 0.1), 0.55)).mul(1.2);
+    globeMat.colorNode = greyed(mix(mix(sclera, inside, cornea).mul(ao), wetLine, men.mul(0.85)));
+    globeMat.roughnessNode = mix(mix(float(0.24), float(0.07), cornea), float(0.03), men);
+    globeMat.emissiveNode = tap.mul(shineK.mul(inPupil).mul(cornea).mul(0.55))
       .add(fleckCol.mul(flash.mul(cornea).mul(0.3).mul(U.flecks)))
+      .add(wetLine.mul(men.mul(0.22)))
       .mul(alive);
   }
   const globeMesh = kit.mesh(gGeo, globeMat);
@@ -366,8 +492,6 @@ export function makeEye(kit, o = {}) {
   };
   // the radius the lid's underside must clear at polar angle g, with the cornea free to turn under it
   const clear = (g) => surfaceAt(Math.max(0, g - 0.45));
-  // the canthal tilt: the outer corner sits higher than the inner
-  const TILT = 0.05;
   const marginY = (ct, st, H) => {
     // a lens, not an ellipse: the margins meet at an angle in each corner rather than rounding off
     const skew = 1 + 0.16 * ct * side * (st > 0 ? 1 : -1);
@@ -379,6 +503,7 @@ export function makeEye(kit, o = {}) {
     // the lids follow the eye up and down a little, the upper more than the lower
     const hu = Math.max(0, op * UP + lidState.up * 0.55), hl = Math.max(0, op * DOWN - lidState.up * 0.3);
     lidState.upper = hu; lidState.lower = hl;
+    U.hu.value = hu; U.hl.value = hl;
     // as the upper lid opens, its skin folds up under the crease
     const stretch = 1.25 - 0.45 * op;
     for (let c = 0; c < COLS; c++) {
@@ -480,6 +605,7 @@ export function makeEye(kit, o = {}) {
     /** turn the globe: yaw to the right, pitch up, radians */
     setGaze(yaw, pitch) {
       globe.rotation.set(-pitch, yaw, 0);
+      U.yaw.value = yaw; U.pitch.value = pitch;
       if (Math.abs(pitch - lidState.up) > 1e-4) { lidState.up = pitch; poseLids(); }
     },
     /** look at a world point, with the micro-saccades of an eye that is fixating (micro 0 for none) */
@@ -517,4 +643,263 @@ export function makeEye(kit, o = {}) {
     state: () => ({ upper: lidState.upper, lower: lidState.lower, pupil: U.pupil.value, membrane: U.membrane.value, yaw: globe.rotation.y, pitch: -globe.rotation.x }),
   };
   return api;
+}
+
+/**
+ * Many eyes in two draws: one instanced mesh for the globes and one for the lids. For a horror with
+ * a crowd of small eyes (day 3's stalks, day 13's rim), where makeEye's three draws each would add up.
+ * The globe keeps what reads at a few dozen pixels: the cornea's bulge and refraction, a greyed iris
+ * with its collarette, fibres, dark rim and one off-colour wedge, the slit or round pupil, the
+ * eyeshine with its tapetum colours, the lids' shadow, the tear line and the pink of the corners.
+ * The lids are a shell of skin round each globe with the almond opening cut out of it in the shader
+ * (the same lens as makeEye's), darkened and wet towards the margin, with a crease over the upper lid.
+ *
+ * Each eye has a handle with makeEye's calls, so moving a horror from one to the other is mechanical:
+ *
+ *   const eyes = makeEyes(kit, 11, { pupil: 'slit', palette: { skin } });
+ *   root.add(eyes.group);
+ *   const e = eyes.at(i);
+ *   e.place(position, quaternion, radius)   // or e.setMatrix(m4): the socket, in eyes.group's space; +z out, +y up
+ *   e.setGaze(yaw, pitch)  or  e.aim(targetWorld, t, { micro })
+ *   e.setLids(0..1); e.setPupil(0..1); e.setShine(0..1); e.hide()
+ *   root.userData.parts.push(...e.parts(root, 'eye 3'));
+ *
+ * An eye is hidden until it is placed, and again after hide() or a radius of 0.
+ *
+ * @param {object} kit
+ * @param {number} count
+ * @param {object} [o]  iris, pupil ('slit'|'round'), palette (makeEye's keys), width, lidOpen, inner, seed, segments
+ */
+export function makeEyes(kit, count, o = {}) {
+  const { THREE, PALETTE, blend, tint, motion: M } = kit;
+  const N = count;
+  const irisK = o.iris ?? 0.6;
+  const shape = o.pupil ?? 'slit';
+  const W = o.width ?? 1.0;
+  const UP = o.lidOpen ?? 0.72, DOWN = UP * 0.62;
+  const side = o.inner ?? -1;
+  const seed0 = o.seed ?? 7;
+  const pal = {
+    iris: PALETTE.amber, inner: tint(PALETTE.amber, 0.16), deep: blend(PALETTE.redDark, PALETTE.ink, 0.45),
+    limbus: blend(PALETTE.slate, PALETTE.ink, 0.35), sclera: PALETTE.bone, vein: blend(PALETTE.purple, PALETTE.redDark, 0.55),
+    skin: blend(PALETTE.purple, PALETTE.slate, 0.25), wet: blend(PALETTE.redDark, PALETTE.purple, 0.5),
+    shine: blend(PALETTE.green, PALETTE.amber, 0.25), sector: blend(PALETTE.greenDark, PALETTE.slate, 0.45),
+    ...(o.palette || {}),
+  };
+  const u = kit.uniforms;
+  const greyed = (c) => {
+    const l = luminance(c);
+    return mix(c, vec3(l.mul(0.42).add(0.36), l.mul(0.42).add(0.37), l.mul(0.42).add(0.39)), u.grey);
+  };
+  const alive = float(1).sub(u.grey);
+  const cn = corneaOf(irisK);
+  const zIris = cn.zL - 0.035, zBack = zIris - 0.9;
+  const clear = (g) => cn.surfaceAt(Math.max(0, g - 0.45));
+
+  /* per-eye numbers the shaders read: where it is and how it is turned (mesh space), the lids, the state */
+  const inst = (n) => new THREE.InstancedBufferAttribute(new Float32Array(N * n), n).setUsage(THREE.DynamicDrawUsage);
+  const aPos = inst(4);   // socket position, radius
+  const aQ = inst(4);     // the globe's orientation: the socket's, then the gaze
+  const aLid = inst(4);   // upper and lower margin heights, yaw, pitch
+  const aSt = inst(4);    // pupil, shine, seed, open
+
+  /* ---- The globes ---- */
+  const seg = o.segments ?? 28;
+  const gGeo = new THREE.SphereGeometry(1, seg, Math.round(seg * 0.72));
+  gGeo.rotateX(Math.PI / 2);
+  {
+    const p = gGeo.attributes.position;
+    for (let i = 0; i < p.count; i++) {
+      const x = p.getX(i), y = p.getY(i), z = p.getZ(i), r = Math.hypot(x, y);
+      if (z > 0 && r < cn.rL) p.setZ(i, cn.cz + Math.sqrt(cn.Rc * cn.Rc - r * r));
+    }
+    gGeo.computeVertexNormals();
+  }
+  for (const [k, a] of [['ePos', aPos], ['eQ', aQ], ['eLid', aLid], ['eSt', aSt]]) gGeo.setAttribute(k, a);
+  const qrot = (q, v) => v.add(cross(q.xyz, cross(q.xyz, v).add(v.mul(q.w))).mul(2));
+  const globeMat = kit.mat(pal.sclera, { rough: 0.25 });
+  {
+    const P0 = attribute('ePos', 'vec4'), Q = attribute('eQ', 'vec4'), LID = attribute('eLid', 'vec4'), ST = attribute('eSt', 'vec4');
+    const p = positionGeometry;
+    // the viewer in the eye's own unit space, worked out once a vertex
+    const camMesh = modelWorldMatrixInverse.mul(vec4(cameraPosition, 1)).xyz;
+    const camL = varying(qrot(vec4(Q.xyz.negate(), Q.w), camMesh.sub(P0.xyz)).div(P0.w));
+    const V = normalize(p.sub(camL));
+    const rxy = length(p.xy);
+    const cornea = down(cn.rL + 0.006, cn.rL - 0.006, rxy).mul(step(0, p.z));
+    const d = refract(V, normalize(p.sub(vec3(0, 0, cn.cz))), 1 / IOR);
+    const dz = min(d.z, -1e-3);
+    const hitAt = (z) => p.xy.add(d.xy.mul(float(z).sub(p.z).div(dz))).div(cn.rL);
+    const P = hitAt(zIris), P3 = hitAt(zBack);
+    const rho = length(P), dir = P.div(max(rho, 1e-4));
+    const s = ST.z;
+    const n3 = (v) => mx_noise_float(v);
+    const dl = ST.x;
+    let pd;
+    if (shape === 'round') pd = rho.sub(mix(0.12, 0.72, dl));
+    else {
+      const hh = mix(0.03, 0.44, dl), hw = mix(0.5, 0.8, dl), rr = min(hh.mul(0.85), 0.14);
+      const qv = abs(P.sub(vec2(0, P.x.mul(P.x).mul(0.12).mul(float(1).sub(dl)).negate()))).sub(vec2(hw.sub(rr), hh.sub(rr)));
+      pd = length(max(qv, vec2(0))).add(min(max(qv.x, qv.y), 0)).sub(rr);
+    }
+    pd = pd.add(n3(vec3(P.mul(3.5), s)).mul(0.02));
+    const aaP = fwidth(pd).mul(0.8).add(0.006);
+    const inPupil = down(aaP, aaP.negate(), pd);
+    // the iris: fibres (one set, faded before it aliases), collarette, a greyed wash darkening and
+    // dulling to the rim, the wrong-coloured wedge, the ruff and the limbal ring
+    const angW = length(fwidth(dir));
+    const fibre = float(1).sub(abs(n3(vec3(dir.mul(26), rho.mul(1.3).add(s))))).mul(down(0.7, 0.3, angW.mul(26)));
+    const collar = pd.sub(mix(0.17, 0.11, dl)).add(n3(vec3(dir.mul(9), s.add(6))).mul(0.03));
+    const wash = n3(vec3(P.mul(2.2), s.add(41)));
+    let iris = mix(color(pal.iris).mul(0.8), color(blend(pal.iris, pal.deep, 0.35)), smoothstep(-0.3, 0.6, wash).mul(0.65));
+    iris = mix(iris, vec3(luminance(iris)).mul(vec3(0.97, 0.9, 0.84)).mul(0.92), 0.38);
+    iris = mix(iris, color(blend(pal.inner, pal.iris, 0.35)).mul(1.04), down(0.06, -0.05, collar).mul(0.4).add(down(0.08, 0.0, abs(collar.sub(0.02))).mul(0.25)));
+    iris = mix(iris, vec3(luminance(iris)).mul(0.62).add(iris.mul(0.18)), smoothstep(0.45, 0.97, rho).mul(0.6));
+    const sa = s.mul(2.399);
+    const wedge = smoothstep(Math.cos(0.3), Math.cos(0.17), dot(dir, vec2(cos(sa), sin(sa))).add(n3(vec3(P.mul(6), s.add(61))).mul(0.06)))
+      .mul(smoothstep(0.16, 0.3, rho)).mul(down(0.95, 0.85, rho));
+    iris = mix(iris, color(pal.sector), wedge.mul(0.55));
+    iris = iris.mul(mix(0.86, 1.08, fibre));
+    iris = mix(iris, color(pal.deep).mul(0.6), down(0.04, 0.0, pd).mul(0.75));
+    iris = mix(iris, color(pal.limbus).mul(0.55), smoothstep(0.82, 0.96, rho).mul(0.9));
+    iris = mix(iris, color(pal.limbus), smoothstep(0.98, 1.02, rho));
+    // eyeshine, the lamp taken as by the viewer: dead on it is gold, then green, then blue
+    const along = clamp(V.z.negate(), 0, 1);
+    const fundusN = n3(vec3(P3.mul(9), s.add(51)));
+    const shineK = pow(along, 3).mul(ST.y).mul(down(1.1, 0.2, length(P3)).mul(0.7).add(0.3)).mul(down(-0.01, -0.09, pd));
+    const tap = mix(tapetum(PALETTE, tint, blend, float(1).sub(along).mul(9).add(length(P3).mul(0.55)).add(fundusN.mul(0.25))), color(pal.shine), 0.15);
+    const pupilCol = mix(color(PALETTE.ink).mul(0.25), tap.mul(0.1), shineK);
+    // against the lids: their shadow, the tear line, the conjunctiva's pink
+    const ps = toSocket(p, LID.z, LID.w), ws = toSocket(V.negate(), LID.z, LID.w);
+    const op = openingAt(seenAngles(ps, ws, cn, irisK, 0.03), LID.x.add(0.01), LID.y.add(0.015), W, side);
+    const cue = lidCues(op, W, side);
+    let sclera = mix(color(pal.sclera), color(blend(blend(pal.sclera, PALETTE.red, 0.3), pal.wet, 0.2)).mul(0.86), cue.conj.mul(0.75));
+    sclera = mix(sclera, color(blend(pal.sclera, pal.limbus, 0.4)), down(cn.rL + 0.18, cn.rL, rxy).mul(0.6));
+    const vn = abs(n3(p.mul(vec3(2.2, 5.0, 2.2)).add(vec3(s, 0, 0))));
+    sclera = mix(sclera, color(pal.vein), down(fwidth(vn).mul(1.2).add(0.035), 0, vn).mul(cue.conj).mul(down(0.07, 0.02, fwidth(p.x))).mul(0.5));
+    const wetLine = color(tint(blend(pal.sclera, pal.wet, 0.1), 0.55)).mul(1.2);
+    globeMat.colorNode = greyed(mix(mix(sclera, mix(iris, pupilCol, inPupil), cornea).mul(cue.ao), wetLine, cue.men.mul(0.85)));
+    globeMat.roughnessNode = mix(mix(float(0.24), float(0.07), cornea), float(0.03), cue.men);
+    globeMat.emissiveNode = tap.mul(shineK.mul(inPupil).mul(cornea).mul(0.55)).add(wetLine.mul(cue.men.mul(0.22))).mul(alive);
+  }
+  const globes = kit.instanced(gGeo, globeMat, N);
+  globes.frustumCulled = false;
+
+  /* ---- The lids: a shell of skin with the opening cut out ---- */
+  const sGeo = new THREE.SphereGeometry(1, Math.round(seg * 1.15), Math.round(seg * 0.8));
+  sGeo.rotateX(Math.PI / 2);
+  {
+    // the shell clears the cornea as it turns, like makeEye's lids, and sits a little proud of it
+    const p = sGeo.attributes.position, v = new THREE.Vector3();
+    for (let i = 0; i < p.count; i++) {
+      v.fromBufferAttribute(p, i);
+      const g = Math.acos(Math.max(-1, Math.min(1, v.z)));
+      v.setLength(clear(g) + 0.03 + 0.05 * kit.smooth(0.9, 1.6, g));
+      p.setXYZ(i, v.x, v.y, v.z);
+    }
+    sGeo.computeVertexNormals();
+  }
+  sGeo.setAttribute('eLid', aLid); sGeo.setAttribute('eSt', aSt);
+  const lidMat = kit.mat(pal.skin, { rough: 0.6, side: 'double' });
+  {
+    const LID = attribute('eLid', 'vec4'), ST = attribute('eSt', 'vec4');
+    const n = normalize(positionGeometry);
+    const op = openingAt(toAngles(n), LID.x, LID.y, W, side);
+    const inside = min(min(op.up, op.lo), op.x);
+    lidMat.maskNode = inside.lessThan(0);
+    const out = inside.negate();
+    // the margin wet and flushed, then a darker lash line, a crease over the upper lid, mottled skin
+    const rim = down(0.05, 0.012, out);
+    const lash = down(0.018, 0.0, abs(out.sub(0.04))).mul(smoothstep(0.0, 0.2, op.x));
+    const crease = down(0.05, 0.0, abs(op.up.add(0.22).add(ST.w.mul(0.08)))).mul(down(0.75, 0.2, abs(op.ct))).mul(step(0, n.y.add(0.05)));
+    const mottle = mx_noise_float(n.mul(9).add(ST.z)).mul(0.04);
+    let c = color(pal.skin).add(mottle);
+    c = mix(c, color(pal.wet), rim.mul(0.8));
+    c = c.mul(float(1).sub(lash.mul(0.35)).sub(crease.mul(0.3)));
+    // seen from inside (only at a grazing angle, through the opening): the wet underside
+    c = select(faceDirection.lessThan(0), color(pal.wet).mul(0.55), c);
+    lidMat.colorNode = greyed(c);
+    lidMat.roughnessNode = mix(float(0.62), float(0.12), rim);
+  }
+  const lids = kit.instanced(sGeo, lidMat, N);
+  lids.castShadow = false;            // the globe casts the eye's shadow; the shell would shade its own globe
+  lids.frustumCulled = false;
+
+  const group = new THREE.Group();
+  group.userData.isEye = true;
+  group.add(globes, lids);
+
+  /* ---- Driving them ---- */
+  const lim = { yaw: 0.6, pitch: 0.45 };
+  const ZERO = new THREE.Matrix4().makeScale(0, 0, 0);
+  const m4 = new THREE.Matrix4(), sc = new THREE.Vector3(), gq = new THREE.Quaternion(), qG = new THREE.Quaternion();
+  const eul = new THREE.Euler(), local = new THREE.Vector3(), qi = new THREE.Quaternion();
+  const st = Array.from({ length: N }, (_, i) => ({
+    pos: new THREE.Vector3(), quat: new THREE.Quaternion(), r: 0, yaw: 0, pitch: 0, open: 0.5, pupil: 0.25, shine: 1,
+    seed: seed0 + i * 1.37, shown: false,
+  }));
+  function write(i) {
+    const e = st[i];
+    gq.setFromEuler(eul.set(-e.pitch, e.yaw, 0));
+    qG.copy(e.quat).multiply(gq);
+    if (e.shown) {
+      sc.setScalar(e.r);
+      globes.setMatrixAt(i, m4.compose(e.pos, qG, sc));
+      lids.setMatrixAt(i, m4.compose(e.pos, e.quat, sc));
+    } else { globes.setMatrixAt(i, ZERO); lids.setMatrixAt(i, ZERO); }
+    globes.instanceMatrix.needsUpdate = true; lids.instanceMatrix.needsUpdate = true;
+    const hu = Math.max(0, e.open * UP + e.pitch * 0.55), hl = Math.max(0, e.open * DOWN - e.pitch * 0.3);
+    aPos.setXYZW(i, e.pos.x, e.pos.y, e.pos.z, Math.max(e.r, 1e-6));
+    aQ.setXYZW(i, qG.x, qG.y, qG.z, qG.w);
+    aLid.setXYZW(i, hu, hl, e.yaw, e.pitch);
+    aSt.setXYZW(i, e.pupil, e.shine, e.seed, e.open);
+    aPos.needsUpdate = aQ.needsUpdate = aLid.needsUpdate = aSt.needsUpdate = true;
+  }
+  for (let i = 0; i < N; i++) write(i);
+  const wp = (space, x, y, z, r) => { group.localToWorld(local.set(x, y, z)); space.worldToLocal(local); return [local.x, local.y, local.z, r]; };
+  const handles = st.map((e, i) => {
+    const h = {
+      index: i,
+      /** the socket: position, orientation (+z out of the face, +y up) and radius, in eyes.group's space */
+      place(position, quaternion, radius) { e.pos.copy(position); e.quat.copy(quaternion); e.r = radius; e.shown = radius > 1e-6; write(i); return h; },
+      /** the same from a matrix (its scale is the radius) */
+      setMatrix(m) { m.decompose(e.pos, e.quat, sc); e.r = sc.x; e.shown = e.r > 1e-6; write(i); return h; },
+      hide() { e.shown = false; write(i); return h; },
+      /** yaw to the right, pitch up, radians, as makeEye */
+      setGaze(yaw, pitch) { e.yaw = yaw; e.pitch = pitch; write(i); return h; },
+      /** look at a world point, with the micro-saccades of an eye that is fixating (micro 0 for none) */
+      aim(target, t = 0, { micro = 1 } = {}) {
+        group.worldToLocal(local.copy(target)).sub(e.pos).applyQuaternion(qi.copy(e.quat).invert());
+        let yaw = Math.atan2(local.x, local.z), pitch = Math.atan2(local.y, Math.hypot(local.x, local.z));
+        yaw = Math.max(-lim.yaw, Math.min(lim.yaw, yaw)) + 0.012 * micro * M.fixate(t, e.seed);
+        pitch = Math.max(-lim.pitch, Math.min(lim.pitch, pitch)) + 0.009 * micro * M.fixate(t, e.seed + 3);
+        h.setGaze(yaw, pitch);
+        return { yaw, pitch };
+      },
+      setLids(k) { e.open = k; write(i); return h; },
+      setPupil(k) { e.pupil = kit.clamp01(k); write(i); return h; },
+      setShine(k) { e.shine = k; write(i); return h; },
+      /** for the motion lab and tools/motion, as makeEye's: the globe's front and the two lid margins */
+      parts(space, name = `eye ${i + 1}`) {
+        const front = () => { local.set(0, 0, cn.apex).applyQuaternion(qG.copy(e.quat).multiply(gq.setFromEuler(eul.set(-e.pitch, e.yaw, 0)))).multiplyScalar(e.r).add(e.pos); return wp(space, local.x, local.y, local.z, e.shown ? e.r : 0); };
+        const margin = (upper) => {
+          const hh = upper ? Math.max(0, e.open * UP + e.pitch * 0.55) : -Math.max(0, e.open * DOWN - e.pitch * 0.3);
+          local.set(0, Math.sin(hh), Math.cos(hh)).multiplyScalar(clear(Math.abs(hh)) + 0.03).applyQuaternion(e.quat).multiplyScalar(e.r).add(e.pos);
+          return wp(space, local.x, local.y, local.z, e.shown ? e.r * 0.12 : 0);
+        };
+        return [
+          { name, group: name, objects: [globes], probe: () => [front()] },
+          { name: `${name} lids`, group: name, objects: [lids], probe: () => [margin(true), margin(false)] },
+        ];
+      },
+      state: () => ({ upper: Math.max(0, e.open * UP + e.pitch * 0.55), lower: Math.max(0, e.open * DOWN - e.pitch * 0.3), pupil: e.pupil, yaw: e.yaw, pitch: e.pitch, shown: e.shown }),
+    };
+    return h;
+  });
+  return {
+    group, globes, lids, count: N,
+    at: (i) => handles[i],
+    /** the same call on every eye */
+    each(fn) { handles.forEach(fn); },
+  };
 }

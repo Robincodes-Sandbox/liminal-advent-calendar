@@ -17,16 +17,21 @@ The eye draws three meshes at most: the globe, the lids (one mesh with the carun
   - three sets of radial fibres (26, 48 and 90 round the iris), each fading out before it aliases (`fwidth` of the angle);
   - a collarette that follows the pupil's shape, broken up by noise so it is not a clean frame, with a lighter, lower-contrast inner zone;
   - small crypts in two bands, near the collarette and further out, showing the dark layer through them;
-  - concentric contraction furrows in the outer zone, which is darker and slightly desaturated;
+  - concentric contraction furrows in the outer zone;
   - a dark pupillary ruff and a dark limbal ring.
+- **Iris colour:** the house amber is greyed by about a third towards a warm grey and broken up by a broad wash towards the deep colour. It is lighter at the collarette, and darker and duller towards the rim. One wedge of it, placed by the seed, is a different colour (`sector`, a dull green-grey by default), as in sectoral heterochromia: a small wrong note.
 - **Corpora nigra (slit pupil only):** dark lumps hanging along the upper edge of the slit, as on a goat or horse.
 - **Pupil:** a distance field, `slit` (goat: a long bar with blunt ends and a slight sag), `round` or `keyhole`, with a ragged edge. `setPupil(0..1)` runs it from a line to blown wide.
 - **Eyeshine (tapetum):** retro-reflection, so it shows only when the light is near the viewer's line and the eye faces both. By default the shader assumes a lamp just above the viewer (the calendar's pointer lamp); `setLight(dir)` switches it to a given world direction.
   - It sits deep in the pupil and never at the pupil's edge.
-  - Its colour runs from gold on the line to green just off it.
+  - Its colour is the tapetum's angle shift: gold dead on the line, green just off it, then blue, varied across the pupil by depth and a noise in the fundus.
   - It is kept under the bloom threshold.
 - **Flecks:** sparse plates in the stroma, each tilted its own way, with a specular flash against the light (`setLight`). They are broad enough to flash rather than crawl under TRAA.
-- **Sclera:** bone, warmer towards the back and the corners, a cool ring at the limbus, and faint veins from the corners that fade out at a distance.
+- **Sclera:** bone, warmer towards the back, a cool ring at the limbus, and faint veins that fade out at a distance.
+- **Against the lids:** the globe's shader works out where the lid margins fall on it as seen (`seenAngles` marches the view ray out to the lid's height before taking the angle, because the lids float above the cornea), and from that:
+  - the lids' shadow: a soft dark band under the upper lid and a lighter one over the lower, so the eye sits inside the lids rather than being evenly lit up to the margin;
+  - the tear meniscus: a thin bright wet line where the lower lid meets the globe, with a fine dark edge above it. It fades out once a pixel is wider than the line, which keeps it off the calendar-size shimmer;
+  - the conjunctiva: the sclera darkens, warms and pinks towards the corners (the inner more) and under the margins, and the veins show more there.
 - **Lids:** one ring of skin built in angle space round the globe's axis, CPU-posed when the lids or the gaze change (72 columns, 36 at `detail: 0.5`). Each column is a cross-section, a list of rows `P_(kind, s, r, ...)` for the upper and lower lid, blended across the corners:
   - mucosa under the lid;
   - the tear line, then a sharp wet back edge;
@@ -57,17 +62,46 @@ eye.setFlecks(k01);              // the iris flecks' flashes (1 by default)
 root.userData.parts.push(...eye.parts(root));   // motion lab and tools/motion probes
 ```
 
-Options: `radius`, `iris` (limbus fraction), `pupil`, `palette` (any of iris, inner, deep, limbus, sclera, vein, skin, wet, caruncle, membrane, shine, fleckA, fleckB), `width` (the half-width of the opening, in radians), `lidOpen`, `thick`, `lids`, `membrane`, `inner` (-1 for the left corner, 1 for the right), `seed`, `detail` (0.5 for many small eyes), `shineFromView`.
+Options: `radius`, `iris` (limbus fraction), `pupil`, `palette` (any of iris, inner, deep, limbus, sclera, vein, skin, wet, caruncle, membrane, shine, fleckA, fleckB, sector), `width` (the half-width of the opening, in radians), `lidOpen`, `thick`, `lids`, `membrane`, `inner` (-1 for the left corner, 1 for the right), `seed`, `detail` (0.5 for many small eyes), `shineFromView`.
 
 In day 1 the lid track and the jump timing are unchanged:
 - The pupil goes from 0.22 to 0.05 in one cut at the jump.
 - While woken, the lids open to 0.5 + 0.2 × wake and the pupil widens to 0.22 + 0.2 × wake.
 
-## Numbers (2026-12-05, second round)
+## Many eyes: makeEyes
 
-- `node tools/clip.mjs 1`: 0 hits over 460 frames. `node tools/clip.mjs 1 --wake`: 0 hits; the static pose comes back to within 9e-6.
-- Day 1 in the calendar: 542 draws and 282k triangles while present (280k after the first round).
-- Eye lab: 9 to 12 ms a frame at 1300 x 900, DPR 2, high tier, 29 draws, 34.9k triangles for the whole lab scene.
+`makeEyes(kit, count, opts)` is the light eye, for a crowd of small ones (day 3's stalks, day 13's rim). All of them draw in two instanced meshes, the globes and the lids, whatever the count, where each `makeEye` is two or three draws of its own.
+
+- **Globe:** a sphere with the cornea's bulge, about 1,000 triangles. The shader keeps what reads at a few dozen pixels: the cornea's refraction and the iris's depth, the greyed iris with its collarette, one set of fibres, the dark rim and the off-colour wedge, the slit or round pupil, the eyeshine with its tapetum colours, and the lids' shadow, tear line and pink corners.
+- **Lids:** a shell of skin round each globe, clearing the cornea as makeEye's lids do, with the almond opening cut out of it in the shader (the same lens, tilt and corners). It is wet and flushed at the margin, darker along the lash line, creased over the upper lid and mottled. It does not cast a shadow; the globe casts the eye's.
+- **Per eye:** position, radius, the globe's turn, the lid heights, gaze, pupil, shine and seed are instance attributes. Every setter writes them straight away; there is no `update()`.
+- **What it leaves out:** the lid cross-section (margin, fold, wrinkles), the caruncle and plica, the membrane, the flecks and the crypts.
+
+```js
+import { makeEyes } from './eye.js';
+const eyes = makeEyes(kit, 11, { pupil: 'slit', seed: 40, palette: { skin: PALETTE.greenDark } });
+root.add(eyes.group);
+const e = eyes.at(i);                          // a handle with makeEye's calls
+e.place(position, quaternion, radius);         // the socket in eyes.group's space: +z out of the face, +y up
+e.setMatrix(m4);                               // or from a matrix whose scale is the radius
+e.setGaze(yaw, pitchUp);  e.aim(worldPoint, t, { micro });   // same clamp and micro-saccades as makeEye
+e.setLids(open01); e.setPupil(d01); e.setShine(k01); e.hide();
+root.userData.parts.push(...e.parts(root, `eye ${i + 1}`));  // a globe part and a lids part, as makeEye's
+eyes.each((h, i) => h.setLids(0.5));
+```
+
+Options: `iris`, `pupil` (`slit` or `round`), `palette` (makeEye's keys), `width`, `lidOpen`, `inner`, `seed` (each eye adds 1.37), `segments` (28 by default). An eye is hidden until it is placed.
+
+Moving from makeEye: where a horror makes an eye and moves `eye.group`, place the handle instead, with the group's position, quaternion and the radius. `setGaze`, `aim`, `setLids`, `setPupil`, `setShine` and `parts` are the same calls. There is no `setMembrane`, `setFlecks` or per-eye `setLight`.
+
+The lab's Kind picker shows one light eye at the full eye's size and eleven in a cluster.
+
+## Numbers (2026-12-05, third round)
+
+- `node tools/clip.mjs 1`: 0 hits over 460 frames; `--wake`: 0 hits over 893, the static pose back to within 9e-6. Days 3 and 13: 0 hits over 436 frames each.
+- `tools/motion/run.mjs` on days 1 and 3: 25 of 25 standards pass on each.
+- Day 1 in the calendar: 542 draws and 282k triangles while present, unchanged.
+- Eye lab: 10 to 22 ms a frame at 1300 x 900, DPR 2, headless, 29 draws, 34.9k triangles for the whole lab scene, unchanged. With one light eye in place of the full one: 27 draws and 4.6k triangles. With eleven light eyes: still 27 draws, 49.9k triangles.
 - 0 console errors.
 
 ## Shimmer, measured
@@ -81,12 +115,14 @@ At calendar size (the eye about 70 px across):
 | Run | Eye | Wall |
 |---|---|---|
 | Raw, still | 0 | 0 |
-| Raw, sweep | 0.0017 | 0 |
+| Raw, sweep | 0.0016 | 0 |
 | TRAA off, still | 0.018 | 0.019 |
-| TRAA on, still | 0.0040 | 0.0041 |
-| TRAA on, sweep | 0.0061 | 0.0039 |
+| TRAA on, still | 0.0041 | 0.0042 |
+| TRAA on, sweep | 0.0058 | 0.0040 |
 
-Close up (the eye about 730 px across): TRAA on, still 0.0005 against 0.0020 on the wall; TRAA on, sweep 0.0033.
+Close up (the eye about 730 px across): TRAA on, still 0.0005 against 0.0020 on the wall; TRAA on, sweep 0.0036.
+
+These are the third round's readings. With the tear line drawn at every size, a still eye at calendar size read 0.0049 against 0.0042: the line is thinner than a pixel there and TRAA's jitter made it crawl. Fading it out once a pixel is wider than the line brought it back to the second round's figures.
 
 What it shows:
 
@@ -98,10 +134,10 @@ What it shows:
 
 ## Not done yet (hand-over)
 
-- **Iris colour:** still the house amber and fairly saturated. A duller, browner base with the amber only in the inner zone would read more like an animal's eye.
-- **Eyeshine in the lab:** under the torch it reads olive and flat. It could use more depth falloff across the pupil.
 - **Lashes:** none. The lash line is only a darker edge.
-- **Day 13:** the middle eye uses it (full detail, round pupil, lids in the rings' lid colour), at +4 draws and +23k triangles. The 56 rim eyes stay instanced: as separate `makeEye`s they would be about 110 more draws and 56 sets of uniforms. They need an instanced variant: one globe and one lid mesh with per-instance gaze, lids and pupil in instance attributes.
+- **Tear line close up:** it is there but quiet; on the cream sclera a pale line has little to contrast with.
+- **Day 3:** uses `makeEye` for its 11 stalk eyes (detail 1 on the first, 0.5 on the rest). Moving it to `makeEyes` is its agent's call (liminal-advent-calendar#20).
+- **Day 13:** the middle eye uses `makeEye`. The 56 rim eyes are still day 13's own instanced eyes; `makeEyes` is the way to give them lids and the iris.
 - **Day 6 and day 24:** not adopted. Day 6 was being worked on by the days 2 to 7 agent (liminal-advent-calendar#22, commits within the hour); day 24 belongs to the days 20 to 24 agent (liminal-advent-calendar#25).
 
 ## Research read
