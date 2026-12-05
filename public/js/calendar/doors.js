@@ -228,7 +228,7 @@ export function makeDirector({ doors, onEvent = () => {}, compile = null, allowe
       root.rotation.set(rp.rot.x * fromStatic, rp.rot.y * fromStatic, rp.rot.z * fromStatic);
     }
     const s = { t, dt, phase, settle, presentFor: r.presentFor, cavity: r.kit.cavity, touch: r.kit.touch, cue: r.kit.cue,
-      fromStatic, fromWake: rp ? rp.wake : 0, pointer: rp ? rp.pointer : null };
+      fromStatic, fromWake: rp ? rp.wake : 0, pointer: rp ? rp.pointer : null, pointerNow: r.pointerNow || null };
     try { r.horror.update(s); } catch (e) {
       if (!r.errored) { console.error(`day ${r.day} update:`, e); r.errored = true; }
     }
@@ -338,6 +338,9 @@ export function makeDirector({ doors, onEvent = () => {}, compile = null, allowe
         }
       }
       if (inside && r.frozen && !found) { found = r; wakeAt(r.day, hit); continue; }
+      if (!r.frozen) {   // performing: where the pointer is, for a horror that watches it as it plays (s.pointerNow)
+        if (inside) (r.pointerNow = r.pointerNow || new Vector3()).copy(hit); else r.pointerNow = null;
+      }
       r.wakeTarget = 0;
     }
     for (const r of live.values()) if (!r.brushOn) r.brush = null;

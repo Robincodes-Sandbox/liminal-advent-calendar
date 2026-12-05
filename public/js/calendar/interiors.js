@@ -21,7 +21,7 @@ import * as THREE from 'three/webgpu';
 import {
   float, vec2, vec3, vec4, color, uniform, mix, smoothstep, clamp, abs, min, max, fract, floor, sin, cos,
   length, normalize, dot, cross, exp, sign, atan, select, mx_noise_float, hash, time, fwidth, step, log2,
-  positionLocal, normalLocal, positionWorld, positionView, cameraPosition, cameraNear, cameraFar,
+  positionLocal, normalLocal, positionWorld, positionView, cameraPosition, cameraNear, cameraFar, uv,
   viewZToPerspectiveDepth, normalViewGeometry, faceDirection, mrt, packNormalToRGB,
 } from 'three/tsl';
 import { planarST } from '../world/weathered.js';
@@ -239,6 +239,121 @@ function addProp(ctx, name, obj, at, reach, spring = null) {
 /** A swinging spring on an object's rotation: a = angle, v = speed. */
 const swing = (obj, axis, k = 9, damp = 1.2, gain = 1) => ({ obj, axis, k, damp, gain, a: 0, v: 0, base: obj.rotation[axis] });
 
+/** Water held behind glass (props.water with `glass`; Robin, 2026-12-05, day 1: "maybe it's ... a glass
+ * wall, and there's water kind of sloshing around behind it"). A pane in an iron frame stands across the
+ * front of the room from the floor to `rise` above the water. Through it, the water's front face: murky,
+ * darker with depth, motes hanging in it, light caught in the top few centimetres and a bright meniscus
+ * where the surface meets the glass. The surface sloshes as three standing waves of the box (side to
+ * side, its second harmonic, front to back) at their own periods (shallow-water dispersion for this
+ * depth), lightly damped, kept stirring by a faint drift (`slosh`, metres) and kicked by whatever touches
+ * the water (`kick`, metres a second per unit of pressure). The front face's top edge and the surface
+ * both ride the same waves. prop.tank gives the pane to the horror in horror units ({ z, top }), so its
+ * parts can keep off it; prop.wave (also tank.wave) holds the three heights (metres) for checks. */
+function waterTank(ctx, { level = 0.3, rise = 0.07, slosh = 0.006, kick = 0.06, inset = 0.02 } = {}) {
+  const { W, H, zb, zf } = ctx;
+  const zG = zf - inset, zF = zG - 0.012, Dw = zF - zb, zm = (zb + zF) / 2, y0 = -H / 2, top = level + rise;
+  const S = uniform(new THREE.Vector3());
+  const eta = (x, z) => S.x.mul(sin(x.mul(Math.PI / W))).add(S.y.mul(cos(x.mul(2 * Math.PI / W)))).add(S.z.mul(sin(float(z).sub(zm).mul(Math.PI / Dw))));
+  const g = new THREE.Group();
+
+  // the surface, from the back wall to the water's front face, riding the waves; rings where touched
+  const rings = Array.from({ length: 4 }, () => uniform(new THREE.Vector4(0, 0, -100, 0)));
+  const P = positionLocal.xy, sz = float(zm).sub(positionLocal.y);
+  let h = noise(vec3(P.mul(6), time.mul(0.12))).mul(0.0006).add(eta(positionLocal.x, sz));
+  for (const u of rings) {
+    const age = time.sub(u.z), r = length(P.sub(u.xy));
+    const front = age.mul(0.42);
+    const live = smoothstep(front, front.sub(0.02), r).mul(exp(age.mul(-1.1))).mul(exp(r.mul(-4)));
+    h = h.add(sin(r.mul(90).sub(age.mul(38))).mul(live).mul(u.w).mul(0.0022));
+  }
+  const sm = litMat(ctx, { col: color('#0B0F0D'), rough: float(0.06), h, bumpK: 1, glow: 0.6 });
+  sm.positionNode = positionLocal.add(vec3(0, 0, eta(positionLocal.x, sz)));
+  const sheet = new THREE.Mesh(new THREE.PlaneGeometry(W, Dw, 24, 12), sm);
+  sheet.rotation.x = -Math.PI / 2;
+  sheet.position.set(0, y0 + level, zm);
+  sheet.receiveShadow = true;
+  sheet.frustumCulled = false;
+
+  // the water's front face, seen through the pane
+  const fx = positionLocal.x, fy = positionLocal.y, etaF = eta(fx, zF);
+  const dd = float(1).sub(uv().y).mul(etaF.add(level));                    // metres below the surface
+  const murk = noise(vec3(fx.mul(4), fy.mul(6), time.mul(0.06))).mul(0.5).add(0.5);
+  let fc = mix(color('#4A5643'), color('#0E1512'), smoothstep(0, level * 0.85, dd)).mul(murk.mul(0.4).add(0.78));
+  const mp = vec2(fx.mul(80), fy.mul(80).add(time.mul(0.35))), mc = floor(mp), mf = fract(mp).sub(0.5);
+  const mote = hash2(mc, 7).greaterThan(0.94).select(1, 0).mul(smoothstep(0.24, 0.06, length(mf)));
+  fc = mix(fc, color('#B5B095'), mote.mul(0.45).mul(float(1).sub(smoothstep(0, level, dd).mul(0.7))));
+  const caust = sin(fx.mul(38).add(time.mul(1.2)).add(noise(vec3(fx.mul(5), time.mul(0.25), 2)).mul(4))).mul(0.5).add(0.5);
+  fc = fc.add(color('#7C8866').mul(caust.mul(smoothstep(0.09, 0, dd)).mul(0.22)));
+  fc = mix(fc, color('#C6CCB0'), smoothstep(0.008, 0.0015, dd).mul(0.75));
+  const fm = litMat(ctx, { col: fc, rough: float(0.25), glow: 0.95 });
+  fm.positionNode = positionLocal.add(vec3(0, etaF.mul(uv().y), 0));
+  const face = new THREE.Mesh(new THREE.PlaneGeometry(W, level, 48, 1), fm);
+  face.position.set(0, y0 + level / 2, zF);
+  face.frustumCulled = false;
+
+  // the pane: nearly clear, a film below the waterline, a crust of scum a little above it, streaks, and
+  // two diagonal bands of the lamp's sheen (the oldest cue that a flat thing is glass)
+  const gm = new THREE.MeshStandardNodeMaterial({ roughness: 0.06, metalness: 0 });
+  gm.transparent = true; gm.depthWrite = false;
+  const gx = positionLocal.x, gy = positionLocal.y.add(top / 2);
+  const streak = noise(vec3(gx.mul(9), gy.mul(1.3), 11)).mul(0.5).add(0.5);
+  const smear = noise(vec3(gx.mul(2.4), gy.mul(2.4), 13)).mul(0.5).add(0.5);
+  const tide = smoothstep(0.016, 0.0, abs(gy.sub(level + 0.024))).mul(streak.mul(0.7).add(0.3));
+  const film = smoothstep(level + 0.03, level + 0.004, gy).mul(smear);
+  const dg = gx.add(gy.mul(0.8));
+  const sheen = smoothstep(0.05, 0.0, abs(dg.add(0.55))).add(smoothstep(0.018, 0.0, abs(dg.add(0.42))).mul(0.6))
+    .add(smoothstep(0.03, 0.0, abs(dg.sub(0.7))).mul(0.5));
+  gm.colorNode = mix(color('#9DB5AA'), color('#6B6646'), tide.add(film.mul(0.4)).clamp(0, 1));
+  gm.opacityNode = float(0.06).add(film.mul(0.16)).add(tide.mul(0.6)).add(sheen.mul(0.22)).add(smoothstep(0.03, 0, gy).mul(0.3)).clamp(0, 0.85);
+  gm.emissiveNode = color('#E4EAD6').mul(sheen.mul(0.5)).mul(ctx.lamp.mul(0.6).add(0.15)).add(gm.colorNode.mul(lampGlow(ctx, positionWorld)).mul(0.3));
+  const pane = new THREE.Mesh(new THREE.PlaneGeometry(W, top), gm);
+  pane.position.set(0, y0 + top / 2, zG);
+  pane.renderOrder = 2;
+
+  // its frame: a rail along the top, a post each side
+  const iron = ironMat(ctx, 7);
+  const rail = new THREE.Mesh(new THREE.BoxGeometry(W, 0.022, 0.034), iron);
+  rail.position.set(0, y0 + top + 0.011, zG);
+  const posts = [-1, 1].map((sd) => { const m = new THREE.Mesh(new THREE.BoxGeometry(0.03, top, 0.034), iron); m.position.set(sd * (W / 2 - 0.015), y0 + top / 2, zG); return m; });
+  for (const m of [rail, ...posts]) m.castShadow = m.receiveShadow = true;
+  g.add(sheet, face, pane, rail, ...posts);
+
+  const prop = addProp(ctx, 'water', g, new THREE.Vector3(0, y0 + level, zm), Math.max(W, Dw) / 2);
+  prop.level = (y0 + level) * ctx.u;
+  prop.tank = { z: zG * ctx.u, top: (y0 + top + 0.022) * ctx.u };
+  // the three standing waves: wavenumber, angular frequency (deep-to-shallow dispersion), damping
+  const G = 9.81, ks = [Math.PI / W, 2 * Math.PI / W, Math.PI / Dw];
+  const om = ks.map((k) => Math.sqrt(G * k * Math.tanh(k * level)));
+  const wave = [0, 0, 0], vel = [0, 0, 0], drive = [[1, 0.7, 0], [0.5, 0.63, 1], [0.8, 0.66, 2]];
+  let clock = 0;
+  prop.wave = prop.tank.wave = wave;
+  prop.step = (dt) => {
+    clock += dt;
+    const n = Math.ceil(dt / 0.01), h1 = dt / n;
+    for (let q = 0; q < n; q++) for (let i = 0; i < 3; i++) {
+      const [amp, f, ph] = drive[i], target = slosh * amp * Math.sin(om[i] * f * clock + ph);
+      vel[i] += (-om[i] * om[i] * (wave[i] - target) - 2 * 0.05 * om[i] * vel[i]) * h1;
+      wave[i] += vel[i] * h1;
+    }
+    S.value.set(wave[0], wave[1], wave[2]);
+  };
+  let next = 0, last = -1;
+  const at = new THREE.Vector3();
+  // touches within a few cm of the surface start a ring (at most one every 0.25 s) and kick the waves
+  prop.onTouch = (p, pressure, now, r = 0) => {
+    at.copy(p).multiplyScalar(1 / ctx.u);
+    if (Math.abs(at.y - (y0 + level)) > 0.06 + r / ctx.u || now - last < 0.25) return false;
+    if (Math.abs(at.x) > W / 2 || at.z > zF || at.z < zb) return false;
+    last = now;
+    const u = rings[next++ % rings.length];
+    u.value.set(at.x, -(at.z - zm), now, Math.min(1, pressure));
+    const k = kick * Math.min(1, pressure);
+    vel[0] -= k * Math.sin(Math.PI * at.x / W); vel[1] -= k * Math.cos(2 * Math.PI * at.x / W); vel[2] -= k * Math.sin(Math.PI * (at.z - zm) / Dw);
+    return true;
+  };
+  return prop;
+}
+
 const PROPS = {
   /** A run of iron pipe: along the back wall under the ceiling, an elbow, down a side wall. */
   pipe(ctx, { side = 1, high = 0.12, r = 0.035, down = 0.7 } = {}) {
@@ -281,8 +396,10 @@ const PROPS = {
     return addProp(ctx, 'bulb', pivot, new THREE.Vector3(x, H / 2 - cord - 0.03, zz), 0.16, swing(pivot, 'z', 10, 0.6, 2.2));
   },
 
-  /** Standing water: a black, still surface across the floor that rings where it is touched. */
-  water(ctx, { level = 0.3 } = {}) {
+  /** Standing water: a black, still surface across the floor that rings where it is touched. With
+   *  `glass`, the water is held behind a glass pane across the front of the room (waterTank below). */
+  water(ctx, { level = 0.3, glass = false, ...tank } = {}) {
+    if (glass) return waterTank(ctx, { level, ...tank });
     const { W, H, zb, zf } = ctx;
     const D = zf - zb;
     const rings = Array.from({ length: 4 }, () => uniform(new THREE.Vector4(0, 0, -100, 0)));
@@ -1106,8 +1223,12 @@ const BEYOND = {
  * hole). Each hole is one vec4 uniform, box-local metres: centre x, y, radius, crack length. Cracks
  * run out ahead of the hole; round it the tiles have come off to the plaster; inside, the plaster's
  * broken edge, then the lath, then the dark behind it, each at its depth for the camera (a parallax
- * offset per layer). A hole of radius 0 and crack 0 draws nothing. Set through api.damage. */
-function damaged(s, { P, n }, holes, { tile = 0.085, plasterHex = '#C2B8A2', lathHex = '#5A4430' } = {}) {
+ * offset per layer). A hole of radius 0 and crack 0 draws nothing. Set through api.damage.
+ * Options from spec.damage, for one broken hole with lesser ones round it (a chipped edge, say):
+ *   cracked  only holes 0 .. cracked-1 grow cracks (Infinity: every hole); the rest are clean punches
+ *   up       cracks run this much further upwards than down (0: the same every way; 1: twice as far up)
+ *   rings    broken rings of crack round each cracked hole, concentric, further out each, in pieces */
+function damaged(s, { P, n }, holes, { tile = 0.085, plasterHex = '#C2B8A2', lathHex = '#5A4430', cracked = Infinity, up = 0, rings = 0 } = {}) {
   const back = n.z.lessThan(-0.5).select(1, 0);
   // to the camera; the room's axes are the world's near enough (the calendar faces the camera)
   const V = cameraPosition.sub(positionWorld).normalize();
@@ -1135,15 +1256,27 @@ function damaged(s, { P, n }, holes, { tile = 0.085, plasterHex = '#C2B8A2', lat
     const snapped = crisp(0, dl.sub(R.mul(noise(vec3(L.y.mul(28), 0, sd + 2)).mul(0.3).add(0.6))));
     lath = max(lath, slat.mul(snapped).mul(in_));
     deep = max(deep, smoothstep(inner.mul(0.15), inner, d).mul(in_));
-    // cracks: rays out from the hole, each its own length, wandering, thinning to their ends
+    // cracks: rays out from the hole, each its own length, wandering, thinning to their ends (only the
+    // first `cracked` holes have any; `up` runs the upward ones longer, as a wall cracks above a load)
     const C = U.w;
-    for (const [K, k0, w0] of [[9, 0.25, 0.016], [17, 0.55, 0.009]]) {
+    if (i < cracked) for (const [K, k0, w0] of [[9, 0.25, 0.016], [17, 0.55, 0.009]]) {
       const a = ang.add(noise(vec3(P.xy.mul(9), sd + K)).mul(0.22)).mul(K / 6.2832);
-      const ray = hash(floor(a).add(8192 + sd * K)), len = C.mul(ray.mul(1 - k0).add(k0));
+      const ray = hash(floor(a).add(8192 + sd * K));
+      let len = C.mul(ray.mul(1 - k0).add(k0));
+      if (up > 0) len = len.mul(sin(ang).max(0).mul(up).add(1));
       const along = d.sub(R.mul(0.6)).div(len.max(1e-4)).clamp(0, 1);
       const w = float(w0).mul(float(1).sub(along)).mul(ray.greaterThan(0.18).select(1, 0));
       const line = abs(fract(a).sub(0.5)).mul(6.2832 / K).mul(d);
       crack = max(crack, crisp(0, w.sub(line)).mul(d.lessThan(R.mul(0.6).add(len)).select(1, 0)).mul(C.greaterThan(1e-4).select(1, 0)));
+    }
+    // `rings`: broken arcs round the hole, a spider's web between the rays; ring j sits at a fixed
+    // distance and only shows where the cracks have run past it, so it spreads as they do, never slides
+    if (i < cracked) for (let j = 1; j <= rings; j++) {
+      const rj = R.mul(1 + 0.62 * j).mul(noise(vec3(cos(ang).mul(2.3), sin(ang).mul(2.3), sd + 40 + j)).mul(0.14).add(1));
+      const seg = hash(floor(ang.add(j * 0.9).mul(7 / 6.2832)).add(8192 + sd * 7 + j * 101));
+      const reach = rj.sub(R.mul(0.6)).mul(seg.mul(0.8).add(0.6)).div(sin(ang).max(0).mul(up).add(1));
+      const w = float(0.0075 - 0.0012 * j).mul(seg.greaterThan(0.38).select(1, 0)).mul(crisp(0, C.sub(reach)));
+      crack = max(crack, crisp(0, w.sub(abs(d.sub(rj)))));
     }
     dust = max(dust, smoothstep(R.mul(2.4), R.mul(0.8), d).mul(live));
   });
@@ -1167,7 +1300,7 @@ const pow09 = (seg) => float(0.9).pow(seg);
  * tray as it is, for a space specified in docs/HORROR-CONTRACT.md but not built yet. */
 
 export const INTERIORS = {
-  1: { kind: 'dressed', surface: ['tiles', { waterY: 0.36, tileHex: '#9C9886' }], damage: { holes: 3 }, props: [['water', { level: 0.36 }], ['pipe', { side: 1, high: 0.16, r: 0.045, down: 0.75 }], ['bulb', { x: 0.62, z: 0.55, cord: 0.55 }]] },
+  1: { kind: 'dressed', surface: ['tiles', { waterY: 0.36, tileHex: '#9C9886' }], props: [['water', { level: 0.36, glass: true }], ['pipe', { side: 1, high: 0.16, r: 0.045, down: 0.75 }], ['bulb', { x: 0.62, z: 0.55, cord: 0.55 }]] },
   2: { kind: 'dressed', surface: ['plaster', {}], props: [['jars', { x: 0.5, y: -0.24, count: 6, width: 0.62 }], ['pipe', { side: -1, high: 0.08, r: 0.028, down: 0.6 }]] },
   3: { kind: 'dressed', surface: ['wallpaper', {}], props: [['picture', { x: -0.12, y: 0.06 }], ['chair', { x: 0.21, z: 0.42, size: 0.34, turn: -0.6 }]] },
   4: { kind: 'beyond', space: ['corridor', {}] },
@@ -1295,6 +1428,8 @@ export function buildInterior(day, d, spec = INTERIORS[day]) {
     prop(name) { return api.props.find((x) => x.name === name) || null; },
     /** Water level in horror units (y), or null if the room is dry. */
     waterLevel: props.find((x) => x.name === 'water')?.level ?? null,
+    /** Water held behind glass (props.water `glass`): the pane's z and the top of its frame, horror units; else null. */
+    tank: props.find((x) => x.name === 'water')?.tank ?? null,
     /**
      * The back wall broken through (spec.damage), or null. set(i, x, y, r, crack) in horror units:
      * hole i's centre on the back wall, its radius (0 for none) and how far its cracks run beyond it.

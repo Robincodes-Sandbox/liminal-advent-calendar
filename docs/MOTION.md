@@ -584,3 +584,18 @@ calendar on that door.
   V2 34% (all as `iter-57-final` bar V2 35%). Clip and wake 0 hits, wake max difference 9.05e-6, contact
   errors 0. Cost: +4 draws and +4k tris with door 1 open; day 1 update p95 1.3 to 1.8 ms against 1.6 to
   1.7 ms before, under a machine load of about 7 (the 0.1 ms timer cannot split them).
+- 2026-12-05, day 1 round 5 (`tools/motion/out/day01/r5-i`): 25 of 25. The wall is whole again. Robin
+  (typed): *"remove the holes in the background ... make sure the eyeball is kind of just floating in front
+  of the wall so it doesn't clip the wall and the tentacles come out from behind the eyeball"*. The eye
+  sits 0.2 in front of the back wall and the seven arms are rooted on a ring of radius 0.09, 0.07 behind
+  the eye; the three pushes back stay (`PUSHES`, `slamAt`) but stop short of the wall. No damage, debris
+  or crumble. Shorter holds (Robin: fewer, shorter pauses): `HOLD_FOR` 0.32 (was 0.4), `SHOVE_HOLD` 1.04,
+  `AWAY` 0.35, `GLANCE` 0.4, the lip catch 0.05, the eye held half open 0.29 s (was 0.62). The eye follows
+  the pointer through the performance (`s.pointerNow`), a stepped re-aim every 0.28 to 0.58 s, layered on
+  its own gaze and damped during the look away. Without the wall's sounds two snaps went uncued, so the
+  arms now make a soft wet as a length of them flops forward over the lip (one every third of a second
+  between all of them, clear of the jolts) and a swing counts as a swish from 0.046 a frame (was 0.052).
+  Numbers: S5 14 frames at 2.25 s, S7 none, S19 9 snaps, S22 8 of 9, S23 8, J1 0.27, V2 27%. Clip and
+  wake 0 hits, wake max difference 9.15e-6; no arm crosses the tank's glass (minimum clearance 0.065).
+  Replay starts at 1.1 s (`replayFrom`) and the frame-to-frame change ramps from 0 (2.1, 5.5, 6.1 ...),
+  where it jumped 65.7 before.

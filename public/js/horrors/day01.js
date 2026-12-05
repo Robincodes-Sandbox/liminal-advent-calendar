@@ -1,4 +1,6 @@
-/* Day 1: a knot of tentacles round an eye. The eye cracks open first, already looking at you. Then the
+/* Day 1: a knot of tentacles round an eye, floating in front of the back wall of a flooded washroom, the
+ * water sloshing behind a glass pane. The tentacles grow from behind the eye. The eye cracks open first,
+ * already looking at you, and through the rest it keeps half an eye on the pointer. Then the
  * tentacles creep out at an even, dead speed; each tip finds the lip of the opening, stops on it, and
  * flops over it in a few frames. The two by the hinge drag along the folded door, which gives. Everything
  * stops for a beat; then, in a few frames, every tentacle is somewhere else and the eye is looking past
@@ -14,26 +16,36 @@ const POINTS = 14;       // control points per tentacle
 const SUCKERS = 16;      // per tentacle, in two alternating rows
 
 // The creature's own clock: running, then one dead stop, then a jump of 1 s of motion in three frames.
-const HOLD_AT = 2.15, HOLD_FOR = 0.4, JUMP = 1.0;
+const HOLD_AT = 2.15, HOLD_FOR = 0.32, JUMP = 1.0;
 const LAG = 0.08;        // how late a tentacle's root is behind its tip, in seconds (motion.mass)
 const REACH = 2.0;       // seconds of clock to crawl from the root to full length, at an even speed
 const SHOVE_AT = 3.35;   // the hinge-side tentacle's one big move
+const SHOVE_HOLD = 1.04; // when the shove's dead stop ends (it lands at SHOVE_AT + 0.9)
+const AWAY = 0.35;       // how long the eye stays looking past you after the jump
+const GLANCE = 0.4;      // then its glances, one every this many seconds
 
 export default {
   name: 'The knot',
   presentFor: 4.8,
+  // a replay starts once every arm has broken its way out of the wall (docs/HORROR-CONTRACT.md, "Replay")
+  replayFrom: 1.1,
 
   build(kit) {
     const { THREE, PALETTE, ease, smooth, clamp01, lerp, cavity, motion: M } = kit;
     const motionTime = M.freeze([[HOLD_AT, HOLD_FOR, JUMP]]);
     // the eye's lids: a crack at once, held, then open in held frames; half shut as it withdraws
-    const lidOpen = M.track([[0.05, 0.15], [0.13, 0.42, 'snap'], [0.75, 0.42], [1.35, 0.9, 'step6']]);
+    const lidOpen = M.track([[0.05, 0.15], [0.13, 0.42, 'snap'], [0.42, 0.42], [1.0, 0.9, 'step6']]);
     // the shove: gathers slowly against the boards, breaks, ends at once; holds; lets go in a snap
-    const shove = M.track([[SHOVE_AT, 0], [SHOVE_AT + 0.9, 1, 'jhk'], [SHOVE_AT + 1.15, 1], [SHOVE_AT + 1.22, 0.35, 'snap']]);
+    const shove = M.track([[SHOVE_AT, 0], [SHOVE_AT + 0.9, 1, 'jhk'], [SHOVE_AT + SHOVE_HOLD, 1], [SHOVE_AT + SHOVE_HOLD + 0.07, 0.35, 'snap']]);
     const r = kit.rng(101);
     const root = new THREE.Group();
 
-    const backZ = -cavity.d * 0.82;
+    // The eye floats in front of the back wall, clear of it with its slam and heave (Robin, 2026-12-05: "just
+    // make sure the eyeball is kind of just floating in front of the wall so it doesn't clip the wall and
+    // the tentacles come out from behind the eyeball"); the arms are rooted on a ring behind it
+    const wallZ = -cavity.d, eyeZ = wallZ + 0.2, ROOT = 0.09;
+    // water held behind glass across the front (interiors.js, waterTank): nothing inside crosses its frame
+    const tank = kit.interior?.tank ?? null;
     // two flat colours: dark on top, paler beneath where the suckers are (kit.tube's `under`)
     const body = kit.mat(kit.blend(PALETTE.purple, PALETTE.slate, 0.3), { rough: 0.55, print: 'dots', printScale: 26, under: kit.tint(PALETTE.purple, 0.42) });
     const sucker = kit.mat(kit.tint(PALETTE.bone, 0.1), { rough: 0.7 });
@@ -45,7 +57,7 @@ export default {
     // not blink.
     const theEye = makeEye(kit, { radius: 0.14, pupil: 'slit', seed: 11 });
     const eye = theEye.group;
-    eye.position.set(0, 0, backZ + 0.08);
+    eye.position.set(0, 0, eyeZ);
     root.add(eye);
 
     // Tentacles: rooted on a ring round the eye, leaving the opening on every side but the hinge
@@ -61,10 +73,12 @@ export default {
       const c = Math.cos(a), sn = Math.sin(a);
       // where it crosses the lip of the opening
       const toRim = Math.min((cavity.w / 2 - 0.07) / Math.max(1e-3, Math.abs(c)), (cavity.h / 2 - 0.07) / Math.max(1e-3, Math.abs(sn)));
+      // the low ones leave over the tank's rail, not the sill under it
+      const rimY = tank ? Math.max(sn * toRim, tank.top + thick + 0.045) : sn * toRim;
       arms.push({
         m, suckers, a, c, sn, radius, thick,
-        base: new THREE.Vector3(c * 0.2, sn * 0.2, backZ + 0.04),
-        rim: new THREE.Vector3(c * toRim, sn * toRim, 0.02),
+        base: new THREE.Vector3(c * ROOT, sn * ROOT, eyeZ - 0.07),
+        rim: new THREE.Vector3(c * toRim, rimY, 0.02),
         out: r.range(0.75, 1.0),          // how far it crawls over the face
         stub: r.range(0.42, 0.55),
         speed: r.range(0.55, 0.85),
@@ -164,7 +178,15 @@ export default {
         dir.set(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch));
         arm.coil[k].copy(arm.coil[k - 1]).addScaledVector(dir, step);
         if (arm.coil[k].z > -0.06) arm.coil[k].z = -0.06;
+        clearTank(arm.coil[k], arm.radius(f));
       }
+    }
+    // Nothing passes through the tank's glass: a point in front of the pane (or within its own thickness
+    // of it) is lifted to the rail. Behind the pane is water, which it may dip into.
+    function clearTank(p, rad) {
+      if (!tank || p.z > 0 || Math.abs(p.x) > cavity.w / 2 || p.z < tank.z - rad - 0.04) return;
+      const floor = tank.top + rad + 0.006;
+      if (p.y < floor) p.y = floor;
     }
 
     // The live pose. Inside the cavity a straight run from the root to the lip (a hinge-side arm's run is
@@ -267,9 +289,10 @@ export default {
     }
 
     // Length crawled: an even speed (no ease), stopped at the lip for a beat, then over it in a snap.
+    const CATCH = 0.05;   // the beat on the lip, as a share of the whole crawl
     function reachOf(arm, mt) {
       const L = inLen(arm) + arm.out;
-      return M.caught(freeOf(arm, mt), inLen(arm) + 0.03, (L / REACH) * 0.1);
+      return M.caught(freeOf(arm, mt), inLen(arm) + 0.03, (L / REACH) * CATCH);
     }
     // it comes in surges and slips back a little between them, each arm out of step with the next
     function freeOf(arm, mt) {
@@ -286,7 +309,7 @@ export default {
     function stateAt(arm, t, mt, back, live) {
       const L = inLen(arm) + arm.out;
       // stirring from the first frame: it edges forward before the crawl proper
-      const L0 = L * (0.08 + 0.06 * clamp01((mt - (arm.gAt.length ? arm.delay - 0.3 : 0)) / 0.6) * (1 - back));
+      const L0 = L * (0.08 + 0.09 * clamp01((mt - (arm.gAt.length ? arm.delay - 0.3 : 0)) / 0.5) * (1 - back));
       const total = lerp(L * 0.08, Math.max(L0, reachOf(arm, mt)), 1 - back);
       const shoving = arm.hinge && arm.sn < 0 ? shove(t) * (1 - back) : 0;
       const hug = arm.hinge && live > 0 ? clamp01((total - inLen(arm) * 0.6) / 0.25) * (1 - back) : 0;
@@ -330,7 +353,7 @@ export default {
       }
       const S = stateAt(arm, t, mt, back, live);
       // never through the walls, the face or the door
-      for (let k = 1; k < POINTS; k++) kit.keepOut(arm.pts[k], radAt(arm, k) + 0.01);
+      for (let k = 1; k < POINTS; k++) { kit.keepOut(arm.pts[k], radAt(arm, k) + 0.01); clearTank(arm.pts[k], radAt(arm, k)); }
       // dragged through the room's standing water or past its props, they answer (kit.interior)
       // (with each point's thickness, so a body brushing past the hanging bulb catches it and sets it swinging)
       if (live > 0 && kit.interior) for (let k = 2; k < POINTS; k++) kit.interior.touch(arm.pts[k], 0.6 * live, radAt(arm, k));
@@ -419,124 +442,68 @@ export default {
     // Woken: the eye's stare, then the stubs' slower lean after it.
     const eyeAim = kit.follow({ hold: 0.5, cut: 0.75, rate: 1.0 });
     const armAim = kit.follow({ hold: 0.9, cut: 0.5, rate: 0.7 });
-    const eyeAt = new THREE.Vector3(0, 0, backZ + 0.08), tip = new THREE.Vector3(), lagged = new THREE.Vector3();
+    const eyeAt = new THREE.Vector3(0, 0, eyeZ), tip = new THREE.Vector3(), lagged = new THREE.Vector3();
 
     const JUMPED = HOLD_AT + HOLD_FOR;
 
-    // The back wall gives (Robin, 2026-12-05: "I need to see holes in the plaster crumbling down"). Three
-    // times the knot is driven back into the tiles: as the arms first take its weight (a crack and a small
-    // hole), at the dead stop (the whole knot slams back) and as the shove lands (pushing off the door, it
-    // is pushed into the wall). The cracks run out ahead of each; the hole punches through in three frames
-    // and opens a little further; tile shards, plaster flakes and grit fall into the water. The damage
-    // stays. All of it is a function of t, so it replays and scrubs, and the static form shows every hole.
-    // The holes are drawn in the room's own wall shader (interiors.js, damaged).
-    const wallZ = -cavity.d;
-    const BREAKS = [
-      { at: 0.95, x: 0.3, y: 0.29, r: 0.05, crack: 0.2, slam: 0.012, hold: 0.95, n: [6, 8, 10] },
-      { at: HOLD_AT, x: -0.33, y: 0.1, r: 0.11, crack: 0.3, slam: 0.02, hold: JUMPED, n: [10, 12, 18] },
-      { at: SHOVE_AT + 0.9, x: 0.3, y: -0.13, r: 0.14, crack: 0.34, slam: 0.022, hold: SHOVE_AT + 1.15, n: [12, 14, 22] },
-    ];
-    const holeR = (b, t) => b.r * (0.55 * smooth(b.at, b.at + 3 / 60, t) + 0.45 * smooth(b.at + 3 / 60, b.at + 0.4, t));
-    const crackL = (b, t) => b.crack * (0.5 * smooth(b.at - 0.3, b.at, t) + 0.5 * smooth(b.at, b.at + 0.5, t));
-    // pressed back slowly, then the last of it in two frames as the wall goes; let go once it holds
+    // Three times the knot is driven back towards the wall (never into it): as the arms first take its
+    // weight, at the dead stop, and as the shove lands (pushing off the door, it is pushed back). Pressed
+    // back slowly, then the last of it in two frames; let go once it holds. A function of t, so it replays.
+    const PUSHES = [{ at: 0.95, slam: 0.012, hold: 0.95 }, { at: HOLD_AT, slam: 0.02, hold: JUMPED }, { at: SHOVE_AT + 0.9, slam: 0.022, hold: SHOVE_AT + SHOVE_HOLD }];
     const slamOf = (b, t) => b.slam * lerp(0.45 * smooth(b.at - 0.3, b.at - 2 / 60, t), 1, smooth(b.at - 2 / 60, b.at, t))
       * (1 - smooth(b.hold, b.hold + 0.5, t));
     const SLAM = 0.022;
-    const slamAt = (t) => { let v = 0; for (const b of BREAKS) v += slamOf(b, t); return SLAM * Math.tanh(v / SLAM); };
-    function setDamage(t) {
-      const dmg = kit.interior?.damage;
-      if (!dmg) return;
-      for (let i = 0; i < BREAKS.length && i < dmg.count; i++) { const b = BREAKS[i]; dmg.set(i, b.x, b.y, holeR(b, t), crackL(b, t)); }
-    }
+    const slamAt = (t) => { let v = 0; for (const b of PUSHES) v += slamOf(b, t); return SLAM * Math.tanh(v / SLAM); };
 
-    // The debris: shards of tile (glazed, they sink into the shallow water up to their edges), flakes of
-    // plaster and grit (they float). Each piece leaves the rim of its hole on its own delay, falls (grit
-    // against the air, slowly), lands, drifts a little and stops, its rest a fixed function of its seed.
-    const wl = kit.interior?.waterLevel ?? -cavity.h / 2;
-    const shardMat = kit.mat('#9C9886', { rough: 0.35 }), plasterMat = kit.mat('#A09684', { rough: 0.95 });
-    const nShard = BREAKS.reduce((n, b) => n + b.n[0], 0), nGrit = BREAKS.reduce((n, b) => n + b.n[1] + b.n[2], 0);
-    const shards = kit.instanced(new THREE.BoxGeometry(1, 0.8, 0.3), shardMat, nShard);
-    const grit = kit.instanced(new THREE.IcosahedronGeometry(0.6, 0).scale(1, 1, 0.4), plasterMat, nGrit);
-    shards.frustumCulled = grit.frustumCulled = false;
-    root.add(shards, grit);
-    const G = 3.2, DRAG = 0.12, FALL = 0.3, DRIFT = 0.15;
-    const dr = kit.rng(211), debris = [];
-    BREAKS.forEach((b) => b.n.forEach((count, kind) => {
-      for (let j = 0; j < count; j++) {
-        const size = kind === 0 ? dr.range(0.014, 0.032) : kind === 1 ? dr.range(0.006, 0.013) : dr.range(0.0022, 0.004);
-        const th = dr.range(0, 1) < 0.72 ? -Math.PI / 2 + dr.range(-0.6, 0.6) * Math.PI : dr.range(0, 6.283);
-        const rho = b.r * (kind === 2 ? dr.range(0.2, 1.15) : dr.range(0.55, 1.0));
-        const h = dr.range(0, 1);
-        const c = {
-          b, kind, size, mesh: kind === 0 ? shards : grit,
-          dl: kind === 0 ? 0.02 + 0.32 * h * h : kind === 1 ? 0.03 + 0.5 * h * h : 0.6 * h,
-          p0: new THREE.Vector3(b.x + Math.cos(th) * rho, b.y + Math.sin(th) * rho, wallZ + size * 0.9 + 0.006),
-          v: new THREE.Vector3(Math.cos(th) * dr.range(0.04, 0.18), 0.6 * Math.sin(th) * dr.range(0.04, 0.18) + dr.range(0, 0.14),
-            kind === 0 ? dr.range(0.08, 0.3) : kind === 1 ? dr.range(0.04, 0.2) : dr.range(0.05, 0.16)),
-          sc: kind === 0 ? new THREE.Vector3(size, size * dr.range(0.6, 1.1), size) : new THREE.Vector3(size, size * dr.range(0.6, 1), size),
-          axis: new THREE.Vector3(dr.range(-1, 1), dr.range(-1, 1), dr.range(-1, 1)).normalize(),
-          spin: dr.sign() * (kind === 0 ? dr.range(6, 14) : dr.range(3, 9)),
-          q0: new THREE.Quaternion().setFromEuler(new THREE.Euler(dr.range(-0.4, 0.4), dr.range(-0.4, 0.4), dr.range(0, 6.283))),
-          // flakes and grit lie flat on the water at last
-          qF: new THREE.Quaternion().setFromEuler(new THREE.Euler(-Math.PI / 2 + dr.range(-0.15, 0.15), 0, dr.range(0, 6.283))),
-          rest: kind === 0 ? wl - size * dr.range(0.05, 0.3) : wl + size * 0.15 + 0.001,
-          tL: 0, i: 0,
-        };
-        // when it reaches the water: bisection on its own fall
-        let lo = 0, hi = 4;
-        for (let n = 0; n < 40; n++) { const m = (lo + hi) / 2; if (fallY(c, m) > c.rest + (kind === 0 ? size * 0.3 : 0)) lo = m; else hi = m; }
-        c.tL = hi;
-        c.i = kind === 0 ? debris.filter((x) => x.kind === 0).length : debris.filter((x) => x.kind !== 0).length;
-        debris.push(c);
-      }
-    }));
-    function fallY(c, tau) {
-      if (c.kind === 2) { const f = DRAG * (1 - Math.exp(-tau / DRAG)); return c.p0.y + c.v.y * f - FALL * (tau - f); }
-      return c.p0.y + c.v.y * tau - 0.5 * G * tau * tau;
-    }
-    const dP = new THREE.Vector3(), dQ = new THREE.Quaternion(), dQ2 = new THREE.Quaternion(), dS = new THREE.Vector3(), dM = new THREE.Matrix4();
-    // where piece c is, tau seconds after it left the wall (Infinity: at rest)
-    function placePiece(c, tau) {
-      // a piece not yet thrown, or settled, is written once (static always writes)
-      const done = tau < 0 ? 1 : tau > c.tL + 0.6 && tau !== Infinity ? 2 : 0;
-      if (done && done === c.done) return;
-      c.done = done;
-      if (tau < 0) { dM.compose(c.p0, c.q0, dS.set(0, 0, 0)); c.mesh.setMatrixAt(c.i, dM); return; }
-      const tf = Math.min(tau, c.tL), after = Math.max(0, tau - c.tL);
-      const f = c.kind === 2 ? DRAG * (1 - Math.exp(-tf / DRAG)) : tf;
-      const glide = DRIFT * (1 - Math.exp(-after / DRIFT));
-      dP.set(c.p0.x + c.v.x * (f + glide), fallY(c, tf), c.p0.z + c.v.z * (f + glide));
-      if (after > 0) dP.y = lerp(dP.y, c.rest, smooth(0, 0.3, after));
-      dQ.setFromAxisAngle(c.axis, c.spin * tf).multiply(c.q0);
-      if (c.kind !== 0 && after > 0) dQ.slerp(c.qF, smooth(0, 0.5, after));
-      kit.keepOut(dP, c.size * 0.9);
-      dM.compose(dP, dQ, c.kind === 2 ? dS.setScalar(c.size) : c.sc);
-      c.mesh.setMatrixAt(c.i, dM);
-    }
-    function setDebris(t, rest) {
-      for (const c of debris) placePiece(c, rest ? Infinity : t - c.b.at - c.dl);
-      shards.instanceMatrix.needsUpdate = grit.instanceMatrix.needsUpdate = true;
-    }
-    const holeP = new THREE.Vector3();
     // where a tentacle's crawl is against the lip: 0 before it, 1 stopped on it, 2 over it
     const lipState = (arm, mt) => {
       const L = inLen(arm) + arm.out, free = freeOf(arm, mt), at0 = inLen(arm) + 0.03;
-      return free <= at0 ? 0 : free <= at0 + (L / REACH) * 0.1 ? 1 : 2;
+      return free <= at0 ? 0 : free <= at0 + (L / REACH) * CATCH ? 1 : 2;
     };
     // where the eye looks at time t (before the settle draws it back)
     function gaze(t) {
       const mt = motionTime(t - LAG);   // the eye sits in the bulk: its drift stops and starts with the roots
       let yaw = 0.07 * M.fixate(mt, 5), pitch = 0.05 * M.fixate(mt, 6);
-      const away = t > JUMPED && t < JUMPED + 0.6, roving = t >= JUMPED + 0.6 && t < 4.55;
+      const away = t > JUMPED && t < JUMPED + AWAY, roving = t >= JUMPED + AWAY && t < 4.55;
       if (away) { yaw += -0.38; pitch += 0.12; }
-      else if (roving) { yaw += 0.16 * M.glance(t, 5, { every: 0.55 }); pitch += 0.08 * M.glance(t, 6, { every: 0.55 }); }
+      else if (roving) { yaw += 0.16 * M.glance(t, 5, { every: GLANCE }); pitch += 0.08 * M.glance(t, 6, { every: GLANCE }); }
       return [yaw, pitch];
     }
     // The eye is in front: when it cuts, the tentacles behind it flinch a few frames later, each point on
     // its own late time, and come back. Returns the flinch (0 when the eye has been still for a while).
     const flinch = (t) => { const a = gaze(t - 3 / 60), b = gaze(t - 9 / 60); const f = a[0] - b[0] + 0.5 * (a[1] - b[1]);
       return Math.sign(f) * Math.min(0.06, Math.max(0, Math.abs(f) - 0.005)); };   // its cuts, not its drift
-    const heard = { t: -1e9, last: null, minor: -1e9, yank: -1e9, big: -1e9, wall: -1e9 };
+    // It watches you as it plays (s.pointerNow): on top of its own looking, the eye fixes where the pointer
+    // is, holds there, and re-aims in a three-frame cut when the pointer has moved far enough and the hold
+    // is up (a saccade, docs/MOTION.md). Gone when the pointer leaves, in one more cut.
+    const pAim = { y0: 0, p0: 0, y1: 0, p1: 0, at: -1e9, hold: 0, t: -1e9, n: 0 };
+    const pAimAt = (t) => { const k = Math.min(1, Math.floor(Math.max(0, t - pAim.at) * 60 + 1e-6) / 3); return [lerp(pAim.y0, pAim.y1, k), lerp(pAim.p0, pAim.p1, k)]; };
+    function pointerAim(s, t) {
+      if (t < pAim.t || s.phase === 'static') { pAim.y0 = pAim.p0 = pAim.y1 = pAim.p1 = 0; pAim.at = -1e9; }
+      pAim.t = t;
+      const p = s.pointerNow;
+      let wy = 0, wp = 0;
+      if (p) {
+        wy = Math.max(-0.5, Math.min(0.5, Math.atan2(p.x - eyeAt.x, p.z - eyeAt.z)));
+        wp = Math.max(-0.4, Math.min(0.4, Math.atan2(p.y - eyeAt.y, Math.hypot(p.x - eyeAt.x, p.z - eyeAt.z))));
+      }
+      const far = Math.abs(wy - pAim.y1) + Math.abs(wp - pAim.p1);
+      if (far > 0.05 && (t - pAim.at > pAim.hold || (!p && far > 0.2))) {
+        [pAim.y0, pAim.p0] = pAimAt(t);
+        pAim.y1 = wy; pAim.p1 = wp; pAim.at = t; pAim.n++;
+        pAim.hold = 0.28 + 0.3 * M.hash(pAim.n, 47);
+      }
+      return pAimAt(t);
+    }
+    // The form a replay starts from (s.fromStatic): whatever was last on screen at rest, the static form or
+    // the woken one look() posed, kept as it was drawn, so the replay blends out of it without a jump.
+    const held = { yaw: 0, pitch: 0, lids: 0.5, pupil: 0.22, scale: 0.85, pos: new THREE.Vector3(0, 0, eyeZ) };
+    for (const arm of arms) arm.held = arm.coil.map((c) => c.clone());
+    function hold(yaw, pitch, lids, pupil) {
+      Object.assign(held, { yaw, pitch, lids, pupil, scale: eye.scale.x }); held.pos.copy(eye.position);
+      for (const arm of arms) for (let k = 0; k < POINTS; k++) arm.held[k].copy(arm.pts[k]);
+    }
+    const heard = { t: -1e9, last: null, minor: -1e9, yank: -1e9, big: -1e9, wall: -1e9, flop: -1e9 };
     let probe = {};
     root.userData.probe = () => probe;
     // the parts, for the motion lab and tools/motion/: each one's probes in horror units, with the
@@ -552,36 +519,45 @@ export default {
         const live = 1 - M.ease.creep(s.settle);
         const t = s.phase === 'static' ? 0 : s.t;
         const mt = motionTime(t);
+        const fs = s.fromStatic || 0;
         // draw back in over the first two thirds of the settle, at an even speed, then curl up over the last third
         const back = M.ease.creep(s.settle / 0.62);
         const uncurl = 1 - M.ease.creep((s.settle - 0.6) / 0.4);
         const states = arms.map((arm, i) => poseArm(arm, i, t, mt, back, uncurl));
-        // driven back into the wall at each break: the eye and the roots, most at the root
+        // driven back at each push: the eye and the roots, most at the root
         const slam = slamAt(t) * live;
         if (slam > 0) for (const arm of arms) for (let k = 0; k < POINTS; k++) {
           const w = Math.max(0, 1 - k / (POINTS - 1) / 0.45);
           arm.pts[k].z -= slam * w * w;
         }
-        setDamage(s.phase === 'static' ? Infinity : t);
-        setDebris(t, s.phase === 'static');
         separate(uncurl);
-        for (const arm of arms) setArm(arm, uncurl, mts0(t, uncurl, mt));
-        setWebs(s.phase === 'static' ? 0 : uncurl);
+        // a replay: out of the form it was clicked in, into the live pose
+        if (fs > 0) for (const arm of arms) {
+          for (let k = 0; k < POINTS; k++) arm.pts[k].lerp(arm.held[k], fs);
+          arm.gir = lerp(arm.gir, 1, fs);
+        }
+        for (const arm of arms) setArm(arm, uncurl * (1 - fs), mts0(t, uncurl, mt));
+        setWebs(s.phase === 'static' ? 0 : uncurl * (1 - fs));
         // The eye cracks open before anything else moves, and stares straight out, never quite still:
         // it drifts and makes tiny jumps (motion.fixate). It does not follow the tentacles. When they
         // jump it is suddenly looking past you, over your left shoulder; after that it fixes, jumps,
         // fixes, on small seeded glances, and comes back to you in a snap.
         const [yaw, pitch] = gaze(t);
-        const roving = t >= JUMPED + 0.6 && t < 4.55;
-        theEye.setGaze(yaw * live, -pitch * live);
+        const roving = t >= JUMPED + AWAY && t < 4.55;
+        // and over that, where you are (half as much while it is looking past you)
+        const [py, pp] = pointerAim(s, t), pw = live * (t > JUMPED && t < JUMPED + AWAY ? 0.4 : 0.85);
+        const gy = Math.max(-0.6, Math.min(0.6, yaw * live + py * pw)), gp = Math.max(-0.45, Math.min(0.45, -pitch * live + pp * pw));
+        theEye.setGaze(lerp(gy, held.yaw, fs), lerp(gp, held.pitch, fs));
         // the slit pupil narrows in one cut when they jump, and stays narrow
-        theEye.setPupil(lerp(0.22, lerp(0.22, 0.05, M.snap(t, JUMPED, 0.05, 2)), live));
+        theEye.setPupil(lerp(lerp(0.22, lerp(0.22, 0.05, M.snap(t, JUMPED, 0.05, 2)), live), held.pupil, fs));
         const lids = lidOpen(t), open = lerp(0.5, lids, live);
-        theEye.setLids(open);
-        eye.scale.setScalar(lerp(0.85, 1, live));
+        theEye.setLids(lerp(open, held.lids, fs));
+        eye.scale.setScalar(lerp(lerp(0.85, 1, live), held.scale, fs));
         // the eye rides the body's heave, on smooth time
         const mb = motionTime(t - LAG), hv = M.heave(mb, 3, 1.9) - 0.5, hv2 = M.heave(mb, 4, 2.7) - 0.5;
-        eye.position.set(0.014 * hv2 * live, 0.018 * hv * live, backZ + 0.08 + 0.02 * hv * live - slam);
+        eye.position.set(0.014 * hv2 * live, 0.018 * hv * live, eyeZ + 0.02 * hv * live - slam).lerp(held.pos, fs);
+        // at rest: this is the form a replay will start from
+        if (s.phase === 'static' || live === 0) hold(0, 0, 0.5, 0.22);
         const a0 = arms.find((a) => a.hinge && a.sn < 0), a3 = arms[3];
         const es = theEye.state();
         probe = { mt, eyeYaw: es.yaw, lid: es.upper, pupil: es.pupil, shove: shove(t),
@@ -591,7 +567,7 @@ export default {
         // Sound (docs/HORROR-CONTRACT.md, "Sound"): once per change, on the frame it happens, compared
         // with last frame; never from the static pose or a replay that runs backwards.
         const sound = s.phase !== 'static' && s.settle < 1 && s.dt > 0 && t > heard.t;
-        const now = { lids, glance: roving ? Math.round(M.glance(t, 5, { every: 0.55 }) * 1e4) : 0, back,
+        const now = { lids, glance: roving ? Math.round(M.glance(t, 5, { every: GLANCE }) * 1e4) : 0, back,
           arms: arms.map((arm, i) => ({ jerk: states[i].jerk, lip: lipState(arm, mt), total: states[i].total })) };
         if (sound && heard.last) {
           const L = heard.last;
@@ -607,24 +583,15 @@ export default {
           if (crossed(0.75)) cue('wet', { p: eye.position, strength: 0.15, bulk: 0.1 });
           if (crossed(HOLD_AT)) cue('thud', { p: eye.position, strength: 0.4, bulk: 1 });
           if (crossed(JUMPED)) cue('snap', { p: eye.position, strength: 0.8, bulk: 0.9 });
-          if (crossed(JUMPED + 0.6)) cue('tick', { p: eye.position, strength: 0.25, bulk: 0.05 }, true);
+          if (crossed(JUMPED + AWAY)) cue('tick', { p: eye.position, strength: 0.25, bulk: 0.05 }, true);
           if (roving && L.glance && now.glance !== L.glance) cue('tick', { p: eye.position, strength: 0.15, bulk: 0.05 });
           if (crossed(SHOVE_AT)) cue('creak', { p: a0.pts[6], strength: 0.4, bulk: 0.7 });
           if (crossed(SHOVE_AT + 0.9)) cue('thud', { p: a0.pts[6], strength: 0.7, bulk: 0.8 });
-          if (crossed(SHOVE_AT + 1.15)) cue('snap', { p: a0.pts[6], strength: 0.5, bulk: 0.6 });
-          // the wall going: a thud as it breaks (the dead stop's and the shove's are above), then the plaster
-          // trickling down; each shard that reaches the water rings it
-          for (let i = 0; i < BREAKS.length; i++) {
-            const b = BREAKS[i];
-            holeP.set(b.x, b.y, wallZ);
-            if (i === 0 && crossed(b.at)) cue('thud', { p: holeP, strength: 0.3, bulk: 0.9 });
-            if (crossed(b.at)) heard.wall = t;   // the thud covers whatever else lands on that frame
-            if (crossed(b.at + 0.08)) cue('crumble', { p: holeP, strength: 0.25 + 0.15 * i, bulk: 0.4 + 0.2 * i });
-          }
-          for (const c of debris) {
-            if (c.kind !== 0 || !crossed(c.b.at + c.dl + c.tL)) continue;
-            kit.interior?.touch(holeP.set(c.p0.x + c.v.x * c.tL, wl, c.p0.z + c.v.z * c.tL), 0.25 + 6 * c.size, c.size);
-          }
+          if (crossed(SHOVE_AT + SHOVE_HOLD)) cue('snap', { p: a0.pts[6], strength: 0.5, bulk: 0.6 });
+          // the first push back, as the arms take its weight (the dead stop's and the shove's are above); each
+          // push covers whatever else lands on its frame
+          if (crossed(PUSHES[0].at)) cue('thud', { p: eye.position, strength: 0.3, bulk: 0.9 });
+          for (const b of PUSHES) if (crossed(b.at)) heard.wall = t;
           if (Math.floor(back * 6) > Math.floor(L.back * 6)) cue('tick', { p: eye.position, strength: 0.12, bulk: 0.3 });
           arms.forEach((arm, i) => {
             const a = now.arms[i], b = L.arms[i], tipP = arm.pts[POINTS - 1];
@@ -642,7 +609,7 @@ export default {
             // two ways to be heard: a step far over the arm's usual (a jolt), or a smooth swing that gets
             // fast enough to read as a smear (a wet swish as it passes the speed, not a knock)
             a.fast = jump > Math.max(0.034, 5.5 * b.usual);
-            a.swing = jump > 0.052;
+            a.swing = jump > 0.046;
             const jolt = a.fast && !b.fast, swish = a.swing && !b.swing;
             if (s.settle === 0 && (jolt || swish) && !(t - (a.cued ?? -1) < 0.1) && t - heard.big > 4 / 60 && t - heard.wall > 0.1) {
               const landed = t - (arm.overAt ?? -1) < 0.25;   // just over the lip: the wet slap of landing
@@ -650,11 +617,17 @@ export default {
               else cue('wet', { p: tipP, strength: 0.18, bulk: 0.25 }, true);
               a.cued = t; heard.big = heard.minor = t;
             }
+            // a length of it flopping forward over the lip, a few frames apart as it pours: a soft wet slap,
+            // at most one every third of a second between all the arms, clear of the jolts
+            let flop = 0; for (let k = 1; k < POINTS; k++) flop = Math.max(flop, arm.pts[k].z - arm.last[k].z);
+            if (flop > 0.15 && t - heard.flop > 0.33 && t - heard.big > 0.1 && t - heard.minor > 1 / 60) {
+              cue('wet', { p: tipP, strength: 0.08, bulk: 0.2 }); heard.flop = heard.minor = t;
+            }
             // dragged along the boards
             if (arm.hinge && states[i].hug > 0.05 && Math.abs(a.total - b.total) > 1e-4) cue('scrape', { p: arm.pts[6], strength: 0.12 + 0.3 * states[i].shoving, bulk: 0.5 });
           });
         }
-        if (t < heard.t) heard.minor = heard.yank = heard.big = heard.wall = -1e9;   // replayed from the start
+        if (t < heard.t) heard.minor = heard.yank = heard.big = heard.wall = heard.flop = -1e9;   // replayed from the start
         heard.t = t; heard.last = now;
         for (const arm of arms) for (let k = 0; k < POINTS; k++) arm.last[k].copy(arm.pts[k]);
       },
@@ -689,6 +662,7 @@ export default {
           setArm(arm, 0, 0);
         }
         setWebs(0);
+        hold(g.yaw, g.pitch, 0.5 + 0.2 * s.wake, 0.22 + 0.2 * s.wake);
       },
     };
   },

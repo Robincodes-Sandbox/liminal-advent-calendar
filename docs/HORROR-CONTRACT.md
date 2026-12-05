@@ -133,6 +133,7 @@ form, or the woken form under the pointer) while the click plays, then starts th
 | `replayFrom` (module) | where in the performance a replay starts. Skip an entrance that begins hidden, so a replay picks up from what is already out |
 | `s.fromStatic` | 1 at the click, eased to 0 over 1.2 s; 0 on a first opening and once the blend is over |
 | `s.fromWake`, `s.pointer` | how woken the form was when clicked, and the pointer then, so the first replayed frame matches what was on screen |
+| `s.pointerNow` | in `update`: where the pointer meets the plane of the opening now (a Vector3, horror units), or null when it is off the door or the door is not live. For a horror that watches the pointer while it performs; layer it on the performance, never replace it |
 
 - At `fromStatic = 1` the pose must be exactly what was on screen at the click: the static form with the
   woken offsets for `fromWake` and `pointer`. Blend each value you pose from that toward the live value by
@@ -324,6 +325,14 @@ a dotted row of 10 single pixels on door 8's top edge in the high view, within a
 - `kit.interior.props`: `{ name, p, r }` per prop, `p` its centre in horror units, `r` its reach.
 - `kit.interior.prop(name)`: one of those, or null.
 - `kit.interior.waterLevel`: the water's height (y, horror units), or null in a dry room.
+- `kit.interior.tank`: with `['water', { glass: true }]`, the glass pane in front of the water,
+  `{ z, top, wave }`: the pane's z and the top of its rail (horror units), and the three standing-wave
+  heights now (metres, for checks). Keep parts in front of the pane above `top`. Null without a tank.
+  The water's own options: `level`, and with `glass` the slosh (`rise`, `slosh`, `kick`) and `inset`.
+- `kit.interior.damage` (with `damage` in the spec): holes broken through the back wall. Spec options
+  `holes` (how many), `cracked` (only the first n grow cracks, the rest are clean punches), `up` (cracks
+  run that much further up than down) and `rings` (broken rings of crack round each cracked hole). Day 1
+  no longer uses it; it is there for things that do come out of a wall.
 - `kit.interior.touch(p, pressure, r = 0)`: a part at `p` (horror units, radius `r`) presses on whatever
   prop is within reach. Call it on every frame the contact lasts, like `kit.touch`; each prop answers at
   most every 0.3 s, so held contact reads as knocks. The bulb and picture swing, the chair rocks, the
