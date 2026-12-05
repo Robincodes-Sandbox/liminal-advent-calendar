@@ -4,3 +4,4 @@ node_modules/
 .claude/settings.local.json
 public/vendor/
 tools/motion/out/
+.handover/
