@@ -323,15 +323,15 @@ export function makeDirector({ doors, onEvent = () => {}, compile = null, allowe
     const r = runtimeFor(day);
     if (r.phase !== 'closed') return false;
     r.phase = 'opening';
-    if (instant) { r.foldAt = 0; r.doorT = FOLD_TIME; }
-    else {
-      r.doorT = 0; r.foldAt = null; r.t = -(MIN_HOLD + FOLD_LEAD);
+    r.doorT = 0; r.foldAt = null;   // shut until its room is built and compiled, instant or not
+    if (!instant) {
+      r.t = -(MIN_HOLD + FOLD_LEAD);
       r.pressAt = performance.now();
       click(r, SIGNATURES[day] || SIGNATURES[1]);
     }
     await mount(r);
     if (instant) {
-      r.door = 1;
+      r.foldAt = 0; r.doorT = FOLD_TIME; r.door = 1;
       r.lamp = r.lampOut = LAMP_OLD;
       setDoor(r, doors.get(day), 1, null);
       r.phase = 'static';
