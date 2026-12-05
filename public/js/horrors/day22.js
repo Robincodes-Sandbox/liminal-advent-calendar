@@ -562,7 +562,8 @@ export default {
       ringAt();
       v.set(0, 0, 0).applyMatrix4(Mx[neck0]).applyMatrix4(packet.matrix);
       const d = v.distanceTo(ringP), taut = tautT(t) * live;
-      const sag = stat ? 0.04 : (0.05 + 0.13 * Math.min(1, d)) * (1 - taut) * (1 - 0.6 * reel);
+      // on a replay it starts from the static form's sag, so the cord does not drop on the first frame
+      const sag = stat ? 0.04 : lerp((0.05 + 0.13 * Math.min(1, d)) * (1 - taut) * (1 - 0.6 * reel), 0.04, fs);
       // where the straight run would cut the lower lip of the opening, the cord drags over it instead:
       // ring to the lip along the floor, then the lip to the neck, each run with its own sag
       const fz = ringP.z / Math.min(-1e-6, ringP.z - v.z), lipY = -kit.cavity.h / 2 + 2 * CR;
