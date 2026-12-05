@@ -97,6 +97,7 @@ function makeStrands(kit, material, count, rings, radial) {
 export default {
   name: 'The coral',
   presentFor: 4.5,
+  replayFrom: 0.25,
 
   build(kit) {
     const { THREE, PALETTE, clamp01, lerp, cavity, motion: M } = kit;
@@ -131,7 +132,7 @@ export default {
       const b = {
         parent, level, forkU, len, r0, r1: r0 * (level === MAX_LEVEL ? 0.45 : 0.7),
         dir: dir.clone(), perp: perp.clone(), side: new THREE.Vector3().crossVectors(dir, perp).normalize(),
-        curl: r.range(0.1, 0.3), t0, dur: level === 0 ? 0.55 : r.range(0.42, 0.6),
+        curl: r.range(0.1, 0.3) * (level >= 2 ? 3.2 : 1), t0, dur: level === 0 ? 0.55 : r.range(0.42, 0.6),
         n: 3, ph: 0, seed: 300 + n * 11,
         kids: [], g: 0, i: n, path: false,
       };
@@ -219,8 +220,17 @@ export default {
       const g = grownAt(b, tm), sl = u * g * b.len;
       poseAt(tm, pose);
       const sw = (b.level ? 0.05 * b.level : 0.02) * hk;
-      w.copy(b.dir).addScaledVector(b.perp, sw * (M.heave(tm, b.seed, 2.4) - 0.5)).addScaledVector(b.side, sw * (M.heave(tm, b.seed + 1, 3.0) - 0.5)).normalize();
-      return out.copy(w).multiplyScalar(sl).addScaledVector(UP, b.curl * sl * sl).applyQuaternion(pose.q).multiplyScalar(pose.s);
+      // after the dead stop each reach does its own thing: the first curls in, the second sweeps, the
+      // third uncurls and reaches; stronger towards the tips
+      let cu = b.curl, sd = 0;
+      if (b.level) {
+        const e = hk * (b.level / MAX_LEVEL) * M.ease.smooth((tm - STOP - 0.35 - 0.2 * b.ph) / 0.5);
+        if (b.ph === 0) cu += 2.4 * e * M.heave(tm, 71, 1.9);
+        else if (b.ph === 1) sd = 0.55 * e * (M.heave(tm, 72, 1.25) - 0.5) * 2;
+        else cu -= 1.6 * e * M.heave(tm, 73, 2.3);
+      }
+      w.copy(b.dir).addScaledVector(b.perp, sw * (M.heave(tm, b.seed, 2.4) - 0.5)).addScaledVector(b.side, sw * (M.heave(tm, b.seed + 1, 3.0) - 0.5) + sd).normalize();
+      return out.copy(w).multiplyScalar(sl).addScaledVector(UP, cu * sl * sl).applyQuaternion(pose.q).multiplyScalar(pose.s);
     }
     const radAt = (b, u) => lerp(b.r0, b.r1, u);
     // a point of branch b, in the root's space, with the whole tree posed at one motion time tm
@@ -234,13 +244,37 @@ export default {
     // sound: a cue the frame a pose changes, never in the static pose or a wake
     let prevZ = -1, prevT = -1, prevK = -1, now = 0, lastName = '', lastAt = -1, lastTick = -1;
     const prevExt = new Float32Array(2), prevY = new Float32Array(2);
+    const said = [];
     function say(name, o) {
       if (name === lastName && now === lastAt) return;
+      while (said.length && (now - said[0] > 1 || now < said[0])) said.shift();
+      if (said.length >= 7) return;
+      said.push(now);
       if (name === 'tick') { if (now - lastTick < 0.1 && now >= lastTick) return; lastTick = now; }
       lastName = name; lastAt = now;
       kit.cue(name, o);
     }
-    let woke = null;
+    let woke = null, heldWoke = null;
+    // the pointer during the performance: a held aim, re-aimed in a three-frame cut once it has moved and the
+    // hold is up (as day 1); the turned polyps look at it, layered on their turn to the room
+    const aimA = new THREE.Vector3(), aimB = new THREE.Vector3(), aimNow = new THREE.Vector3(), aimTo = new THREE.Vector3();
+    const pAim = { at: -1e9, hold: 0, t: -1e9, n: 0, w0: 0, w1: 0 };
+    function pointerAim(s, t) {
+      const kk = Math.min(1, Math.floor(Math.max(0, t - pAim.at) * 60 + 1e-6) / 3);
+      if (t < pAim.t || s.phase === 'static') { pAim.at = -1e9; pAim.w0 = pAim.w1 = 0; aimA.copy(camLocal); aimB.copy(camLocal); }
+      pAim.t = t;
+      const p = s.pointerNow;
+      if (p) aimTo.set(p.x, p.y, Math.max(p.z, 0) + 0.25); else aimTo.copy(aimB);
+      const want = p ? 1 : 0;
+      const far = (p ? aimTo.distanceTo(aimB) : 0) + Math.abs(want - pAim.w1);
+      if (far > 0.05 && (t - pAim.at > pAim.hold || (!p && pAim.w1 > 0.5))) {
+        aimA.lerpVectors(aimA, aimB, kk); pAim.w0 = lerp(pAim.w0, pAim.w1, kk);
+        aimB.copy(aimTo); pAim.w1 = want; pAim.at = t; pAim.n++; pAim.hold = 0.28 + 0.3 * M.hash(pAim.n, 47);
+        return { w: pAim.w0, p: aimNow.copy(aimA) };
+      }
+      const k2 = Math.min(1, Math.floor(Math.max(0, t - pAim.at) * 60 + 1e-6) / 3);
+      return { w: lerp(pAim.w0, pAim.w1, k2), p: aimNow.lerpVectors(aimA, aimB, k2) };
+    }
     const aimF = kit.follow({ hold: 0.5, cut: 0.7, rate: 0.9 });
     const g3 = new THREE.Vector3();
 
@@ -266,6 +300,9 @@ export default {
       const staticPose = s.phase === 'static';
       const t = staticPose ? 0 : s.t;
       k = staticPose ? 1 : s.settle;
+      // a replay eases out of the form that was clicked: every settle value starts at its static end
+      const fs = staticPose ? 0 : (s.fromStatic || 0);
+      if (staticPose) heldWoke = woke ? { yaw: woke.yaw, pitch: woke.pitch } : null;
       const perform = !staticPose && !woke;
       const cue = perform && k < 1 ? say : null;
       const tz = staticPose ? 0 : fz(t);
@@ -274,12 +311,16 @@ export default {
       const crossed = (at) => prevZ >= 0 && prevZ < at && tz >= at;
       const crossedK = (at) => prevK >= 0 && prevK < at && k >= at;
       const room = perform && kit.interior ? kit.interior : null;
-      hk = 1 - k;
+      hk = (1 - k) * (1 - fs);
       // the settle: runners let go, mouths shut, the tree is drawn back in held steps, tips first
       release = M.snap(k, 0.02, 0.06, 2);
       shut = M.steps(clamp01(k / 0.2), 3);
       { const x = clamp01((k - 0.3) / 0.7); away = 0.8 * M.steps(x, 9) + 0.2 * x; }
       for (let L = 0; L <= MAX_LEVEL; L++) { const x = clamp01((k - 0.08 - (MAX_LEVEL - L) * 0.23) / 0.22); wd[L] = 0.8 * M.steps(x, 4) + 0.2 * x; }
+      if (fs > 0) {
+        release = lerp(release, 1, fs); shut = lerp(shut, 1, fs); away = lerp(away, 1, fs);
+        for (let L = 0; L <= MAX_LEVEL; L++) wd[L] = lerp(wd[L], 1, fs);
+      }
 
       // ---- the tree: each point on its own late time (thick late, thin first), thin points on their grids
       for (const b of branches) {
@@ -294,17 +335,17 @@ export default {
         for (let i = 0; i < RINGS; i++) {
           const u = i / (RINGS - 1), rad = radAt(b, u * b.g);
           const ms = M.mass(clamp01(rad / R_TRUNK), { lag: LAG, from: 0.3, to: 0.6 });
-          const ts = staticPose ? 0 : fz(t - ms.lag), tg = M.onGrid(ts, b.n, b.ph);
-          absAt(b, u, tg, oA); absAt(b, u, ts, oB);
-          const p = st.pts[i].copy(oA.lerp(oB, ms.smooth));
+          const ts = staticPose ? 0 : fz(t - ms.lag);
+          const p = st.pts[i].copy(absAt(b, u, ts, oB));
           // the whole tree posed at this point's own time; the joint itself sits on the parent as drawn
           if (i === 0) d0 = v.subVectors(start, p).clone();
           else if (b.parent) p.addScaledVector(d0, 1 - M.ease.smooth(clamp01(u / 0.3)));
           if (i === 0) p.copy(start);
-          if (!staticPose && ms.twitch > 0 && ms.smooth < 1) {
-            const gt = M.onGrid(ts, b.n, b.ph), tw = ms.twitch * (1 - ms.smooth) * hk * u * b.len * pose.s;
-            p.addScaledVector(b.perp, tw * (0.07 * M.glance(gt, b.seed + 5, { every: 0.27, jitter: 0.8, hit: 1 / 60 }) + 0.02 * M.boil(ts, b.seed + 6, b.n, b.ph)));
-            p.addScaledVector(b.side, tw * (0.07 * M.glance(gt, b.seed + 7, { every: 0.33, jitter: 0.8, hit: 1 / 60 }) + 0.02 * M.boil(ts, b.seed + 8, b.n, b.ph)));
+          // the thin tips feel about on their own slow beats, out of step with their neighbours
+          if (!staticPose && b.level >= 2) {
+            const tw = hk * u * u * b.len * pose.s * (b.level === MAX_LEVEL ? 0.22 : 0.12);
+            p.addScaledVector(b.perp, tw * (M.heave(ts, b.seed + 5, 0.9 + 0.13 * (b.i % 5)) - 0.5));
+            p.addScaledVector(b.side, tw * (M.heave(ts, b.seed + 7, 1.15 + 0.11 * (b.i % 4)) - 0.5));
           }
           const S = lerp(sT(tz), S_STATIC, away);
           const flare = b.level === 0 ? 1 + 0.3 * (1 - Math.min(1, u * b.g / 0.12)) : 1;
@@ -339,7 +380,7 @@ export default {
           const p = st.pts[j].set(0, 0, 0).addScaledVector(P0, a).addScaledVector(P1, b).addScaledVector(P2, c).addScaledVector(A, d);
           // it creeps on its own grid when it is down: a nudge sideways at its middle
           // it crawls on its own grid: a ripple running along it, held between poses
-          const rg = M.onGrid(tz, 2, i), env = Math.sin(Math.PI * j / (RUN_RINGS - 1)) * hk * ext;
+          const rg = tz, env = Math.sin(Math.PI * j / (RUN_RINGS - 1)) * hk * ext;
           w.subVectors(A, P0).setY(0); w.set(-w.z, 0, w.x).normalize();
           p.addScaledVector(w, 0.012 * env * Math.sin(2 * Math.PI * (1.6 * j / (RUN_RINGS - 1) - rg / 0.55)));
           kit.keepOut(p, T_RUN);
@@ -356,6 +397,7 @@ export default {
       // ---- polyps: grown in with their branch, open in a wave up the tree, then all but one turn to you at once
       if (camSeen) { camLocal.copy(camWorld); root.updateWorldMatrix(true, false); root.worldToLocal(camLocal); }
       else camLocal.set(0.4, 0.5, 7);
+      const aim = staticPose ? { w: 0, p: camLocal } : pointerAim(s, tz);
       for (let n = 0; n < polyps.length; n++) {
         const po = polyps[n], b = po.b, st = coral.strands[b.i];
         const show = clamp01((b.g - po.u) / 0.05);
@@ -367,16 +409,18 @@ export default {
         const rr = lerp(st.rad[i0], st.rad[i0 + 1], fr);
         po.p.addScaledVector(po.out, rr * 0.7);
         // each polyp shifts on its stalk on its own small grid, off the branch's
-        if (!staticPose) po.p.addScaledVector(po.out, 0.005 * hk * M.boil(tz, po.seed + 2, 3, (b.ph + 1) % 3));
+        if (!staticPose) po.p.addScaledVector(po.out, 0.008 * hk * (M.heave(tz, po.seed + 2, 0.7 + 0.05 * (n % 7)) - 0.5));
         // where it looks: out from the branch, then at you (never back into its own branch)
         const turn = M.snap(tz, n === LATE ? TURN_LATE : TURN, 0.1, 3);
         w.copy(camLocal).sub(po.p).normalize();
+        if (aim.w > 0) w.lerp(g3.copy(aim.p).sub(po.p).normalize(), aim.w).normalize();
         w.x += 0.05 * M.fixate(tz, po.seed) * hk; w.y += 0.05 * M.fixate(tz, po.seed + 1) * hk; w.normalize();
         const dn = w.dot(po.out); if (dn < 0.2) w.addScaledVector(po.out, 0.2 - dn).normalize();
         po.d.copy(po.out).lerp(w, turn).normalize();
         if (n === WATCH) {
           v.copy(LOOK_STATIC);
-          if (woke) v.applyEuler(eul.set(-woke.pitch, woke.yaw, 0, 'XYZ'));
+          const wk = woke || (fs > 0 ? heldWoke : null);
+          if (wk) v.applyEuler(eul.set(-wk.pitch, wk.yaw, 0, 'XYZ'));
           const dv = v.dot(po.out); if (dv < 0.2) v.addScaledVector(po.out, 0.2 - dv);
           po.d.lerp(v.normalize(), away).normalize();
         } else po.d.lerp(po.out, away).normalize();
@@ -409,7 +453,7 @@ export default {
           po.k *= room2; len *= room2; po.m.copy(po.p).addScaledVector(po.d, len * 0.98);
         }
         tubes.setMatrixAt(n, m4.compose(po.p, q, sc.set(P_RAD * po.s * po.k, len, P_RAD * po.s * po.k)));
-        const mo = (0.35 + 0.55 * (n === WATCH && staticPose ? 1 : open)) * P_RAD * po.s * po.k;
+        const mo = (0.35 + 0.55 * (n === WATCH ? (staticPose ? 1 : lerp(open, 1, fs)) : open)) * P_RAD * po.s * po.k;
         mouths.setMatrixAt(n, m4.compose(po.m, q, sc.set(mo, mo * 0.4, mo)));
       }
       tubes.instanceMatrix.needsUpdate = true; mouths.instanceMatrix.needsUpdate = true;
