@@ -146,7 +146,9 @@ build();
 
 const target = new THREE.Vector3();
 let last = performance.now(), t = 0, frames = 0, acc = 0;
-window.__eyeLab = { get eye() { return eye; }, kit, camera, renderer, set: (o) => { for (const [k, v] of Object.entries(o)) { if (k === 'mode') mode = v; else if (k === 'shape') { $('shape').value = v; build(); } else if (k === 'follow') $('follow').checked = v; else { $(k).value = v; } } apply(); } };
+let frameNo = 0;
+const RAW = new URLSearchParams(location.search).has('raw');
+const lab = window.__eyeLab = { drive: null, after: null, get eye() { return eye; }, kit, camera, renderer, set: (o) => { for (const [k, v] of Object.entries(o)) { if (k === 'mode') mode = v; else if (k === 'shape') { $('shape').value = v; build(); } else if (k === 'follow') $('follow').checked = v; else { $(k).value = v; } } apply(); } };
 renderer.setAnimationLoop(() => {
   const now = performance.now(), dt = Math.min(0.1, (now - last) / 1000); last = now; t += dt;
   // the camera: close enough to fill the view, or as far as the eye is seen in the calendar (about
@@ -160,10 +162,15 @@ renderer.setAnimationLoop(() => {
   // the pointer lamp hangs near the viewer in the calendar, about 3 units from an open door
   torch.position.copy(camera.position).sub(c).setLength(3).add(c).add(new THREE.Vector3(0.25, 0.2, 0)); torch.target.position.copy(c);
   torch.intensity = $('torch').checked ? 5 : 0;
-  if ($('follow').checked) eye.aim(holder.localToWorld(target.copy(pointer).sub(holder.position).add(holder.position).sub(holder.position)), t);
+  frameNo++;
+  if (lab.drive) { const g = lab.drive(frameNo); eye.setGaze(g.yaw, g.pitch); }
+  else if ($('follow').checked) eye.aim(holder.localToWorld(target.copy(pointer).sub(holder.position).add(holder.position).sub(holder.position)), t);
   else eye.setGaze(+$('yaw').value, +$('pitch').value);
   eye.setLight(target.copy(torch.position).sub(c));
-  pipe.render();
+  // ?raw renders straight to the canvas, without the post stack: the eye's own shading, no TRAA, no GI noise
+  if (RAW) renderer.render(scene, camera); else pipe.render();
+  // a measuring hook: called straight after the frame is drawn, while the canvas still holds it
+  if (lab.after) lab.after(canvas, frameNo);
   frames++; acc += dt;
   if (acc > 1) { const info = renderer.info.render; $('stats').textContent = `${(acc / frames * 1000).toFixed(1)} ms a frame, ${info.drawCalls} draws, ${info.triangles} triangles`; frames = 0; acc = 0; }
 });

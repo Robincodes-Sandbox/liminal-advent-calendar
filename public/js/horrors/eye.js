@@ -14,7 +14,7 @@
  *   const eye = makeEye(kit, { radius: 0.14, pupil: 'slit' });
  *   root.add(eye.group);
  *   eye.setGaze(yaw, pitch);  or  eye.aim(targetWorld, t)
- *   eye.setLids(0..1); eye.setPupil(0..1); eye.setMembrane(0..1); eye.setShine(0..1)
+ *   eye.setLids(0..1); eye.setPupil(0..1); eye.setMembrane(0..1); eye.setShine(0..1); eye.setFlecks(0..1)
  *   root.userData.parts.push(...eye.parts(root));
  */
 import {
@@ -86,7 +86,7 @@ export function makeEye(kit, o = {}) {
 
   /* ---- Uniforms the motion drives ---- */
   const U = {
-    pupil: uniform(0.25), shine: uniform(1), membrane: uniform(0),
+    pupil: uniform(0.25), shine: uniform(1), flecks: uniform(1), membrane: uniform(0),
     // 1: the eyeshine assumes a lamp just above the viewer (the calendar's pointer lamp); 0: it uses `light`
     fromView: uniform(o.shineFromView === false ? 0 : 1),
     light: uniform(new THREE.Vector3(0.1, 0.55, 1).normalize()),   // world direction to the light the flecks catch
@@ -241,7 +241,7 @@ export function makeEye(kit, o = {}) {
     globeMat.colorNode = greyed(mix(sclera, inside, cornea));
     globeMat.roughnessNode = mix(float(0.24), float(0.07), cornea);
     globeMat.emissiveNode = tap.mul(shineK.mul(inPupil).mul(cornea).mul(0.28))
-      .add(fleckCol.mul(flash.mul(cornea).mul(0.3)))
+      .add(fleckCol.mul(flash.mul(cornea).mul(0.3).mul(U.flecks)))
       .mul(alive);
   }
   const globeMesh = kit.mesh(gGeo, globeMat);
@@ -499,6 +499,8 @@ export function makeEye(kit, o = {}) {
     setMembrane(k) { U.membrane.value = kit.clamp01(k); membrane.visible = k > 0.002; },
     /** how much the eyeshine throws back, 0 to 1 */
     setShine(k) { U.shine.value = k; },
+    /** the iris flecks' flashes, 0..1 (1 by default) */
+    setFlecks(k) { U.flecks.value = k; },
     /** world direction to the light the flecks catch (and the eyeshine, once this has been called) */
     setLight(v) { U.light.value.copy(v).normalize(); U.fromView.value = 0; },
     /** for the motion lab and tools/motion: the eye's parts with their probes, in `space`'s coordinates */

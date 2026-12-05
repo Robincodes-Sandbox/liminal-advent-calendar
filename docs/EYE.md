@@ -13,7 +13,13 @@ The eye draws three meshes at most: the globe, the lids (one mesh with the carun
   - the back of the eye, which vignettes the eyeshine.
   
   Because the planes sit at different depths, the iris moves against the cornea as the eye or the camera moves.
-- **Iris detail:** fibres that fade out before they alias (`fwidth`), crypts, a collarette that follows the pupil's shape rather than a circle, a dark pupillary ruff and a limbal ring.
+- **Iris detail:**
+  - three sets of radial fibres (26, 48 and 90 round the iris), each fading out before it aliases (`fwidth` of the angle);
+  - a collarette that follows the pupil's shape, broken up by noise so it is not a clean frame, with a lighter, lower-contrast inner zone;
+  - small crypts in two bands, near the collarette and further out, showing the dark layer through them;
+  - concentric contraction furrows in the outer zone, which is darker and slightly desaturated;
+  - a dark pupillary ruff and a dark limbal ring.
+- **Corpora nigra (slit pupil only):** dark lumps hanging along the upper edge of the slit, as on a goat or horse.
 - **Pupil:** a distance field, `slit` (goat: a long bar with blunt ends and a slight sag), `round` or `keyhole`, with a ragged edge. `setPupil(0..1)` runs it from a line to blown wide.
 - **Eyeshine (tapetum):** retro-reflection, so it shows only when the light is near the viewer's line and the eye faces both. By default the shader assumes a lamp just above the viewer (the calendar's pointer lamp); `setLight(dir)` switches it to a given world direction.
   - It sits deep in the pupil and never at the pupil's edge.
@@ -21,15 +27,17 @@ The eye draws three meshes at most: the globe, the lids (one mesh with the carun
   - It is kept under the bloom threshold.
 - **Flecks:** sparse plates in the stroma, each tilted its own way, with a specular flash against the light (`setLight`). They are broad enough to flash rather than crawl under TRAA.
 - **Sclera:** bone, warmer towards the back and the corners, a cool ring at the limbus, and faint veins from the corners that fade out at a distance.
-- **Lids:** one ring of skin built in angle space round the globe's axis, CPU-posed when the lids or the gaze change. Each column is a cross-section:
+- **Lids:** one ring of skin built in angle space round the globe's axis, CPU-posed when the lids or the gaze change (72 columns, 36 at `detail: 0.5`). Each column is a cross-section, a list of rows `P_(kind, s, r, ...)` for the upper and lower lid, blended across the corners:
   - mucosa under the lid;
-  - the tear line against the globe;
-  - a rounded wet rim;
-  - the skin, with a fold and a crease;
-  - a flare back into the body.
+  - the tear line, then a sharp wet back edge;
+  - a flat lid margin facing the eye, with the lash line darker at its front edge;
+  - thin lid skin hugging the globe up to the crease;
+  - the fold, overhanging the crease slightly on the upper lid and much flatter on the lower;
+  - the body, flaring back into the creature.
   
-  The opening is an almond: the upper lid's peak sits towards the inner corner, the lower's towards the outer. The rim thins into the corners, and the upper lid is heavier. The lids follow the gaze up and down. A fixed per-column irregularity keeps them from being even.
-- **Caruncle:** a small lump in the inner corner, in the lids' buffer.
+  The opening is a lens, pinched to points at both corners and tilted (the outer corner higher). The rim and the lid skin thin into the corners, the upper lid skin lengthens as it closes, and the lids follow the gaze up and down. A fixed per-column irregularity keeps them from being even.
+- **Skin wrinkles:** a bump in the shader, not geometry: concentric lines round the opening on the lid skin and crow's feet at the outer corner, from a procedural height. three's `bumpMap` needs a texture, so the normal is perturbed by hand with the surface-gradient method (screen derivatives of the position and the height). The height is in world units, so the lines keep their depth at any size, and they fade out with `fwidth` before they alias.
+- **Inner corner:** the caruncle, a lumpy wet mound with its own fine bump, and the plica beside it, a pink crescent fold lying on the globe. Both are in the lids' buffer.
 - **Membrane:** a cap just over the cornea that slides across from the inner corner with `setMembrane(0..1)`. It is milky, with a brighter leading edge and faint pleats.
 
 Colours come from the house palette and are greyed by `kit.uniforms.grey` the same way `kit.mat` greys. Emission fades with grey.
@@ -45,6 +53,7 @@ eye.setLids(open01);             // 0 shut, about 0.5 half, 1 wide
 eye.setPupil(d01);               // 0 a line, 1 blown
 eye.setMembrane(k01);
 eye.setShine(k01);               // eyeshine strength
+eye.setFlecks(k01);              // the iris flecks' flashes (1 by default)
 root.userData.parts.push(...eye.parts(root));   // motion lab and tools/motion probes
 ```
 
@@ -54,19 +63,44 @@ In day 1 the lid track and the jump timing are unchanged:
 - The pupil goes from 0.22 to 0.05 in one cut at the jump.
 - While woken, the lids open to 0.5 + 0.2 × wake and the pupil widens to 0.22 + 0.2 × wake.
 
-## Numbers (2026-12-05)
+## Numbers (2026-12-05, second round)
 
-- `node tools/clip.mjs 1`: 0 hits. `node tools/clip.mjs 1 --wake`: 0 hits; the static pose comes back to within 9e-6.
-- Day 1 in the calendar: 542 draws and 280k triangles while present. Before, it was 550 draws and 229k triangles, but the tentacles changed in the same window, so the eye's own share is about 14k triangles (lab count).
-- Eye lab: 8 to 10 ms a frame at 1300 x 900, DPR 2, high tier, with 25 to 29 draws.
+- `node tools/clip.mjs 1`: 0 hits over 460 frames. `node tools/clip.mjs 1 --wake`: 0 hits; the static pose comes back to within 9e-6.
+- Day 1 in the calendar: 542 draws and 282k triangles while present (280k after the first round).
+- Eye lab: 9 to 12 ms a frame at 1300 x 900, DPR 2, high tier, 29 draws, 34.9k triangles for the whole lab scene.
 - 0 console errors.
+
+## Shimmer, measured
+
+The question was whether the eye's shimmer is designed or aliasing. The lab has two hooks for this: `?raw` renders without the post stack (no TRAA, no GI), and `__eyeLab.drive(frame)` / `__eyeLab.after(canvas, frame)` set the gaze and read each frame as it is drawn. `eye.setFlecks(0)` turns the flecks off. The script is `/tmp/eyework/shimmer.mjs` (not in the repo).
+
+Method: 90 consecutive frames of the eye's crop after 30 frames of settling, gaze still or sweeping 0.12 rad over 240 frames (about the creature's slow follow). The measure is the mean absolute second difference in time of luminance (0 to 1) inside the iris and pupil, so steady motion scores near zero and flicker scores high. The control is the same measure on a patch of the cavity wall.
+
+At calendar size (the eye about 70 px across):
+
+| Run | Eye | Wall |
+|---|---|---|
+| Raw, still | 0 | 0 |
+| Raw, sweep | 0.0017 | 0 |
+| TRAA off, still | 0.018 | 0.019 |
+| TRAA on, still | 0.0040 | 0.0041 |
+| TRAA on, sweep | 0.0061 | 0.0039 |
+
+Close up (the eye about 730 px across): TRAA on, still 0.0005 against 0.0020 on the wall; TRAA on, sweep 0.0033.
+
+What it shows:
+
+- The eye's own shading is steady: a still eye with no post stack is identical frame to frame.
+- The flicker seen with `?off=traa` is the screen-space GI and AO's per-frame noise. The wall flickers as much as the eye does.
+- With TRAA on, a still eye is as quiet as the wall at calendar size and quieter close up.
+- Moving the eye adds about 0.002, the same as the raw sweep. That is the iris and eyeshine moving against the cornea, the depth effect, not TRAA failing.
+- The flecks change about 9,000 pixels by up to 38/255 close up, yet turning them off leaves the measure unchanged to three figures. They brighten and fade smoothly as the eye turns rather than popping, which is what was intended.
 
 ## Not done yet (hand-over)
 
-- **Lids:** they read as a hood more than lids. Thinner skin above the fold, and a lower lid that sits closer to the globe, would help. The fold crease is faint at calendar size.
-- **Iris:** the crypts read as blotches at close range. Smaller, more of them and lower contrast would look less like a pumpkin.
-- **Shimmer under TRAA:** this was judged on stills only. A frame-to-frame difference of the eye's crop, with and without `?off=traa`, has not been measured.
-- **Caruncle:** it is a plain lump. A fold (the plica) beside it would sell the corner.
+- **Iris colour:** still the house amber and fairly saturated. A duller, browner base with the amber only in the inner zone would read more like an animal's eye.
+- **Eyeshine in the lab:** under the torch it reads olive and flat. It could use more depth falloff across the pupil.
+- **Lashes:** none. The lash line is only a darker edge.
 - **Other days:** 6, 13 and 24 have not adopted it. For day 13's rings, use `detail: 0.5`; consider an instanced variant if the count is high.
 
 ## Research read
