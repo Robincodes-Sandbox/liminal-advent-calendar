@@ -2,7 +2,13 @@
  * nine mushrooms punch up through the doorway on long curving stems and fan out round it. Their
  * green caps start as closed eggs, open into wide domes with an upturned edge, and breathe: each
  * exhale squashes the cap and blows a puff of spores out from the glowing gills underneath.
- * Static form: a little cluster of short closed caps in the tray, threads curled on the floor. */
+ * Static form: a little cluster of short closed caps in the tray, threads curled on the floor.
+ * Beats: four stems punch up in three jerks (a crack, then a knock as the last one lands), the
+ * rest push up smoothly and knock as the cap clears the lip; the caps tear open; then each stem
+ * takes a job for two seconds (one droops and snaps back, two pulse wetly, two nod, three sweep
+ * after the pointer) while every cap leans towards it. Five of the stems are routed by
+ * hand (BEND) so they clear the boards and the walls before they come out of the opening.
+ * Replay starts from the clicked cluster: everything blends out of the held static pose. */
 
 const N = 9;              // mushrooms
 const S_ROWS = 65;
@@ -63,6 +69,7 @@ function tubes(kit, material, { count, segments, radial }) {
 export default {
   name: 'The bloom',
   presentFor: 4.4,
+  replayFrom: 0.2,
 
   build(kit) {
     const { THREE, PALETTE, ease, smooth, clamp01, lerp, cavity } = kit;
@@ -81,28 +88,39 @@ export default {
     const sporeGlowMat = kit.mat(PALETTE.amber, { rough: 0.4, emissive: 1.2, transient: true });
 
     // The nine: base in the tray, live tip out round the door, cap size, static tip.
+    // what each does once it is up; screen neighbours never share one, and every other one punches up while
+    // its neighbours push (left to right on screen: 6 2 4 1 8 9 5 3 7)
+    const JOBS = ['droop', 'pulse', 'droop', 'nod', 'nod', 'sweep', 'sweep', 'sweep', 'pulse'];
+    const PUNCH = [1, 1, 1, 0, 0, 0, 0, 0, 1];
+    // control points [x1, y1 over the floor, z1, x2, y2, z2] for the stems that need routing: 2 grazes the end of
+    // the board stack on its way out (it is the one that rubs them), 6 rises past that end and swings left above
+    // the rest, 7 and 8 come straight out of the opening before they climb or reach right
+    const BEND = { 1: [-0.17, 0.22, -0.45, -0.3, 0.47, 0.55], 2: [0.18, 0.17, -0.42, 0.22, 0.37, 0.55], 5: [-0.02, 0.42, -0.5, -0.2, 0.72, 0.75], 6: [0.42, 0.5, -0.8, 0.3, 0.62, 0.7], 7: [0.02, 0.27, -0.65, 0, 0.52, 0.5] };
     const SPEC = [
-      [0.0, -0.62, 0.05, 0.72, 0.78, 0.29],
+      [0.0, -0.62, -0.2, 0.72, 0.78, 0.29],
       [-0.2, -0.5, -0.62, 0.42, 0.86, 0.22],
       [0.22, -0.56, 0.66, 0.46, 0.7, 0.24],
       [-0.12, -0.44, -0.36, -0.08, 1.2, 0.16],
       [0.13, -0.3, 0.42, -0.04, 1.24, 0.16],
       [-0.21, -0.76, -1.06, 0.9, 0.42, 0.2],
       [0.31, -0.78, 1.06, 0.98, 0.38, 0.19],
-      [0.02, -0.88, -0.22, 1.2, 0.32, 0.18],
-      [0.06, -0.41, 0.02, -0.28, 1.48, 0.13],
+      [0.02, -0.88, 0.0, 1.2, 0.32, 0.18],
+      [0.06, -0.41, 0.1, -0.28, 1.48, 0.13],
     ];
     const M = SPEC.map(([bx, bz, lx, ly, lz, R], c) => {
       const B = V(bx, floorY, bz * D / 1.288), L = V(lx, ly, lz);
-      const C1 = V(bx, floorY + 0.28, B.z + 0.05);
-      // the one that reaches furthest left arcs well clear of the folded boards before it turns
-      const C2 = lx < -0.8 ? V(0.1, lerp(floorY, ly, 0.42), 0.6) : V(Math.max(-0.24, lx * 0.3), lerp(floorY, ly, 0.42), 0.22);
+      // fanned the same way round as the feet, so no two cross; the ones reaching far out or high come straight
+      // out of the opening first and only then turn, so nothing is pinned to a wall and let go with a jump
+      const K = BEND[c];
+      const C1 = K ? V(K[0], floorY + K[1], K[2]) : V(lerp(bx, lx, 0.14), floorY + (ly > 0.8 ? 0.42 : 0.24), B.z + 0.05);
+      const C2 = K ? V(K[3], floorY + K[4], K[5]) : V(lerp(bx, lx, 0.3), lerp(floorY, ly, 0.42), 0.22);
       const sh = r.range(0.11, 0.25) * (R / 0.29) * 0.7 + 0.06;
       const S = V(bx + r.range(-0.04, 0.04), floorY + sh, B.z + r.range(-0.02, 0.03));
       return {
         B, C1, C2, L, S, R, sR: r.range(0.07, 0.095) * (0.75 + R),
-        stemR: 0.022 + R * 0.1, delay: 0.06 + [0, 2, 3, 5, 6, 1, 7, 4, 8][c] * 0.1,
-        ph: r.range(0, 6.28), sway: r.range(0.03, 0.06), period: r.range(0.78, 0.95),
+        stemR: 0.022 + R * 0.1, delay: 0.04 + [0, 2, 3, 5, 6, 1, 7, 4, 8][c] * 0.065,
+        job: JOBS[c], punch: !!PUNCH[c], jo: (0.04 + [0, 2, 3, 5, 6, 1, 7, 4, 8][c] * 0.065) * 0.5,
+        ph: r.range(0, 6.28), sway: r.range(0.06, 0.1), period: r.range(0.78, 0.95),
         tw: r.range(0, 6.28), lo: [r.range(0, 6.28), r.range(0, 6.28)], seed: c * 7 + 3,
       };
     });
@@ -181,10 +199,16 @@ export default {
     // lunges with dead holds between, the cap snaps half open, holds, and opens the rest of the way at once.
     // Breath draws in evenly, holds full, and lets go in one quick drop, which is the puff.
     const MO = kit.motion;
-    const WAIT = 0.25;
-    const GROW = MO.track([[0, 0], [0.1, 0.4, 'lunge'], [0.26, 0.4], [0.32, 0.72, 'lunge'], [0.5, 0.72], [0.6, 1, 'lunge']]);
-    const OPEN = MO.track([[0.62, 0], [0.7, 0.45, 'snap'], [0.95, 0.45], [1.05, 1, 'lunge']]);
-    const growAt = (m, t) => GROW(t - m.delay - WAIT);
+    const WAIT = 0.1;
+    const GROW = MO.track([[-0.6, 0], [0, 0.06, 'smooth'], [0.1, 0.4, 'lunge'], [0.24, 0.46, 'smooth'], [0.4, 0.72, 'smooth'], [0.48, 0.78, 'smooth'], [0.58, 1, 'lunge']]);
+    const PUSH = MO.track([[-0.6, 0], [0, 0.06, 'smooth'], [0.62, 1, 'smooth']]);
+    const OPEN = MO.track([[0.6, 0], [0.68, 0.45, 'lunge'], [0.9, 0.52, 'smooth'], [1.0, 1.08, 'lunge'], [1.2, 1, 'smooth']]);
+    const JOB = MO.track([[1.25, 0], [1.6, 1, 'smooth'], [3.4, 1], [3.75, 0, 'smooth']]);
+    // droop: sags over slowly, then is jerked upright and overshoots
+    const SAG = MO.track([[1.4, 0], [2.4, 1, 'smooth'], [2.5, 1], [2.58, -0.35, 'lunge'], [2.9, 0, 'smooth'], [3.0, 0], [3.5, 0.6, 'smooth']]);
+    // pulse: draws back down its stem and punches out again
+    const PULSE = MO.track([[1.5, 0], [1.9, 1, 'smooth'], [1.98, -0.25, 'lunge'], [2.3, 0, 'smooth'], [2.7, 0.8, 'smooth'], [2.78, -0.2, 'lunge'], [3.1, 0, 'smooth']]);
+    const growAt = (m, t) => (m.punch ? GROW : PUSH)(t - m.delay - WAIT);
     const openAt = (m, t) => OPEN(t - m.delay - WAIT);
     const breathStart = (m) => m.delay + WAIT + 1.2;
     const breathAt = (m, t) => {
@@ -194,17 +218,37 @@ export default {
       return v * (1 - MO.steps((t - 3.7) / 0.4, 3));
     };
     const puffTime = (m, n) => breathStart(m) + (n + 0.8) * m.period;
-    const threadAt = (inf, t, n) => clamp01((MO.onGrid(t, 2, n % 3) - inf.d - WAIT) / 0.55);
+    const threadAt = (inf, t, n) => MO.ease.smooth(clamp01((t - inf.d) / 0.7));
 
     const b1 = V(0, 0, 0), b2 = V(0, 0, 0);
+    // where the pointer is, eased, held a beat and then followed (the caps turn to it as it moves)
+    const pAim = { x: 0, y: 0, tx: 0, ty: 0, at: -1 };
     /** Point u along stem m at time t (live path, swaying). */
     function stemPt(m, u, t, out) {
       const a = 1 - u;
       out.set(0, 0, 0).addScaledVector(m.B, a * a * a).addScaledVector(m.C1, 3 * a * a * u).addScaledVector(m.C2, 3 * a * u * u).addScaledVector(m.L, u * u * u);
-      const w = u * u * m.sway, c = m.seed;
-      out.x += ((MO.heave(t, c, 1.6) - 0.5) * 2 + MO.boil(t, c + 20, 3, c) * 0.15) * w;
-      out.y += (MO.heave(t, c + 40, 2.0) - 0.5) * w;
-      out.z += ((MO.heave(t, c + 60, 1.8) - 0.5) * 0.8 + MO.boil(t, c + 80, 3, c) * 0.1) * w;
+      // the sway starts at the foot and reaches the cap late, so the head carries its weight
+      const w = u * m.sway, c = m.seed, tl = t - u * 0.16;
+      out.x += (MO.heave(tl, c, 1.6) - 0.5) * 2 * w;
+      out.y += (MO.heave(tl, c + 40, 2.0) - 0.5) * w;
+      out.z += (MO.heave(tl, c + 60, 1.8) - 0.5) * 0.8 * w;
+      const tj = tl - m.jo, j = JOB(tj), u2 = u * u;
+      if (j > 0) {
+        if (m.job === 'nod') {
+          // bursts of quick nodding, the cap bobbing across the stem
+          const burst = Math.max(0, Math.sin(Math.PI * clamp01((tj - 1.5) / 0.9))) + Math.max(0, Math.sin(Math.PI * clamp01((tj - 2.7) / 0.6)));
+          const n = Math.sin(2 * Math.PI * 3.2 * tl + m.ph) * burst * j;
+          out.x += n * 0.05 * u2; out.y += n * 0.03 * u2;
+        } else if (m.job === 'droop') {
+          const g = SAG(tj) * j;
+          out.y -= g * 0.32 * u2 * u; out.x -= Math.sign(m.L.x || 1) * g * 0.03 * u2;
+        } else if (m.job === 'sweep') {
+          out.x += (Math.sin(2 * Math.PI * (tj - 1.3) / 1.9 + m.ph) * 0.1 + pAim.x * 0.2) * u2 * j;
+          out.y += pAim.y * 0.12 * u2 * j;
+        }
+      }
+      // every cap leans a little towards the pointer
+      out.x += pAim.x * 0.06 * u2 * j; out.y += pAim.y * 0.04 * u2 * j;
       return out;
     }
     function staticPt(m, u, out) {
@@ -298,8 +342,28 @@ export default {
     }
     lumps.instanceMatrix.needsUpdate = true;
 
-    const tipK = V(0, 0, 0), dTip = V(0, 0, 0);
+    const tipK = V(0, 0, 0), dTip = V(0, 0, 0), sq = V(0, 0, 0);
     let prevT = -1;
+    // the form on screen when it was last posed static (woken or not), for a replay to blend out of
+    const held = { on: false, wake: 0, yaw: 0, t: 0 };
+    const scrapeAt = V(0, 0, 0);
+    // cues, at most 7 in any second and 5 of those the minor ones
+    const heard = [];
+    const say = (t, name, o, minor = false) => {
+      while (heard.length && (heard[0].t > t || heard[0].t < t - 1)) heard.shift();
+      // the accents always get through (up to 7); the small sounds only fill a quiet second
+      if (heard.length >= 7 || (minor && (heard.length >= 4 || heard.filter((h) => h.minor).length >= 2))) return;
+      heard.push({ t, minor }); kit.cue(name, o);
+    };
+
+    // What the motion lab measures: each mushroom as a limb (foot to cap), and the thread tips.
+    const PROBE_ROWS = [0, 24, 36, 46, 56, S_ROWS - 1];
+    const stemProbe = M.map(() => PROBE_ROWS.map(() => [0, 0, 0, 0]));
+    const threadProbe = [0, 5, 10].map(() => [0, 0, 0, 0]);
+    root.userData.parts = [
+      ...M.map((m, c) => ({ name: `mushroom ${c + 1}`, objects: c === 0 ? [stems, capTop, capUnder, warts, rings] : [], probe: () => stemProbe[c] })),
+      { name: 'threads', objects: [threads], probe: () => threadProbe },
+    ];
     const aim = kit.follow({ hold: 0.35, cut: 0.7, rate: 1.4 });
     const woke = { on: false, wake: 0, yaw: 0, t: 0 };
     const self = {
@@ -307,12 +371,22 @@ export default {
       update(s) {
         const isStatic = s.phase === 'static';
         const t = isStatic ? 0 : s.t;
+        // a replay starts from the form that was clicked and eases out of it over fromStatic
+        const fs = isStatic ? 0 : (s.fromStatic || 0);
+        if (isStatic) { held.on = woke.on; held.wake = woke.wake; held.yaw = woke.yaw; held.t = woke.t; }
         // settling, in three stepped stages: the caps shut and shrink, the stems draw back down their
         // own paths through the opening, then the little closed cluster pushes up in the tray
         const k = isStatic ? 1 : s.phase === 'present' ? 0 : s.settle;
+        // the pointer: sampled every 0.3 s and followed smoothly, so the caps turn to it a beat late
+        if (!isStatic) {
+          const dt = prevT >= 0 && t > prevT ? Math.min(0.1, t - prevT) : 0, pn = s.pointerNow;
+          if (t - pAim.at > 0.3 || t < pAim.at) { pAim.at = t; pAim.tx = pn ? Math.max(-1, Math.min(1, pn.x * 1.6)) : 0; pAim.ty = pn ? Math.max(-0.6, Math.min(0.6, pn.y)) : 0; }
+          const a = 1 - Math.exp(-dt * 3);
+          pAim.x += (pAim.tx - pAim.x) * a; pAim.y += (pAim.ty - pAim.y) * a;
+        } else { pAim.x = pAim.y = 0; pAim.at = -1; }
         const kc = MO.steps(k / 0.25, 3), kr = MO.steps((k - 0.25) / 0.5, 6), ks = MO.steps((k - 0.75) / 0.25, 3);
         const liveSide = k < 0.75;
-        const passed = (at) => !isStatic && k === 0 && prevT < at && t >= at;
+        const passed = (at) => !isStatic && k === 0 && fs < 0.9 && prevT < at && t >= at;
 
         // threads: they creep out at an even, dead speed on held frames, then are drawn back the same way
         for (let n = 0; n < THREADS; n++) {
@@ -323,10 +397,23 @@ export default {
             const f = i / (TH_ROWS - 1);
             const x = f * g * (TH_DENSE - 1), i0 = Math.min(TH_DENSE - 2, Math.floor(x)), fr = x - i0;
             const P = TP[i].copy(path[i0]).lerp(path[i0 + 1], fr);
+            if (liveSide) {
+              // the ends hanging down the front feel about, a wave running down each
+              const hang = clamp01((x / (TH_DENSE - 1) - 0.56) / 0.44), tw = t - hang * 0.35;
+              P.x += hang * hang * (0.05 * Math.sin(2 * Math.PI * tw / (0.9 + 0.1 * (n % 4)) + n * 1.7) + 0.02 * Math.sin(2 * Math.PI * tw * 1.7 + n));
+              P.z += hang * hang * 0.03 * (0.5 + 0.5 * Math.sin(2 * Math.PI * tw / 1.3 + n * 2.3));
+            }
             TR[i] = inf.w * (1 - 0.6 * f) * (liveSide ? 1 : 0.7) + 0.0025;
+            if (liveSide && fs > 0) {
+              const xs = f * (TH_DENSE - 1), j0 = Math.min(TH_DENSE - 2, Math.floor(xs));
+              P.lerp(sq.copy(thStatic[n][j0]).lerp(thStatic[n][j0 + 1], xs - j0), fs);
+              TR[i] = lerp(TR[i], inf.w * (1 - 0.6 * f) * 0.7 + 0.0025, fs);
+            }
             kit.keepOut(P, TR[i] + 0.002);
           }
           threads.set(n, TP, TR, WUP);
+          const tpi = [0, 5, 10].indexOf(n);
+          if (tpi >= 0) { const e = threadProbe[tpi], P = TP[TH_ROWS - 1]; e[0] = P.x; e[1] = P.y; e[2] = P.z; e[3] = TR[TH_ROWS - 1] + 0.004; }
           if (liveSide && g > 0 && g < 1 && kit.interior) kit.interior.touch(TP[TH_ROWS - 1], 0.25, TR[TH_ROWS - 1]);
         }
         threads.done();
@@ -334,12 +421,16 @@ export default {
         // stems and caps
         for (let c = 0; c < N; c++) {
           const m = M[c];
-          const tg = MO.onGrid(t, 2, c % 3);
           const g = liveSide ? growAt(m, t) * (1 - kr) : ks;
+          const pulse = m.job === 'pulse' && liveSide ? PULSE(t - m.jo) * JOB(t - m.jo) : 0;
           for (let i = 0; i < S_ROWS; i++) {
             const f = i / (S_ROWS - 1);
             const P = SP[i];
-            if (liveSide) stemPt(m, Math.max(0.0005, f * Math.max(0.02, g)), tg, P);
+            if (liveSide) {
+              // the foot leads and the cap arrives a moment later, on the way up and when it pulls back in
+              const gl = growAt(m, t - f * 0.05) * (1 - kr);
+              stemPt(m, Math.max(0.0005, f * Math.max(0.02, gl) * (1 - 0.18 * pulse)), t, P);
+            }
             else {
               staticPt(m, f * Math.max(0.02, g), P);
               // woken: the closed caps lean, a hitch at a time, towards whoever is at the glass
@@ -347,40 +438,73 @@ export default {
             }
             const bulb = 1 + 0.7 * Math.pow(1 - f, 6);
             SR[i] = (liveSide ? m.stemR * lerp(0.35, 1, clamp01(g * 1.5)) : m.stemR * 0.85 * lerp(0.35, 1, g)) * bulb * (1 - 0.18 * f);
+            if (liveSide && fs > 0) {
+              staticPt(m, f, sq);
+              if (held.on) { sq.x += held.yaw * 0.05 * f * f * (0.6 + 0.4 * (c % 3) / 2); sq.z += held.wake * 0.02 * f * f; }
+              P.lerp(sq, fs);
+              SR[i] = lerp(SR[i], m.stemR * 0.85 * bulb * (1 - 0.18 * f), fs);
+            }
           }
           T.subVectors(SP[S_ROWS - 1], SP[S_ROWS - 3]); if (T.lengthSq() < 1e-12) T.set(0, 1, 0); T.normalize();
 
-          const open = liveSide ? openAt(m, t) * (1 - kc) : woke.on ? woke.wake * (0.14 + 0.06 * MO.boil(woke.t, m.seed, 8, c)) : 0;
-          const br = liveSide ? breathAt(m, t) * (1 - kc) : woke.on ? woke.wake * MO.heave(woke.t, m.seed, 1.4) : 0;
-          const R = liveSide ? m.R * clamp01(0.25 + g) * lerp(1, 0.3, kc) : m.sR * lerp(0.3, 1, g);
+          const W = liveSide ? held : woke;
+          const openS = W.on ? W.wake * (0.14 + 0.06 * MO.boil(W.t, m.seed, 8, c)) : 0;
+          const brS = W.on ? W.wake * MO.heave(W.t, m.seed, 1.4) : 0;
+          const open = liveSide ? lerp(openAt(m, t) * (1 - kc), openS, fs) : openS;
+          const br = liveSide ? lerp(breathAt(m, t) * (1 - kc), brS, fs) : brS;
+          const R = liveSide ? lerp(m.R * clamp01(0.25 + g) * lerp(1, 0.3, kc), m.sR, fs) : m.sR * lerp(0.3, 1, g);
           // the cap is kept off the walls and boards as a whole; the top of the stem bends to follow it
           tipK.copy(SP[S_ROWS - 1]); kit.keepOut(tipK, R * 0.95 + 0.004); dTip.subVectors(tipK, SP[S_ROWS - 1]);
           if (dTip.lengthSq() > 0) for (let i = 1; i < S_ROWS; i++) { const f = i / (S_ROWS - 1); SP[i].addScaledVector(dTip, f * f); }
-          for (let i = 0; i < S_ROWS; i++) kit.keepOut(SP[i], SR[i] * (Math.abs(i - RING_ROW) <= 2 ? 1.8 : 1) + 0.012);
+          let scraped = false;
+          for (let i = 0; i < S_ROWS; i++) {
+            sq.copy(SP[i]);
+            kit.keepOut(SP[i], SR[i] * (Math.abs(i - RING_ROW) <= 2 ? 1.8 : 1) + 0.012, liveSide && fs < 0.5 ? 0.6 : 0);
+            // dragged along the board stack on the way out
+            if (!scraped && sq.x < -0.2 && sq.z > -0.4 && sq.z < 0.05 && sq.distanceToSquared(SP[i]) > 1e-6) { scraped = true; scrapeAt.copy(SP[i]); }
+          }
           stems.set(c, SP, SR, FWD);
+          for (let q2 = 0; q2 < PROBE_ROWS.length; q2++) {
+            const i = PROBE_ROWS[q2], e = stemProbe[c][q2], P = SP[i];
+            e[0] = P.x; e[1] = P.y; e[2] = P.z; e[3] = SR[i];
+          }
           tip.copy(SP[S_ROWS - 1]);
-          capFrame(tip, T, m.tw, liveSide ? 0 : 1, capM[c]);
+          capFrame(tip, T, m.tw, liveSide ? fs : 1, capM[c]);
           buildCap(c, m, R, open, br, capM[c]);
           capInfo[c].R = R; capInfo[c].open = open;
+          { const e = stemProbe[c][PROBE_ROWS.length - 1]; e[0] = tip.x; e[1] = tip.y + R * 0.2; e[2] = tip.z; e[3] = R * 0.75; }
 
           // the ring, a third of the way down from the cap
           const ri = RING_ROW;
           tmp.copy(SP[ri]); tmp2.subVectors(SP[ri + 1], SP[ri - 1]).normalize();
           qt.setFromUnitVectors(FWD, tmp2);
-          const rs = SR[ri] * 1.35 * (liveSide ? clamp01((g - 0.6) * 2.5) : 0.9 * g);
+          const rs = SR[ri] * 1.35 * (liveSide ? lerp(clamp01((g - 0.6) * 2.5), 0.9, fs) : 0.9 * g);
           sc.set(Math.max(1e-4, rs), Math.max(1e-4, rs), Math.max(1e-4, rs * 1.2));
           mi.compose(tmp, qt, sc); rings.setMatrixAt(c, mi);
 
           // the first lunge of every other stem creaks; the one by the chair heaves the floor under it
           const t0 = m.delay + WAIT;
-          if (passed(t0 + 0.1) && c % 2 === 0) kit.cue('creak', { p: SP[S_ROWS - 1], strength: 0.35 + m.R, bulk: 0.2 + m.R });
-          if (passed(t0 + 0.6) && c % 3 === 0) kit.cue('snap', { p: SP[S_ROWS - 1], strength: 0.4 + m.R, bulk: 0.15 + m.R });
+          // each punch up is heard (the big ones crack), the cap tearing open is wet, and so are the jobs' jolts
+          if (m.punch) {
+            if (passed(t0 + 0.08)) say(t, 'snap', { p: tip, strength: 0.3 + m.R, bulk: 0.15 + m.R });
+            if (passed(t0 + 0.53)) say(t, 'tick', { p: tip, strength: 0.35 + m.R, bulk: 0.2 + m.R });
+            if (passed(t0 + 0.8)) say(t, 'wet', { p: tip, strength: 0.3 + m.R * 0.6, bulk: 0.2 }, true);
+          } else if (passed(t0 + 0.1) && c === 3) say(t, 'creak', { p: tip, strength: 0.3 + m.R, bulk: 0.2 + m.R }, true);
+          // the cap clears the lip of the opening with a knock
+          if (liveSide && k === 0 && fs < 0.9) {
+            const out = tip.z > 0.02 && t > 0.1;
+            if (!m.punch && out && !m.wasOut && t - (m.outAt ?? -9) > 0.5 && t > t0) { m.outAt = t; say(t, 'tick', { p: tip, strength: 0.3 + m.R, bulk: 0.15 + m.R }); }
+            m.wasOut = out;
+          } else m.wasOut = isStatic || fs >= 0.9 ? true : m.wasOut;
+          if (m.job === 'droop' && passed(2.6 + m.jo)) say(t, 'snap', { p: tip, strength: 0.55, bulk: 0.35 });
+          if (m.job === 'pulse' && (passed(1.92 + m.jo) || passed(2.72 + m.jo))) say(t, 'wet', { p: tip, strength: 0.5, bulk: 0.35 });
+          if (scraped && g < 1 && k === 0 && fs < 0.9 && !isStatic) kit.cue('scrape', { p: scrapeAt, strength: 0.3, bulk: 0.3 });
           // each lunge shoves the floor at the foot; the cap shoves whatever it passes on the way out
           if (kit.interior && k === 0) {
-            if (passed(t0 + 0.1) || passed(t0 + 0.32) || passed(t0 + 0.6)) kit.interior.touch(m.B, 0.8, m.stemR * 2.4);
+            if (passed(t0 + 0.1) || passed(t0 + 0.4)) kit.interior.touch(m.B, 0.8, m.stemR * 2.4);
             if (g > 0.05 && g < 1) kit.interior.touch(tip, 0.7, R * 0.8);
           }
-          if (c % 3 === 0) for (let n = 0; n < 4; n++) if (passed(puffTime(m, n))) kit.cue('wet', { p: tip, strength: 0.25, bulk: 0.15 });
+          if (c % 3 === 0) for (let n = 0; n < 4; n++) if (passed(puffTime(m, n))) say(t, 'wet', { p: tip, strength: 0.25, bulk: 0.15 }, true);
         }
         stems.done();
         aPos.needsUpdate = true; aNor.needsUpdate = true;
