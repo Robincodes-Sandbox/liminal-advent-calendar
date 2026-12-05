@@ -17,7 +17,7 @@ distinct from the rest of this list and update the line here.
 | 8 | 2x1 | The long one | a segmented eel slides out, loops in front of the box, and slides back | its tail end coiled in the tray |
 | 9 | 1x1 | The bell | a jellyfish bell fills on the floor, its eight rim eyes open one at a time, and it leaves in three hard contractions, tendrils dragging over the sill and dropping to hang; one is tied to an iron ring at the back and pulls it up short | a deflated bell, tendrils pooled, the tie still run to the ring |
 | 10 | 2x1 | The tide | the cupboard opens on a night sea; the level comes up in lunging pushes, backs break it on their own stepped clocks, a tail lifts and slaps, then it draws back in snaps | a still dark pool, one fin; woken, the fin turns to the pointer |
-| 11 | 1x1 | The shell | a spiral horn grows out in a logarithmic spiral, ribs ticking out | a small calcified spiral |
+| 11 | 1x1 | The shell | a coiled shell turns over twice inside on held frames and knocks the jars, lunges out and grows in steps; red ribs tick up from the centre, spines pop, arms unroll and a slit eye opens; yanked home | a small calcified spiral on its edge; woken, the eye opens a little and follows the pointer |
 | 12 | 1x1 | The bloom | mushrooms erupt and puff clouds of spores | a cluster of short closed caps |
 | 13 | 1x1 | The wheels | interlocking rings of eyes turning on different axes | the rings locked flat, eyes shut |
 | 14 | 1x2 | The neck | a long neck rises out and up, a small head with too many eyes looks round | head bowed, neck folded |
