@@ -8,8 +8,8 @@
  * ?sound=on also starts at once where autoplay is allowed (the checks run Chrome with it allowed).
  */
 import { Vector3 } from 'three/webgpu';
-import { makeEngine } from './engine.js';
-import { loadBank } from './assets.js';
+import { makeEngine, motifNames } from './engine.js';
+import { loadBank, loadSome } from './assets.js';
 import { makeSonifier } from './sonify.js';
 import { glareU } from '../world/lighthouse.js';
 
@@ -25,6 +25,8 @@ export function makeSound({ director, doors, camera, elders, params, button }) {
   const sonify = makeSonifier();
   const v = new Vector3();
   const pans = new Map(), doorWas = new Map();
+  let motifDay = 0, motifSeen = -1;
+  const LINGER = 24; // seconds a motif plays on after its horror has settled
 
   /* ---- The tape: every call to the engine, timed from the start, with the frame it came in ---- */
   function call(name, ...args) {
@@ -117,7 +119,7 @@ export function makeSound({ director, doors, camera, elders, params, button }) {
       v.set(o.p.x ?? 0, o.p.y ?? 0, o.p.z ?? 0).applyMatrix4(d.anchor.matrixWorld).project(camera);
       p = clamp(v.x * 0.8, -0.9, 0.9);
     }
-    call('cue', name, { strength: r3(o.strength ?? 0.5), bulk: r3(o.bulk ?? 0.3), pan: r3(p), depth: r3(depth), key: day * 100 + (o.id | 0) });
+    call('cue', name, { strength: r3(o.strength ?? 0.5), bulk: r3(o.bulk ?? 0.3), pan: r3(p), depth: r3(depth), key: day * 100 + (o.id | 0), day });
   }
 
   function contact(day, pressure) {
@@ -133,21 +135,32 @@ export function makeSound({ director, doors, camera, elders, params, button }) {
       // ten times a second: the light in the cloud, the lantern, an open door
       if (now - sceneAt >= 0.1) {
         sceneAt = now;
-        let open = 0;
-        for (const s of states) if (s.phase !== 'closed' && !s.frozen) open = Math.max(open, s.ready && s.t >= 0 ? 1 : 0.5);
+        let open = 0, live = 0, keep = false;
+        for (const s of states) if (s.phase !== 'closed' && !s.frozen) {
+          open = Math.max(open, s.ready && s.t >= 0 ? 1 : 0.5);
+          if (s.day === motifDay) keep = true; else if (s.door > 0) live = s.day;
+        }
         call('scene', { L: r3(elders?.strength ?? 0), G: r3(glareU.value), open, az: r3(Math.sin(elders?.azimuth ?? 0)) });
+        // the open door's motif, from when its boards start to fold until it settles
+        if (keep || live) motifSeen = now;
+        const want = keep ? motifDay : live || (now - motifSeen < LINGER ? motifDay : 0);
+        if (want !== motifDay) {
+          motifDay = want;
+          if (want) loadSome(ctx, bank, motifNames(want)).catch((e) => console.warn('sound: motif not loaded', e));
+          call('motif', want);
+        }
       }
       for (const s of states) {
         // the boards start to fold
         const was = doorWas.get(s.day) ?? s.door;
-        if (was === 0 && s.door > 0 && !s.frozen) call('fold', pan(s.day));
+        if (was === 0 && s.door > 0 && !s.frozen) call('fold', pan(s.day), 1, s.day);
         doorWas.set(s.day, s.door);
         // a live horror that does not cue for itself is listened to
         const r = director.runtimeFor(s.day);
         if (r.horror && s.phase !== 'closed' && (!s.frozen || s.wake > 0.05)) {
           sonify.update(s.day, r.horror.root, t, dt, (name, o) => {
             v.copy(o.p).project(camera);
-            call('cue', name, { strength: r3(o.strength), bulk: r3(o.bulk), pan: r3(clamp(v.x * 0.8, -0.9, 0.9)), depth: 0, key: s.day * 100 + 99 });
+            call('cue', name, { strength: r3(o.strength), bulk: r3(o.bulk), pan: r3(clamp(v.x * 0.8, -0.9, 0.9)), depth: 0, key: s.day * 100 + 99, day: s.day });
           });
         }
       }

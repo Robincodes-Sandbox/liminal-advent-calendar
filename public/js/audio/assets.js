@@ -5,8 +5,9 @@
  * otherwise (Safari).
  */
 
-const ORDER = ['knock', 'thud', 'tick', 'press', 'creak', 'latch', 'wet-click', 'rust-scrape', 'scratch', 'grit', 'drip',
-  'hull-groan', 'thunder', 'sub-rumble', 'sea-hull', 'drone-hold'];
+const ORDER = ['knock', 'door-strain', 'hinge-creak', 'door-thud', 'thud', 'tick', 'press', 'creak', 'latch', 'wet-click',
+  'sucker', 'flesh-slap', 'bubble', 'squelch', 'stalk', 'stem-snap', 'panel-clack', 'bone-click', 'slither', 'gurgle', 'eye-pop', 'shriek', 'wail', 'chitter', 'rust-scrape', 'scratch',
+  'grit', 'drip', 'hull-groan', 'thunder', 'sub-rumble', 'sea-hull', 'drone-hold', 'drone-music', 'far-rumble', 'roar'];
 
 /** Where the separate hits start in a buffer of several (a wet click, a creak's stick-slips), in seconds. */
 function slicesOf(buf) {
@@ -23,12 +24,21 @@ function slicesOf(buf) {
   return out.length ? out : [0];
 }
 
-export async function loadBank(ctx, bank, { base = new URL('../../audio/', import.meta.url).href, parallel = 3 } = {}) {
-  const manifest = await (await fetch(base + 'manifest.json')).json();
+const BASE = new URL('../../audio/', import.meta.url).href;
+let manifestP = null;
+const asked = new Set();
+
+/** Everything but the lazy sounds (the motifs), or with lazy: true everything (the offline renders). */
+export async function loadBank(ctx, bank, { base = BASE, parallel = 3, lazy = false, names = null } = {}) {
+  const manifest = await (manifestP ||= fetch(base + 'manifest.json').then((r) => r.json()));
   const a = typeof Audio === 'function' ? new Audio() : null;
   let ext = a && a.canPlayType('audio/webm; codecs="opus"') ? 'webm' : 'mp3';
   const jobs = [];
-  for (const name of [...ORDER, ...Object.keys(manifest.files).filter((n) => !ORDER.includes(n))]) {
+  const all = names || [...ORDER, ...Object.keys(manifest.files).filter((n) => !ORDER.includes(n))];
+  for (const name of all) {
+    if (!names && manifest.files[name]?.lazy && !lazy) continue;
+    if (asked.has(name) && ctx instanceof AudioContext) continue;
+    if (ctx instanceof AudioContext) asked.add(name);
     for (const v of manifest.files[name]?.variants || []) jobs.push([name, v.file]);
   }
   const one = async ([name, file]) => {
@@ -43,4 +53,9 @@ export async function loadBank(ctx, bank, { base = new URL('../../audio/', impor
   };
   for (let i = 0; i < jobs.length; i += parallel) await Promise.all(jobs.slice(i, i + parallel).map(one));
   return bank;
+}
+
+/** A lazy sound, the first time it is wanted (a motif when its door opens). */
+export function loadSome(ctx, bank, names) {
+  return loadBank(ctx, bank, { names: names.filter((n) => !bank[n]), parallel: 2 });
 }

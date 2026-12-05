@@ -152,5 +152,369 @@
       1
     ],
     "pick": "1 wraps cleanest (2 and 3 jump 3 dB at the loop point)"
+  },
+  {
+    "name": "hinge-creak",
+    "variants": 4,
+    "use": "door opening: the long rusty creak of the hinges as the boards fold",
+    "duration": 3,
+    "influence": 0.6,
+    "text": "a long slow creak of a heavy old wooden door swinging open on badly rusted iron hinges, groaning squealing rusty hinge, close, dry, no footsteps, no music",
+    "ship": [
+      1,
+      2,
+      3,
+      4
+    ],
+    "pick": "all four kept for variety: each a 2.5 to 2.8 s rusty groan with stick-slip judder (spectrogram); 1 bends in pitch and judders at the end, 2 is dense stick-slip throughout"
+  },
+  {
+    "name": "door-strain",
+    "variants": 3,
+    "use": "door opening: the first shove, wood straining",
+    "duration": 1.2,
+    "influence": 0.6,
+    "text": "the dry crack and strain of a swollen old wooden door forced open by one shove, wood fibres creaking under pressure, close, dry, one movement only",
+    "ship": [
+      1,
+      3
+    ],
+    "pick": "1 and 3 attack in 9 and 117 ms; 2 starts 174 ms late"
+  },
+  {
+    "name": "door-thud",
+    "variants": 4,
+    "use": "door opening: the boards hitting the side and settling",
+    "duration": 1.5,
+    "influence": 0.6,
+    "text": "a heavy solid old wooden door swinging back and hitting a wooden wall, one deep dull thud and a short rattle of loose iron hinges, close, dry, no reverb, single impact",
+    "ship": [
+      2,
+      3,
+      4
+    ],
+    "pick": "centroids 41 to 62 Hz, attacks 10 to 45 ms; 1 is near silent (peak -12 dBFS, rms -33)"
+  },
+  {
+    "name": "squelch",
+    "variants": 3,
+    "use": "ooze profile: snap and thud of a heavy wet mass",
+    "duration": 1.2,
+    "influence": 0.6,
+    "text": "a single thick wet squelch of a heavy slimy mass shifting and slumping, viscous, gloopy, close, dry, no voice",
+    "ship": [
+      1,
+      2
+    ],
+    "pick": "3 is the quietest (peak -9 dBFS) and the slowest to attack"
+  },
+  {
+    "name": "bubble",
+    "variants": 3,
+    "use": "ooze profile: tick and wet, bubbles in the mass",
+    "duration": 2,
+    "influence": 0.6,
+    "text": "three slow thick bubbles rising and popping in a pot of dark viscous tar-like slime, gloopy, close, dry, quiet",
+    "ship": [
+      2,
+      3
+    ],
+    "pick": "2 has the most separate pops (sliced), 3 is sparser and lower; 1 attacks 1.4 s late"
+  },
+  {
+    "name": "flesh-slap",
+    "variants": 3,
+    "use": "flesh profile: snap and thud of a tentacle",
+    "duration": 1,
+    "influence": 0.6,
+    "text": "a single heavy wet slap of a thick rubbery octopus tentacle hitting old wood, meaty, close, dry, one hit only",
+    "ship": [
+      2,
+      3
+    ],
+    "pick": "1 is near silent (peak -31 dBFS)"
+  },
+  {
+    "name": "sucker",
+    "variants": 3,
+    "use": "flesh profile: tick and wet, suckers letting go",
+    "duration": 1.5,
+    "influence": 0.6,
+    "text": "three small wet suction pops of octopus suckers letting go of a wooden board, sticky, close, dry, quiet",
+    "ship": [
+      1,
+      2,
+      3
+    ],
+    "pick": "all three kept; played as slices"
+  },
+  {
+    "name": "slither",
+    "variants": 2,
+    "use": "flesh profile: scrape, a tentacle dragged on boards",
+    "duration": 3,
+    "influence": 0.6,
+    "text": "slow wet slithering of a thick tentacle dragged across old wooden boards, sticky, continuous, close, dry",
+    "ship": [
+      1,
+      2
+    ],
+    "pick": "both kept: 1 brighter (centroid 2266 Hz), 2 lower (1003 Hz)"
+  },
+  {
+    "name": "stalk",
+    "variants": 3,
+    "use": "stalk profile: creak and tick, green stems bending",
+    "duration": 1.5,
+    "influence": 0.6,
+    "text": "a thick green plant stalk bending and squeaking, fibrous fleshy stem creaks, a few short squeaks, close, dry, quiet",
+    "ship": [
+      1,
+      3
+    ],
+    "pick": "2 is mostly silence (rms -49 dBFS)"
+  },
+  {
+    "name": "stem-snap",
+    "variants": 3,
+    "use": "stalk profile: snap, a stem flicking",
+    "duration": 0.8,
+    "influence": 0.6,
+    "text": "one quick fibrous snap of a thick juicy green plant stem being flicked and bent, crisp vegetal, close, dry, one sound only",
+    "ship": [
+      1,
+      3
+    ],
+    "pick": "2 is quieter and less sharp"
+  },
+  {
+    "name": "panel-clack",
+    "variants": 3,
+    "use": "panel profile: tick and snap, hinged panels folding",
+    "duration": 1,
+    "influence": 0.6,
+    "text": "a single dry clack of a small stiff hinged wooden panel snapping shut on a hollow box, close, dry, one hit only",
+    "ship": [
+      1,
+      3
+    ],
+    "pick": "2 attacks 318 ms late"
+  },
+  {
+    "name": "bone-click",
+    "variants": 3,
+    "use": "bone profile: tick and snap, ridges of bone ratcheting",
+    "duration": 1.5,
+    "influence": 0.6,
+    "text": "hard bone ridges ratcheting round against each other, three slow dry bony clicks, close, dry, quiet",
+    "ship": [
+      1,
+      3
+    ],
+    "pick": "2 is near silent (peak -20 dBFS)"
+  },
+  {
+    "name": "roar",
+    "variants": 4,
+    "use": "bed: a giant thing roaring miles away, rare",
+    "duration": 8,
+    "influence": 0.5,
+    "text": "a colossal monster roaring from very far away across a dark sea at night, extremely deep, slow, bass, distant and muffled by miles of air, no music, no voice",
+    "ship": [
+      1,
+      2,
+      3,
+      4
+    ],
+    "pick": "all four: 96 to 100% of 1 and 3 under 200 Hz, 2 and 4 a little higher; each a 4.5 to 6 s swell"
+  },
+  {
+    "name": "far-rumble",
+    "variants": 2,
+    "use": "bed: distant rumbling with no lightning",
+    "duration": 8,
+    "influence": 0.5,
+    "text": "distant deep ominous rumbling rolling from far beyond the horizon at night, very low, no thunder crack, no rain, no music",
+    "ship": [
+      1,
+      2
+    ],
+    "pick": "both kept"
+  },
+  {
+    "name": "drone-music",
+    "variants": 3,
+    "loop": true,
+    "use": "bed layer: ambient drone music under the synthesised drone",
+    "duration": 22,
+    "influence": 0.45,
+    "text": "dark ambient drone music, slowly evolving low sustained cello and organ drone in E, deep and ominous, no melody, no rhythm, no percussion, very still",
+    "ship": [
+      1
+    ],
+    "pick": "1 sits on E (96% of its pitch energy on E, with B), the bed's key; 2 and 3 are on D#, a semitone under the bed"
+  },
+  {
+    "name": "motif-strings",
+    "variants": 2,
+    "loop": true,
+    "lazy": true,
+    "use": "motif while a door is open: day 1 the knot: detuned solo cello sliding",
+    "duration": 20,
+    "influence": 0.5,
+    "text": "slow eerie detuned solo cello, microtonal sliding glissandi, sul ponticello bowing, dissonant, sparse, quiet, dark horror film score, no percussion",
+    "ship": [
+      1
+    ],
+    "pick": "2 is near silent for its first 13 s, then loud; 1 has F# against F, sliding"
+  },
+  {
+    "name": "motif-organ",
+    "variants": 2,
+    "loop": true,
+    "lazy": true,
+    "use": "motif while a door is open: day 2 the bubbling mass: wheezing reed organ",
+    "duration": 20,
+    "influence": 0.5,
+    "text": "an old out-of-tune pump reed organ wheezing slow dissonant clusters that swell and sag, bellows breathing, dark, quiet, no melody, no percussion",
+    "ship": [
+      1
+    ],
+    "pick": "1 is an F# and F cluster; 2 is a single F"
+  },
+  {
+    "name": "motif-glass",
+    "variants": 2,
+    "loop": true,
+    "lazy": true,
+    "use": "motif while a door is open: day 3 the bouquet: bowed glass",
+    "duration": 20,
+    "influence": 0.5,
+    "text": "bowed wine glasses and glass harmonica, slow high detuned tones beating against each other, eerie, sparse, quiet, dissonant, no melody, no percussion",
+    "ship": [
+      1,
+      2
+    ],
+    "pick": "both kept and played together: 1 is a B, 2 an F, a tritone apart"
+  },
+  {
+    "name": "motif-piano",
+    "variants": 2,
+    "loop": true,
+    "lazy": true,
+    "use": "motif while a door is open: day 4 the fold: prepared piano",
+    "duration": 20,
+    "influence": 0.5,
+    "text": "prepared piano with bolts and paper on the strings, sparse slow dissonant plucked and muted notes, angular, quiet, dark, long gaps, no melody",
+    "ship": [
+      1,
+      2
+    ],
+    "pick": "both kept: single prepared-piano strikes ringing out, 1 has two strikes, 2 one lower"
+  },
+  {
+    "name": "motif-metal",
+    "variants": 2,
+    "loop": true,
+    "lazy": true,
+    "use": "motif while a door is open: day 5 the maw-flower: bowed metal",
+    "duration": 20,
+    "influence": 0.5,
+    "text": "bowed metal, a bowed cymbal and bowed steel rods, slow shimmering dissonant metallic drones, eerie, quiet, no percussion, no melody",
+    "ship": [
+      1,
+      2
+    ],
+    "pick": "both kept: 1 a C# and G tritone, 2 on F; slow swells"
+  },
+  {
+    "name": "motif-musicbox",
+    "variants": 2,
+    "loop": true,
+    "lazy": true,
+    "use": "motif while a door is open: shared: a music box winding down wrong",
+    "duration": 20,
+    "influence": 0.5,
+    "text": "a broken old music box slowly winding down, detuned warped tines, dissonant wrong notes, very sparse, quiet, dark, no melody",
+    "ship": [
+      2
+    ],
+    "pick": "1 has 80 onsets in 20 s, too much tune; 2 wavers around E, F and D#, played at half speed"
+  },
+  {
+    "name": "motif-reeds",
+    "variants": 2,
+    "loop": true,
+    "lazy": true,
+    "use": "motif while a door is open: shared: low reeds",
+    "duration": 20,
+    "influence": 0.5,
+    "text": "low bass clarinet and contrabassoon, slow dissonant sustained notes with breathy multiphonics, dark, quiet, no melody, no percussion",
+    "ship": [
+      1
+    ],
+    "pick": "1 sits on A with an F rub; 2 is almost all under 200 Hz and muddies the drone"
+  },
+  {
+    "name": "gurgle",
+    "variants": 4,
+    "use": "a horror's voice: wet throat gurgle (day 2's mass, days 1 and 5)",
+    "duration": 2,
+    "influence": 0.6,
+    "text": "a wet monstrous gurgle from deep in a slimy throat, thick bubbling liquid, a creature gargling, close, dry studio, no music",
+    "ship": [
+      1,
+      3,
+      4
+    ],
+    "pick": "bubbling throat gurgles, continuous; 2 drops out for 0.3 s halfway (a gap in its spectrogram)"
+  },
+  {
+    "name": "eye-pop",
+    "variants": 4,
+    "use": "a horror's voice: an eye popping out wet (day 3's eyes, eyes elsewhere)",
+    "duration": 0.6,
+    "text": "a single wet squelchy pop, an eyeball popping out of a socket, slimy, gross, close, dry, no music",
+    "ship": [
+      3,
+      4
+    ],
+    "pick": "4 one clear wet pop with a short ringing tail; 3 a cluster of small pops; 1 is near silent (peak -22 dBFS), 2 a sparse hiss"
+  },
+  {
+    "name": "shriek",
+    "variants": 4,
+    "use": "a horror's voice: thin inhuman shriek, punctuation on a sharp move",
+    "duration": 1.6,
+    "text": "a short inhuman creature shriek, thin, high, raspy, unsettling, like a monster in a horror film, dry, no music, no reverb",
+    "ship": [
+      1,
+      2
+    ],
+    "pick": "tonal rasping shrieks gliding down at the end; 1 starts at 123 ms, 2 at 539; 3 and 4 start later still (717, 865 ms)"
+  },
+  {
+    "name": "wail",
+    "variants": 3,
+    "use": "a horror's voice: a deep guttural scream from a big throat (day 5's maw)",
+    "duration": 2.5,
+    "text": "a deep guttural monstrous scream from a huge wet throat, inhuman, rattling, horror creature, dry, no music, no reverb",
+    "ship": [
+      1,
+      3
+    ],
+    "pick": "broad guttural roars, 1 and 3 start within 200 ms; 2 is late (536 ms) and stops early"
+  },
+  {
+    "name": "chitter",
+    "variants": 3,
+    "use": "a horror's voice: wet clicking chitter (insect-like days, the folding solid)",
+    "duration": 1.2,
+    "text": "a wet insectile chitter, clicking mandibles and a rattling throat, a creature chattering, close, dry, no music",
+    "ship": [
+      1,
+      2
+    ],
+    "pick": "rattling clicks under 6 kHz; 3 is thin (centroid 7.5 kHz)"
   }
 ]

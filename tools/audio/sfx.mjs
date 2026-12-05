@@ -34,7 +34,9 @@ function filters(e) {
   return [`atrim=start=${e.start ?? 0}${e.end ? ':end=' + e.end : ''}`, 'asetpts=N/SR/TB',
     e.loop ? null : 'silenceremove=start_periods=1:start_threshold=-50dB',
     e.highpass ? `highpass=f=${e.highpass}` : null,
-    e.loop ? null : `areverse,silenceremove=start_periods=1:start_threshold=-60dB,areverse,afade=t=out:st=0:d=0.001`,
+    // trailing silence off and a 10 ms fade at the end, both done on the reversed signal (an afade=t=out with st=0
+    // after the second areverse silenced everything after the first millisecond in files with no leading silence)
+    e.loop ? null : 'areverse,silenceremove=start_periods=1:start_threshold=-60dB,afade=t=in:st=0:d=0.01,areverse',
     e.loop ? 'volume=1' : 'loudnorm=I=-20:TP=-3:LRA=11', 'alimiter=limit=0.7:level=false'].filter(Boolean).join(',');
 }
 
@@ -58,14 +60,14 @@ const manifest = { note: 'Textures generated once with ElevenLabs sound generati
 for (const e of spec) {
   for (let i = 1; i <= (e.variants || 1); i++) if (!only.length || only.includes(e.name)) await generate(e, i);
   const ship = e.ship || Array.from({ length: e.variants || 1 }, (_, k) => k + 1);
-  const m = manifest.files[e.name] = { prompt: e.text, use: e.use, loop: !!e.loop,
+  const m = manifest.files[e.name] = { prompt: e.text, use: e.use, loop: !!e.loop, lazy: !!e.lazy,
     request: { duration_seconds: e.duration, prompt_influence: e.influence ?? 0.5, loop: !!e.loop, model_id: e.model || 'eleven_text_to_sound_v2' },
     generated: (e.variants || 1), pick: e.pick || 'all variants kept', variants: [] };
   for (let i = 1; i <= (e.variants || 1); i++) {
     const raw = `${RAW}${e.name}-${i}.mp3`;
     for (const ext of ['webm', 'mp3']) { const f = `${OUT}${e.name}-${i}.${ext}`; if (!ship.includes(i) && existsSync(f)) unlinkSync(f); }
     if (!existsSync(raw) || !ship.includes(i)) continue;
-    for (const [ext, a] of [['webm', ['-c:a', 'libopus', '-b:a', e.loop ? '24k' : '40k']], ['mp3', ['-c:a', 'libmp3lame', '-b:a', e.loop ? '48k' : '56k']]]) {
+    for (const [ext, a] of [['webm', ['-c:a', 'libopus', '-b:a', e.lazy ? '16k' : e.loop ? '24k' : '40k']], ['mp3', ['-c:a', 'libmp3lame', '-b:a', e.lazy ? '40k' : e.loop ? '48k' : '56k']]]) {
       execFileSync('ffmpeg', ['-y', '-v', 'error', '-i', raw, '-ac', '1', '-ar', ext === 'webm' ? '48000' : '44100', '-af', filters(e), ...a, `${OUT}${e.name}-${i}.${ext}`]);
     }
     m.variants.push({ i, file: `${e.name}-${i}`, raw: `tools/audio/raw/${e.name}-${i}.mp3`,

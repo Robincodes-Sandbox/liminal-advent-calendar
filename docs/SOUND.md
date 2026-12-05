@@ -1,9 +1,11 @@
 # Sound
 
-The calendar has a low drone under everything and small, dry sounds where things move. It should feel
-slow, liminal and uneasy: clean rather than horrific, and never friendly. The horrors move like
-stop-motion, so their sounds come in short, separate hits on the frames where a pose changes, never as a
-continuous soundtrack.
+The calendar has a low drone under everything, a slow drone that reads as music, and far-off thunder,
+rumbles and the odd roar of something very large. Doors open with a rusty creak and a real thud. Each
+horror has its own material (flesh, ooze, stalk, panel, bone, metal), its own voice (gurgles, shrieks,
+wet pops) as punctuation on its moves, and a quiet discordant motif on its own instrument while its door
+is open. The horrors move like stop-motion, so their sounds come in short, separate hits on the frames
+where a pose changes, never as a continuous soundtrack. Everything in the background stays subdued.
 
 ## How to switch it on
 
@@ -115,16 +117,18 @@ scares also often feature".
 Used here: an open door does not add a sound, it takes one away. The bed ducks about 5 dB and darkens when a
 door opens, so the horror's small sounds have room.
 
-### Clichés kept out
+### What changed on 5 December
 
-- Stingers: no sudden loud hit on a door opening. The opening's sound is the door's own knock signature.
-- Choirs, voices, whispers, breathing.
-- Heartbeats or any steady pulse.
-- Creaky-door samples used as a creaky door. The creak recordings are cut into short stick-slip slices.
-- Music boxes, toy pianos, children's songs, detuned nursery melodies.
-- Reversed cymbals, risers, "braams".
-- Reverb tails that announce a cathedral. The room is 3.4 s but sits 9 dB down, and only the high partials
-  and a few effects reach it.
+Robin asked for a creaking door, voices and music (5 Dec 2026: wood creaking, really rusty, real thuds; a
+discordant motif per entity on its own instrument, in the background; thunder, rumbles and deep roars; "it
+can make things shriek and scream and gurgle"). So the earlier rules against creaky-door samples, voices
+and music boxes are dropped. What still holds:
+
+- No stinger on a door opening. The door's own creak and thud are the event.
+- No heartbeats or steady pulse, no risers or "braams".
+- Voices are punctuation on a move, never a bed: one per horror, then that horror rests for seconds.
+- The motif, the roars and the rumbles stay well under the effects (see Measurements).
+- The room is 3.4 s but sits 9 dB down.
 
 ## How it is built
 
@@ -161,7 +165,15 @@ Stage levels are in `MIX` at the top of `engine.js` (dB), so a part can be soloe
   drift loops: 8 to 18 s segments from random offsets at rates of 0.93 to 1.02, crossfaded over 4 s.
 - **High partials** (-44): 1174.7, 1318.5, 1864.7, 2489 Hz, each one silent most of the time and swelling
   rarely (a rectified LFO, periods 47.9 to 97.1 s), plus a narrow band of air near 2.3 kHz.
+- **Drone music** (-21): the `drone-music` recording, a slow low organ-like drone, through an 1100 Hz
+  low-pass as a drift loop (rates 0.995 to 1.005, 6 s crossfades). It follows the walk's level, rises with
+  lightning and drops 4 dB under an open door.
+- **Far bus** (-6, under the bed level): every 35 to 80 s a distant rumble (`far-rumble` or `thunder`,
+  rate 0.6 to 0.8, 150 to 220 Hz low-pass); every 75 to 160 s a roar of something huge (`roar`, rate 0.5
+  to 0.68, 170 to 260 Hz low-pass, an echo 14 dB down and `sub-rumble` under it), kept 12 s clear of
+  lightning. Thunder after lightning goes through the same bus.
 - A slow random walk moves the bed's tone (360 to 700 Hz low-pass) and level (-3 to +2 dB) every 2.5 to 6 s.
+- The whole bed sits at -5 dB (`MIX.bed`).
 
 The bed reacts to the scene ten times a second:
 
@@ -183,9 +195,29 @@ The bed reacts to the scene ten times a second:
   fibre (a tiny tick). Echoes play at half strength.
 - **Pressing the boards** (`onContact`): a soft press on first contact, a short creak slice when the
   pressure jumps, never more than one creak every 1.4 s.
-- **The boards folding**: a long low creak, then a thud 1.05 s later.
-- **Horror cues** (`kit.cue`, see `HORROR-CONTRACT.md`, "Sound"): tick, snap, thud, wet, creak, and scrape
-  as a held loop that lasts while the cues keep coming.
+- **The door opening** (`fold`), timed to the 1.2 s fold (a jolt to 0.36 by 0.14 s, a hold, then an
+  accelerating swing to a dead stop): `door-strain` (wood under load) from the start, a short
+  `hinge-creak` slice on the jolt, the main rusty `hinge-creak` from 0.28 s with its pitch rising from 0.82
+  to 1.12 of its rate as the door speeds up, `door-thud` at 1.18 s with a synthesised sub under it, and a
+  small settle creak 0.25 to 0.45 s after. Each door draws its own variants, rates and gaps from a seed on
+  its day, so no two open alike.
+- **Horror cues** (`kit.cue`, see `HORROR-CONTRACT.md`, "Sound"): tick, snap, thud, wet, creak, crumble,
+  and scrape as a held loop that lasts while the cues keep coming. Each day has a material in
+  `DAY_MATERIAL` (`engine.js`), and `MATERIALS` maps every cue kind to layered recordings for it (name,
+  level, rate range, slice and filter). The synthesised clicks only stand in until the recordings load.
+- **Materials for days 1 to 5**: 1 flesh (`wet-click`, `flesh-slap`, `sucker`), 2 ooze (`bubble`,
+  `squelch`, `slither`), 3 stalk (`stalk`, `stem-snap`), 4 panel (`panel-clack`, `creak`), 5 bone
+  (`bone-click`, `knock`). Days 6 to 24 reuse the six families, plus metal (`rust-scrape`, `scratch`).
+- **Voices** (`VOICES` in `engine.js`): a cue of a listed kind at or above a strength sets off one voice
+  from the material's list, then that horror rests for a few seconds. Flesh gurgles or shrieks (rest 5 to
+  10 s), ooze gurgles (2.5 to 6 s), stalk pops eyes and sometimes shrieks (1.2 to 3 s), panel chitters,
+  bone wails, metal shrieks. They play through the effects bus with a little room, under the limiter.
+- **Motifs** (`MOTIFS` in `engine.js`): while a horror's door is open its motif drifts in over a few
+  seconds and stays 24 s after the horror is gone. Day 1 strings (a detuned cello sliding), day 2 a reed
+  organ wheezing a cluster, day 3 bowed glass (two recordings on B and F together), day 4 a prepared
+  piano, day 5 bowed metal. Days 6 to 24 share these and add reeds and a music box at half speed; day 24
+  has strings and reeds. The motif bus is high-passed at 90 Hz and low-passed at 2.6 kHz, at -27 dB.
+  Motif files are fetched only when their door opens.
 - **The sonifier**, for horrors that do not cue: it watches up to eight parts (meshes or single instances
   of instanced meshes, most horrors move through instance matrices) in the horror's own space. A jump after
   stillness is a tick or a snap, a fast part stopping dead is a thud. Parts that move in the same frame give
@@ -193,19 +225,26 @@ The bed reacts to the scene ten times a second:
 - **Stereo**: each sound is panned by where it is on screen, the door's place or the cue's point projected
   through the camera, scaled by 0.8.
 
-The master is a limiter (DynamicsCompressor at -3 dB, ratio 20, 1 ms attack) and then the on/off gain.
+The master is a limiter (DynamicsCompressor at -3 dB, ratio 20, 1 ms attack), a soft clip (straight below
+-6 dBFS, a tanh knee to a -3.3 dBFS ceiling, 4x oversampled) that catches what the compressor's attack
+lets through, and then the on/off gain.
 At most 28 effect voices sound at once.
 
 ### The recordings
 
 Made with ElevenLabs sound generation (`eleven_text_to_sound_v2`) by `tools/audio/sfx.mjs`, from the
-prompts in `tools/audio/sfx.json`. 16 sounds, several variants each; 37 files shipped.
+prompts in `tools/audio/sfx.json`. 43 sounds, several variants each; 93 files shipped.
 
-- The raw MP3s are cached in `tools/audio/raw/` (2.8 MB, committed) with their SHA-256 in the manifest,
+- The raw MP3s are cached in `tools/audio/raw/` (10 MB, committed) with their SHA-256 in the manifest,
   so nothing is generated twice. The script only asks for files that are not there.
 - Shipped files are trimmed, loudness-normalised (-20 LUFS, -3 dBTP for one-shots; loops get a fixed gain
   so their wrap is untouched) and encoded to mono Opus in WebM (40 kbit/s, 24 for loops) and MP3 (56, 48
-  for loops). Totals: **WebM 408 KB, MP3 804 KB** in `public/audio/`.
+  for loops; motifs, fetched only when their door opens, at 16 and 40). Totals: **WebM 1569 KB, MP3
+  2570 KB** in `public/audio/`. What loads at start is the WebM set without the motifs.
+- A bug in the encode chain made 21 shipped files almost silent before 5 Dec, among them every `roar`,
+  `thunder`, `far-rumble`, `sub-rumble` and `hull-groan`: a fade-out with `st=0` came after the second
+  `areverse`, so everything after the first millisecond was cut. The fade is now a fade-in on the reversed
+  signal. All 93 files were re-encoded and checked; the quietest one-shot RMS is now -23 dB.
 - `public/audio/manifest.json` holds each sound's prompt, what it is for, the request, the date, why that
   variant was picked, and the bytes of each file.
 - Nothing is fetched before the first press. The bed and the synthesised effects play straight away; each
@@ -221,48 +260,59 @@ should listen to the shipped variants; changing a pick is one line in `sfx.json`
 
 ## Measurements
 
-Renders are made offline from tapes recorded in headless Chrome (`node tools/audio/tape.mjs bed|doors`,
-then `node tools/audio/rerender.mjs` to re-render a tape with other levels). Loudness from ffmpeg `ebur128`,
-spectrum and repetition from `tools/audio/measure.py bed`.
+Renders are made offline from tapes recorded in headless Chrome (`node tools/audio/tape.mjs bed|bed300|doors`,
+then `node tools/audio/rerender.mjs` to re-render a tape with other levels or from a later second).
+Loudness from ffmpeg `ebur128`, spectrum and repetition from `tools/audio/measure.py bed`. The doors run
+opens doors 1 to 5 at 6, 40, 74, 108 and 142 s and lasts 176 s. Measured 5 Dec 2026.
 
 | Render | Integrated | True peak | Notes |
 |---|---|---|---|
-| Bed, 60 s, `?elders=pulse` | -24.6 LUFS | -9.6 dBFS | Lightning every 9 s, far more than the page has; LRA 4.8 LU |
-| Bed, 300 s, no lightning | -27.3 LUFS | -11.0 dBFS | Beam passing every 9 s |
-| Bed and doors 1, 2, 3 | -26.3 LUFS | -5.4 dBFS | Doors opened at 6, 24, 42 s |
-| The same, bed only | -29.7 LUFS | -14.2 dBFS | Shows the duck under open doors |
-| The same, effects only | -32.3 LUFS | -3.8 dBFS | |
+| Bed, 60 s, `?elders=pulse` | -29.2 LUFS | -13.9 dBFS | Lightning every 9 s, far more than the page has |
+| Bed, 300 s | -30.2 LUFS | -13.7 dBFS | Rumbles and roars as scheduled, no forced lightning |
+| Bed, 300 s, far bus alone | -40.5 LUFS | -21.4 dBFS | Ten events peaking near -22 dBFS |
+| Bed, 300 s, drone music alone | -37.4 LUFS | -24.7 dBFS | |
+| Doors 1 to 5, full mix | -29.6 LUFS | -4.1 dBFS | |
+| The same, bed alone | -30.5 LUFS | -13.2 dBFS | Momentary median -31.1, 95th -26.9 |
+| The same, effects alone | -28.7 LUFS | -4.4 dBFS | Momentary max -20.4, 95th -23.3 |
+| The same, motif alone | -41.2 LUFS | -24.8 dBFS | Momentary max -33.7 |
+| Door 1 opening, 30 s | -28.1 LUFS | -5.5 dBFS | From 4 s |
+| Door 2 opening, 30 s | -28.3 LUFS | -4.1 dBFS | From 38 s |
+| Door 3 opening, 30 s | -29.3 LUFS | -7.9 dBFS | From 72 s |
+| Door 4 opening, 30 s | -27.6 LUFS | -8.4 dBFS | From 106 s |
+| Door 5 opening, 30 s | -27.4 LUFS | -5.2 dBFS | From 140 s |
 
-No sample clipped in any render.
+No sample clipped in any render, and every true peak is under -3 dBFS. Before the soft clip and a lower
+`lurch` thud, day 2's lurch reached -1.2 dBFS true peak.
 
-- **Spectrum** (60 s bed): 97.2% of the energy below 200 Hz (30 to 60 Hz 67%, 60 to 120 Hz 15%, 120 to
-  200 Hz 11%), 0.3% in 1 to 3 kHz from the partials, centroid 70 Hz.
-- **Effects against the bed**: the momentary loudness peaks 5 to 6 LU above the bed around each opening
-  (door 1: bed median -26.7 before it, peak -20.5 LUFS momentary).
-- **No loop**: the envelope's autocorrelation peaks at 3.0 s (0.30 to 0.43): that is the designed E1 beat.
-  Past 20 s, longer than any buffer the bed loops, the highest is 0.12 over 60 s and 0.35 over 300 s
-  (a looped bed shows close to 1.0). The drift loops never replay the same segment at the same rate.
-- **Sync**: in the doors run the first knock of doors 1, 2 and 3 was taped on frames 544, 1847 and 3544,
-  the same frames on which the door's visual effect first rose. The rendered onsets fall 6.5 to 12.6 ms
-  after the call (the recordings' own attack). A live sound is scheduled at `currentTime`, so it leaves the
-  speaker after the context's latency: base 5.8 ms plus output 32 ms in headless Chrome at 44.1 kHz. A
-  frame also reaches the screen a frame or two after it is drawn, so the two roughly cancel.
-- **First press**: pressing door 1 with no override made the AudioContext, started the sound and played the
-  first knock all in the frame the door reacted (frame 90 in the check). The master opens at once on the
-  first start so that knock is not faded; the bed fades in over four seconds under it.
-- **Control**: toggling stores `off`, suspends the context, and the next visit starts silent;
-  `?sound=on` plays without changing the stored value; `?sound=off` stays silent with nothing stored.
+- **Bed against effects**: the effects' loudest moments are 10.7 LU above the bed's median and 6.5 LU above
+  its 95th percentile. The motif peaks 13 LU under the effects and 2.6 LU under the bed's median.
+- **Voices**: in the doors run, qualifying cues came 4 times on day 1, 12 on day 2, 14 on day 3 and 6 each
+  on days 4 and 5, so each horror speaks at least once and the rests keep it to a few.
+- **Spectrum** (60 s bed): 97.2% of the energy below 200 Hz, 0.3% in 1 to 3 kHz from the partials,
+  centroid 74 Hz.
+- **No loop**: the envelope's autocorrelation peaks at 3.0 s (0.29 over 60 s, 0.36 over 300 s): that is the
+  designed E1 beat. Past 20 s the highest is 0.20 over 60 s and 0.32 over 300 s (a looped bed shows close
+  to 1.0).
+- **Page**: loads with no console errors (Chrome prints a `CopyExternalImageToTexture` warning that master
+  prints too). `?sound=off` makes no AudioContext and fetches only the four sound modules, no recordings.
+  `?sound=on` with door 3 opened fetched `motif-glass-1` and `-2` and no other motif.
+- **Sync**: the earlier checks still hold (first knock on the frame the door's visual rises, onsets 6.5 to
+  12.6 ms after the call, headless output latency 32 ms).
 
 Renders (made by the checks, not kept in the repo):
 
-- file:///tmp/sound/bed-60s.wav and file:///tmp/sound/bed-60s.png
-- file:///tmp/sound/bed-doors-1-3.wav and file:///tmp/sound/bed-doors-1-3.png
-- file:///tmp/sound/bed-300s.wav
+- file:///tmp/sound/bed-60s.wav
+- file:///tmp/sound/bed-300s.wav and file:///tmp/sound/bed300-far.wav
+- file:///tmp/sound/bed-doors-1-5.wav
+- file:///tmp/sound/door-1.wav to file:///tmp/sound/door-5.wav
 
 ## Left to do
 
-- **Listen.** Every level and pick here is from numbers and spectrograms. The bed's balance between the
-  synthesised drone and the recorded hold, and the knock levels, want a pair of ears and a laptop speaker.
+- **Listen.** Every level and pick here is from numbers and spectrograms, including the door creaks, the
+  voices and the motifs. The variants, the voice levels and how often they speak want a pair of ears and a
+  laptop speaker. Changing a pick is one line in `sfx.json`; levels are in `MIX`, `MATERIALS` and `VOICES`.
+- Days 6 to 24 have materials, voices and motifs from the shared families but have not been heard or
+  measured on their own.
 - The sonifier is tuned on days 1 to 3 only. Horrors with long continuous motion (not pose cuts) may need
   their own `kit.cue` calls to sound right; the contract says how.
 - Days that call `kit.cue` for scrape fire it every frame from more than one part with the same key, so the
