@@ -242,7 +242,7 @@ export default {
     root.add(cord);
     const RING_AT = new THREE.Vector3(0.082, -0.468, -0.605);  // where the ring is when the door has none
     const RING_UP = new THREE.Vector3(0, 0.03, -0.01);
-    const ringP = new THREE.Vector3(), lip = new THREE.Vector3();
+    const ringP = new THREE.Vector3(), lip = new THREE.Vector3(), OV = new THREE.Vector3();
     const ringAt = () => {
       const r = kit.interior && kit.interior.prop && kit.interior.prop('ring');
       return r ? ringP.copy(r.p).add(RING_UP) : ringP.copy(RING_AT);
@@ -567,19 +567,20 @@ export default {
       // where the straight run would cut the lower lip of the opening, the cord drags over it instead:
       // ring to the lip along the floor, then the lip to the neck, each run with its own sag
       const fz = ringP.z / Math.min(-1e-6, ringP.z - v.z), lipY = -kit.cavity.h / 2 + 2 * CR;
-      const over = v.z > 0 && lerp(ringP.y, v.y, fz) - sag * 4 * fz * (1 - fz) < lipY + 0.02;
-      if (over) {
-        lip.set(lerp(ringP.x, v.x, fz), lipY, 1.5 * CR);
-        const m = 3;                                                     // points on the floor run
-        for (let k = 0; k < CORD; k++) {
-          if (k <= m) cordPts[k].lerpVectors(ringP, lip, k / m);
-          else { const u = (k - m) / (CORD - 1 - m); cordPts[k].lerpVectors(lip, v, u); cordPts[k].y -= sag * 4 * u * (1 - u); }
-          if (k > 0 && k < CORD - 1) kit.keepOut(cordPts[k], 1.5 * CR);
-        }
-      } else for (let k = 0; k < CORD; k++) {
+      // the two runs blend over a band above the lip, so the cord never jumps from one to the other
+      const clear = lerp(ringP.y, v.y, fz) - sag * 4 * fz * (1 - fz) - (lipY + 0.02);
+      const over = v.z > 0 ? M.ease.smooth(1 - clear / 0.24) * clamp01(v.z / 0.15) : 0;
+      lip.set(lerp(ringP.x, v.x, Math.min(1, fz)), lipY, 1.5 * CR);
+      const m = 3;                                                       // points on the floor run
+      for (let k = 0; k < CORD; k++) {
         const u = k / (CORD - 1);
         cordPts[k].lerpVectors(ringP, v, u);
         cordPts[k].y -= sag * 4 * u * (1 - u);
+        if (over > 0) {
+          if (k <= m) OV.lerpVectors(ringP, lip, k / m);
+          else { const w = (k - m) / (CORD - 1 - m); OV.lerpVectors(lip, v, w); OV.y -= sag * 4 * w * (1 - w); }
+          cordPts[k].lerp(OV, over);
+        }
         if (k > 0 && k < CORD - 1) kit.keepOut(cordPts[k], 1.5 * CR);
       }
       cord.setPoints(cordPts);
