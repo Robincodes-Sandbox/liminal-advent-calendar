@@ -916,7 +916,8 @@ const BEYOND = {
         .add(smoothstep(0.032, 0.035, ph).mul(smoothstep(0.06, 0.04, ph)).mul(0.7));
       const bolt = smoothstep(0.0, 0.002, ph2).mul(smoothstep(0.03, 0.012, ph2));
       const HZ = -0.12, EYE = 0.06;                      // the horizon in window units; eye height over the swell
-      const SKY = color('#06080B'), CLOUD = color('#20262C'), COLD = color('#C4D4DC'), SEA = color('#04070A');
+      // grey and lit all the time, not only in the flash (Robin, 5 Dec: "a full stormy grey ocean ... properly lit so it can be seen")
+      const SKY = color('#2A2E31'), CLOUD = color('#6A7176'), COLD = color('#D8DEE0'), SEA = color('#15191B');
       const q = vec2(X, Y).add(sh.mul(0.02));
       // the sky: two layers of cloud, lit from inside by the flash, brightest over where it struck
       const LX = float(0.55);
@@ -925,7 +926,7 @@ const BEYOND = {
       const cl = smoothstep(0.35, 0.75, c1.mul(0.7).add(c2.mul(0.3)));
       const near = exp(abs(q.x.sub(LX)).div(0.6).negate());
       const skyLit = flash.mul(near.mul(1.6).add(0.25)).add(bolt.mul(near).mul(2.2));
-      let sky = mix(SKY, CLOUD.mul(skyLit.mul(2.2).add(0.06)), cl).add(COLD.mul(skyLit).mul(0.05));
+      let sky = mix(SKY, CLOUD.mul(skyLit.mul(1.6).add(0.62)), cl).add(COLD.mul(skyLit).mul(0.05));
       // the bolt: a jagged line from the cloud base to the water, its kinks held for its whole life
       const by = clamp(q.y.sub(HZ).div(0.9), 0, 1);
       const kink = noise(vec3(by.mul(9), floor(time.div(23)), 2.0)).mul(0.06).add(noise(vec3(by.mul(31), floor(time.div(23)), 5.0)).mul(0.015));
@@ -942,7 +943,7 @@ const BEYOND = {
       // the flash and the bolt lie on the water as a long glint under where they are
       const glint = exp(abs(q.x.sub(LX)).div(depth.mul(0.004).add(0.08)).negate()).mul(crest.mul(0.6).add(0.2));
       const seaLit = flash.mul(0.35).add(bolt.mul(1.2)).mul(glint).add(flash.mul(0.04).mul(crest));
-      let sea = SEA.add(CLOUD.mul(crest.mul(0.16).add(slope.clamp(0, 0.05))).mul(exp(depth.div(25).negate()))).add(COLD.mul(seaLit));
+      let sea = SEA.add(CLOUD.mul(crest.mul(0.55).add(slope.clamp(0, 0.12)).add(0.08)).mul(exp(depth.div(25).negate()))).add(COLD.mul(seaLit));
       sea = mix(sea, sky.mul(0.35).add(SEA), exp(depth.div(40).negate()).oneMinus().mul(0.7));
       const isSea = q.y.lessThan(HZ);
       let col = select(isSea, sea, sky);
@@ -952,7 +953,7 @@ const BEYOND = {
       const fh = smoothstep(0.0, 0.35, fu).mul(smoothstep(0.75, 0.5, fu)).mul(0.035).mul(step(fcell, 3)).mul(step(0, fcell));
       const onFin = step(HZ + 0.005, q.y).mul(step(q.y, fh.add(HZ + 0.005)));
       col = mix(col, SEA.add(COLD.mul(flash.mul(0.12))), onFin);
-      col = col.add(COLD.mul(exp(abs(q.y.sub(HZ)).div(0.006).negate())).mul(flash.mul(0.3).add(0.015)));
+      col = col.add(COLD.mul(exp(abs(q.y.sub(HZ)).div(0.006).negate())).mul(flash.mul(0.3).add(0.06)));
       return { col: col.mul(ctx.lamp.mul(0.3).add(0.7)), far: float(1) };
     });
   },
