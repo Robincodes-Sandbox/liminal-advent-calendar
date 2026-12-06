@@ -32,6 +32,7 @@
  * looking. Decisions: D60 (this or the old gimbal), D61 (one eye or none), D62 (size), D10 (the rotor and
  * the razors are exempt from the motion checks, still checked for clipping). No light at run time. */
 
+import { uv, float, vec3, mix, smoothstep, fract, uniform, attribute, reflectVector, positionGeometry, mx_noise_float } from 'three/tsl';
 import { makeEye } from './eye.js';
 import { makeRig } from '../entities/rig.js';
 import { makeBeats } from '../entities/beats.js';
@@ -41,6 +42,7 @@ import { makeStage } from '../entities/stage.js';
 import { chosen } from '../entities/decisions.js';
 
 const TAU = Math.PI * 2, HALF_PI = Math.PI / 2;
+const REST_A0 = 0.5, REST_A1 = -0.8;       // D65: how far the outer two bands stand turned on the stand (radians)
 // The bands, in wheel units: radius of the centre line, radial thickness, width along the axis. Their
 // shells (inner corner to outer corner) do not overlap, so no band can meet another at any angle.
 const BANDS = [
@@ -82,44 +84,93 @@ export default {
     const wave = (t, per, ph) => Math.sin(TAU * (t / per + ph));
     const root = new THREE.Group();
     const floorY = -cavity.h / 2;
-    const D61 = chosen('D61'), D62 = chosen('D62'), D10 = chosen('D10');
+    const D61 = chosen('D61'), D62 = chosen('D62'), D10 = chosen('D10'), D63 = chosen('D63'), D64 = false, D65 = false;
     const stage = makeStage(kit);
     const MAT = makeMaterials(kit);
     // burnished bronze, engraved (the print darkens a groove round each band's rim and a ring of degree
     // marks on its faces); `under` marks the steel: 1 on the razors and the rotor, part way on the pins
-    const metal = MAT.make('metal', '#B08A4E', { rough: 0.28, print: 'grid', printScale: 1, under: '#C9CED6' });
+    let metal;
+    const uOut = uniform(0);               // 0 in its room, 1 out in front of the calendar
+    if (D63) {
+      /* Decision D63, burnished. A metal with nothing to reflect is dark wherever no lamp's highlight falls
+       * on it, which is why the bronze of 6 Dec read as flat paint. So this one material is given its
+       * surroundings as a function of the reflected ray (three's material.envNode takes any node; it goes
+       * through the same BRDF as a lamp, and it is not a light: nothing else in the scene is lit by it): in
+       * the room the bulb overhead, the walls and the pale door; out of the door the night sky, the line
+       * of the horizon, the dark sea, the moon behind the viewer's shoulder and the calendar's painted face.
+       * Each vertex also says how worn it is (uv.y: 0 a recess, dark with patina, rough and shaded from its
+       * surroundings; 0.5 a face; 1 an edge, rubbed bright) and where it is marked (a line wherever uv.x
+       * crosses a whole number: cut dark into a face, standing bright in a recess). */
+      metal = MAT.make('metal', '#B98B45', { rough: 0.3, under: '#C9CED6' });
+      const U = uv(), wear = U.y, und = attribute('under', 'float');
+      const dLine = fract(U.x.add(0.5)).sub(0.5).abs(), aa = U.x.fwidth().max(1e-4);
+      const cut = float(1).sub(smoothstep(float(0.05).sub(aa), float(0.05).add(aa), dLine));
+      const blot = mx_noise_float(positionGeometry.mul(24)).mul(0.5).add(0.5);
+      const lo = smoothstep(0, 0.5, wear), hi = smoothstep(0.5, 1, wear);
+      const flat = mix(float(0.26), float(1), lo).mul(mix(float(0.8), float(1.08), blot));
+      const tone = mix(flat, mix(float(1.2), flat.mul(0.28), lo), cut);
+      const open = mix(mix(float(0.35), float(1), lo), float(1), cut.mul(float(1).sub(lo)));   // how much of its surroundings a recess sees
+      const base = metal.colorNode;
+      metal.colorNode = mix(base.mul(tone), base.mul(vec3(1.3, 1.24, 1.08)), hi.mul(0.85));
+      metal.roughnessNode = mix(float(0.62), float(0.32), lo).sub(hi.mul(0.14)).add(blot.sub(0.5).mul(0.12)).add(cut.mul(0.25)).sub(und.mul(0.12)).clamp(0.1, 0.9);
+      const R = reflectVector, up = R.y;
+      const lobe = (x, y, z, p) => R.dot(vec3(x, y, z).normalize()).max(0).pow(p);
+      const room = vec3(1.0, 0.78, 0.48).mul(smoothstep(0.2, 0.95, up).mul(1.3))
+        .add(vec3(0.2, 0.17, 0.13).mul(smoothstep(-0.6, 0.3, up)))
+        .add(vec3(0.45, 0.5, 0.65).mul(lobe(-0.3, 0.2, 1, 5).mul(0.6)));
+      const night = vec3(0.34, 0.3, 0.5).mul(smoothstep(-0.05, 0.7, up).mul(0.7))
+        .add(vec3(0.6, 0.62, 0.8).mul(up.mul(up).mul(-49).exp().mul(0.45)))
+        .add(vec3(0.03, 0.07, 0.08).mul(smoothstep(0, 0.5, up.negate())))
+        .add(vec3(0.95, 0.9, 1.0).mul(lobe(-0.35, 0.5, 0.8, 3).mul(0.5).add(lobe(-0.25, 0.3, 0.92, 40).mul(1.6))))
+        .add(vec3(0.9, 0.55, 0.22).mul(smoothstep(0.15, 0.9, R.z.negate()).mul(0.55)));
+      metal.envNode = mix(room, night, uOut).mul(open);
+    } else metal = MAT.make('metal', '#B08A4E', { rough: 0.28, print: 'grid', printScale: 1, under: '#C9CED6' });
 
     /* ---- geometry: everything is a rigid solid on its own bone ---- */
-    const plain = (g) => {                 // no print: every uv in the middle of a cell
-      const n = g.attributes.position.count, uv = new Float32Array(n * 2).fill(0.5);
-      g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+    const plain = (g, wear = 0.5) => {     // no engraving: every uv.x in the middle of a cell; uv.y is its wear (D63)
+      const n = g.attributes.position.count, uvs = new Float32Array(n * 2).fill(0.5);
+      if (D63) for (let i = 0; i < n; i++) uvs[i * 2 + 1] = wear;
+      g.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
       return g;
     };
-    /** A band: a ring of rectangular section with its corners cut, hard-edged (each face has its own
-     *  normals). `ticks` degree marks round each flat face and one groove round the outer face. */
-    function band(R, th, w, { seg = 96, ticks = 0, z0 = 0 } = {}) {
-      const c = Math.min(th, w) * 0.22, a = R - th / 2, b = R + th / 2, h = w / 2;
-      const prof = [[b, -h + c], [b, h - c], [b - c, h], [a + c, h], [a, h - c], [a, -h + c], [a + c, -h], [b - c, -h]];
+    /** A solid of revolution about z, from a list of faces in (r, z): each { p, q, wear, eng, bend, join }.
+     *  Every face has its own flat normal, so edges are hard. `bend` (radians) leans the normal back at
+     *  either end so the face reads as a barrel (+) or a hollow (-); `join` shares one normal with the start
+     *  of the next face, for a turned curve. `eng` 1: `ticks` marks round the face; 2: one groove along it. */
+    function revolve(F, { seg = 96, ticks = 0, z0 = 0 } = {}) {
+      const NF = F.length, N = [];
+      for (const f of F) {
+        let tr = f.q[0] - f.p[0], tz = f.q[1] - f.p[1];
+        const l = Math.hypot(tr, tz) || 1; tr /= l; tz /= l;
+        const tb = Math.tan(f.bend || 0);
+        N.push([[tz - tb * tr, -tr - tb * tz], [tz + tb * tr, -tr + tb * tz]]);
+      }
+      const unit = () => { for (const n of N) for (const e of n) { const l = Math.hypot(e[0], e[1]) || 1; e[0] /= l; e[1] /= l; } };
+      unit();
+      for (let k = 0; k < NF; k++) if (F[k].join) {
+        const a = N[k][1], b = N[(k + 1) % NF][0], sr = a[0] + b[0], sz = a[1] + b[1];
+        a[0] = b[0] = sr; a[1] = b[1] = sz;
+      }
+      unit();
       const pos = [], nor = [], uv = [], idx = [];
       for (let i = 0; i <= seg; i++) {
         const th2 = (i / seg) * TAU, cs = Math.cos(th2), sn = Math.sin(th2);
-        for (let k = 0; k < 8; k++) {
-          const p = prof[k], q = prof[(k + 1) % 8];
-          let nr = q[1] - p[1], nz = -(q[0] - p[0]);
-          const l = Math.hypot(nr, nz); nr /= l; nz /= l;
+        for (let k = 0; k < NF; k++) {
+          const f = F[k], wear = f.wear ?? 0.5, eng = f.eng || 0;
           for (let e = 0; e < 2; e++) {
-            const pt = e ? q : p;
-            pos.push(pt[0] * cs, pt[0] * sn, pt[1] + z0); nor.push(nr * cs, nr * sn, nz);
-            if (ticks && (k === 2 || k === 6)) uv.push((i / seg) * ticks, 0.5);
-            else if (ticks && k === 0) uv.push(0.5, e ? 0.25 : -0.25);
+            const pt = e ? f.q : f.p, n = N[k][e];
+            pos.push(pt[0] * cs, pt[0] * sn, pt[1] + z0); nor.push(n[0] * cs, n[0] * sn, n[1]);
+            if (D63) uv.push(ticks && eng === 1 ? (i / seg) * ticks : ticks && eng === 2 ? (e ? 0.25 : -0.25) : 0.5, wear);
+            else if (ticks && eng === 1) uv.push((i / seg) * ticks, 0.5);
+            else if (ticks && eng === 2) uv.push(0.5, e ? 0.25 : -0.25);
             else uv.push(0.5, 0.5);
           }
         }
       }
       const va = V(0, 0, 0), vb = V(0, 0, 0), vc = V(0, 0, 0), fn = V(0, 0, 0);
       const at = (i, o) => o.set(pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2]);
-      for (let i = 0; i < seg; i++) for (let k = 0; k < 8; k++) {
-        const A = i * 16 + 2 * k, B = A + 1, C = A + 16, D = B + 16;
+      for (let i = 0; i < seg; i++) for (let k = 0; k < NF; k++) {
+        const A = i * 2 * NF + 2 * k, B = A + 1, C = A + 2 * NF, D = B + 2 * NF;
         for (const tri of [[A, C, B], [B, C, D]]) {
           at(tri[0], va); at(tri[1], vb); at(tri[2], vc);
           fn.subVectors(vb, va).cross(vc.sub(va));
@@ -134,6 +185,42 @@ export default {
       g.setIndex(idx);
       return g;
     }
+    const DEG = Math.PI / 180;
+    /** A band. As it landed on 6 Dec (D64 alt, and the small rings either way): a ring of rectangular
+     *  section with its corners cut, `ticks` degree marks round each flat face and a groove round the outer
+     *  one. Moulded (D64): the same envelope, so it clears what it cleared, but each flat side is two raised
+     *  lands, rounded, either side of a sunk channel that carries the degree marks; the outer face is two
+     *  barrels with a groove cut between them; the inside is hollowed. Nineteen faces for eight. */
+    function band(R, th, w, { seg = 96, ticks = 0, z0 = 0, mould = false } = {}) {
+      const a = R - th / 2, b = R + th / 2, h = w / 2;
+      if (D64 && mould) {
+        const c = th * 0.13, l = th * 0.14, s = th * 0.06, gw = w * 0.11, gd = th * 0.1, F = [];
+        const f = (p, q, wear, bend = 0, eng = 0) => F.push({ p, q, wear, bend: bend * DEG, eng });
+        const side = (z, zs, r) => {       // one flat side, walked from r[0] to r[5]: land, step, channel, step, land
+          f([r[0], z], [r[1], z], 0.78, 20); f([r[1], z], [r[2], zs], 0.3);
+          f([r[2], zs], [r[3], zs], 0.08, -6, 1);
+          f([r[3], zs], [r[4], z], 0.3); f([r[4], z], [r[5], z], 0.78, 20);
+        };
+        const rr = [b - c, b - c - l, b - c - l - s, a + c + l + s, a + c + l, a + c];
+        f([b, -h + c], [b, -gw], 0.55, 14); f([b, -gw], [b - gd, 0], 0.1); f([b - gd, 0], [b, gw], 0.1); f([b, gw], [b, h - c], 0.55, 14);
+        f([b, h - c], [b - c, h], 1, 8);
+        side(h, h - s, rr);
+        f([a + c, h], [a, h - c], 1, 8);
+        f([a, h - c], [a, -h + c], 0.32, -10);
+        f([a, -h + c], [a + c, -h], 1, 8);
+        side(-h, -h + s, rr.slice().reverse());
+        f([b - c, -h], [b, -h + c], 1, 8);
+        return revolve(F, { seg, ticks, z0 });
+      }
+      const c = Math.min(th, w) * 0.22;
+      const prof = [[b, -h + c], [b, h - c], [b - c, h], [a + c, h], [a, h - c], [a, -h + c], [a + c, -h], [b - c, -h]];
+      // each face: how worn it is, and its engraving (1 degree marks round it, 2 one groove along its middle)
+      const meta = [[0.5, 2], [1, 0], [0.5, 1], [1, 0], [0.4, 0], [1, 0], [0.5, 1], [1, 0]];
+      return revolve(prof.map((p, k) => ({ p, q: prof[(k + 1) % 8], wear: meta[k][0], eng: meta[k][1],
+        bend: D64 && !(k & 1) ? (k === 4 ? -10 : 14) * DEG : 0 })), { seg, ticks, z0 });
+    }
+    /** Hard edges on one of three's own solids: every facet its own normal. */
+    const facet = (g) => { g = g.toNonIndexed(); g.computeVertexNormals(); return g; };
     /** A razor: a thin double-edged annulus, the outer edge running out into hooked teeth; flat-faced. */
     function razor(b, seg = 200) {
       const pos = [], idx = [];
@@ -154,8 +241,9 @@ export default {
       return plain(g);
     }
     /** A cylinder from radius a to b out along the x or y axis, on the + or - side. */
-    function along(axis, sg, a, b, r0, r1 = r0, sides = 10) {
-      const g = plain(new THREE.CylinderGeometry(r1, r0, b - a, sides));
+    function along(axis, sg, a, b, r0, r1 = r0, sides = 10, wear = 0.5, hard = false) {
+      const cyl = new THREE.CylinderGeometry(r1, r0, b - a, sides);
+      const g = plain(hard ? facet(cyl) : cyl, wear);
       g.translate(0, (a + b) / 2, 0);
       if (sg < 0) g.rotateZ(Math.PI);
       if (axis === 'x') g.rotateZ(-HALF_PI);
@@ -165,6 +253,12 @@ export default {
     function pins(axis, inner, outer) {
       const out = [];
       for (const sg of [1, -1]) {
+        if (D64) {                          // a turned pin, a collar in the gap, a six-sided nut outside and the pin's end proud of it
+          out.push(along(axis, sg, inner.R, outer.R + outer.th / 2 + 0.012, 0.011, 0.011, 12, 0.6));
+          out.push(along(axis, sg, inner.R + inner.th / 2 + 0.003, outer.R - outer.th / 2 - 0.003, 0.016, 0.016, 12, 0.9));
+          out.push(along(axis, sg, outer.R + outer.th / 2, outer.R + outer.th / 2 + 0.008, 0.021, 0.019, 6, 0.85, true));
+          continue;
+        }
         out.push(along(axis, sg, inner.R, outer.R + outer.th / 2 + 0.002, 0.011));
         out.push(along(axis, sg, inner.R + inner.th / 2 + 0.003, outer.R - outer.th / 2 - 0.003, 0.015, 0.015, 8));
         out.push(along(axis, sg, outer.R + outer.th / 2, outer.R + outer.th / 2 + 0.008, 0.021, 0.016, 8));
@@ -177,20 +271,35 @@ export default {
     for (const n of ['r0', 'r1', 'r2', 'r3', 'rotor', 'rzA', 'rzB', 'stand']) bone[n] = rig.bone(n, null);
     const steel = { under: () => 1 }, pale = { under: () => 0.55 };
     // the outer band: studs round its rim, a spindle end top and bottom (the bottom one sits in the cup)
-    rig.solid(bone.r0, band(BANDS[0].R, BANDS[0].th, BANDS[0].w, { ticks: 36 }));
+    rig.solid(bone.r0, band(BANDS[0].R, BANDS[0].th, BANDS[0].w, { ticks: 36, mould: true }));
+    const B0 = BANDS[0].R + BANDS[0].th / 2;
     for (let k = 0; k < 12; k++) {
+      const turn = ((15 + 30 * k) * Math.PI) / 180 - HALF_PI;
+      if (D64) {                            // a six-sided spike on a collar, its point rubbed bright (inside STUB, the spindle's reach)
+        const col = plain(facet(new THREE.CylinderGeometry(0.0125, 0.014, 0.005, 6)), 0.4);
+        col.translate(0, B0 + 0.0015, 0); col.rotateZ(turn); rig.solid(bone.r0, col);
+        const sp = plain(facet(new THREE.CylinderGeometry(0.0012, 0.0095, 0.0245, 6)), 0.7);
+        if (D63) { const u = sp.attributes.uv, q = sp.attributes.position; for (let i = 0; i < u.count; i++) u.setY(i, 0.45 + 0.55 * clamp01(q.getY(i) / 0.0245 + 0.5)); }
+        sp.translate(0, B0 + 0.004 + 0.01225, 0); sp.rotateZ(turn); rig.solid(bone.r0, sp);
+        continue;
+      }
       const g = plain(new THREE.CylinderGeometry(0.007, 0.013, 0.014, 4));
-      g.translate(0, BANDS[0].R + BANDS[0].th / 2 + 0.007, 0); g.rotateZ(((15 + 30 * k) * Math.PI) / 180 - HALF_PI);
+      g.translate(0, B0 + 0.007, 0); g.rotateZ(turn);
       rig.solid(bone.r0, g);
     }
-    for (const sg of [1, -1]) rig.solid(bone.r0, along('y', sg, BANDS[0].R + BANDS[0].th / 2 - 0.002, STUB, 0.017, 0.011, 8));
+    for (const sg of [1, -1]) {
+      if (D64) {                            // a finial: a collar on the band, then a taper to the point that sits in the cup
+        rig.solid(bone.r0, along('y', sg, B0 - 0.002, B0 + 0.006, 0.022, 0.02, 12, 0.85));
+        rig.solid(bone.r0, along('y', sg, B0 + 0.006, STUB, 0.014, 0.009, 12, 0.6));
+      } else rig.solid(bone.r0, along('y', sg, B0 - 0.002, STUB, 0.017, 0.011, 8));
+    }
     for (const g of pins('x', BANDS[1], BANDS[0])) rig.solid(bone.r0, g, pale);
-    rig.solid(bone.r1, band(BANDS[1].R, BANDS[1].th, BANDS[1].w, { ticks: 24 }));
+    rig.solid(bone.r1, band(BANDS[1].R, BANDS[1].th, BANDS[1].w, { ticks: 24, mould: true }));
     for (const g of pins('y', BANDS[2], BANDS[1])) rig.solid(bone.r1, g, pale);
-    rig.solid(bone.r2, band(BANDS[2].R, BANDS[2].th, BANDS[2].w, { ticks: 24 }));
+    rig.solid(bone.r2, band(BANDS[2].R, BANDS[2].th, BANDS[2].w, { ticks: 24, mould: true }));
     for (const g of pins('x', BANDS[3], BANDS[2])) rig.solid(bone.r2, g, pale);
     // the core: the inner band, a bar across it behind the rotor, the axle's housing and the socket
-    rig.solid(bone.r3, band(BANDS[3].R, BANDS[3].th, BANDS[3].w, { ticks: 12 }));
+    rig.solid(bone.r3, band(BANDS[3].R, BANDS[3].th, BANDS[3].w, { ticks: 12, mould: true }));
     { const g = plain(new THREE.BoxGeometry(0.03, 2 * (BANDS[3].R - BANDS[3].th / 2 + 0.004), 0.014)); g.translate(0, 0, -0.032); rig.solid(bone.r3, g); }
     { const g = plain(new THREE.CylinderGeometry(0.058, 0.058, 0.051, 16)); g.rotateX(HALF_PI); g.translate(0, 0, -0.0135); rig.solid(bone.r3, g); }
     rig.solid(bone.r3, band(0.062, 0.01, 0.016, { seg: 32, z0: 0.016 }), pale);
@@ -199,7 +308,11 @@ export default {
     rig.solid(bone.rotor, band(0.15, 0.02, 0.03, { seg: 64 }), steel);
     rig.solid(bone.rotor, band(0.078, 0.016, 0.03, { seg: 32 }), steel);
     for (let k = 0; k < 6; k++) {
-      const g = plain(new THREE.BoxGeometry(0.058, 0.014, 0.012)); g.translate(0.113, 0, 0); g.rotateZ((k * Math.PI) / 3);
+      let g;
+      if (D64) {                            // a spoke of diamond section, thicker at the hub, an edge towards the viewer
+        g = plain(facet(new THREE.CylinderGeometry(0.0048, 0.0085, 0.058, 4)), 0.7); g.rotateZ(-HALF_PI);
+      } else g = plain(new THREE.BoxGeometry(0.058, 0.014, 0.012));
+      g.translate(0.113, 0, 0); g.rotateZ((k * Math.PI) / 3);
       rig.solid(bone.rotor, g, steel);
     }
     rig.solid(bone.rzA, razor(RAZORS[0]), steel);
@@ -208,10 +321,27 @@ export default {
     const CUP = V(REST[0], REST[1] - STUB * S0, REST[2]);
     {
       const H = CUP.y - (floorY + 0.002) + 0.012;
+      if (D64) {
+        /* Turned, as a stand for an instrument is: a plinth with a groove cut round it, an ogee foot, a bead,
+         * a vase-shaped stem, a knop, and a cup with a beaded rim. Each row: r, y, then for the face from
+         * here to the next row its wear, its bend in degrees and whether it runs smoothly into the next. */
+        const y0 = 0.053, y1 = H - 0.052, sy = (k) => y0 + (y1 - y0) * k;
+        const P = [[0, 0, 0.3], [0.104, 0, 1], [0.11, 0.005, 0.55, 12], [0.11, 0.012, 1], [0.104, 0.017, 0.6], [0.096, 0.017, 0.1],
+          [0.0925, 0.0145, 0.1], [0.089, 0.018, 0.6, 0, 1], [0.072, 0.0235, 0.5, 0, 1], [0.05, 0.027, 0.45, 0, 1], [0.036, 0.033, 0.4],
+          [0.03, 0.04, 1, 10], [0.035, 0.0425, 0.9, 25], [0.035, 0.0465, 1], [0.03, 0.049, 0.15], [0.017, y0, 0.5, 0, 1],
+          [0.027, sy(0.2), 0.7, 0, 1], [0.03, sy(0.4), 0.6, 0, 1], [0.025, sy(0.68), 0.45], [0.016, y1, 0.15], [0.016, H - 0.048, 1],
+          [0.026, H - 0.046, 0.9, 25], [0.026, H - 0.041, 1], [0.017, H - 0.038, 0.4, 0, 1], [0.03, H - 0.03, 0.55, 0, 1], [0.05, H - 0.016, 0.6],
+          [0.058, H - 0.006, 1], [0.061, H - 0.004, 0.9, 20], [0.061, H - 0.001, 1], [0.057, H, 0.8], [0.046, H, 0.25], [0.03, H - 0.01, 0.25], [0, H - 0.014]];
+        const F = [];
+        for (let k = 0; k + 1 < P.length; k++) F.push({ p: [P[k][0], P[k][1]], q: [P[k + 1][0], P[k + 1][1]], wear: P[k][2], bend: (P[k][3] || 0) * DEG, join: !!P[k][4] });
+        const g = revolve(F, { seg: 32 }); g.rotateX(-HALF_PI); g.translate(CUP.x, floorY + 0.002, CUP.z);
+        rig.solid(bone.stand, g);
+      } else {
       const pr = [[0, 0], [0.11, 0], [0.11, 0.012], [0.085, 0.022], [0.032, 0.036], [0.018, 0.052], [0.018, H - 0.05], [0.03, H - 0.036],
         [0.05, H - 0.018], [0.056, H], [0.046, H], [0.03, H - 0.01], [0, H - 0.014]].map(([r, y]) => new THREE.Vector2(r, y));
       const g = plain(new THREE.LatheGeometry(pr, 24)); g.translate(CUP.x, floorY + 0.002, CUP.z);
       rig.solid(bone.stand, g);
+      }
     }
     const skin = rig.build(metal);
     root.add(skin);
@@ -225,7 +355,7 @@ export default {
     const tick = (at, k = 0.3) => ({ at, cue: ['tick', { strength: k, bulk: 0.15, minor: true }] });
     const script = makeBeats({
       init: { rock: 0, lift: 0, fly: 0, shove: 0, face: 0, grow: 0, shrink: 0, turn: 0, a1: 0, yaw: 0, pitch: 0, w0: 0, wr: 0, wz: 0,
-        foldA: 0, foldB: 0, lock: 0, eye: 0, dil: 0, jolt: 0, near: 0, b0: 0, b1: 0, tip: 0 },
+        foldA: 0, foldB: 0, lock: 0, eye: 0, dil: 0, jolt: 0, near: 0, b0: 0, b1: 0, tip: 0, rest: 1 },
       beats: [
         // in the cup: it starts to rock, the core looks round, the second band unlocks, the rotor spins up
         { at: 0, dur: 0.25, how: 'lunge', set: { rock: 1 } },
@@ -242,6 +372,8 @@ export default {
         { at: 1.15, dur: 0.2, how: 'smooth', set: { shove: 0 } },
         { at: LUNGE, dur: 0.4, how: 'lunge', set: { fly: 1 }, cue: ['thud', { strength: 0.6, bulk: 0.6 }] },
         { at: LUNGE, dur: 0.4, how: 'smooth', set: { face: 1 } },
+        // D65: the bands stand crossed on the stand; out of the door they come round into the scripted turning
+        ...(D65 ? [{ at: LUNGE, dur: 0.9, how: 'smooth', set: { rest: 0 } }, { at: BACK, dur: DROP - BACK, how: 'smooth', set: { rest: 1 } }] : []),
         look(1.4, 0, 0),
         // out of the door the frame tips towards the viewer and begins to turn, slow and even, and does not
         // stop turning until the lock
@@ -376,6 +508,7 @@ export default {
         IN.set(REST[0], REST[1] + LIFT * g('lift'), REST[2]);
         stage.route(fly, IN, OUT, P);
         const hang = sm(clamp01((P.z - 0.3) / 0.8));
+        uOut.value = hang;
         toCam.subVectors(stage.cam.pos, P).normalize();
         P.addScaledVector(toCam, 0.5 * g('near'));
         P.x += 0.06 * hang * wave(ct, 3.1, 0.1) - 0.14 * g('shove'); P.y += 0.05 * hang * wave(ct, 2.3, 0.4); P.z += 0.04 * hang * wave(ct, 2.7, 0.2);
@@ -417,8 +550,9 @@ export default {
 
         // ---- the gimbal: the two outer angles are scripted, the two inner ones are solved for the aim
         const b0 = g('b0');
-        const a0 = ct < HOLD ? HALF_PI * g('turn') + K0 * tab(I0, ct) : TAU * b0;
-        const a1 = g('a1') * (1 - L) * live + 0.35 * g('b1') + 0.3 * wl;
+        const rest = D65 ? lerp(g('rest'), 1, K) : 0;
+        const a0 = (ct < HOLD ? HALF_PI * g('turn') + K0 * tab(I0, ct) : TAU * b0) + REST_A0 * rest;
+        const a1 = g('a1') * (1 - L) * live + 0.35 * g('b1') + 0.3 * wl + REST_A1 * rest;
         Q[0].copy(qB).multiply(qa.setFromAxisAngle(Y, a0));
         Q[1].copy(Q[0]).multiply(qa.setFromAxisAngle(X, a1));
         dl.copy(d).applyQuaternion(qInv.copy(Q[1]).invert());
