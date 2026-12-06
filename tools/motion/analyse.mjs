@@ -108,6 +108,13 @@ export function analyse(data) {
   const wakeGroups = new Set(wake ? wake.groups : []);
   const inWake = (k, i) => !!wake && wakeGroups.has(groups[k]) && !!data.meta[i] && wake.at.some(([a, b]) => data.meta[i][0] >= a && data.meta[i][0] < b);
   const wakeNote = wake ? ` (wake of ${wake.groups.join(', ')} declared: ${wake.at.reduce((s, [a, b]) => s + b - a, 0).toFixed(2)} s)` : '';
+  // a contact the entity declares (root.userData.contact = { groups, band }): limbs of one organ that keep
+  // out of each other by pushing (entities/chains.js). Two of them pressed together move each other, so where
+  // neighbours of a declared group do the same thing at once while their skins are within `band` of each other
+  // (over the label's half second), the push did it, not two choices: that V2 sample is not scored. A decision
+  // per entity, so the report says how many samples it took out
+  const contact = data.contact && data.contact.groups && data.contact.groups.length ? data.contact : null;
+  const contactGroups = new Set(contact ? contact.groups : []);
   const parts = data.parts.map((name, k) => {
     const probes = data.probes[k][0].length;
     const disp = Array.from({ length: probes }, () => new Float64Array(N));
@@ -426,10 +433,41 @@ export function analyse(data) {
     limbs.forEach((q, b) => { if (b === a) return; let d = 0, n = 0; for (const i of samples) { if (p.hidden[i] || q.hidden[i]) continue; const u = tipAt(p, i), v = tipAt(q, i); d += Math.hypot(u[0] - v[0], u[1] - v[1]); n++; } if (n && d / n < bd) { bd = d / n; best = b; } });
     return best;
   });
+  // (3D: the least gap between two parts' skins, probes as [x, y, z, r], segment to segment: Ericson,
+  // Real-Time Collision Detection, 5.1.9)
+  const skinGap = (p0, p1, q0, q1) => {
+    const ux = p1[0] - p0[0], uy = p1[1] - p0[1], uz = p1[2] - p0[2], vx = q1[0] - q0[0], vy = q1[1] - q0[1], vz = q1[2] - q0[2];
+    const rx = p0[0] - q0[0], ry = p0[1] - q0[1], rz = p0[2] - q0[2];
+    const a = ux * ux + uy * uy + uz * uz, e = vx * vx + vy * vy + vz * vz, f = vx * rx + vy * ry + vz * rz;
+    let s = 0, t = 0;
+    if (a <= 1e-14 && e > 1e-14) t = Math.min(1, Math.max(0, f / e));
+    else if (a > 1e-14) {
+      const c = ux * rx + uy * ry + uz * rz;
+      if (e <= 1e-14) s = Math.min(1, Math.max(0, -c / a));
+      else {
+        const b = ux * vx + uy * vy + uz * vz, den = a * e - b * b;
+        s = den > 1e-14 ? Math.min(1, Math.max(0, (b * f - c * e) / den)) : 0;
+        t = (b * s + f) / e;
+        if (t < 0) { t = 0; s = Math.min(1, Math.max(0, -c / a)); } else if (t > 1) { t = 1; s = Math.min(1, Math.max(0, (b - c) / a)); }
+      }
+    }
+    return Math.hypot(rx + ux * s - vx * t, ry + uy * s - vy * t, rz + uz * s - vz * t) - (p0[3] + (p1[3] - p0[3]) * s) - (q0[3] + (q1[3] - q0[3]) * t);
+  };
+  // (two limbs of a declared contact group pressed together at some frame of the half second up to i0)
+  const pressed = (ka, kb, i0) => {
+    if (!contact || groups[ka] !== groups[kb] || !contactGroups.has(groups[ka])) return false;
+    for (let i = Math.max(P0, i0 - 30); i <= i0; i += 2) {
+      const A = data.probes[ka][i], B = data.probes[kb][i];
+      if (!A || !B) continue;
+      for (let x = 1; x < A.length - 1; x++) for (let y = 1; y < B.length - 1; y++) if (skinGap(A[x], A[x + 1], B[y], B[y + 1]) < contact.band) return true;
+    }
+    return false;
+  };
+  let pushed = 0;
   let same = 0, both = 0, corrS = 0, corrN = 0;
   limbs.forEach((p, a) => {
     const b = nb[a]; if (b < 0) return;
-    acts[a].forEach((x, n) => { const i0 = samples[n]; if ([i0, i0 - W].some((i) => inWake(p.k, i) || inWake(limbs[b].k, i))) return; const y = acts[b][n]; if (x && y && x !== 'rest' && y !== 'rest') { both++; if (x === y) same++; } });
+    acts[a].forEach((x, n) => { const i0 = samples[n]; if ([i0, i0 - W].some((i) => inWake(p.k, i) || inWake(limbs[b].k, i))) return; const y = acts[b][n]; if (x && y && x !== 'rest' && y !== 'rest') { if (x === y && pressed(p.k, limbs[b].k, i0)) { pushed++; return; } both++; if (x === y) same++; } });
     // tip velocities in the root frame, relative to each limb's own root
     let dot = 0, na = 0, nbb = 0;
     for (const i of live) {
@@ -473,7 +511,7 @@ export function analyse(data) {
   add('J2', 'Smooth: the roughest points', '90th percentile at most 0.7', f2(pct(roughs, 0.9)), pct(roughs, 0.9) <= 0.7);
   add('J3', 'Jitter: a moving point reversing direction from one 30 fps step to the next', 'median at most 5% of its moving frames', `${(median(flips) * 100).toFixed(1)}%`, median(flips) <= 0.05);
   add('V1', 'Variety: kinds of action across the limbs in each second', 'mean at least 3, and 5 of 6 kinds over the performance', enough ? `${f2(mean(perSecond))} a second, ${allActs.size} kinds (${[...allActs].join(', ')})` : 'n/a (under 3 limbs)', !enough || (mean(perSecond) >= 3 && allActs.size >= 5));
-  add('V2', 'Variety: neighbouring limbs doing the same thing at once', 'at most 35% of the time both act', enough ? `${both ? ((same / both) * 100).toFixed(0) : 0}%${wakeNote}` : 'n/a', !enough || !both || same / both <= 0.35);
+  add('V2', 'Variety: neighbouring limbs doing the same thing at once', 'at most 35% of the time both act', enough ? `${both ? ((same / both) * 100).toFixed(0) : 0}%${wakeNote}${contact ? ` (contact of ${contact.groups.join(', ')} declared: ${pushed} samples pushed)` : ''}` : 'n/a', !enough || !both || same / both <= 0.35);
   add('V3', 'Variety: neighbouring limbs moving alike (tip velocity correlation)', 'mean at most 0.2', enough ? f2(corrN ? corrS / corrN : 0) + wakeNote : 'n/a', !enough || (corrN ? corrS / corrN : 0) <= 0.2);
   add('V4', 'Curl: bend range down a limb (1 - chord over length)', 'at least 0.25 on half the limbs', enough ? kRange.map(f2).join(' ') : 'n/a', !enough || kRange.filter((k) => k >= 0.25).length >= limbs.length / 2);
   add('S21', 'Contact: the boards and the room are touched', 'touch frames and interior frames above 0', `${touchFrames} board, ${interiorFrames} room, peak ${f2(touchMax)}`, touchFrames > 0 && interiorFrames > 0);

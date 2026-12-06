@@ -89,7 +89,7 @@ function sweep() {
   }
   rec.on = false;
   return { day, name: D.name, fps: FPS, frames: N, presentFor: D.presentFor, settle: SETTLE, cavity: D.cavity, camera: D.camera,
-    parts: parts.map((p) => p.name), groups: parts.map((p) => p.group || p.name), wake: h.root.userData.wake || null, meta, probes, cues, touches, interior,
+    parts: parts.map((p) => p.name), groups: parts.map((p) => p.group || p.name), wake: h.root.userData.wake || null, contact: h.root.userData.contact || null, meta, probes, cues, touches, interior,
     ...(frames.some(Boolean) ? { rootFrames: frames } : {}) };
 }
 const data = sweep();

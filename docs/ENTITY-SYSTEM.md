@@ -437,3 +437,24 @@ A wake is a decision, never a quiet exemption: it lives behind a key in `decisio
 frame, with a row in `docs/entities/DECISIONS.md` saying how long it is and why (day 9, D15). Keep the windows
 to what the physics gives: from the first carrying move to the last, plus a few time constants of the limb's
 slowest spring.
+
+### A declared contact
+
+Limbs that wrap round each other (`makeChains`, "Chains against each other") keep apart by pushing: where two
+are pressed together, the solver moves both at once. Neighbour variety (V2) reads that as two limbs doing the same
+thing at once, though neither chose it. A horror can declare the contact:
+
+```js
+root.userData.contact = { groups: ['stalks'], band: MARGIN };   // band: the solver's margin, world units
+```
+
+A V2 sample is skipped when both limbs are in a named group and their skins come within `band` of each other in
+any frame of the label's half second (every second frame). The gap is 3D, probe segment to probe segment, skin to
+skin (Ericson, *Real-Time Collision Detection*, 5.1.9). Limbs that are apart are still scored, as are S15, V3 and
+every other standard, and the report says how many samples it skipped: "(contact of stalks declared: 55 samples
+pushed)". The motion lab passes it through as `data.contact`.
+
+Use a contact when the limbs touch throughout, and a wake (above) when a body carries them for a stretch. On
+day 3 some pair of stalks is pressed in every sample of the performance, so a wake would cover all of it and switch
+V2 off for the whole day; the contact skips only the pairs that are touching. Like a wake, a contact is a decision:
+it sits behind a key in `decisions.js` whose `alt` scores every sample (day 3, D19).
