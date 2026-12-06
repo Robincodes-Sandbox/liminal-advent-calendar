@@ -10,8 +10,14 @@
  * loads of eyes"). The eyes open in a cascade, glance about and all turn on the viewer at once. Feelers
  * slap out in three volleys and grapple the calendar like hooks ("shoot out and attach to surfaces ...
  * grappling hooks"): its own door's frame, the neighbouring doors (into their rooms where they stand
- * open), the folded boards, the floor of its room. It hangs there on them, breathing; one taps. It holds
- * dead still, then lets go: the feelers whip back in steps, the crown folds up, the ribbon ties itself
+ * open), the folded boards, the floor of its room. Then, for two and a half seconds more than it used to,
+ * the outer ones spread over the boards like growths (Robin, 6 Dec: "tentacles need to last 2-3 seconds
+ * longer and explore more and look like horrible growths spreading out"): each tip creeps on along the
+ * board's surface in legs, reach then pause then feel sideways along an edge then a new direction, the
+ * flesh swelling just behind the tip as it goes and leaving a knot with a side bud at every stop and
+ * smaller buds along the trail; neighbours take turns, so one creeps while the next is still. The ones
+ * in the room and the neighbours feel about a little where they hold. It hangs there breathing; one
+ * taps. It holds dead still, then lets go: the feelers whip back in steps, the crown folds up, the ribbon ties itself
  * round again and it flies home through the door, small again, into present form ("when it folds back up,
  * it just goes into present form"). Motion: docs/MOTION.md. Spec: docs/entities/day04.md.
  * Static form: the closed present at its gift size, bow tied, hovering just off the floor of the room on
@@ -32,6 +38,7 @@
 import { makeEyes } from './eye.js';
 import { makeRig } from '../entities/rig.js';
 import { makeBeats } from '../entities/beats.js';
+import { makeChains } from '../entities/chains.js';
 import { makeMaterials } from '../entities/materials.js';
 import { makeSprings, followLeader } from '../entities/spring.js';
 import { makeStage } from '../entities/stage.js';
@@ -40,7 +47,7 @@ import { Fn, uniform, positionLocal, positionPrevious, normalLocal, cos, sin, ve
 
 export default {
   name: 'The present',
-  presentFor: 6.8,
+  presentFor: 9,           // doors.js caps it at 9
   replayFrom: 0.3,
 
   build(kit) {
@@ -60,8 +67,11 @@ export default {
     const LID = 1.45, WALLS = 1.62, P2 = 1.84, P3 = 2.02, STEP = 0.07;
     const CASCADE = 1.8, LOCK = 2.55;
     const VOLLEY = [2.45, 2.75];
-    const TAP = 3.9, HOLD = 4.6, HOLD_T = 0.4, REL = 4.62;
-    const FOLD = 4.72, HOME = 5.28, HOME_T = 0.75, TIE = 5.34, TIE_T = 0.55, RSTEP = 0.14;
+    // the feelers spread over the boards for SPREAD seconds more before it lets go (Robin, 2026-12-06: "tentacles
+    // need to last 2-3 seconds longer and explore more and look like horrible growths spreading out")
+    const SPREAD = 2.5, SLOT = 0.9, BACK = 0.5;   // BACK: the growths take longer to draw back in
+    const TAP = 3.9 + SPREAD, HOLD = 4.6 + SPREAD, HOLD_T = 0.4, REL = 4.62 + SPREAD;
+    const FOLD = 4.7 + SPREAD, HOME = 5.28 + SPREAD + BACK, HOME_T = 0.75, TIE = 5.34 + SPREAD + BACK, TIE_T = 0.55, RSTEP = 0.29;
     const SPIN = 0.35;
 
     // ---- The hole, low in the back wall at the skirting, and the plaster off its rim
@@ -254,11 +264,11 @@ export default {
     // to the calendar face, past the crown's edge so they read against it; where one lands on an open door it
     // goes into that room (Robin: "if some of the doors are open it snakes inside of the other rooms"). One
     // goes back into its own room and one onto the folded boards.
-    const NF = 12, FN = 12;
-    const fR = (u) => lerp(0.05, 0.016, u);
+    const NF = 12, FN = 16;
+    const fR = (u) => lerp(0.068, 0.02, Math.pow(u, 0.8));
     const OUTER = 10;
     const TARGETS = [
-      ...Array.from({ length: OUTER }, (_, j) => ({ side: 'face', j, ang: (j / OUTER) * Math.PI * 2 + 0.35 + 0.28 * (M.hash(j, 71) - 0.5), reach: 0.3 + 0.75 * M.hash(j, 72), door: j % 3 === 1 })),
+      ...Array.from({ length: OUTER }, (_, j) => ({ side: 'face', j, ang: (j / OUTER) * Math.PI * 2 + 0.35 + 0.28 * (M.hash(j, 71) - 0.5), reach: 0.04 + 0.22 * M.hash(j, 72), door: j % 3 === 1 })),
       { side: 'room', j: OUTER, at: [-0.22, FLOOR + 0.03, -0.32] }, { side: 'boards', j: OUTER + 1 },
     ];
     const feelRig = fleshRig;
@@ -273,20 +283,39 @@ export default {
       // with the second volley; they let go in three steps the same way
       const j = tg.j, slot = j < OUTER ? j % 2 : 1 - (j - OUTER);
       return {
-        tg, rod: feelRig.rod(10, { radius: fR, cap: 'point', capLen: 0.03 }), hook,
+        tg, rod: feelRig.rod(14, { radius: fR, cap: 'point', capLen: 0.03 }), hook,
         pts: Array.from({ length: FN }, () => new THREE.Vector3()), goal: Array.from({ length: FN }, () => new THREE.Vector3()),
         sp: makeSprings(FN * 3, { omega }),
         T: new THREE.Vector3(), B: [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()], inside: false, n: null,
         d: new THREE.Vector3(), side: new THREE.Vector3(), slide: new THREE.Vector3(), nrm: new THREE.Vector3(),
-        at: VOLLEY[slot] + 0.017 * ((j * 5) % 3), rel: REL + RSTEP * ((j + 1) % 2) + 0.008 * (j % 3),
+        at: VOLLEY[slot] + 0.017 * ((j * 5) % 3), rel: REL + RSTEP * ((j + 1) % 2) + 0.008 * (j % 3), wdT: 0.95 - 0.15 * ((j + 1) % 2),
         ph: M.hash(f, 51), ph2: M.hash(f, 52), per: 0.9 + 0.8 * M.hash(f, 53), sn: M.hash(f, 54) < 0.5 ? -1 : 1, us: new Float32Array(FN),
         e: 0, girth: 0, gripped: false,
+        W: [], gm: new Float32Array(FN).fill(1), rl: new Float32Array(FN), rk: new Float32Array(FN), s: new Float32Array(FN),
+        fx: null, trail: 0, uBez: 1, spreadK: 0, grip: false, tap: 0, nLeg: 0, np: 0, chain: null,
         shown: true,   // so the first frame lays the rod down hidden
       };
     });
     const fleshSkin = fleshRig.build(MAT.make('wet', tint(blend(PALETTE.redDark, PALETTE.purple, 0.3), 0.3), { rough: 0.35 }));
     root.add(fleshSkin);
     const fRad = Array.from({ length: FN }, (_, i) => fR(i / (FN - 1)) + 0.006);
+    // the growths' knots: where a spreading feeler stopped, its flesh swells into a knot on the boards with a
+    // bud beside it (two to a stop, up to WP stops on each of the ten that spread over the face)
+    const WP = 14, NBUD = OUTER * 32;
+    const budGeo = new THREE.IcosahedronGeometry(1, 1);
+    { const pa = budGeo.attributes.position, bv = new THREE.Vector3(); for (let i = 0; i < pa.count; i++) { bv.fromBufferAttribute(pa, i); const k = 1 + 0.18 * Math.sin(bv.x * 7.1 + 1.3) * Math.sin(bv.y * 6.3) * Math.cos(bv.z * 5.7 + 0.4); pa.setXYZ(i, bv.x * k, bv.y * k, bv.z * k * 0.55); } budGeo.computeVertexNormals(); }
+    const buds = kit.instanced(budGeo, MAT.make('wet', tint(blend(PALETTE.redDark, PALETTE.purple, 0.38), 0.24), { rough: 0.3 }), NBUD);
+    buds.frustumCulled = false;
+    root.add(buds);
+    // the way each feeler has gone, as a polyline: NBZ points on the throw's curve, then its legs
+    const NBZ = 10, pathP = Array.from({ length: NBZ + WP + 2 }, () => new THREE.Vector3()), pathS = new Float32Array(NBZ + WP + 2);
+    const gTip = new THREE.Vector3();
+    // the feelers and the cord as chains (docs/ENTITY-SYSTEM.md, "Chains against each other"): they bend round
+    // each other where they meet; where they leave the base together is the base's (the collar)
+    const baseC = new THREE.Vector3(), feelCollar = { c: baseC, r: 0.2 };
+    const feelSet = makeChains({ margin: 0.006, iterations: 6, tip: 0.5, collar: feelCollar, ramp: 0.04, carry: 0.08 });
+    for (const fe of feelers) { fe.chain = feelSet.add({ pts: fe.pts, radius: (c) => fe.rk[c], give: (c) => c / (FN - 1) }); fe.chain.fe = fe; }
+    feelSet.add({ pts: cordPts, radius: (c) => cordRad[c], give: () => 0 });
     // how far the tip stands off what it grips: the hook's widest, at its largest, lies flat on the surface
     const HOOK_UP = 0.032 * 1.6 + 0.014;
     const hookM = new THREE.Matrix4(), hx = new THREE.Vector3(), hy = new THREE.Vector3();
@@ -328,6 +357,104 @@ export default {
       if (fe.d.lengthSq() < 1e-6) fe.d.set(Math.cos(tg.ang || 0), Math.sin(tg.ang || 0), 0);
       fe.d.normalize();
       fe.side.set(-fe.d.y * fe.sn, fe.d.x * fe.sn, 0);
+      planGrowth(fe);
+    }
+
+    // ---- How a feeler spreads once it has hold (Robin, 2026-12-06: "explore more and look like horrible
+    // growths spreading out"). From where it lands the tip creeps on over the boards, never up into the air,
+    // and the flesh is laid down behind it along the way it went: a reach outward, a dead stop, a slow feel
+    // round (along the panel's edge where it has come to it), a turn back the other way and a reach somewhere
+    // new. Each leg is an even creep, no ease in, then a dead stop. Each of the ten keeps to its own wedge
+    // round the crown, so two never cross, and starts, stops and turns at its own times; one in a room feels
+    // along its floor, the one on the boards along them. fe.W: legs {x, y, z, at, dur, kind}, each from the
+    // last leg's end (the first from where it landed).
+    function planGrowth(fe) {
+      const W = fe.W, tg = fe.tg, j = tg.j, T = fe.T;
+      W.length = 0;
+      let tm = fe.at + 0.48 + 0.55 * M.hash(j, 81);
+      const end = fe.rel - 0.06;
+      let px = T.x, py = T.y, pz = T.z;
+      // neighbours take turns: a feeler creeps only in its own half of each SLOT seconds (alternate ones in
+      // alternate halves), so while one moves the one beside it is still; a leg longer than its turn stops
+      // dead and goes on at its next (the ones in rooms are out of the way, and keep no turns)
+      const par = j % 2, S0 = VOLLEY[0] + 0.4;
+      const leg = (x, y, z, v, kind, rest) => {
+        let dur = Math.hypot(x - px, y - py, z - pz) / v;
+        if (dur < 0.05 || tm >= end) return false;
+        const X = x, Y = y, Z = z, ax = px, ay = py, az = pz, D = dur;
+        let done = 0;
+        for (let guard = 0; done < D - 1e-6 && W.length < WP && guard < 64; guard++) {
+          const n = Math.floor((tm - S0) / SLOT + 1e-6);
+          if (!fe.inside && ((n % 2) + 2) % 2 !== par) { tm = S0 + (n + 1) * SLOT; continue; }
+          if (tm >= end) break;
+          const piece = Math.min(D - done, S0 + (n + 1) * SLOT - tm, end - tm);
+          if (piece < 0.03) { tm = S0 + (n + 1) * SLOT; continue; }
+          const k0 = done / D, k1 = (done + piece) / D;
+          W.push({ x: ax + (X - ax) * k1, y: ay + (Y - ay) * k1, z: az + (Z - az) * k1, at: tm, dur: piece, kind,
+            x0: ax + (X - ax) * k0, y0: ay + (Y - ay) * k0, z0: az + (Z - az) * k0, last: false });
+          done += piece; tm += piece;
+        }
+        if (!W.length) return false;
+        const L = W[W.length - 1];
+        L.last = true; px = L.x; py = L.y; pz = L.z; tm += rest;
+        return true;
+      };
+      if (fe.inside) {
+        // in a room the tip itself goes looking (the curve from the base follows it, no trail): across the
+        // floor or up and down the boards, then deeper in or back out, a new way each time
+        const n = fe.n, cx = n ? n.x : 0, hw = (n ? n.w / 2 : W2) - 0.18, fd = kit.fold;
+        let z0 = tg.side === 'boards' && fd ? Math.min(fd.z0, fd.z1) + 0.06 : -D + 0.16;
+        let z1 = tg.side === 'boards' && fd ? Math.max(fd.z0, fd.z1) - 0.06 : -0.12;
+        if (n) { z0 = T.z - 0.12; z1 = Math.min(-0.12, T.z + 0.12); }   // a neighbour's room: near where it landed
+        let sx = fe.sn;
+        for (let k = 0; k < 8 && tm < end; k++) {
+          const h1 = M.hash(j * 5 + k, 85), h2 = M.hash(j * 5 + k, 86), h3 = M.hash(j * 5 + k, 87);
+          const across = k % 2 === 0, v = across ? 0.3 + 0.12 * h2 : 0.45 + 0.15 * h2, rest = 0.2 + 0.35 * h3;
+          if (across) {
+            if (tg.side === 'boards') leg(px, Math.max(FLOOR + 0.08, Math.min(H2 - 0.2, py + sx * (0.14 + 0.16 * h1))), pz, v, 'feel', rest);
+            else leg(Math.max(cx - hw, Math.min(cx + hw, px + sx * (0.12 + 0.14 * h1))), py, pz, v, 'feel', rest);
+            sx = -sx;
+          } else {
+            const zt = pz + ((k >> 1) % 2 ? 1 : -1) * (0.1 + 0.12 * h1);
+            leg(px, py, Math.max(z0, Math.min(z1, zt)), v, 'reach', rest);
+          }
+        }
+        return;
+      }
+      const cx = reachOut.cx, cy = reachOut.cy, fc = kit.face();
+      const a0 = Math.atan2(T.y - cy, T.x - cx);
+      let half = 0.24;
+      let a = a0, R = Math.hypot(T.x - cx, T.y - cy), dir = fe.sn;
+      // the furthest out it can go along angle a: inside the face's edge and clear of every open door
+      const at = (aa, RR) => {
+        let r = RR;
+        const c = Math.cos(aa), sn = Math.sin(aa);
+        if (fc) {
+          if (c > 1e-4) r = Math.min(r, (fc.x1 - EDGE - cx) / c); else if (c < -1e-4) r = Math.min(r, (fc.x0 + EDGE - cx) / c);
+          if (sn > 1e-4) r = Math.min(r, (fc.y1 - EDGE - cy) / sn); else if (sn < -1e-4) r = Math.min(r, (fc.y0 + EDGE - cy) / sn);
+        }
+        for (let g = 0; g < 40; g++) {
+          const x = cx + c * r, y = cy + sn * r;
+          let hit = false;
+          for (const nb of kit.neighbours()) if (nb.open && Math.abs(x - nb.x) < nb.w / 2 + 0.1 && Math.abs(y - nb.y) < nb.h / 2 + 0.1) hit = true;
+          if (!hit) break;
+          r -= 0.04;
+        }
+        return Math.max(r, 0);
+      };
+      // one that lands against the panel's edge has nowhere further out to go: it feels further along the edge
+      if (at(a0, 99) - R < 0.4) half = 0.42;
+      for (let k = 0, feel = false; k < 16 && W.length < WP && tm < end; k++, feel = !feel) {
+        const h1 = M.hash(j * 11 + k, 82), h2 = M.hash(j * 11 + k, 83), h3 = M.hash(j * 11 + k, 84);
+        if (feel) a = Math.max(a0 - half, Math.min(a0 + half, a + dir * half * (0.9 + 0.7 * h2)));
+        else a = Math.max(a0 - half, Math.min(a0 + half, a + dir * half * 0.35 * h2));
+        const Rn = at(a, R + (feel ? 0.04 : 0.32 + 0.36 * h1));
+        // (at the panel's edge it can go no further out: it feels along the edge instead)
+        R = Math.min(Rn, Math.max(R, Rn - 0.5));
+        const v = feel ? 0.22 + 0.1 * h3 : 0.55 + 0.3 * h3, rest = feel ? 0.15 + 0.25 * h1 : 0.25 + 0.4 * h2;
+        leg(cx + Math.cos(a) * R, cy + Math.sin(a) * R, pz, v, feel ? 'feel' : 'reach', rest);
+        if (feel) dir = -dir;
+      }
     }
 
     // ---- The script: flight, untying, each unfolding step, the dead stop and every sound cue.
@@ -352,13 +479,16 @@ export default {
         { at: P3, dur: STEP, how: 'lunge', set: { crown: 1 } },
         { at: CASCADE, cue: ['wet', { strength: 0.4, bulk: 0.3 }] },
         ...VOLLEY.map((at, v) => ({ at: at + 0.035, cue: ['snap', { strength: 0.45 + 0.05 * v, bulk: 0.4 }] })),
+        // the growths creeping on over the boards, wet
+        { at: 3.55, cue: ['wet', { strength: 0.3, bulk: 0.35, minor: true }] },
+        { at: 5.25, cue: ['wet', { strength: 0.35, bulk: 0.4, minor: true }] },
         { at: TAP + 0.18, cue: ['tick', { strength: 0.3, bulk: 0.1 }] },
         { at: HOLD, hold: HOLD_T, cue: ['creak', { strength: 0.25, bulk: 0.4, minor: true }] },
         { at: REL, cue: ['snap', { strength: 0.5, bulk: 0.5 }] },
         ...[0, 1].map((k) => ({ at: REL + RSTEP * k + 0.125, cue: ['tick', { strength: 0.3, bulk: 0.2, minor: true }] })),
         // the return: the crown folds up smoothly in reverse, the ribbon ties itself round again
         { at: FOLD, dur: 0.3, how: 'smooth', set: { crown: 0, b0: 0, b1: 0, b2: 0, b3: 0 }, cue: ['creak', { strength: 0.3, bulk: 0.3, minor: true }] },
-        { at: FOLD + 0.12, dur: 0.3, how: 'smooth', set: { a0: 0, a1: 0, a2: 0, a3: 0 } },
+        { at: FOLD + 0.15, dur: 0.3, how: 'smooth', set: { a0: 0, a1: 0, a2: 0, a3: 0 } },
         { at: FOLD + 0.24, dur: 0.28, how: 'smooth', set: { w0: 0, w1: 0, w2: 0, w3: 0 } },
         { at: FOLD + 0.3, dur: 0.22, how: 'smooth', set: { lid: 0 }, cue: ['creak', { strength: 0.3, bulk: 0.3, minor: true }] },
         { at: TIE, dur: TIE_T, how: 'smooth', set: { tie: 1 } },
@@ -372,7 +502,7 @@ export default {
     // ---- Waking, replay and sound
     let woke = null, lastWoke = null;
     const aimF = kit.follow({ hold: 0.45, cut: 0.75, rate: 1.0 });
-    let prevT = -1, now = 0, replayRun = false;
+    let prevT = -1, now = 0, replayRun = false, feelCt = -1;
     const heard = [];
     const P = new THREE.Vector3();
     function say(name, o) {
@@ -409,10 +539,16 @@ export default {
       { name: 'ribbon', group: 'present', objects: [ribSkin], probe: () => [pv(bands[0].st[0], 0.02 * sNow), pv(bands[0].st[4], 0.02 * sNow), pv(bands[1].st[2], 0.02 * sNow)] },
       { name: 'cord', group: 'present', objects: [fleshSkin], probe: () => cordPts.map((p, i) => pv(p, cordR(i / (NCD - 1)))) },
       ...feelers.map((fe, f) => ({ name: `feeler ${f + 1}`, group: 'present', objects: [fleshSkin],
-        probe: () => [0, 2, 4, 6, 8, 10, 11].map((i) => pv(fe.pts[i], fe.shown ? fR(i / (FN - 1)) * fe.girth : 0)) })),
+        probe: () => [0, 3, 6, 9, 12, 14, 15].map((i) => pv(fe.pts[i], fe.shown ? fe.rl[i] : 0)) })),
       ...eyes.at(0).parts(root, 'eye 1').map((x) => ({ ...x, group: 'present' })),
       ...eyes.at(NBALL).parts(root, 'panel eye 1').map((x) => ({ ...x, group: 'present' })),
     ];
+
+    // the feelers as drawn, for tools/chains.mjs (pairs of them share a root and split from it as one flesh,
+    // a little further out than the solver lets them touch)
+    root.userData.chains = () => feelers.filter((fe) => fe.shown).map((fe, f) => ({
+      name: `feeler ${feelers.indexOf(fe) + 1}`, collar: [baseC.x, baseC.y, baseC.z, feelCollar.r + 0.06],
+      pts: fe.rod.points.map((p, c) => [p.x, p.y, p.z, fe.rod.frameAt(c / 14).r]) }));
 
     return {
       root,
@@ -636,12 +772,15 @@ export default {
         for (const n of kit.neighbours()) if (n.open) through.push(n);
         // a feeler's reach at time x: slapped out in 0.07 s, a small overshoot, held; let go in a jerk, then
         // whipped back in held steps
+        // (drawn back at an even pace, the long growths too, and in before the box flies home; the ones let go
+        // second are pulled in a little faster to catch up)
+        const wd = (u) => 0.35 * sm(u) + 0.65 * u;
         const reachAt = (fe, x) => {
           let e = 0;
           const tt = x - fe.at;
           if (tt > 0) e = tt < 0.07 ? 1.06 * M.ease.lunge(tt / 0.07) : tt < 0.25 ? 1 + 0.06 * (1 - sm((tt - 0.07) / 0.18)) : 1;
           const tr = x - fe.rel;
-          if (tr > 0) e = tr < 0.04 ? lerp(1, 0.82, M.ease.lunge(tr / 0.04)) : 0.82 * (1 - M.ease.step6(clamp01((tr - 0.04) / 0.26)));
+          if (tr > 0) e = tr < 0.04 ? lerp(1, 0.82, M.ease.lunge(tr / 0.04)) : 0.82 * (1 - wd(clamp01((tr - 0.04) / fe.wdT)));
           return e;
         };
         // the body behind the tip: thrown most of the way with it, then laid down along its curve over a
@@ -652,29 +791,35 @@ export default {
           return tt < 0.07 ? 0.86 * M.ease.lunge(tt / 0.07) : 0.86 + 0.14 * sm(clamp01((tt - 0.07) / 0.35));
         };
         const LEAD = 0.1;   // the tip leads: the root end's reach is this much behind it
+        baseC.set(0, -H - TH, 0).applyMatrix4(Mb);
+        feelCollar.r = 1.1 * H * sc + 0.06;
+        let nbud = 0;
+        // while the clock is held nothing is recomputed: solving again from the last solution would creep
+        const feelSame = presenting && ct === feelCt;
+        feelCt = presenting ? ct : -1;
         for (let f = 0; f < NF; f++) {
           const fe = feelers[f];
+          if (feelSame) { if (fe.shown) anyShown = true; continue; }
           let e = 0;
           if (!staticPose && !woke) e = reachAt(fe, ct) * live;
           fe.e = e;
           const show = e > 0.01;
           fe.girth = show ? Math.min(1, e * 3) : 0;
+          fe.chain.on = show;
           if (!show) {
             if (fe.shown) { for (const p of fe.pts) p.set(0, -H - TH, 0).applyMatrix4(Mb); fe.rod.set(fe.pts, { girth: () => 0 }); fe.hook.scale.setScalar(1e-4); fe.shown = false; fe.gripped = false; }
+            fe.chain.on = false;
             continue;
           }
           anyShown = true;
           if (!fe.shown || ct < fe.at + 0.02) aimFeeler(fe, sc);
-          const outer = fe.tg.side === 'face';
+          const outer = fe.tg.side === 'face', spread = outer && !fe.inside;   // spread: it grows over the boards
           // the root on the base's rim, on the side its target lies
           v1.subVectors(fe.T, P).applyQuaternion(qa.copy(Q).invert());
           const ang = Math.atan2(v1.z, v1.x);
           const B = fe.B, hold = sm(clamp01((ct - fe.at - 0.25) / 0.3)) * live;
           B[0].set(Math.cos(ang) * 0.8 * H, -H - TH, Math.sin(ang) * 0.8 * H).applyMatrix4(Mb);
-          // the grip drags a little across the surface as the crown breathes
-          fe.slide.copy(fe.side).multiplyScalar(0.05 * hold * wave(ct, fe.per * 0.6, fe.ph)).addScaledVector(fe.d, 0.03 * hold * wave(ct, fe.per * 0.45, fe.ph2));
           B[3].copy(fe.T);
-          if (!fe.inside) B[3].add(fe.slide);
           if (outer) {
             // out past the crown's edge, swung to one side, then over and down onto the face: a hook
             const Rc = CR * sc * 1.05;
@@ -684,6 +829,21 @@ export default {
             B[1].subVectors(B[0], P).normalize().multiplyScalar(0.45 * sc).add(B[0]); B[1].z -= 0.25 * sc;
             B[2].copy(fe.T); B[2].z = Math.max(fe.T.z, 0) + 0.45;
           }
+          // the way it has gone: the throw from the crown's base onto the boards (a curve), then the legs it has
+          // crept since, to where the tip is now; A is how much flesh is on the move behind the tip (a creep
+          // swells it, a stop lets the swelling down into a knot)
+          const tc = Math.min(ct, fe.rel), Wl = fe.W;
+          let nLeg = 0, A = 0;
+          gTip.copy(fe.T);
+          for (const L of Wl) {
+            if (tc <= L.at) break;
+            const u = Math.min(1, (tc - L.at) / L.dur);
+            gTip.set(L.x0 + (L.x - L.x0) * u, L.y0 + (L.y - L.y0) * u, L.z0 + (L.z - L.z0) * u);
+            nLeg++;
+            A = Math.max(A, Math.min(sm(clamp01((tc - L.at) / 0.25)), 1 - sm(clamp01((tc - L.at - L.dur) / 0.45))));
+          }
+          A *= live * (1 - sm(clamp01((ct - fe.rel) / 0.12)));
+          if (!spread && nLeg) { v3.subVectors(gTip, fe.T); B[2].add(v3); B[3].copy(gTip); nLeg = 0; }
           B[1].x += 0.1 * hold * wave(ct, fe.per, fe.ph); B[1].y += 0.1 * hold * wave(ct, fe.per * 1.3, fe.ph2);
           B[2].z += 0.06 * hold * wave(ct, fe.per * 0.7, fe.ph2);
           if (fe.inside) {
@@ -693,7 +853,20 @@ export default {
           // the tap: the sill's feeler lifts off and slaps down again
           let tap = 0;
           if (f === 3) tap = (ct < TAP + 0.15 ? sm(clamp01((ct - TAP) / 0.15)) : 1 - M.ease.strike(clamp01((ct - TAP - 0.15) / 0.05))) * live;
-          // how far along its curve each point lies: the tip leads, the thick end catches up
+
+          let np = 0;
+          for (let q = 0; q < NBZ; q++) {
+            const u = q / (NBZ - 1), k1 = 1 - u;
+            pathP[np++].set(0, 0, 0).addScaledVector(B[0], k1 * k1 * k1).addScaledVector(B[1], 3 * k1 * k1 * u)
+              .addScaledVector(B[2], 3 * k1 * u * u).addScaledVector(B[3], u * u * u);
+          }
+          for (let q = 0; q < nLeg - 1; q++) pathP[np++].set(Wl[q].x, Wl[q].y, Wl[q].z);
+          if (nLeg) pathP[np++].copy(gTip);
+          pathS[0] = 0;
+          for (let q = 1; q < np; q++) pathS[q] = pathS[q - 1] + pathP[q].distanceTo(pathP[q - 1]);
+          const Lbez = pathS[NBZ - 1], Ltot = pathS[np - 1];
+          // how far along it each point lies: the tip leads, the thick end catches up; all of them spread out
+          // along it as it grows, so the flesh moves out with the tip
           const eT = e, base = !staticPose && !woke ? live : 0;
           for (let i = FN - 1; i >= 0; i--) {
             const k = i / (FN - 1), ei = i === FN - 1 ? eT : bodyAt(fe, ct - LEAD * (1 - k)) * base;
@@ -701,22 +874,38 @@ export default {
             // curve through the points stays on the path (a long last link bows through the face)
             fe.us[i] = i === FN - 1 ? k * ei : Math.max(fe.us[i + 1] - 2 / (FN - 1), Math.min(k * ei, fe.us[i + 1] - 0.004 / (FN - 1)));
           }
-          // a snaking wave runs out along it while it reaches and lets go, and slowly while it holds
+          // thicker the longer it has hold; a swelling rides behind the tip while it creeps, the root giving
+          // up a little of its girth to it
+          const gBase = 0.85 + (spread ? 0.55 * sm(clamp01((ct - fe.at - 0.5) / 3.5)) * live : 0);
+          const sTip = Math.max(0, Math.min(1, fe.us[FN - 1])) * Ltot, sB = sTip - 0.14;
           const reachK = 1 - hold, snake = (0.16 * reachK + 0.04) * sc / 3;
           for (let i = 0; i < FN; i++) {
-            // never past the curve's end: beyond it the curve runs on into the face, and keepOut would take a
+            const k = i / (FN - 1), si = Math.max(0, Math.min(1, fe.us[i])) * Ltot;
+            fe.s[i] = si;
+            // never past the path's end: beyond it the curve runs on into the face, and keepOut would take a
             // point behind the face for one in the opening and throw it there
-            const u = Math.max(0, Math.min(1, fe.us[i])), k1 = 1 - u;
-            fe.goal[i].set(0, 0, 0)
-              .addScaledVector(B[0], k1 * k1 * k1).addScaledVector(B[1], 3 * k1 * k1 * u)
-              .addScaledVector(B[2], 3 * k1 * u * u).addScaledVector(B[3], u * u * u);
-            const w = Math.sin(Math.PI * Math.min(1, u * 1.15)) * Math.sin(Math.PI * 2 * (1.4 * u - ct / fe.per) + fe.ph * 6.28);
+            let q = 1;
+            while (q < np - 1 && pathS[q] < si) q++;
+            const span = pathS[q] - pathS[q - 1], f01 = span > 1e-9 ? clamp01((si - pathS[q - 1]) / span) : 0;
+            fe.goal[i].copy(pathP[q - 1]).lerp(pathP[q], f01);
+            const ub = Lbez > 1e-6 ? Math.min(1, si / Lbez) : 1;
+            const w = Math.sin(Math.PI * Math.min(1, ub * 1.15)) * Math.sin(Math.PI * 2 * (1.4 * ub - ct / fe.per) + fe.ph * 6.28);
             fe.goal[i].addScaledVector(fe.side, snake * w);
-            if (tap > 0) fe.goal[i].z += 0.14 * tap * Math.pow(i / (FN - 1), 2);
+            if (tap > 0) fe.goal[i].z += 0.14 * tap * Math.pow(k, 2);
+            // (the root stays as it came out: the feelers leave the box side by side)
+            fe.gm[i] = (0.85 + (gBase - 0.85) * sm(clamp01((k - 0.1) / 0.2))) * (1 + 0.65 * A * Math.exp(-(((si - sB) / 0.1) ** 2))) * (1 - 0.1 * A * (1 - k));
+            fe.rl[i] = fR(k) * fe.gm[i] * fe.girth;
+            fe.rk[i] = fe.rl[i] + 0.006;
+            // on the boards the flesh lies on them, only the tip held up off them by its hook
+            if (spread && i < FN - 1 && si > Lbez + 0.02) {
+              const close = sm(clamp01(1 - (sTip - si) / 0.22));
+              fe.goal[i].z = lerp(fe.rl[i] + 0.008, fe.T.z, close) + (tap > 0 ? 0.14 * tap * k * k : 0);
+            }
           }
           // whipped back in, an outer feeler coils up across the face, tighter towards the tip, a step at a
-          // time with the reach (about the face's normal, so no point moves nearer the face than it was)
-          const coil = outer && ct > fe.rel ? 3.6 * fe.sn * sm(clamp01((ct - fe.rel) / 0.2)) * live : 0;
+          // time with the reach (about the face's normal, so no point moves nearer the face than it was), and
+          // uncoiling again as the last of it goes in, so the loop never collapses at once
+          const coil = outer && ct > fe.rel ? 3.6 * fe.sn * sm(clamp01((ct - fe.rel) / 0.2)) * sm(clamp01((e - 0.04) / 0.3)) * live : 0;
           if (coil !== 0) {
             let turn = 0;
             v2.copy(fe.goal[0]);   // the previous point as it was before the coil
@@ -729,23 +918,88 @@ export default {
           }
           const fn = (tt, gg) => { for (let i = 0; i < FN; i++) { gg[i * 3] = fe.goal[i].x; gg[i * 3 + 1] = fe.goal[i].y; gg[i * 3 + 2] = fe.goal[i].z; } };
           const fx = !fe.shown ? fe.sp.rest(ct, fn) : fe.sp.advance(ct, fn);
+          fe.fx = fx;
           for (let i = 0; i < FN; i++) fe.pts[i].set(fx[i * 3], fx[i * 3 + 1], fx[i * 3 + 2]);
           fe.pts[0].copy(fe.goal[0]);
-          const grip = e >= 0.999 && ct < fe.rel && tap === 0;
-          if (grip) fe.pts[FN - 1].copy(fe.goal[FN - 1]);
-          kit.keepOutChain(fe.pts, fRad, FN, { from: 1, passes: 2, press: presenting && fe.tg.side === 'boards' ? 0.6 : 0, through: through.length ? through : null });
+          fe.grip = e >= 0.999 && ct < fe.rel && tap === 0;
+          if (fe.grip) fe.pts[FN - 1].copy(fe.goal[FN - 1]);
+          fe.tap = tap; fe.nLeg = nLeg; fe.np = np; fe.trail = Ltot - Lbez;
+          fe.uBez = Ltot > 1e-6 ? Lbez / Ltot : 1; fe.spreadK = spread ? live * (1 - sm(clamp01((ct - fe.rel) / 0.15))) : 0;
+          // the knots where it stopped and went on (not where the tip is), and a bud beside each; drawn back in
+          // with it as the tip passes them on its way home
+          if (spread) for (let q = 0; q < nLeg - 1 && nbud < NBUD - 1; q++) {
+            if (!Wl[q].last) continue;
+            const L = Wl[q], grow = sm(clamp01((tc - L.at - L.dur) / 0.5)), back = clamp01((sTip - pathS[NBZ + q] + 0.02) / 0.08);
+            const rK = (0.075 + 0.04 * M.hash(f * 13 + q, 88)) * grow * back * fe.girth * (0.85 + 0.15 * gBase);
+            if (rK < 1e-3) continue;
+            v1.set(L.x, L.y, 0.55 * rK + 0.006);
+            qe.setFromAxisAngle(ZA, 6.28 * M.hash(f * 13 + q, 89));
+            buds.setMatrixAt(nbud++, Mp.compose(v1, qe, u3.setScalar(rK)));
+            v2.set(L.x - Wl[q > 0 ? q - 1 : q].x0, L.y - Wl[q > 0 ? q - 1 : q].y0, 0).normalize();
+            const sd = q % 2 ? 1 : -1, rS = rK * (0.45 + 0.2 * M.hash(f * 13 + q, 90));
+            v1.set(L.x - v2.y * sd * (rK + rS * 0.7), L.y + v2.x * sd * (rK + rS * 0.7), 0.55 * rS + 0.006);
+            qe.setFromAxisAngle(ZA, 6.28 * M.hash(f * 13 + q, 91));
+            buds.setMatrixAt(nbud++, Mp.compose(v1, qe, u3.setScalar(rS)));
+          }
+          // and budding all along the way it has crept, either side of it, as the flesh thickens behind the tip
+          if (spread && np > NBZ) for (let q = 1; nbud < NBUD && Lbez + 0.2 * q < sTip - 0.16; q++) {
+            const sq = Lbez + 0.2 * q - 0.05 * M.hash(f * 17 + q, 92);
+            let m = NBZ;
+            while (m < np - 1 && pathS[m] < sq) m++;
+            const span = pathS[m] - pathS[m - 1], f01 = span > 1e-9 ? clamp01((sq - pathS[m - 1]) / span) : 0;
+            v1.copy(pathP[m - 1]).lerp(pathP[m], f01);
+            v2.subVectors(pathP[m], pathP[m - 1]); v2.z = 0; v2.normalize();
+            const grow = clamp01((sTip - 0.16 - sq) / 0.25), sd = q % 2 ? 1 : -1;
+            const rB = (0.03 + 0.03 * M.hash(f * 17 + q, 93)) * sm(grow) * fe.girth, off = 0.035 * gBase * (0.4 + 0.6 * M.hash(f * 17 + q, 94));
+            if (rB < 1e-3) continue;
+            v1.set(v1.x - v2.y * sd * off, v1.y + v2.x * sd * off, 0.55 * rB + 0.006);
+            qe.setFromAxisAngle(ZA, 6.28 * M.hash(f * 17 + q, 95));
+            buds.setMatrixAt(nbud++, Mp.compose(v1, qe, u3.setScalar(rB)));
+          }
+        }
+
+        // the feelers keep out of each other and the cord, bending round where they meet (makeChains); where
+        // they leave the base together is the base's
+        if (anyShown && !feelSame) feelSet.solve(ct, (ch, c, p) => { if (ch.fe && c > 0) kit.keepOut(p, ch.fe.rk[c], 0); });
+        for (let f = 0; f < NF; f++) {
+          const fe = feelers[f];
+          if (!fe.chain.on) continue;
+          if (feelSame) { if (fe.grip && fe.tg.side === 'boards') kit.touch(fe.pts[FN - 1], 0.25 + 0.1 * wave(ct, 0.7, fe.ph)); continue; }
+          if (fe.grip) fe.pts[FN - 1].copy(fe.goal[FN - 1]);
+          kit.keepOutChain(fe.pts, fe.rk, FN, { from: 1, passes: 2, press: presenting && fe.tg.side === 'boards' ? 0.6 : 0, through: through.length ? through : null });
+          const grip = fe.grip;
           // where a hook lands: the boards give under it, the room's things are knocked
           if (presenting && grip && !fe.gripped) {
             if (fe.tg.side === 'boards') kit.touch(fe.pts[FN - 1], 0.7);
             else if (fe.tg.side === 'room' && kit.interior) kit.interior.touch(fe.pts[FN - 1], 0.6, 0.1);
           } else if (presenting && grip && fe.tg.side === 'boards') kit.touch(fe.pts[FN - 1], 0.25 + 0.1 * wave(ct, 0.7, fe.ph));
           fe.gripped = grip;
+          const fx = fe.fx;
           for (let i = 1; i < FN; i++) {
             v1.set(fx[i * 3], fx[i * 3 + 1], fx[i * 3 + 2]);
             if (v1.distanceToSquared(fe.pts[i]) > 1e-12) { fe.sp.x[i * 3] = fe.pts[i].x; fe.sp.x[i * 3 + 1] = fe.pts[i].y; fe.sp.x[i * 3 + 2] = fe.pts[i].z; fe.sp.v[i * 3] = fe.sp.v[i * 3 + 1] = fe.sp.v[i * 3 + 2] = 0; }
           }
-          const gth = fe.girth;
-          fe.rod.set(fe.pts, { girth: () => gth });
+          const gm = fe.gm, gth = fe.girth;
+          fe.rod.set(fe.pts, { girth: (u) => { const x = u * (FN - 1), i0 = Math.min(FN - 2, Math.floor(x)); return gth * lerp(gm[i0], gm[i0 + 1], x - i0); } });
+          // growths bud out of the flesh from the root outwards while it holds on, on its upper side, and go
+          // back in as it lets go
+          if (fe.spreadK > 0) {
+            const front = sm(clamp01((ct - fe.at - 0.4) / 3.2)) * fe.uBez * 0.85;
+            for (let q = 0; q < 11 && nbud < NBUD; q++) {
+              const uq = 0.1 + 0.075 * q + 0.03 * M.hash(f * 19 + q, 96);
+              if (uq > front) break;
+              const fr = fe.rod.frameAt(uq), h = M.hash(f * 19 + q, 97);
+              const rB = (0.05 + 0.07 * h) * sm(clamp01((front - uq) / 0.12)) * fe.spreadK * gth;
+              if (rB < 1e-3) continue;
+              v2.crossVectors(fr.t, fr.x);
+              const an = (q % 2 ? 1 : -1) * (0.5 + 0.9 * M.hash(f * 19 + q, 98));
+              v1.copy(fr.x).multiplyScalar(Math.cos(an)).addScaledVector(v2, Math.sin(an));
+              if (v1.z < 0) v1.z = -v1.z;
+              v1.multiplyScalar(fr.r * 0.85).add(fr.p);
+              qe.setFromAxisAngle(ZA, 6.28 * M.hash(f * 19 + q, 99));
+              buds.setMatrixAt(nbud++, Mp.compose(v1, qe, u3.setScalar(rB)));
+            }
+          }
           // the hook on the tip, along the last link
           fe.hook.position.copy(fe.pts[FN - 1]);
           // along the last link, laid flat on what it grips as it nears it (claws splayed on the surface,
@@ -764,6 +1018,10 @@ export default {
           } else fe.hook.quaternion.setFromUnitVectors(YA, hy);
           fe.hook.scale.setScalar(Math.max(1e-4, gth * Math.min(1.6, 0.8 + 0.25 * sc)));
           fe.shown = true;
+        }
+        if (!feelSame) {
+          for (let j = nbud; j < NBUD; j++) buds.setMatrixAt(j, ZM);
+          buds.instanceMatrix.needsUpdate = true;
         }
         fleshRig.update(0);
 
