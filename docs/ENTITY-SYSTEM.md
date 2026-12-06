@@ -29,7 +29,7 @@ The rules it keeps:
 | `swim.js` | `wave(points, ...)`: a fish's travelling body wave; `along(points, curve, s, spacing)`: follow-the-leader on a path | a fish, an eel, a snake |
 | `stage.js` | `makeStage(kit)`: `view`, `route`, `fitScale`, `maxScale`, `safe`, `fitView` | leaving the room |
 | `decisions.js` | `decide(key)`, `chosen(key)` | every choice Robin may want back |
-| `chains.js` | `makeChains(opts)`: `add({ pts, radius, give, head })`, `solve(t, collide)`, `heads()`, `clearance()`, `reset()` | limbs that must bend round each other instead of passing through: stalks, tentacles, fingers |
+| `chains.js` | `makeChains(opts)`: `add({ pts, radius, give, head, from, firm, root })`, `solve(t, collide)`, `heads()`, `clearance()`, `reset()` | limbs that must bend round each other instead of passing through: stalks, tentacles, fingers |
 | `strands.js` | `makeStrands(kit, material, { count, rows, radial })`: many thin tubes posed in the vertex shader from a float texture of points; `begin`, `set(c, points, radii)`, `done` once a frame | a crowd of fronds, hairs, roots or threads too many for a bone each |
 
 ### Rig
@@ -48,6 +48,10 @@ vertex rewrite and no `prevPos` attribute. `toward(T, u, out)` turns each bone's
 direction, which is how a pale underside (`under`) stays facing where the caller wants. `rod.frameAt(u)`
 gives the point, tangent, side and radius for hanging suckers or eyes. `girth(u)` scales the rod's thickness all round; `across(u)` scales its
 local x alone, the side `toward` turns it to, which flattens it into a fish's flank or an eel's ribbon.
+
+`rod(n, { jointed: true })` stands bone k straight from point k to point k + 1, with no curve: the n + 1
+points are the joints of a skeleton. Day 7's fingers are jointed rods, so a knuckle bends at the knuckle
+and nowhere else.
 
 The rig winds its triangles outwards, front faces out, with outward normals. `kit.tube` wound them inwards,
 so a day that was approved on `kit.tube` and should keep that look reverses its index after `build` (day 1
@@ -103,7 +107,8 @@ const script = makeBeats({
 
 A channel moves from wherever it is to the new value along `motion.ease[how]`, then holds. Two beats on
 one channel may not overlap: that is an error at build. `script.cues(tPrev, t, emit)` fires each cue on
-the frame its beat starts, so sound cannot drift from motion. `script.holds` feeds `motion.freeze` when the
+the frame its beat starts, or `cueAt` seconds later where the movement lands after the beat's start (a
+`snap`'s first held step, a fingertip arriving after its knuckle), so sound cannot drift from motion. `script.holds` feeds `motion.freeze` when the
 creature's clock stops dead.
 
 ### Springs and solvers
@@ -219,7 +224,45 @@ set.add({ pts: stemPts, radius: stemR, give: () => 0 });          // give 0: an 
 - **Cost.** `iterations` is per sixtieth of a second, scaled up for a longer frame (up to 3x), and up to three
   times as many again while a contact is still deeper than half the margin; segment pairs are rejected by
   bounding spheres first. Day 3's eleven stalks and stem: 2.2 ms a frame at desktop speed, 9.3 ms at 4x
-  throttle, against 1.2 and 4.3 without.
+  throttle, against 1.2 and 4.3 without. Day 7's five fingers and their grown fingers (two passes, 20
+  chains in the second): 0.12 ms at desktop speed, 0.47 ms at 4x.
+- **From.** `add({ from })`: the segments before `from` never collide. A chain rooted on another (a finger
+  grown out of a fingertip) starts inside its parent and its siblings by construction.
+
+#### Pinned against the calendar
+
+Solids win over chains: `collide` runs after the contacts, so a chain pressed onto the face by one that will
+not give is pushed into the face, put back by `collide`, and ends inside the other: on day 7, a finger tapping
+down on a finger grown out along the face. Three options together let the pinned one get out from under:
+
+- `makeChains({ slide: true })`: a point `collide` moved remembers the way the solid pushed it for the rest of
+  that solve, and a push into that solid is turned along it. Where nearly all of it was into the wall (a pinch
+  head-on) the point rolls out sideways, square to the wall's push and to the other segment, on the side it is
+  already on (position-based contact with friction-free sliding: Müller et al., "Position Based Dynamics",
+  2007, section 3.5; Macklin et al., "Unified Particle Physics", 2014, section 6).
+- `firm(c)` on a chain that will not give (0 to 1, how hard it presses at c): a chain it pins head-on against
+  the wall takes that share of the push and rides up over it.
+- `root` on a chain grown from another's tip: its root never pinches it, and after the contacts it moves with
+  wherever the solver put its root's tip, all of it alike.
+
+Off by default, so a day that does not ask for them solves as before (day 3 measured the same).
+
+#### Worked example: day 7's hand
+
+```js
+const chMain = makeChains({ margin: 0.004, iterations: 8, tip: 0.5, collar, ramp: 0.03, carry: 0.08 });
+const chAll = makeChains({ margin: 0.004, iterations: 8, tip: 0.6, collar, ramp: 0.03, carry: 0.08, slide: true });
+// pass one: the five fingers keep out of each other; the palm is the collar
+f.ch = chMain.add({ pts: f.cp, radius: (c) => fRad(f, c), give: (c) => c / (m - 1), curved: false, head });
+// pass two: the fingers are fixed and press as hard as they are far out; the grown fingers bend round them
+f.ob = chAll.add({ pts: f.cp, radius: (c) => fRad(f, c), give: () => 0, curved: false, firm: (c) => Math.min(1, c / (m - 1)), head });
+g.ch = chAll.add({ pts: g.J, radius: (c) => gRad(g, c), give, curved: false, from: 1, root: g.parent.ob, head });
+```
+
+The grown fingers' own pose helps: on the face, a finger grows out along it, never down into it, so a pad
+pressed flat to the board does not start its grown fingers inside the board and its own head. Measured with
+`tools/chains.mjs 7` at 1/20, 1/30, 1/60 and 1/120 s: least clearance 3.99, 3.83, 3.53 and 3.10 mm against
+a margin of 4, no frame with one finger inside another.
 
 To measure it, the horror exposes `root.userData.chains()`: each chain as drawn (`pts: [[x, y, z, r], ...]`, an
 optional `head: [x, y, z, r]` and `collar: [cx, cy, cz, c2x, c2y, c2z, r]`). `node tools/chains.mjs N` steps the
@@ -304,6 +347,12 @@ if (!FROZEN) look.get(`e${i}`, mt, lookAt);
 
 Measure both sides: `MOTION_QUERY=decide=D11:alt` for the motion run, `?decide=D11:alt` in the browser.
 
+Day 7 has two. D9: the motion checks measure the five fingers, the forearm and the carpus, and leave the grown
+fingers to `tools/chains.mjs` (`root.userData.exempt`). D14: the five fingers are one organ for overlap,
+crossing and kissing (group `fingers`, as day 3's petals are `petals`), because a hand's fingers lie over each
+other on screen whenever it curls or turns side-on; each finger gives the palm's frame (`frame()`, see
+MOTION.md), so its lag and variety are its own bending and not the palm's turn.
+
 ## Worked example: day 1's tentacles on a rod
 
 Day 1 was the quality bar and kept its pose code verbatim. Only the skin changed, from `kit.tube` (a CPU
@@ -363,6 +412,8 @@ Data first, screenshots for the look only:
   `--url http://127.0.0.1:PORT/` for `clip.mjs`. `MOTION_QUERY=decide=D11:alt` adds URL parameters.
 - Frame cost: time `pose(i)` plus `updateMatrixWorld` in the motion lab (`window.__lab.pose`, `.root`), at
   desktop speed and at 4x CPU throttle.
+- A part riding a turning root gives `frame()`; the lab records `rootFrames` and the analyser judges the part
+  in that frame (MOTION.md, "Parts that ride a turning root").
 - `node tools/chains.mjs N [--dt s]`: no limb inside another ("Chains against each other"). Run it at 1/20, 1/30,
   1/60 and 1/120 s; a solver that holds at one step can fail at another.
 - Desktop and `?portrait`, WebGPU and `?webgl`, no console errors.

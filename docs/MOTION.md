@@ -310,6 +310,14 @@ How some of these are measured, since the numbers depend on it:
   tip). Either passes. The same is done a second at a time (60-frame windows, 30 apart, normalised, -8 to
   8 frames) over the seconds where both points move, and a limb also passes when half of those seconds
   show 2 frames or more. A lag of 0 or 1 frame is the limb moving rigidly, all at once, and fails.
+- **Parts that ride a turning root (S12, V1, V2, V3).** A part can give its root's frame each frame
+  (`frame()` on the part, a quaternion whose +z is the limb's back, the side it curls away from). The sweep
+  records it as `rootFrames`, and the analyser then judges the part on its own movement: each probe relative
+  to the root, turned into that frame. Without it, five fingers riding a turning palm read as five limbs doing
+  the same thing at once with no lag down them, which is the palm moving, not the fingers. In that frame the
+  lag (S12) uses 3D velocities scaled to pixels at the root's distance, a sweep towards the back and one away
+  from it are two kinds of action (`sweep`, `sweepback`), and V3 correlates the root-relative tip velocities.
+  Parts that give no frame are scored as before. Day 7's fingers give the palm's frame (decision D14).
 - **Growth (G1).** Only for a horror with a part named or grouped `mass`. The rate is taken over 5
   frames against the mean rate of the whole growth: a surge is 4+ frames over 1.5 times the mean, a
   stall 6+ frames under 0.35 times it, counted only between the first and last surge. An eased ramp
@@ -339,9 +347,9 @@ calendar on that door.
   a frame sheet. `tools/motion/out/dayNN/index.html` shows every iteration side by side. `out/` stays on
   this machine.
 - `node tools/motion/analyse.mjs data.json` scores a saved sweep again (after changing a standard).
-- A horror shows its parts to the lab with `root.userData.parts`: `[{ name, group, objects, probe() }]`,
-  where `probe()` returns `[x, y, z, radius]` points in horror units for that frame and `group` is
-  optional.
+- A horror shows its parts to the lab with `root.userData.parts`: `[{ name, group, objects, probe(), frame() }]`,
+  where `probe()` returns `[x, y, z, radius]` points in horror units for that frame, and `group` and
+  `frame()` (the root's frame, `[x, y, z, w]`, above) are optional.
 
 ## Rules for a horror
 

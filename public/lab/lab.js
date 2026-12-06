@@ -73,6 +73,10 @@ const toPx = (x, y, z, v) => { v.set(x, y, z).project(sceneCam); return [v.x * S
 /* ---- Sweep: every frame once, every part's probes; what the strip and tools/motion/ read ---- */
 function sweep() {
   const probes = parts.map(() => []), cues = [], touches = [], interior = [], meta = [];
+  // a part riding on something that turns (a finger on its palm) may give its root's frame, a quaternion [x, y, z, w]
+  // in the probes' space whose +z is the limb's back (the side it curls away from); the lag (S12) and variety (V2,
+  // V3) checks then judge its own movement in that frame, not the turning it rides
+  const frames = parts.map((p) => (p.frame ? [] : null));
   rec.on = true;
   for (let i = 0; i < N; i++) {
     rec.touches = []; rec.cues = []; rec.interior = 0;
@@ -80,11 +84,13 @@ function sweep() {
     h.root.updateMatrixWorld(true);
     meta.push([+m.t.toFixed(5), m.phase, +m.settle.toFixed(4)]);
     parts.forEach((p, k) => probes[k].push(p.probe().map((q) => q.map((x) => +x.toFixed(5)))));
+    parts.forEach((p, k) => frames[k] && frames[k].push(p.frame().map((x) => +x.toFixed(6))));
     cues.push(rec.cues); touches.push(rec.touches.map((q) => q.map((x) => +x.toFixed(4)))); interior.push(rec.interior);
   }
   rec.on = false;
   return { day, name: D.name, fps: FPS, frames: N, presentFor: D.presentFor, settle: SETTLE, cavity: D.cavity, camera: D.camera,
-    parts: parts.map((p) => p.name), groups: parts.map((p) => p.group || p.name), meta, probes, cues, touches, interior };
+    parts: parts.map((p) => p.name), groups: parts.map((p) => p.group || p.name), meta, probes, cues, touches, interior,
+    ...(frames.some(Boolean) ? { rootFrames: frames } : {}) };
 }
 const data = sweep();
 // per part per frame: the furthest any of its probes moved, in pixels at the scene's framing

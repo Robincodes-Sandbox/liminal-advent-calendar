@@ -29,8 +29,18 @@
  *   const a = ch.add({ pts, radius: (c) => r[c], give: (c) => c / (pts.length - 1) });
  *   const s = ch.add({ pts: stemPts, radius: stemR, give: () => 0 });   // give 0: an obstacle only
  *   ...each frame, after posing pts:  a.on = visible;  ch.solve(t, (chain, c, p) => kit.keepOut(p, ...));
+ *
+ * Pinned against a solid (`slide`, off by default): solids win over chains, so a chain pressed onto a wall
+ * by one that will not give (a finger tapping down on a finger grown across the face) is pushed into the
+ * wall, put back by `collide`, and ends inside the other. With `slide` on, a point that `collide` moved
+ * remembers which way the solid pushed it, for the rest of that solve, and a push into that solid is turned
+ * along it instead: the part of the push into the wall is dropped, and where nearly all of it was (a pinch
+ * head-on) the point rolls out sideways, square to both the wall's push and the other segment, on the side
+ * it is already on. The pinned chain squeezes out from under and curves round the other, as a cord under a
+ * fingertip does (position-based contact with friction-free sliding: Müller et al., "Position Based
+ * Dynamics", 2007, section 3.5; Macklin et al., "Unified Particle Physics", 2014, section 6).
  */
-export function makeChains({ margin = 0.003, iterations = 4, tip = 0.35, collar = null, ramp = 0.03, gap = 0.25, band = 0.02, carry = 0.08, maxBow = 0.03 } = {}) {
+export function makeChains({ margin = 0.003, iterations = 4, tip = 0.35, collar = null, ramp = 0.03, gap = 0.25, band = 0.02, carry = 0.08, maxBow = 0.03, slide = false } = {}) {
   const chains = [];
   const mem = new Map();          // pair -> Float32Array: per segment pair the side (nx, ny, nz) and a flag
   let clock = -Infinity, lastStep = 1 / 60;
@@ -40,12 +50,17 @@ export function makeChains({ margin = 0.003, iterations = 4, tip = 0.35, collar 
    *  `ahead()` beyond the last point along the line from the point `back` before it. It is placed from the
    *  points, so it keeps out of the others with the chain and is never moved on its own; `chain.hp` is where
    *  it ended up, for the caller to hang its mesh on. `curved` (default): the chain is drawn as a Catmull-Rom
- *  curve through its points (rig.rod), which bows out of each chord, so the bow is kept clear as well. */
-  function add({ pts, radius, give = (c) => c / Math.max(1, pts.length - 1), tip: tp = tip, head = null, curved = true } = {}) {
+ *  curve through its points (rig.rod), which bows out of each chord, so the bow is kept clear as well.
+ *  `from`: the segments before it never collide (a chain rooted on another, a finger grown from a fingertip,
+ *  leaves its root inside its parent and its siblings by construction; tools/chains.mjs reads the same).
+ *  With `slide` on: `firm(c)` (0 to 1) is how hard a chain that will not give presses at c, so a chain it pins
+ *  head-on against a solid takes that share of the push and rides up over it; `root`, the chain this one grows
+ *  from: it is never pinched by its root, and goes where the solver has moved its root's tip, all of it alike. */
+  function add({ pts, radius, give = (c) => c / Math.max(1, pts.length - 1), tip: tp = tip, head = null, curved = true, from = 0, firm = null, root = null } = {}) {
     const m = pts.length, hp = head ? pts[m - 1].clone() : null, P = head ? [...pts, hp] : pts, n = P.length;
-    const ch = { pts: P, m, radius, give, tip: tp, head, hp, on: true, n, r: new Float64Array(n), g: new Float64Array(n),
+    const ch = { pts: P, m, radius, give, tip: tp, head, hp, on: true, n, from, r: new Float64Array(n), g: new Float64Array(n),
       curved, sag: new Float64Array(n), pose: new Float64Array(3 * m), off: new Float64Array(3 * m), off0: new Float64Array(3 * m),
-      box: new Float64Array(6), seg: new Float64Array(4 * n), id: chains.length };
+      box: new Float64Array(6), seg: new Float64Array(4 * n), id: chains.length, wall: slide ? new Float64Array(3 * n) : null, firm, root, fol: { x: 0, y: 0, z: 0 } };
     chains.push(ch);
     return ch;
   }
@@ -102,6 +117,37 @@ export function makeChains({ margin = 0.003, iterations = 4, tip = 0.35, collar 
     const x = Math.min(ch.m - 2, Math.floor(at)), f = at - x;
     amt /= Math.max(0.25, (1 - f) * swell(ch, at, x) + f * swell(ch, at, x + 1));
     for (let q = 1; q < ch.m; q++) { const w = swell(ch, at, q) * amt; if (w === 0) continue; const p = ch.pts[q]; p.x += nx * w; p.y += ny * w; p.z += nz * w; }
+  }
+
+  // (slide: the way a solid pushed segment x of ch at s, from its two ends, the more pushed end's; or null)
+  const W = { x: 0, y: 0, z: 0 };
+  function wallAt(ch, x, s) {
+    if (!ch.wall) return null;
+    const w = ch.wall, o0 = 3 * Math.min(x, ch.m - 1), o1 = 3 * Math.min(x + 1, ch.m - 1);
+    const k0 = (1 - s) * Math.hypot(w[o0], w[o0 + 1], w[o0 + 2]), k1 = s * Math.hypot(w[o1], w[o1 + 1], w[o1 + 2]);
+    if (k0 <= 0 && k1 <= 0) return null;
+    const o = k1 > k0 ? o1 : o0, l = Math.hypot(w[o], w[o + 1], w[o + 2]);
+    W.x = w[o] / l; W.y = w[o + 1] / l; W.z = w[o + 2] / l;
+    return W;
+  }
+  // (a push d on a point held by the wall w: into the wall, it runs along it; nearly all into it, it rolls
+  // out square to the wall and to the other segment u, on the side `away` (self less other) points)
+  const D = { x: 0, y: 0, z: 0 };
+  function along(dx, dy, dz, w, ux, uy, uz, ax, ay, az) {
+    D.x = dx; D.y = dy; D.z = dz;
+    const into = dx * w.x + dy * w.y + dz * w.z;
+    if (into >= 0) return D;
+    D.x -= into * w.x; D.y -= into * w.y; D.z -= into * w.z;
+    let l = Math.hypot(D.x, D.y, D.z);
+    if (l < 0.3) {
+      let sx = w.y * uz - w.z * uy, sy = w.z * ux - w.x * uz, sz = w.x * uy - w.y * ux;
+      const sl = Math.hypot(sx, sy, sz);
+      if (sl < 1e-9) return D;
+      const sg = sx * ax + sy * ay + sz * az < 0 ? -1 : 1;
+      D.x = sg * sx; D.y = sg * sy; D.z = sg * sz; l = sl;
+    }
+    D.x /= l; D.y /= l; D.z /= l;
+    return D;
   }
 
   // a head is a sphere at its point, not a taper from the tip: its segment is the head point alone, at the
@@ -207,7 +253,8 @@ export function makeChains({ margin = 0.003, iterations = 4, tip = 0.35, collar 
     }
     if (held) {
       for (const ch of on) {
-        for (let c = 0, o = 0; c < ch.m; c++, o += 3) { const p = ch.pts[c]; p.x += ch.off[o]; p.y += ch.off[o + 1]; p.z += ch.off[o + 2]; }
+        const f = ch.fol;
+        for (let c = 0, o = 0; c < ch.m; c++, o += 3) { const p = ch.pts[c]; p.x += ch.off[o] + f.x; p.y += ch.off[o + 1] + f.y; p.z += ch.off[o + 2] + f.z; }
         placeHead(ch);
       }
       return;
@@ -221,6 +268,7 @@ export function makeChains({ margin = 0.003, iterations = 4, tip = 0.35, collar 
       if (keep > 0) { p.x += ch.off[o] * keep; p.y += ch.off[o + 1] * keep; p.z += ch.off[o + 2] * keep; }
     }
     for (const ch of on) bows(ch);
+    for (const ch of on) { if (ch.wall) ch.wall.fill(0); ch.fol.x = ch.fol.y = ch.fol.z = 0; }
     for (const ch of on) {
       for (let c = 0; c < ch.m; c++) { ch.r[c] = ch.radius(c); ch.g[c] = ch.give(c); }
       if (ch.head) { ch.r[ch.m] = ch.head.radius(); ch.g[ch.m] = ch.g[ch.m - 1]; }
@@ -238,7 +286,7 @@ export function makeChains({ margin = 0.003, iterations = 4, tip = 0.35, collar 
         if (a.id > b.id) { const x = a; a = b; b = x; }
         if (!overlap(a, b, margin + band)) { if (last) mem.delete(key(a, b)); continue; }
         const m = sides(a, b);
-        for (let x = 0; x < a.n - 1; x++) for (let y = 0; y < b.n - 1; y++) {
+        for (let x = a.from; x < a.n - 1; x++) for (let y = b.from; y < b.n - 1; y++) {
           const A0 = from(a, x), A1 = a.pts[x + 1], B0 = from(b, y), B1 = b.pts[y + 1];
           // (a quick test on the two segments' bounding spheres before the exact one)
           const qa = 4 * x, qb = 4 * y, mx = a.seg[qa] - b.seg[qb], my = a.seg[qa + 1] - b.seg[qb + 1], mz = a.seg[qa + 2] - b.seg[qb + 2];
@@ -279,17 +327,51 @@ export function makeChains({ margin = 0.003, iterations = 4, tip = 0.35, collar 
           const C = (rr - sep) * w;
           if (C > deep) deep = C;
           // (the swell moves the contact point by exactly its amount, so splitting C by give closes the gap)
+          if (slide) {
+            const ux = B1.x - B0.x, uy = B1.y - B0.y, uz = B1.z - B0.z, vx = A1.x - A0.x, vy = A1.y - A0.y, vz = A1.z - A0.z;
+            const ax = pa.x - pb.x, ay = pa.y - pb.y, az = pa.z - pb.z;
+            // (pinched head-on against the wall by a `firm` chain, not its own `root`: that chain rides up on it
+            // by its share, as a finger landing on a cord lying on the table does)
+            let fa = ga, fb = gb;
+            const wa = ga > 0 ? wallAt(a, x, s) : null, wax = wa && wa.x, way = wa && wa.y, waz = wa && wa.z;
+            if (wa && b.firm && a.root !== b && nx * wax + ny * way + nz * waz < -0.5) { fb = Math.max(gb, b.firm(y + tt)); fa = 0.25 * ga; }
+            const wb = gb > 0 ? wallAt(b, y, tt) : null;
+            if (wb && a.firm && b.root !== a && -(nx * wb.x + ny * wb.y + nz * wb.z) < -0.5) { fa = Math.max(ga, a.firm(x + s)); fb = 0.25 * gb; }
+            const fs = fa + fb;
+            if (wb) { const d = along(-nx, -ny, -nz, wb, vx, vy, vz, -ax, -ay, -az); bend(b, y + tt, d.x, d.y, d.z, C * fb / fs); }
+            else if (fb > 0) bend(b, y + tt, -nx, -ny, -nz, C * fb / fs);
+            if (wa) { W.x = wax; W.y = way; W.z = waz; const d = along(nx, ny, nz, W, ux, uy, uz, ax, ay, az); bend(a, x + s, d.x, d.y, d.z, C * fa / fs); }
+            else if (fa > 0) bend(a, x + s, nx, ny, nz, C * fa / fs);
+            continue;
+          }
           if (ga > 0) bend(a, x + s, nx, ny, nz, C * ga / gs);
           if (gb > 0) bend(b, y + tt, -nx, -ny, -nz, C * gb / gs);
         }
       }
-      if (collide) for (const ch of on) if (ch.g[ch.m - 1] > 0) for (let c = 1; c < ch.m; c++) collide(ch, c, ch.pts[c]);
+      // (a chain rooted on another's tip goes where the solver has moved that tip, all of it alike)
+      for (const ch of on) {
+        const R = ch.root;
+        if (!R || !R.on) continue;
+        const k = R.m - 1, o = 3 * k, q = R.pts[k];
+        const dx = q.x - R.pose[o] - ch.fol.x, dy = q.y - R.pose[o + 1] - ch.fol.y, dz = q.z - R.pose[o + 2] - ch.fol.z;
+        if (dx === 0 && dy === 0 && dz === 0) continue;
+        for (let c = 0; c < ch.m; c++) { const p = ch.pts[c]; p.x += dx; p.y += dy; p.z += dz; }
+        ch.fol.x += dx; ch.fol.y += dy; ch.fol.z += dz;
+      }
+      if (collide) for (const ch of on) if (ch.g[ch.m - 1] > 0) for (let c = 1; c < ch.m; c++) {
+        const p = ch.pts[c];
+        if (!ch.wall) { collide(ch, c, p); continue; }
+        const x0 = p.x, y0 = p.y, z0 = p.z;
+        collide(ch, c, p);
+        const dx = p.x - x0, dy = p.y - y0, dz = p.z - z0;
+        if (dx * dx + dy * dy + dz * dz > 1e-14) { const o = 3 * c; ch.wall[o] = dx; ch.wall[o + 1] = dy; ch.wall[o + 2] = dz; }
+      }
       if (last) break;
       calm = deep === 0 || (it + 1 >= its && deep <= margin / 2);
     }
     for (const ch of on) {
       placeHead(ch);
-      for (let c = 0, o = 0; c < ch.m; c++, o += 3) { const p = ch.pts[c]; ch.off[o] = p.x - ch.pose[o]; ch.off[o + 1] = p.y - ch.pose[o + 1]; ch.off[o + 2] = p.z - ch.pose[o + 2]; }
+      for (let c = 0, o = 0; c < ch.m; c++, o += 3) { const p = ch.pts[c]; ch.off[o] = p.x - ch.pose[o] - ch.fol.x; ch.off[o + 1] = p.y - ch.pose[o + 1] - ch.fol.y; ch.off[o + 2] = p.z - ch.pose[o + 2] - ch.fol.z; }
     }
   }
   /** The least clearance between any two chains that are on (axis distance less both radii, outside the
@@ -304,7 +386,7 @@ export function makeChains({ margin = 0.003, iterations = 4, tip = 0.35, collar 
     }
     for (let i = 0; i < on.length; i++) for (let j = i + 1; j < on.length; j++) {
       const a = on[i], b = on[j];
-      for (let x = 0; x < a.n - 1; x++) for (let y = 0; y < b.n - 1; y++) {
+      for (let x = a.from; x < a.n - 1; x++) for (let y = b.from; y < b.n - 1; y++) {
         const A0 = from(a, x), A1 = a.pts[x + 1], B0 = from(b, y), B1 = b.pts[y + 1];
         segSeg(A0, A1, B0, B1);
         // (a contact that is the body's: the parts of the two segments outside the collar instead, by the same rule)

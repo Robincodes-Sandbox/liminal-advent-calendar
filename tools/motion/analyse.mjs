@@ -191,20 +191,40 @@ export function analyse(data) {
   const limbRows = probeRows.filter((r) => r.limb);
   const rhoOnsets = spearman(limbRows.map((r) => r.r), limbRows.map((r) => r.onsets));
   const rhoRough = spearman(limbRows.map((r) => r.r), limbRows.map((r) => r.rough));
+  // a probe relative to the part's root, in the root's own frame where the part gives one (data.rootFrames: a finger
+  // on its palm), so the palm turning is not read as every finger doing the same thing
+  const relRoot = (p, i, j) => {
+    const f = data.probes[p.k][i], q = data.rootFrames && data.rootFrames[p.k] && data.rootFrames[p.k][i];
+    const v = [f[j][0] - f[0][0], f[j][1] - f[0][1], f[j][2] - f[0][2]];
+    if (!q) return v;
+    // rotate by the conjugate of q: v' = v + 2w(u x v) + 2u x (u x v), u = -q.xyz
+    const ux = -q[0], uy = -q[1], uz = -q[2], w = q[3];
+    const cx = uy * v[2] - uz * v[1], cy = uz * v[0] - ux * v[2], cz = ux * v[1] - uy * v[0];
+    return [v[0] + 2 * (w * cx + uy * cz - uz * cy), v[1] + 2 * (w * cy + uz * cx - ux * cz), v[2] + 2 * (w * cz + ux * cy - uy * cx)];
+  };
   // lag: the thick end follows the tip (speed envelopes, cross-correlated)
   // the velocity of a thick point (the third from the root) against the tip's, both smoothed over 9 frames,
   // cross-correlated as vectors: the shift that lines them up best is how late the thick end is
+  // a part that gives its root's frame (a finger on its palm) is judged on its own bending: each probe's velocity
+  // relative to its root, turned into the root's frame and scaled to pixels at the root's distance, so the palm
+  // turning (which every finger rides rigidly) is not read as the finger having no follow-through
   const lags = parts.filter((p) => p.probes > 3).map((p) => {
+    const rf = data.rootFrames && data.rootFrames[p.k];
     const vel = (j) => present.map((i) => {
-      let x = 0, y = 0, n = 0;
-      for (let k = Math.max(1, i - 4); k <= Math.min(N - 1, i + 4); k++) { x += scr[p.k][k][j][0] - scr[p.k][k - 1][j][0]; y += scr[p.k][k][j][1] - scr[p.k][k - 1][j][1]; n++; }
-      return [x / n, y / n];
+      let x = 0, y = 0, z = 0, n = 0;
+      for (let k = Math.max(1, i - 4); k <= Math.min(N - 1, i + 4); k++) {
+        if (rf) { const a = relRoot(p, k, j), b = relRoot(p, k - 1, j), s = scr[p.k][k][0][3]; x += (a[0] - b[0]) * s; y += (a[1] - b[1]) * s; z += (a[2] - b[2]) * s; }
+        else { x += scr[p.k][k][j][0] - scr[p.k][k - 1][j][0]; y += scr[p.k][k][j][1] - scr[p.k][k - 1][j][1]; }
+        n++;
+      }
+      return [x / n, y / n, z / n];
     });
+    const dot3 = (u, v) => u[0] * v[0] + u[1] * v[1] + u[2] * v[2];
     const tip = vel(p.probes - 1), thick = vel(Math.min(2, p.probes - 1));
     let best = 0, bestC = -Infinity;
     for (let L = -12; L <= 12; L++) {
       let c = 0;
-      for (let i = 0; i < tip.length; i++) { const k = i + L; if (k >= 0 && k < thick.length) c += tip[i][0] * thick[k][0] + tip[i][1] * thick[k][1]; }
+      for (let i = 0; i < tip.length; i++) { const k = i + L; if (k >= 0 && k < thick.length) c += dot3(tip[i], thick[k]); }
       if (c > bestC) { bestC = c; best = L; }
     }
     // the same, a second at a time: a limb passes when most of its moving seconds show a travelling lag,
@@ -212,12 +232,12 @@ export function analyse(data) {
     let win = 0, trav = 0;
     for (let a = 0; a + 60 <= tip.length; a += 30) {
       let e1 = 0, e2 = 0;
-      for (let i = a; i < a + 60; i++) { e1 += tip[i][0] ** 2 + tip[i][1] ** 2; e2 += thick[i][0] ** 2 + thick[i][1] ** 2; }
+      for (let i = a; i < a + 60; i++) { e1 += dot3(tip[i], tip[i]); e2 += dot3(thick[i], thick[i]); }
       if (e1 / 60 < 0.04 || e2 / 60 < 0.01) continue;
       let wb = 0, wc = -Infinity;
       for (let L = -8; L <= 8; L++) {
         let c = 0, n1 = 0, n2 = 0;
-        for (let i = a; i < a + 60; i++) { const k = i + L; if (k < 0 || k >= thick.length) continue; c += tip[i][0] * thick[k][0] + tip[i][1] * thick[k][1]; n1 += tip[i][0] ** 2 + tip[i][1] ** 2; n2 += thick[k][0] ** 2 + thick[k][1] ** 2; }
+        for (let i = a; i < a + 60; i++) { const k = i + L; if (k < 0 || k >= thick.length) continue; c += dot3(tip[i], thick[k]); n1 += dot3(tip[i], tip[i]); n2 += dot3(thick[k], thick[k]); }
         c /= Math.sqrt(n1 * n2) || 1;
         if (c > wc) { wc = c; wb = L; }
       }
@@ -361,19 +381,24 @@ export function analyse(data) {
     if (i - W < P0 || i >= P1 || p.hidden[i] || p.hidden[i - W]) return null;
     const A = shape(p, i - W), B = shape(p, i);
     const dc = (B.c - A.c) / B.arc, dk = B.k - A.k;
-    const dx = [B.tip[0] - A.tip[0] - (B.root[0] - A.root[0]), B.tip[1] - A.tip[1] - (B.root[1] - A.root[1]), B.tip[2] - A.tip[2] - (B.root[2] - A.root[2])];
-    const ch = [B.tip[0] - B.root[0], B.tip[1] - B.root[1], B.tip[2] - B.root[2]], cl = Math.hypot(...ch) || 1;
+    const ra = relRoot(p, i - W, p.probes - 1), ch = relRoot(p, i, p.probes - 1), cl = Math.hypot(...ch) || 1;
+    const dx = [ch[0] - ra[0], ch[1] - ra[1], ch[2] - ra[2]];
     const along = (dx[0] * ch[0] + dx[1] * ch[1] + dx[2] * ch[2]) / cl, across = Math.sqrt(Math.max(0, dx[0] ** 2 + dx[1] ** 2 + dx[2] ** 2 - along * along)) / B.arc;
     // flap: the tip's sideways velocity reverses 3+ times over 30 frames
     let rev = 0, prev = 0;
     for (let k = Math.max(P0 + 1, i - 30); k <= i; k++) {
-      const s0 = shape(p, k - 1), s1 = shape(p, k);
-      const v = (s1.tip[0] - s0.tip[0]) * -ch[1] / cl + (s1.tip[1] - s0.tip[1]) * ch[0] / cl;
+      let d0, d1;
+      if (data.rootFrames && data.rootFrames[p.k]) { const r1 = relRoot(p, k, p.probes - 1), r0 = relRoot(p, k - 1, p.probes - 1); d0 = r1[0] - r0[0]; d1 = r1[1] - r0[1]; }
+      else { const s0 = shape(p, k - 1), s1 = shape(p, k); d0 = s1.tip[0] - s0.tip[0]; d1 = s1.tip[1] - s0.tip[1]; }
+      const v = d0 * -ch[1] / cl + d1 * ch[0] / cl;
       if (Math.abs(v) > 2e-4) { const sg = Math.sign(v); if (prev && sg !== prev) rev++; prev = sg; }
     }
     const cand = [[dc, 'reach'], [-dc, 'withdraw'], [2 * dk, 'curl'], [-2 * dk, 'uncurl'], [across, 'sweep']];
     const [mag, name] = cand.reduce((a, b) => (b[0] > a[0] ? b : a));
     if (rev >= 3) return 'flap';
+    // in the root's frame (z its back, the side a limb curls away from) a sweep towards the palm and one away
+    // from it are two different things: a finger closing about its knuckle and a finger opening
+    if (name === 'sweep' && data.rootFrames && data.rootFrames[p.k] && mag > 0.02) return dx[2] < 0 ? 'sweep' : 'sweepback';
     return mag > 0.02 ? name : 'rest';
   };
   const samples = present.filter((i) => (i - P0) % 6 === 0);
@@ -400,9 +425,8 @@ export function analyse(data) {
     let dot = 0, na = 0, nbb = 0;
     for (const i of live) {
       if (i < 1) continue;
-      const P = data.probes[p.k], Q = data.probes[limbs[b].k];
-      const u = [0, 1, 2].map((c) => (P[i].at(-1)[c] - P[i][0][c]) - (P[i - 1].at(-1)[c] - P[i - 1][0][c]));
-      const v = [0, 1, 2].map((c) => (Q[i].at(-1)[c] - Q[i][0][c]) - (Q[i - 1].at(-1)[c] - Q[i - 1][0][c]));
+      const q = limbs[b], p1 = relRoot(p, i, p.probes - 1), p0 = relRoot(p, i - 1, p.probes - 1), q1 = relRoot(q, i, q.probes - 1), q0 = relRoot(q, i - 1, q.probes - 1);
+      const u = [0, 1, 2].map((c) => p1[c] - p0[c]), v = [0, 1, 2].map((c) => q1[c] - q0[c]);
       dot += u[0] * v[0] + u[1] * v[1] + u[2] * v[2]; na += u[0] ** 2 + u[1] ** 2 + u[2] ** 2; nbb += v[0] ** 2 + v[1] ** 2 + v[2] ** 2;
     }
     if (na && nbb) { corrS += dot / Math.sqrt(na * nbb); corrN++; }

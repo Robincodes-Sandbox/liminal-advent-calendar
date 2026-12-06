@@ -9,6 +9,7 @@
  *       { at: 0.6, dur: 1.1, how: 'creep', set: { reach: 1 } },
  *       { at: 1.7, dur: 0.07, how: 'snap', set: { curl: 0.2 }, cue: ['snap', { strength: 0.6 }] },
  *       { at: 2.3, hold: 0.4 },                                  // a dead stop: written, not implied
+ *       { at: 2.8, dur: 0.12, how: 'snap', set: { curl: 0.9 }, cue: ['snap'], cueAt: 0.04 },   // cued on the first step
  *     ],
  *   });
  *   script.get('reach', t)        -> number
@@ -20,6 +21,8 @@
  * along motion.ease[how] ('snap' is three held steps). A channel holds between beats. Beats on one channel
  * may not overlap; that is an error at build, not a blend at run time. `how` may be given per channel:
  * set: { curl: [0.2, 'strike'] } for a number channel, or { wrist: { v: [..], how: 'lunge' } } for any.
+ * A cue fires when its beat starts, or `cueAt` seconds later: a 'snap' beat's first held step lands a third
+ * of the way through, and the sound belongs on the step, not on the beat's start.
  */
 import { track } from '../horrors/motion.js';
 
@@ -61,10 +64,10 @@ export function makeBeats({ init = {}, beats = [] }) {
       for (let d = 0; d < tr.length; d++) out[d] = tr[d](t);
       return out;
     },
-    /** Every cue whose beat starts in (tPrev, t]; call once a frame with the previous frame's t. */
+    /** Every cue due in (tPrev, t] (its beat's start plus cueAt); call once a frame with the previous frame's t. */
     cues(tPrev, t, emit) {
       if (!(t > tPrev) || t - tPrev > 0.25) return;
-      for (const b of cueList) if (b.at > tPrev && b.at <= t) emit(b.cue[0], b.cue[1] || {}, b);
+      for (const b of cueList) { const at = b.at + (b.cueAt || 0); if (at > tPrev && at <= t) emit(b.cue[0], b.cue[1] || {}, b); }
     },
     holds: list.filter((b) => b.hold).map((b) => [b.at, b.hold]),
     beats: list,
