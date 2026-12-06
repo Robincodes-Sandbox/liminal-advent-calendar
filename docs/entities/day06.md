@@ -15,6 +15,43 @@ e267c22. Material panel, presentFor 4.8, replayFrom REPLAY_AT (0.12).
   and round really really quickly"*; *"when you move your mouse over them, they are swirling fast, as if you're
   terrified to go in there"*; *"When you click on them, they come out again"*, *"circle twice as fast"*.
 
+- 6 Dec, through the coordinator (r7 round): *"6 - butterflies I want some sort of strange little tall figure,
+  think e.g. slenderman proportions but white, glowing slightly floating in the midst of the butterflies, looks
+  menacing as if they draw their power from the butterflies. on returning into the box they are still surrounded
+  but coccooned"*.
+
+## The figure (D23, 6 Dec)
+
+Behind its own key, D23; `?decide=D23:alt` is the swarm with no figure, as landed on 5 Dec, and everything
+below about the swirl and the hung swarm describes that alternative.
+
+- **Anatomy.** About 0.6 tall: a small head with no face, a long thin neck and torso, long arms whose hands hang
+  below the hips with three long fingers each, long legs with the feet hanging and the toes pointed. One rig
+  (`entities/rig.js` jointed rods: spine, arms, fingers, legs) and an ellipsoid head. White, a little emissive on
+  its rim, and a soft additive halo on a quad facing the camera; both fade with grey. No run-time light.
+- **Floating.** Mama (2013), MOTION.md: the body is carried smoothly (a slow bob and drift, a slow turn), the
+  limbs are yanked now and then on their own (`motion.yank`), arms a little out.
+- **Presentation** (on a clock that stands still through the dead stop, `motion.freeze`, 0.4 s at 2.85):
+
+| t (s) | beat |
+|---|---|
+| 0.12 to 1.25 | It rises from low at the back of the box with the moths and drifts out through the opening to the middle of their ring, about 0.56 in front. |
+| 1.32 | Its head comes round from the moths to the viewer in a few frames, and holds there to the end. |
+| 1.40 to 2.75 | Eight moths, one after another, fly in to the tip of its middle finger, crawl up the arm to its chest and fly back out to the ring; its glow steps up as each reaches the chest. Its hands are held out to them. |
+| 2.45 | It throws its arms up: the ring closes in to 60% and races, the glow jumps, it grows by 12%. |
+| 2.85 to 3.25 | Everything stops dead: figure, moths, wings. |
+| 3.25 | It lets go: arms down, the swarm thrown wide, it sags and stoops. |
+| 3.40 to 4.45 | It drifts back into the box, folding arms over its chest and drawing its knees up; the moths are pulled back in one at a time and settle on a long egg round it, wing over wing in four layers, crawling round it. |
+| settle | The cocoon stops dead all at once, wings bent round it, every eye-spot outward; the glow drops to a glimmer. |
+
+- **Static form.** The cocoon in the box, dead still, the figure a faint glow inside it.
+- **Woken.** The cocoon stirs: the moths crawl a little way round and back, every fifth opens and works its
+  wings, the figure's fingers flex, its head turns to the pointer, the glow lifts. Back to the same form exactly
+  as the pointer leaves.
+- **Replay.** Out of the cocoon: the figure unfolds and drifts out, the moths lift off it to their rings.
+- **Sound** (existing cues only): creak as the head comes round, a tick as each moth reaches the chest, snap as
+  the arms go up, thud at the dead stop, tick at the release; the rest as before.
+
 ## Status
 
 e267c22 scored 24/25. The ring reached only 1.75x of the asked 2x because of the ±1.5 limit. That limit now

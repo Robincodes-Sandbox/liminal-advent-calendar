@@ -15,8 +15,10 @@
  * them. Woken by the pointer: the swarm spins up from where it hangs into the fast swirl, and settles
  * back to the same places as the pointer leaves. A click sends them back out through the opening. */
 
-import { attribute, float, vec2, vec3, color, mix, smoothstep, abs, length, fract, sin, floor, step, fwidth, luminance, mx_noise_float, dot, select, normalViewGeometry, positionView } from 'three/tsl';
+import { attribute, float, vec2, vec3, vec4, color, mix, smoothstep, abs, length, fract, sin, floor, step, fwidth, luminance, mx_noise_float, dot, select, normalViewGeometry, positionView, normalView, normalize, uniform, uv } from 'three/tsl';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { makeRig } from '../entities/rig.js';
+import { chosen } from '../entities/decisions.js';
 
 const REPLAY_AT = 0.12;
 
@@ -212,6 +214,185 @@ export default {
     // three that dart (Robin: "more erratic"), each on the ring well before it turns for home
     [[6, 1.9], [17, 2.25], [28, 2.6]].forEach(([j, at]) => { const m = fl[j]; if (at > m.a + 0.1 && at < m.ret - 0.7) m.dart = at; });
 
+    // ---- The figure (D23; Robin, 6 Dec: "some sort of strange little tall figure, think e.g. slenderman
+    // proportions but white, glowing slightly floating in the midst of the butterflies, looks menacing as if
+    // they draw their power from the butterflies. on returning into the box they are still surrounded but
+    // coccooned"). Tall, thin, long-limbed, a small head with no face. It floats as Mama's ghost does
+    // (MOTION.md, "Mama (2013)"): the body carried smoothly on its rig, the limbs yanked now and then on
+    // their own. It rises with the moths, takes the middle of their ring, turns its head to the viewer and
+    // holds it there; eight of them come to its hands and crawl up its arms to its chest, and each that
+    // arrives steps its glow up; it lifts its arms and the swarm closes in and races, it grows a little, and
+    // everything stops dead; it lets go, the swarm scatters, it sags, and it drifts back into the box as the
+    // moths come back in and close over it, wing over wing. Its light is faked: an emissive rim and an
+    // additive halo, both fading with grey; no light.
+    const FIG = chosen('D23');
+    const HOLD = FIG ? [[2.85, 0.4, 0]] : [];
+    const clock = M.freeze(HOLD);
+    const LIFT = 2.45, STOP = 2.85, REL = 2.86, RET_F = 3.0, HEAD_AT = 1.32;
+    const FS = 0.85;                                        // the figure's size, about 0.6 tall
+    const FO = new THREE.Vector3(0.04, -0.03, 0.56);        // out in front, in the middle of the ring
+    const FB = new THREE.Vector3(0.06, -0.12, -0.62);       // where it rises from, low at the back
+    const CC = new THREE.Vector3(0.04, -0.03, -0.62);       // the cocoon
+    const fig = { on: FIG, glow: 0, grow: 1, fed: 0, pos: new THREE.Vector3(), centre: new THREE.Vector3(),
+      arms: [[], []], q: new THREE.Quaternion() };
+    // the eight it feeds on: on the ring by then, none of the three that dart
+    const FEED = FIG ? [2, 4, 8, 10, 12, 14, 16, 19].map((i, k) => {
+      const m = fl[i - 1]; m.feed = 1.4 + k * 0.1; m.feedK = k; return m;
+    }).filter((m) => m.a < m.feed - 0.05) : [];
+    const FEED_D = 0.65, FEED_AT = 0.62;                     // how long a visit takes; when it reaches the chest
+    // in FIG, the settle's dead stop is on the warped clock
+    if (FIG) for (const m of fl) m.stop -= HOLD[0][1];
+    const FSTOP = Math.min(...fl.map((m) => m.stop));   // the cocoon's dead stop
+    // the cocoon: each moth its own place on a long egg round the figure, wing over wing in four layers
+    const CR = new THREE.Vector3(0.1, 0.3, 0.115);
+    for (const m of fl) {
+      const k = m.i - 1, y = 1 - 2 * (k + 0.5) / fl.length;
+      m.cy = y; m.cr = Math.sqrt(1 - y * y); m.cphi = k * GOLD + r.range(-0.25, 0.25);
+      m.lay = 1 + 0.12 * ((k * 7) % 4) / 3;
+      m.thC = -0.3 + 0.12 * m.dw;                             // wings bent round the egg, tips in
+      m.scC = m.sz * 0.56;
+      m.opens = m.i % 5 === 0;                               // woken, these open their wings
+    }
+
+    let figParts = null;
+    if (FIG) {
+      const rig = makeRig(kit, { radial: 10 });
+      const prof = (pts) => (u) => {
+        for (let i = 1; i < pts.length; i++) if (u <= pts[i][0]) return lerp(pts[i - 1][1], pts[i][1], (u - pts[i - 1][0]) / (pts[i][0] - pts[i - 1][0]));
+        return pts[pts.length - 1][1];
+      };
+      const spine = rig.rod(4, { radius: prof([[0, 0.004], [0.06, 0.019], [0.3, 0.014], [0.6, 0.021], [0.8, 0.008], [1, 0.0065]]), rings: 3, cap: 'point', capLen: 0.2, jointed: true });
+      const arm = [0, 1].map(() => rig.rod(3, { radius: prof([[0, 0.006], [0.3, 0.0085], [0.66, 0.0062], [1, 0.0042]]), rings: 3, cap: 'point', capLen: 0.3, jointed: true }));
+      const fing = [0, 1].map(() => [0, 1, 2].map(() => rig.rod(2, { radius: prof([[0, 0.0038], [0.5, 0.0026], [1, 0.0014]]), rings: 2, side: 6, cap: 'point', capLen: 0.4, jointed: true })));
+      const leg = [0, 1].map(() => rig.rod(3, { radius: prof([[0, 0.0095], [0.33, 0.0066], [0.66, 0.0046], [1, 0.0024]]), rings: 3, cap: 'point', capLen: 0.3, jointed: true }));
+      const glowU = uniform(0), haloU = uniform(0);
+      const figMat = kit.mat('#E9E7EE', { rough: 0.55 });
+      {
+        const rim = float(1).sub(abs(dot(normalView, normalize(positionView.negate())))).pow(1.4);
+        figMat.emissiveNode = color('#F1ECFF').mul(glowU.mul(rim.mul(0.8).add(0.2))).mul(float(1).sub(U.grey));
+      }
+      const skin = rig.build(figMat);
+      skin.frustumCulled = false;
+      root.add(skin);
+      const head = kit.mesh(new THREE.SphereGeometry(1, 18, 12), figMat);
+      root.add(head);
+      // the halo: added light on a quad that faces the camera, gone well before its edge
+      const haloMat = kit.mat('#000000', { rough: 1, opacity: 0.999 });
+      // added to the colour only: the alpha already there is kept, so a see-through canvas (the lab) stays clear
+      haloMat.blending = THREE.CustomBlending;
+      haloMat.blendEquation = THREE.AddEquation; haloMat.blendSrc = THREE.OneFactor; haloMat.blendDst = THREE.OneFactor;
+      haloMat.blendSrcAlpha = THREE.ZeroFactor; haloMat.blendDstAlpha = THREE.OneFactor;
+      {
+        const d = length(uv().sub(0.5)).mul(2), fall = smoothstep(1, 0, d).pow(2.2);
+        haloMat.outputNode = vec4(color('#CFC2FF').mul(fall.mul(haloU)).mul(float(1).sub(U.grey)), 1);
+      }
+      const halo = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), haloMat);
+      halo.castShadow = false; halo.receiveShadow = false; halo.frustumCulled = false; halo.renderOrder = 2;
+      halo.raycast = () => {};
+      root.add(halo);
+      figParts = { rig, spine, arm, fing, leg, glowU, haloU, skin, head, halo };
+    }
+
+    // Posing it. Figure space: the pelvis at the origin, y up, facing +z; FM takes it to the root.
+    const SH = 0.205, SHX = 0.062, HIPX = 0.028;
+    const L_UP = 0.15, L_FORE = 0.15, L_HAND = 0.045, L_FING = 0.06, L_THIGH = 0.17, L_SHIN = 0.17, L_FOOT = 0.055;
+    const FM = new THREE.Matrix4(), FMi = new THREE.Matrix4(), fe = new THREE.Euler(), fsv = new THREE.Vector3();
+    const fv = () => new THREE.Vector3();
+    const SP = Array.from({ length: 5 }, fv), AP = [0, 1].map(() => Array.from({ length: 4 }, fv));
+    const FP = [0, 1].map(() => [0, 1, 2].map(() => Array.from({ length: 3 }, fv))), LP = [0, 1].map(() => Array.from({ length: 4 }, fv));
+    const hc = fv(), hq = new THREE.Quaternion(), he = new THREE.Euler(0, 0, 0, 'YXZ');
+    const ud = fv(), pd = fv(), fd = fv(), sv = fv(), td = fv(), tgt = fv(), dk = fv();
+    // a direction d bent towards `toward` by angle b (perpendicular part of toward, in the plane of the two)
+    function bendDir(out, d, toward, b) {
+      pd.copy(toward).addScaledVector(d, -toward.dot(d));
+      if (pd.lengthSq() < 1e-6) pd.set(0, 1, 0).addScaledVector(d, -d.y);
+      pd.normalize();
+      return out.copy(d).multiplyScalar(Math.cos(b)).addScaledVector(pd, Math.sin(b)).normalize();
+    }
+    // o: { pos, yaw, grow, hunch, head: [yaw, pitch] in figure space, arms: [[ab, fw, bend, splay, curl, in]],
+    //      legs: [[spread, fw, bend]] }
+    function posture(o) {
+      fe.set(0.06 * o.hunch, o.yaw, 0);
+      fig.q.setFromEuler(fe);
+      FM.compose(o.pos, fig.q, fsv.setScalar(FS * o.grow));
+      FMi.copy(FM).invert();
+      const h = o.hunch;
+      SP[0].set(0, 0, 0); SP[1].set(0, 0.07, -0.004); SP[2].set(0, 0.15, 0.004 + 0.012 * h);
+      SP[3].set(0, SH + 0.008 - 0.008 * h, 0.022 * h); SP[4].set(0, SH + 0.042 - 0.014 * h, 0.006 + 0.04 * h);
+      for (let s = 0; s < 2; s++) {
+        const sg = s ? -1 : 1, [ab, fw, bend, splay, curl, inw] = o.arms[s], A = AP[s];
+        A[0].set(sg * 0.016, SH - 0.004, 0.012 * h); A[1].set(sg * SHX, SH - 0.01, 0.008 * h);
+        ud.set(sg * Math.sin(ab), -Math.cos(ab) * Math.cos(fw), Math.cos(ab) * Math.sin(fw));
+        A[2].copy(A[1]).addScaledVector(ud, L_UP);
+        tgt.set(-sg * lerp(0.25, 0.9, inw), lerp(0.15, 0.5, inw), lerp(1, 0.35, inw));
+        bendDir(fd, ud, tgt, bend);
+        A[3].copy(A[2]).addScaledVector(fd, L_FORE);
+        // the hand: three long fingers fanned from the wrist, curled the way the forearm bends
+        bendDir(td, fd, tgt, 0.25 * curl);
+        sv.crossVectors(td, pd).normalize();
+        for (let k = 0; k < 3; k++) {
+          const F = FP[s][k];
+          F[0].copy(A[3]);
+          dk.copy(td).addScaledVector(sv, splay * (k - 1)).normalize();
+          F[1].copy(A[3]).addScaledVector(dk, L_HAND);
+          bendDir(dk, dk, tgt, curl);
+          F[2].copy(F[1]).addScaledVector(dk, L_FING * (k === 1 ? 1.15 : 1));
+        }
+      }
+      for (let s = 0; s < 2; s++) {
+        const sg = s ? -1 : 1, [sp, fw, bend] = o.legs[s], L = LP[s];
+        L[0].set(sg * HIPX, -0.008, 0);
+        ud.set(sg * Math.sin(sp), -Math.cos(sp) * Math.cos(fw), Math.cos(sp) * Math.sin(fw));
+        L[1].copy(L[0]).addScaledVector(ud, L_THIGH);
+        tgt.set(0, 0, -1);
+        bendDir(fd, ud, tgt, bend);
+        L[2].copy(L[1]).addScaledVector(fd, L_SHIN);
+        // the feet hang, toes pointed
+        tgt.set(0, 0, 1); bendDir(td, fd, tgt, 0.3);
+        L[3].copy(L[2]).addScaledVector(td, L_FOOT);
+      }
+      // to the root, each joint kept out of the calendar's solids
+      const R = FS * o.grow;
+      const out = (p, r) => { p.applyMatrix4(FM); kit.keepOut(p, r * R + 0.01, 0); return p; };
+      SP.forEach((p, i) => out(p, i < 3 ? 0.022 : 0.01));
+      for (let s = 0; s < 2; s++) {
+        AP[s].forEach((p) => out(p, 0.009));
+        for (const F of FP[s]) { F[0].copy(AP[s][3]); out(F[1], 0.004); out(F[2], 0.003); }
+        LP[s].forEach((p) => out(p, 0.0095));
+      }
+      // the head on the neck, turned in figure space and carried by the body
+      hc.set(0, SH + 0.042 - 0.014 * h, 0.006 + 0.04 * h);
+      he.set(o.head[1], o.head[0], 0);
+      hq.setFromEuler(he);
+      fig.head.q.copy(fig.q).multiply(hq);
+      fig.head.p.set(0, 0.036, 0.004).applyQuaternion(hq).add(hc).applyMatrix4(FM);
+      kit.keepOut(fig.head.p, 0.045 * R + 0.01, 0);
+      fig.centre.set(0, 0.04, 0.012).applyMatrix4(FM);
+      fig.grow = o.grow;
+    }
+    fig.head = { p: new THREE.Vector3(), q: new THREE.Quaternion() };
+    // what the posture puts on the screen
+    function drawFigure() {
+      if (!figParts) return;
+      const { spine, arm, fing, leg, rig, skin, head, halo, glowU, haloU } = figParts;
+      spine.set(SP);
+      for (let s = 0; s < 2; s++) { arm[s].set(AP[s]); for (let k = 0; k < 3; k++) fing[s][k].set(FP[s][k]); leg[s].set(LP[s]); }
+      rig.update();
+      const R = FS * fig.grow;
+      head.position.copy(fig.head.p); head.quaternion.copy(fig.head.q); head.scale.set(0.026 * R, 0.043 * R, 0.03 * R);
+      halo.position.copy(fig.centre).lerp(SP[3], 0.5);
+      halo.scale.setScalar(0.62 * R);
+      if (halo.parent) { halo.updateMatrixWorld(); halo.lookAt(camWorld); }
+      glowU.value = fig.glow; haloU.value = 0.34 * fig.glow;
+      skin.visible = head.visible = halo.visible = true;
+    }
+    // where its head looks, as [yaw, pitch] in figure space, for a point in the root
+    const lp6 = new THREE.Vector3();
+    function headAt(p) {
+      lp6.copy(p).applyMatrix4(FMi).sub(hc);
+      return [Math.max(-1.2, Math.min(1.2, Math.atan2(lp6.x, lp6.z))), Math.max(-0.6, Math.min(0.6, Math.atan2(lp6.y, Math.hypot(lp6.x, lp6.z))))];
+    }
+
     const B0 = new THREE.Vector3(), B1 = new THREE.Vector3(), B2 = new THREE.Vector3(), B3 = new THREE.Vector3();
     function bez(out, u) {
       const a = 1 - u;
@@ -240,6 +421,108 @@ export default {
     }
     // where the static form faces: straight out of the door, a fixed point so a reload shows the same
     const EYE_S = new THREE.Vector3(0, 0, 6);
+
+    // its postures: [abduct, forward, elbow, finger splay, curl, inward] per arm, [spread, forward, knee] per leg
+    const HANG = [0.32, 0.12, 0.3, 0.35, 0.35, 0], OFFER = [0.55, 0.6, 0.5, 0.55, 0.15, 0], RAISE = [1.95, 0.35, 0.2, 0.75, 0.05, 0];
+    const FOLD = [0.1, 0.32, 2.3, 0.22, 0.9, 1], LEGH = [0.05, 0.06, 0.14], LEGF = [0.03, 0.72, 1.5];
+    const pst = { pos: new THREE.Vector3(), yaw: 0, grow: 1, hunch: 0.4, head: [0, 0], arms: [[0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0]], legs: [[0, 0, 0], [0, 0, 0]] };
+    const mixA = (out, a, b, k) => { for (let i = 0; i < out.length; i++) out[i] = lerp(a[i], b[i], k); return out; };
+    const FBz = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
+    function fbez(out, a, b, c, d, u) {
+      const v = 1 - u;
+      return out.set(0, 0, 0).addScaledVector(a, v * v * v).addScaledVector(b, 3 * v * v * u).addScaledVector(c, 3 * v * u * u).addScaledVector(d, u * u * u);
+    }
+    const SM = kit.smooth;
+    // the swarm's surge when it lifts its arms (and the integral of it, for the extra turn of the ring), and
+    // the scatter when it lets go
+    const iSmooth = (a, b, t) => { const x = (t - a) / (b - a); return x <= 0 ? 0 : x >= 1 ? (b - a) / 2 + (t - b) : (b - a) * (x * x * x - x * x * x * x / 2); };
+    const surgeK = (t) => (FIG ? SM(LIFT, LIFT + 0.25, t) * (1 - SM(REL, REL + 0.3, t)) : 0);
+    const surgeI = (t) => (FIG ? iSmooth(LIFT, LIFT + 0.25, t) - iSmooth(REL, REL + 0.3, t) : 0);
+    const scatterK = (t) => (FIG ? M.ease.lunge((t - REL) / 0.14) * (1 - SM(REL + 0.2, RET_F + 0.15, t)) : 0);
+    const fedAt = (m) => m.feed + FEED_D * FEED_AT;
+    // the figure's performance on the warped clock: o = posture written into pst
+    const ex = new THREE.Vector3(), aimV = new THREE.Vector3();
+    function figureAt(tt, mode, look, k, wk) {
+      const o = pst;
+      // static, or a replay that has not set off yet: folded in the cocoon
+      const yk = (seed, a) => a * M.yank(tt, seed, { every: 1.1, chance: 0.6, hit: 0.04, hold: 0.3, back: 0.7, from: 0.5 });
+      let fold, glow;
+      o.yaw = 0.22 * kit.noise1(tt * 0.35, 73);
+      o.hunch = 0.4;
+      if (mode === 'static') {
+        o.pos.copy(CC); o.yaw = 0.1; fold = 1; o.grow = 1;
+        glow = 0.18 + (wk ? 0.55 * wk.wake : 0);
+      } else {
+        const out = rep ? CC : FB, t0 = REPLAY_AT;
+        const u = SM(t0, 1.25, tt);
+        FBz[0].copy(out); FBz[1].copy(out).add(ex.set(0, 0.12, 0.25)); FBz[2].copy(FO).add(ex.set(0, 0, -0.35)); FBz[3].copy(FO);
+        fbez(o.pos, FBz[0], FBz[1], FBz[2], FBz[3], u);
+        o.pos.y += 0.012 * Math.sin(1.9 * tt) * SM(0.8, 1.4, tt);
+        o.pos.x += 0.02 * kit.noise1(tt * 0.4, 71) * SM(0.6, 1.2, tt);
+        fold = rep ? 1 - SM(t0, 0.9, tt) : 0;
+        if (rep) o.yaw = lerp(0.1, o.yaw, SM(t0, 0.8, tt));
+        o.grow = (rep ? 1 : lerp(0.72, 1, SM(t0, 0.6, tt))) + 0.12 * SM(LIFT, LIFT + 0.4, tt) * (1 - SM(REL, REL + 0.35, tt));
+        o.hunch = 0.4 + 0.6 * SM(REL, REL + 0.3, tt) * (1 - SM(RET_F + 0.3, RET_F + 1, tt));
+        // fed: each moth that reaches its chest steps the glow up, in two frames
+        let fed = 0;
+        for (const m of FEED) fed += M.snap(tt, fedAt(m), 0.034, 2);
+        glow = (rep ? lerp(0.18, 0.3, SM(t0, 0.6, tt)) : 0.3 * SM(t0, 0.9, tt)) + 0.11 * fed + 0.45 * SM(LIFT, LIFT + 0.2, tt) - 0.3 * SM(REL, REL + 0.3, tt);
+        if (tt > RET_F) {
+          // back into the box, folding as it goes
+          const ur = SM(RET_F, RET_F + 1.05, tt);
+          FBz[0].copy(FO).y += 0.012 * Math.sin(1.9 * RET_F); FBz[0].x += 0.02 * kit.noise1(RET_F * 0.4, 71);
+          FBz[1].copy(FBz[0]).add(ex.set(0, 0.03, -0.3)); FBz[2].copy(CC).add(ex.set(0, 0, 0.45)); FBz[3].copy(CC);
+          fbez(aimV, FBz[0], FBz[1], FBz[2], FBz[3], ur);
+          o.pos.lerp(aimV, SM(RET_F, RET_F + 0.12, tt));
+          fold = SM(RET_F + 0.15, RET_F + 1.1, tt);
+          o.yaw = lerp(o.yaw, 0.1, ur);
+          // inside, it still heaves and turns until the cocoon stops dead, landing on the static form
+          const hv = Math.min(tt, FSTOP) - FSTOP, hk = SM(RET_F + 0.7, RET_F + 1.1, tt);
+          o.grow += 0.04 * Math.sin(5 * hv) * hk; o.yaw += 0.3 * Math.sin(2.3 * hv) * hk;
+        }
+        glow = lerp(glow, 0.18, k);
+      }
+      // arms: hanging and yanked, offered to the moths, raised, folded over the chest
+      for (let s = 0; s < 2; s++) {
+        const a = o.arms[s];
+        mixA(a, HANG, OFFER, mode === 'static' ? 0 : SM(1.3, 1.6, tt) * (1 - SM(LIFT - 0.06, LIFT, tt)));
+        if (mode !== 'static') {
+          const kl = M.ease.lunge((tt - LIFT) / 0.16) * (1 - M.ease.lunge((tt - REL) / 0.25));
+          mixA(a, a, RAISE, kl);
+          a[0] += yk(81 + s, 0.22 * (1 - fold)); a[2] += yk(91 + s, 0.3 * (1 - fold));
+        }
+        mixA(a, a, FOLD, fold);
+        const l = o.legs[s];
+        mixA(l, LEGH, LEGF, fold);
+        if (mode !== 'static') { l[1] += yk(101 + s, 0.18 * (1 - fold)); l[2] += yk(111 + s, 0.25 * (1 - fold)); }
+      }
+      // woken in the cocoon: the fingers flex and it leans to the pointer
+      if (wk) for (let s = 0; s < 2; s++) { o.arms[s][4] += 0.5 * wk.wake * (0.5 + 0.5 * Math.sin(wk.t * 2.3 + s)); o.arms[s][3] += 0.2 * wk.wake; }
+      // the head: down at the moths, then turned to the viewer in a few frames, and held
+      o.head[0] = 0; o.head[1] = 0;
+      posture(o);
+      const hv = headAt(look);
+      const hk = mode === 'static' || rep ? 1 : M.snap(tt, HEAD_AT, 0.1, 3);
+      o.head[0] = lerp(-0.55 + 0.1 * kit.noise1(tt * 0.5, 77), hv[0], hk);
+      o.head[1] = lerp(-0.4, hv[1], hk);
+      posture(o);
+      fig.glow = Math.max(0, glow);
+    }
+
+    // the cocoon: moth m's place on the egg round the figure, turning slowly until it stops dead
+    const cn = new THREE.Vector3(), cl = new THREE.Vector3(), EYE_N = new THREE.Vector3();
+    function cocoon(m, t, out, vel, dAng = 0, dLay = 0) {
+      const tc = Math.min(t, m.stop);
+      // they crawl round it, and the whole egg heaves, until it stops dead
+      const ang = m.cphi + 1.2 * tc + 0.3 * kit.noise1(tc * 1.4 + m.bs, m.seed + 11) + dAng;
+      const ca = Math.cos(ang), sa = Math.sin(ang), R = FS * fig.grow * (m.lay + dLay) * (1 + 0.05 * Math.sin(4 * (tc - m.stop) + 2 * m.cy));
+      cl.set(CR.x * m.cr * ca, CR.y * m.cy, CR.z * m.cr * sa).multiplyScalar(R).applyQuaternion(fig.q);
+      out.copy(fig.centre).add(cl);
+      cn.set(m.cr * ca / CR.x, m.cy / CR.y, m.cr * sa / CR.z).applyQuaternion(fig.q).normalize();
+      EYE_N.copy(out).add(cn);
+      if (vel) vel.copy(UP);
+      return out;
+    }
 
     // ---- Posing one moth into the instance buffers.
     const Mm = new THREE.Matrix4(), Wm = new THREE.Matrix4(), Rm = new THREE.Matrix4();
@@ -287,11 +570,13 @@ export default {
     function circle(m, tt, out, vel) {
       // a few dart: a hard jink along the ring in one frame, drifting back over half a second
       const dart = m.dart ? M.snap(tt, m.dart, 0.034, 1) * (1 - kit.smooth(m.dart + 0.08, m.dart + 0.6, tt)) : 0;
-      const ph = m.phi + m.w * (tt - m.a) + 0.45 * kit.noise1(tt * 0.9 + m.bs, m.seed + 3) + 0.4 * m.dir * dart;
+      // (with the figure: closing in and racing as it lifts its arms, thrown wide as it lets go)
+      const sg = surgeK(tt), sc = scatterK(tt);
+      const ph = m.phi + m.w * (tt - m.a + 0.9 * surgeI(tt)) + 0.45 * kit.noise1(tt * 0.9 + m.bs, m.seed + 3) + 0.4 * m.dir * dart;
       const yk = M.yank(tt, m.seed, { every: 1.0, chance: 0.5, hit: 0.03, hold: 0.18, back: 0.4, from: m.a });
       if (vel) m.yk = yk;
-      const rr = Math.min(1.3, m.R + 0.2 * yk + 0.09 * kit.noise1(tt * 1.6 + m.bs, m.seed + 5));
-      out.set(rr * Math.cos(ph), rr * m.ey * Math.sin(ph), Math.max(0.3, m.z + 0.12 * kit.noise1(tt * 1.2 + m.bs, m.seed + 9)));
+      const rr = Math.min(1.3, m.R + 0.2 * yk + 0.09 * kit.noise1(tt * 1.6 + m.bs, m.seed + 5)) * (1 - 0.4 * sg + 0.2 * sc);
+      out.set(rr * Math.cos(ph), rr * m.ey * Math.sin(ph), Math.max(0.3, lerp(m.z + 0.12 * kit.noise1(tt * 1.2 + m.bs, m.seed + 9), FO.z, 0.5 * sg)));
       if (vel) vel.set(-Math.sin(ph) * m.dir, Math.cos(ph) * m.ey * m.dir, 0);
       return out;
     }
@@ -362,6 +647,16 @@ export default {
         st.sc = m.sz;
         st.th = flap(m, t);
         P.y += st.lift;
+        if (m.feed && t > m.feed && t < m.feed + FEED_D) {
+          // to the figure: onto a fingertip, up the arm to the chest, and back out to its ring
+          const x = (t - m.feed) / FEED_D;
+          feedAt(m, x, P); feedAt(m, Math.min(1, x + 0.02), Vr);
+          V.subVectors(Vr, P); if (V.lengthSq() < 1e-10) V.set(0, 1, 0); V.normalize();
+          orient(Q, P, V);
+          const on = SM(0.22, 0.32, x) * (1 - SM(0.6, 0.72, x));
+          st.sc = lerp(m.sz, m.sz * 0.6, on);
+          st.th = lerp(st.th, 0.2 + 0.25 * Math.abs(Math.sin(t * 9 + m.bs)), on);
+        }
       } else if (t < m.end) {
         // pulled back in: slowly at first, then all at once, through the middle of the opening and into
         // its place in the swirl as that place goes round
@@ -370,14 +665,24 @@ export default {
         circle(m, m.ret, B0, null);
         B1.set(B0.x * 0.55, B0.y * 0.55, Math.max(B0.z, 0.45));
         B2.set(0.08 * m.c.x, 0.08 * m.c.y, 0.18);
-        swirl(m, swirlPhase(m, m.end), 0, B3, null);
+        if (FIG) cocoon(m, t, B3, null); else swirl(m, swirlPhase(m, m.end), 0, B3, null);
         bez(P, u); bezd(V, Math.min(Math.max(u, 0.02), 0.98)).normalize();
-        swirl(m, swirlPhase(m, t), 0, F, Vr);
-        P.lerp(F, j); V.lerp(Vr, j); orient(Q, P, V);
-        st.sc = lerp(m.sz, m.scI, kit.smooth(0.4, 1, x));
-        st.th = lerp(flap(m, t), flapFast(m, t), kit.smooth(0.5, 1, x));
+        if (FIG) cocoon(m, t, F, Vr); else swirl(m, swirlPhase(m, t), 0, F, Vr);
+        P.lerp(F, j); V.lerp(Vr, j);
+        if (FIG) { st.eye = EYE.lerpVectors(cam, EYE_N, j); orient(Q, P, V, st.eye); } else orient(Q, P, V);
+        st.sc = lerp(m.sz, FIG ? m.scC : m.scI, kit.smooth(0.4, 1, x));
+        st.th = lerp(flap(m, t), FIG ? crawl(m, t) : flapFast(m, t), kit.smooth(0.5, 1, x));
         st.press = 0.2;
       } else {
+        if (FIG) {
+          // on the cocoon, crawling round it; in the settle it stops dead all at once, wings down round it
+          cocoon(m, t, P, V);
+          orient(Q, P, V, EYE_N);
+          st.sc = m.scC;
+          st.th = lerp(crawl(m, t), m.thC, M.snap(t, m.stop, 0.06, 2));
+          if (t >= m.stop) st.smooth = false;
+          return finish(m, t);
+        }
         // the swirl, fast; in the settle it stops dead all at once, wings flat, then draws back in steps
         const wd = M.steps((settle - 0.55) / 0.4, 4);
         swirl(m, swirlPhase(m, t), wd, P, V);
@@ -387,17 +692,60 @@ export default {
         st.th = lerp(flapFast(m, t), m.thS, M.snap(t, m.stop, 0.06, 2));
         if (t >= m.stop) st.smooth = false;
       }
-      // the body turns to its heading over a few frames, never in one (heading straight at the viewer, the
-      // way it is going can swing round at once)
+      return finish(m, t);
+    }
+    // the body turns to its heading over a few frames, never in one (heading straight at the viewer, the
+    // way it is going can swing round at once)
+    function finish(m, t) {
       const dq = t - m.qt;
       if (st.smooth && dq > 0 && dq < 0.1) { m.q.slerp(Q, 1 - Math.exp(-dq * 14)); Q.copy(m.q); }
       else m.q.copy(Q);
       m.qt = t;
       return true;
     }
+    // on the cocoon the wings work slowly, half open, each its own beat
+    const crawl = (m, t) => lerp(m.thC, 0.6, 0.5 + 0.5 * Math.sin(t * (4.5 + 2 * m.dw) + m.bs));
+    // a visit to the figure, x 0..1: in to the tip of its middle finger, up the arm to the chest, back to the ring
+    const fa = new THREE.Vector3(), fb = new THREE.Vector3(), fc = new THREE.Vector3(), fo = new THREE.Vector3();
+    function feedAt(m, x, out) {
+      const s = m.feedK % 2, A = AP[s], tip = FP[s][1][2];
+      if (x < 0.3) {
+        circle(m, m.feed, fa, null);
+        fb.copy(tip).add(fo.set(0, 0.06, 0.1));
+        const u = M.ease.smooth(x / 0.3);
+        fc.copy(fa).lerp(fb, 0.5).add(fo.set(0, 0.08, 0.05));
+        fbez(out, fa, fc, fb, tip, u);
+        circle(m, m.feed + x * FEED_D, fa, null);
+        return out.lerp(fa, 1 - SM(0, 0.12, x));
+      }
+      if (x < FEED_AT) {
+        // the arm, tip to wrist, elbow, shoulder, chest, each stretch in the same time; a little proud of it
+        const w = M.ease.smooth((x - 0.3) / (FEED_AT - 0.3)) * 4, k = Math.min(3, Math.floor(w)), f = w - k;
+        const pts = [tip, A[3], A[2], A[1], SP[2]];
+        out.lerpVectors(pts[k], pts[k + 1], f);
+        return out.add(fo.subVectors(cam, out).normalize().multiplyScalar(0.016 * FS * fig.grow));
+      }
+      fa.copy(SP[2]).add(fo.subVectors(cam, SP[2]).normalize().multiplyScalar(0.016 * FS * fig.grow));
+      circle(m, m.feed + x * FEED_D, fb, null);
+      return out.lerpVectors(fa, fb, M.ease.lunge((x - FEED_AT) / (1 - FEED_AT)));
+    }
     // at rest, and woken: from where it hangs it spins up into the fast swirl, each a moment after the
     // last, and settles back exactly as the pointer leaves (the pose is absolute in wake and its own clock)
     function rest(m, wk) {
+      if (FIG) {
+        // the cocoon, dead still; woken, it stirs: they crawl a little way round and back, and a few open
+        let dA = 0, dL = 0;
+        st.sc = m.scC; st.th = m.thC; st.press = 0; st.show = 1;
+        if (wk && wk.wake > 0) {
+          const w = clamp01(wk.wake * 1.35 - m.dw * 0.35);
+          dA = 0.22 * w * Math.sin(wk.t * 1.1 + m.bs);
+          if (m.opens) { dL = 0.1 * w; st.th = lerp(m.thC, 0.25 + 0.6 * (0.5 + 0.5 * Math.sin(wk.t * 4.5 + m.bs)), w); }
+        }
+        cocoon(m, 1e9, P, V, dA, dL);
+        orient(Q, P, V, EYE_N);
+        m.q.copy(Q);
+        return true;
+      }
       swirl(m, swirlPhase(m, 1e9), 1, P, V);
       st.sc = m.scS; st.th = m.thS; st.press = 0; st.show = 1; st.eye = EYE_S;
       if (wk && wk.wake > 0) {
@@ -454,7 +802,7 @@ export default {
       const k = Math.min(1, Math.floor(Math.max(0, t - pA.at) * 60 + 1e-6) / 3);
       return { k: lerp(pA.on0, pA.on1, k), p: pAt.lerpVectors(pA.a, pA.b, k), cut: k > 0 && k < 1 };
     }
-    const lookAt = new THREE.Vector3(), lookF = new THREE.Vector3();
+    const lookAt = new THREE.Vector3(), lookF = new THREE.Vector3(), figLook = new THREE.Vector3();
     // The form a replay starts from: the pinned one's wings and eyes as last drawn at rest (static or woken).
     const heldPin = { thR: 0.3, thL: 0.1, ox: [0, 0], oy: [0, 0] };
     function hold(thR, thL) {
@@ -478,13 +826,19 @@ export default {
     };
     root.userData.parts = [{ name: 'pinned moth', objects: [wings, body], probe: mothProbe(0) },
       ...fl.map((m) => ({ name: `moth ${m.i}`, objects: [wings, body], probe: mothProbe(m.i) }))];
+    // the figure: its head, chest, the tips of its middle fingers and its toes
+    if (figParts) root.userData.parts.push({ name: 'figure', objects: [figParts.skin, figParts.head, figParts.halo], probe: () => {
+      const R = FS * fig.grow, at = (p, r) => [p.x, p.y, p.z, r * R];
+      return [at(fig.head.p, 0.03), at(SP[2], 0.02), at(FP[0][1][2], 0.004), at(FP[1][1][2], 0.004), at(LP[0][3], 0.004), at(LP[1][3], 0.004)];
+    } });
 
     return {
       root,
       update(s) {
         const staticPose = s.phase === 'static';
         const live = 1 - M.steps(s.settle, 14), k = 1 - live;
-        const t = staticPose ? 0 : s.t;
+        // (the performance runs on the warped clock, which stands still through the dead stop: D23)
+        const t = clock(staticPose ? 0 : s.t);
         const cue = !staticPose && !woke && s.settle < 1 ? say : null;
         now = t;
         if (t < prevT) prevT = -1;
@@ -497,6 +851,11 @@ export default {
         const pn = pA.n, pa = !staticPose && !woke ? pointerAim(s, t) : null;
         lookAt.copy(cam);
         if (pa && pa.k > 0) lookAt.lerp(pa.p, pa.k);
+        if (FIG) {
+          const lf = staticPose ? (woke ? figLook.lerpVectors(EYE_S, woke.p, woke.wake) : EYE_S) : figLook.lerpVectors(lookAt, EYE_S, Math.max(fs, s.settle));
+          figureAt(t, staticPose ? 'static' : 'live', lf, k, woke);
+          drawFigure();
+        }
 
         // the others
         let out = 0, twR = 0, twL = 0;
@@ -526,7 +885,7 @@ export default {
           if (cue) {
             if (JERK_OUT.has(m.i) && crossed(m.e)) cue('snap', { p: P0, strength: m.i === 1 ? 0.35 : 0.22, bulk: 0.2 });
             // a yank off its ring
-            if ((m.yk || 0) - (m.ykPrev || 0) > 0.3) cue('tick', { p: P, strength: 0.14, bulk: 0.08 });
+            if ((m.yk || 0) - (m.ykPrev || 0) > 0.3 && !(FIG && t > 1.3 && t < 2.9)) cue('tick', { p: P, strength: 0.14, bulk: 0.08 });
             if (m.dart && crossed(m.dart + 0.03)) cue('tick', { p: P, strength: 0.22, bulk: 0.1 });
             if (jb && crossed(m.end)) cue('snap', { p: P0, strength: m === lastBack ? 0.4 : 0.25, bulk: 0.2 });
           }
@@ -539,7 +898,9 @@ export default {
         const wk = clamp01(k / 0.6), lk = (t >= 0.3 || rep ? 1 : 0) * (1 - clamp01((k - 0.35) / 0.65));
         // and pinned, it still breathes against the pin, a few hundredths of a radian, on smooth time
         const br = staticPose ? 0 : live * open;
-        let thR = lerp(base + twR + 0.07 * br * Math.sin(t * 3.3), 0.3, wk), thL = lerp(base + twL + 0.06 * br * Math.sin(t * 2.7 + 1.2), 0.1, wk);
+        // and it trembles against the pin on eighths of a second, never quite still while the swarm is out
+        const tq = Math.floor(t * 8), trem = br * (tq % 2 ? 1 : -1) * (0.02 + 0.02 * M.hash(tq, 7));
+        let thR = lerp(base + twR + trem + 0.07 * br * Math.sin(t * 3.3), 0.3, wk), thL = lerp(base + twL - 0.8 * trem + 0.06 * br * Math.sin(t * 2.7 + 1.2), 0.1, wk);
         let look = lookAt, lookK = staticPose ? 0 : lk;
         if (woke) {
           thR += 0.2 * woke.wake; thL += 0.24 * woke.wake;
@@ -557,7 +918,15 @@ export default {
           if (crossed(0.3)) cue('tick', { p: P0, strength: 0.2, bulk: 0.1 });
           // the swarm pours back in through the opening, and stops dead
           if (crossed(RET + 0.3)) cue('scrape', { p: new THREE.Vector3(0, 0, 0.1), strength: 0.3, bulk: 0.5 });
-          if (crossed(stopAt)) cue('snap', { p: CS, strength: 0.6, bulk: 0.6 });
+          if (crossed(stopAt)) cue('snap', { p: FIG ? CC : CS, strength: 0.6, bulk: 0.6 });
+          if (FIG) {
+            // the figure: its head comes round, each moth reaches its chest, the arms go up, the dead stop, letting go
+            if (crossed(HEAD_AT)) cue('creak', { p: fig.head.p, strength: 0.25, bulk: 0.15 });
+            for (const m of FEED) if (crossed(fedAt(m))) cue('tick', { p: SP[2], strength: 0.12 + 0.02 * m.feedK, bulk: 0.06 });
+            if (crossed(LIFT)) cue('snap', { p: SP[2], strength: 0.45, bulk: 0.4 });
+            if (crossed(STOP)) cue('thud', { p: SP[2], strength: 0.5, bulk: 0.6 });
+            if (crossed(REL + 0.02)) cue('tick', { p: SP[2], strength: 0.3, bulk: 0.2 });
+          }
           if (k > 0 && prevK === 0) cue('creak', { p: P0, strength: 0.2, bulk: 0.2 });
           if (pA.n !== pn && t > 0.3) cue('tick', { p: P0, strength: 0.1, bulk: 0.03 });
         }
@@ -569,14 +938,14 @@ export default {
         for (const x of parts) x.instanceMatrix.needsUpdate = true;
         wa.needsUpdate = true;
         if (!staticPose && !woke) { prevT = t; prevK = k; }
-        if (!woke) probe = { t, out, thR: +thR.toFixed(2), thL: +thL.toFixed(2), lookK, live, rep };
+        if (!woke) probe = { t, out, glow: +fig.glow.toFixed(3), thR: +thR.toFixed(2), thL: +thL.toFixed(2), lookK, live, rep };
       },
 
       // The static form re-posed every frame with the pointer's pull added, so it ends exactly there.
       look(s) {
         g.copy(s.pointer).sub(P0).normalize();
         const a = eyeAim.update(Math.max(-0.7, Math.min(0.7, Math.atan2(g.x, g.z))), Math.max(-0.5, Math.min(0.5, Math.asin(Math.max(-1, Math.min(1, g.y))))), s);
-        woke = { wake: s.wake, yaw: a.yaw, pitch: a.pitch, t: s.t };
+        woke = { wake: s.wake, yaw: a.yaw, pitch: a.pitch, t: s.t, p: s.pointer };
         try { this.update({ phase: 'static', settle: 1, t: 0, dt: s.dt }); } finally { woke = null; }
       },
     };
