@@ -11,8 +11,21 @@
  *   M.make('bone')                         // the kind's own colour
  *   M.make('wet', '#6B2F2A', { rim: 0.8 })  // any kit.mat option, plus rim and rimPow
  * Kinds: bone, skin, wet, chitin, glass, metal, petal, fur, feather.
+ *
+ * refract(kit, m, { bend }) makes any of them see-through jelly (day 2's mass and sheet): the frame drawn
+ * so far, read a little off where the surface's normal points, tinted and mixed in by how square-on the
+ * skin faces you. One shared copy of the colour target a frame, no transmission pass, no second render.
  */
-import { normalView, positionView, dot, float } from 'three/tsl';
+import { normalView, positionView, dot, float, vec3, smoothstep, viewportSharedTexture, screenUV } from 'three/tsl';
+
+/** See-through with cheap refraction. The rim stays the material's own colour; the middle shows what is
+ *  behind, bent by `bend` (screen units per unit of normal), tinted, and a little less clear as it greys. */
+export function refract(kit, m, { bend = 0.05, tint = [0.62, 0.95, 0.66], alpha = 0.8, greyClear = 0.35 } = {}) {
+  const facing = normalView.z.abs();
+  m.backdropNode = viewportSharedTexture(screenUV.add(normalView.xy.mul(-bend))).rgb.mul(vec3(...tint));
+  m.backdropAlphaNode = smoothstep(0.15, 0.85, facing).mul(alpha).mul(float(1).sub(kit.uniforms.grey.mul(greyClear)));
+  return m;
+}
 
 const KINDS = {
   bone:    { hex: 'bone', rough: 0.62, rim: 0.22, rimPow: 3 },

@@ -18,8 +18,10 @@
  * still open in it. Woken by the pointer: the open eye turns to it and widens, the puddle swells a little
  * on that side, and a second eye opens a crack beside the first. */
 import { MarchingCubes, edgeTable, triTable } from 'three/addons/objects/MarchingCubes.js';
-import { color, mix, vec3, float, uniform, dot, max, normalize, luminance, smoothstep, positionLocal, mx_noise_float, attribute, viewportSharedTexture, screenUV, normalView } from 'three/tsl';
+import { color, mix, vec3, float, uniform, dot, max, normalize, luminance, smoothstep, positionLocal, mx_noise_float, attribute } from 'three/tsl';
 import { makeEyes } from './eye.js';
+import { makeBeats } from '../entities/beats.js';
+import { refract } from '../entities/materials.js';
 
 const RES = 46;            // marching cubes resolution across the field cube
 const S = 1.1;             // half-size of the field cube, horror units
@@ -44,7 +46,12 @@ export default {
     // One clock for the whole creature with one dead stop in it: the biggest push lands, the slump
     // after it thuds, and everything (mass, tongues, bubbles, eyes) holds dead for a quarter of a second.
     const HOLD_AT = 2.0, HOLD_FOR = 0.24;
-    const motionTime = M.freeze([[HOLD_AT, HOLD_FOR, 0]]);
+    // The written moments (docs/ENTITY-SYSTEM.md, "Beats"): the dead stop as the biggest push lands, and its
+    // thud. The pushes themselves (PUSH below) overlap and feed one volume, so they stay curves.
+    const script = makeBeats({
+      beats: [{ at: HOLD_AT, hold: HOLD_FOR, cue: ['thud', { strength: 0.85, bulk: 1 }] }],
+    });
+    const motionTime = M.freeze(script.holds.map(([at, dur]) => [at, dur, 0]));
 
     // ---- Growth: pushes from behind. Each feeds a share of the volume on a jo-ha-kyu curve (slow to
     // start, fastest late, ending sharply), swells one lobe ahead of the rest and shoves the front.
@@ -75,15 +82,9 @@ export default {
     const uStretch = uniform(0), uSlump = uniform(0);
     const greyOf = (c) => { const l = luminance(c); return mix(c, vec3(l.mul(0.42).add(0.36), l.mul(0.42).add(0.37), l.mul(0.42).add(0.39)), kit.uniforms.grey); };
     // See-through, with refraction (Robin, 2026-12-05: "make it transparent with even refraction effects
-    // relatively cheaply"). The cheap way: the frame drawn so far (viewportSharedTexture, one copy of the
-    // colour target a frame, shared by both materials), read a little off where the surface's normal points,
-    // tinted green and mixed in by how square-on the skin faces you. The rim stays the dark skin; the middle
-    // shows the room and the eyes in it bent behind. No transmission pass, no second scene render.
-    const jelly = (m, bend) => {
-      const facing = normalView.z.abs();
-      m.backdropNode = viewportSharedTexture(screenUV.add(normalView.xy.mul(-bend))).rgb.mul(vec3(0.62, 0.95, 0.66));
-      m.backdropAlphaNode = smoothstep(0.15, 0.85, facing).mul(0.8).mul(float(1).sub(kit.uniforms.grey.mul(0.35)));
-    };
+    // relatively cheaply"): entities/materials.js refract, tinted green. The rim stays the dark skin; the
+    // middle shows the room and the eyes in it bent behind.
+    const jelly = (m, bend) => refract(kit, m, { bend });
     const massMat = kit.mat(dark, { rough: 0.72 });
     {
       const n = mx_noise_float(positionLocal.mul(2.6).add(vec3(0, kit.uniforms.time.mul(-0.06), 0))).mul(0.5).add(0.5);
@@ -943,7 +944,7 @@ export default {
           }
           for (const f of fingers) if (f.tb > 0 && crossed(f.tb + 0.01)) cue('wet', { p: SK.set(f.tip.x, f.tip.y, 0.04), strength: 0.3 + f.w * 2, bulk: 0.15 });
           for (let di = 0; di < DRIPS; di++) if (crossed(drips[di].tp)) cue('snap', { p: dripTip[di], strength: 0.45, bulk: 0.15 });
-          if (crossed(HOLD_AT - 1e-6)) cue('thud', { p: bodyPos[0], strength: 0.85, bulk: 1 });
+          script.cues(was, mt, (name, o) => cue(name, { ...o, p: bodyPos[0] }));
         }
         if (!woke) {
           if (t < heard.t) { heard.minor = -1e9; heard.recent.length = 0; }   // replayed from the start
