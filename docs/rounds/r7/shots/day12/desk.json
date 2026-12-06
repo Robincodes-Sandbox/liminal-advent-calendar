@@ -7,16 +7,16 @@
  "after": {
   "day": 12,
   "phase": "static",
-  "t": 6,
+  "t": 6.003,
   "door": 1,
-  "lamp": 0.433,
+  "lamp": 0.43,
   "name": "The bloom",
   "frozen": true,
   "wake": 0,
   "grey": 1,
   "ready": true,
-  "foldAt": 0.4329000000000001,
-  "readyMs": 423,
+  "foldAt": 1.0750000000000004,
+  "readyMs": 1072,
   "click": null,
   "fx": {
    "m": 0,
@@ -27,15 +27,15 @@
   "contact": 0
  },
  "longFrames": [
-  "181ms opening@-0.0"
+  "233ms opening@-0.0"
  ],
  "wake": 1,
  "replay": "present",
  "openall": [],
  "frameTimes": {
   "n": 600,
-  "p50": 16.7,
-  "p95": 25.8,
+  "p50": 25,
+  "p95": 41,
   "max": 50
  },
  "errors": [],
