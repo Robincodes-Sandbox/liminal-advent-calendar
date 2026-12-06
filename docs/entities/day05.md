@@ -32,6 +32,15 @@ The rebuild is a port onto the shared system with the same beats, not a redesign
 - **Throat.** Concentric rings of rounded bone ridges that ratchet round against each other (each ring its
   own rotation, stepped).
 - **Eye.** One shared eye at the centre, slit pupil, blink.
+- **Disc (Decision D21, in force).** Robin, 6 Dec: *"don't have an eye in the middle, just a swirling hypnotic
+  uneasy eerie disc thing"*. The eye is not built. In its place a dished disc sits across the throat behind the
+  first ring of ridges, bone on ink, drawn by a shader in the disc's own polar coordinates: three arms winding
+  in on a log spiral, two winding the other way under them, rings drawn inward through both, about a middle
+  that circles slowly off the middle so it never reads as a pupil. Wherever the script below says the eye, the
+  disc does the matching thing: it widens as the petals peel, jolts round on each tick, winds tight and turns
+  back the other way when the mouth finds the viewer, clenches and flares in the gulp. Every term is a function
+  of the performance's clock, so the dead stop holds it. Static: small, grey, the three arms alone, still.
+  Woken: a little wider, twisting and leaning with the pointer. The eye is `?decide=D21:alt`.
 - **Surfaces.** Petals deep red, wet, with a shimmer band: an emissive stripe that runs out along each petal
   (the Death Stranding pulse Robin named).
 

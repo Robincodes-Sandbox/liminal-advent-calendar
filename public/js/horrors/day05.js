@@ -22,14 +22,24 @@
  * search, the dead stop and every sound cue are one beat script; the neck is a rod through ten points, each
  * on a spring on the performance's clock, kept out of the calendar as a chain; each petal is a blade on six
  * bones, posed from the same bend, ripple and growth as before; the eye is the shared one. No light at run
- * time: the shimmer and the throat's glow are emissive. */
+ * time: the shimmer and the throat's glow are emissive.
+ *
+ * Decision D21 (Robin, 6 Dec: "don't have an eye in the middle, just a swirling hypnotic uneasy eerie disc
+ * thing"): wherever this says the eye, the build in force has a disc instead. A dished disc across the throat
+ * behind the first ring of ridges, bone on ink, three arms winding in and two winding the other way under
+ * them with rings drawn inward through both, its middle never quite in the middle. It widens as the petals
+ * peel, jolts round on each of the eye's old ticks, winds tight and turns back the other way when it finds
+ * the viewer, and clenches in the gulp. Static: small, grey and still. Woken: it widens a little and twists
+ * with the pointer. All of it is a function of the performance's clock, so the dead stop holds it. The eye
+ * is the alt. */
 
 import { makeEyes } from './eye.js';
 import { makeRig } from '../entities/rig.js';
 import { makeBeats } from '../entities/beats.js';
 import { makeMaterials } from '../entities/materials.js';
 import { makeSprings, followLeader } from '../entities/spring.js';
-import { uv as uvNode, float, color, smoothstep, sin, abs, uniform, normalView } from 'three/tsl';
+import { chosen } from '../entities/decisions.js';
+import { uv as uvNode, float, color, smoothstep, sin, abs, uniform, normalView, vec2, atan, length, log, mix } from 'three/tsl';
 
 export default {
   name: 'The maw-flower',
@@ -89,11 +99,48 @@ export default {
     // ---- The eye at the centre of the mouth (the shared one), a slit in lids of the petals' own skin, sat
     // in the throat inside the first ring of ridges
     const EYE_Z = -0.05;
-    const eyes = makeEyes(kit, 1, { pupil: 'slit', seed: 55, palette: { skin: blend(PALETTE.redDark, PALETTE.ink, 0.35) } });
-    eyes.group.traverse((o) => { o.frustumCulled = false; });
-    head.add(eyes.group);
-    const theEye = eyes.at(0);
-    theEye.place(new THREE.Vector3(0, 0, EYE_Z), new THREE.Quaternion(), 0.1);
+    const DISC = chosen('D21');
+    let theEye = null;
+    if (!DISC) {
+      const eyes = makeEyes(kit, 1, { pupil: 'slit', seed: 55, palette: { skin: blend(PALETTE.redDark, PALETTE.ink, 0.35) } });
+      eyes.group.traverse((o) => { o.frustumCulled = false; });
+      head.add(eyes.group);
+      theEye = eyes.at(0);
+      theEye.place(new THREE.Vector3(0, 0, EYE_Z), new THREE.Quaternion(), 0.1);
+    }
+
+    // ---- Decision D21: no eye, a disc. Dished, across the throat just behind the first ring of ridges.
+    // The pattern is drawn in the disc's own polar coordinates about a middle that wanders (uOff): three
+    // arms winding in on a log spiral (uTwist how tightly, uSpin where), two winding the other way under
+    // them and rings drawn inward through both (those two only while it is live, uLive, so the static disc
+    // is the three arms alone). Bone on ink, lit from itself by uLit, fading with the grey like any glow.
+    const DISC_Z = -0.062, DISC_R = 0.152, DISH = 0.04;
+    const uSpin = uniform(0), uSpin2 = uniform(0), uDraw = uniform(0), uTwist = uniform(2.6), uLive = uniform(0), uLit = uniform(0);
+    const uOff = uniform(new THREE.Vector2());
+    let disc = null;
+    if (DISC) {
+      const dg = new THREE.RingGeometry(0, DISC_R, 72, 10);
+      const dp = dg.attributes.position;
+      for (let i = 0; i < dp.count; i++) dp.setZ(i, -DISH * (1 - (dp.getX(i) ** 2 + dp.getY(i) ** 2) / (DISC_R * DISC_R)));
+      dg.computeVertexNormals();
+      const dm = kit.mat(PALETTE.bone, { rough: 0.7 });
+      const c = uvNode().mul(2).sub(1), rim = smoothstep(1, 0.86, length(c));
+      const q2 = c.sub(uOff), rho = length(q2), th = atan(q2.y, q2.x), wind = log(rho.add(0.02));
+      const arms = sin(th.mul(3).add(wind.mul(uTwist)).sub(uSpin));
+      const under = sin(th.mul(-2).add(wind.mul(uTwist).mul(0.55)).sub(uSpin2));
+      const rings = sin(rho.mul(13).add(uDraw));
+      const k = arms.mul(0.62).add(under.mul(0.24).add(rings.mul(0.26)).mul(uLive));
+      // the bands, soft-edged; too fine to draw at the very middle, where they fade to a mid tone
+      const band = mix(float(0.45), smoothstep(-0.22, 0.22, k), smoothstep(0.02, 0.22, rho)).mul(rim);
+      dm.colorNode = dm.colorNode.mul(band.mul(0.94).add(0.06));
+      dm.emissiveNode = mix(color('#2A0F14'), color(PALETTE.bone), band).mul(band.mul(0.9).add(0.1)).mul(uLit).mul(float(1).sub(kit.uniforms.grey));
+      disc = kit.mesh(dg, dm);
+      disc.position.z = DISC_Z;
+      disc.frustumCulled = false;
+      head.add(disc);
+    }
+    // each jolt of the disc sits on one of the eye's ticks (the dart ahead of each snap of the mouth)
+    const JOLTS = SEARCH.filter((s, i) => i < 6 && s[4] === 'lunge').map((s) => s[0] - s[3] - LEAD);
 
     // ---- The neck: a rod out of the back wall, thick at the root, through ten points each on its own
     // spring, the middle slowest, both ends held (the root in the wall, the far end in the back of the head)
@@ -322,7 +369,11 @@ export default {
         return [[rp.x, rp.y, rp.z, 0.02 * R.s * head.scale.x]];
       } })),
       ...pet.map((e, p) => ({ name: `petal ${p + 1}`, group: 'head', objects: [petalSkin], probe: () => [pp(p, 0), pp(p, PB >> 1), pp(p, PB)] })),
-      ...theEye.parts(root, 'eye').map((x) => ({ ...x, group: 'head' })),
+      ...(theEye ? theEye.parts(root, 'eye').map((x) => ({ ...x, group: 'head' })) : []),
+      ...(disc ? [{ name: 'disc', group: 'head', objects: [disc], probe: () => {
+        rp.set(0, 0, DISC_Z).applyMatrix4(head.matrix);
+        return [[rp.x, rp.y, rp.z, DISC_R * disc.scale.x * head.scale.x]];
+      } }] : []),
     ];
     return {
       root,
@@ -460,7 +511,7 @@ export default {
         // hunts, then holds on the viewer, the slit pinched, and blinks in the gulp. All but shut when
         // static; woken, it opens a little on the pointer.
         let ey = 0, ep = 0;
-        if (live > 0) {
+        if (theEye && live > 0) {
           if (ct < AIM[0] - 0.12) {
             // scanning: a new point every 0.21 s, each reached in a quick flick, on top of looking where the
             // mouth is going to be in 0.2 s (so it darts ahead of each snap)
@@ -477,11 +528,35 @@ export default {
           ey = Math.max(-0.55, Math.min(0.55, ey)) * live; ep = Math.max(-0.4, Math.min(0.4, ep)) * live;
         }
         if (Wk) { ey += 0.4 * Wk.yaw * (1 - live); ep += 0.4 * Wk.pitch * (1 - live); }
-        theEye.setGaze(ey, ep);
         const blink = M.snap(ct, GULP + 0.02, 0.05, 2) * (1 - gulpOut);
-        const lidsLive = sm((ct - 0.95) / 0.3) * lerp(1, 0.72, sm((ct - AIM[0]) / 0.15)) * (1 - 0.9 * blink);
-        theEye.setLids(lerp(0.1 + (Wk ? 0.25 * Wk.wake : 0), lidsLive, live));
-        theEye.setPupil(lerp(0.3, lerp(0.55 + 0.15 * thump, 0.06, M.snap(ct, AIM[0], 0.06)), live));
+        if (theEye) {
+          theEye.setGaze(ey, ep);
+          const lidsLive = sm((ct - 0.95) / 0.3) * lerp(1, 0.72, sm((ct - AIM[0]) / 0.15)) * (1 - 0.9 * blink);
+          theEye.setLids(lerp(0.1 + (Wk ? 0.25 * Wk.wake : 0), lidsLive, live));
+          theEye.setPupil(lerp(0.3, lerp(0.55 + 0.15 * thump, 0.06, M.snap(ct, AIM[0], 0.06)), live));
+        }
+        // ---- the disc (Decision D21), in the eye's place and on the eye's times. It widens as the petals
+        // peel; turns steadily while the mouth hunts, jolting on a step at each tick; when it finds the
+        // viewer the arms wind tight in one cut and it eases into turning back the other way, slower; it
+        // clenches and flares in the gulp. Everything is scaled by `live`, so it comes to rest exactly on
+        // the static disc, and woken it widens a little and twists with the pointer.
+        if (disc) {
+          const found = Math.max(0, ct - AIM[0]);
+          let spin = 3 * ct - 5 * found * found / (found + 0.25) + 0.3 * wave(ct, 2.3, 0.1);
+          for (let i = 0; i < JOLTS.length; i++) spin += 0.9 * M.snap(ct, JOLTS[i], 0.05, 2);
+          const wkT = Wk ? (1 - live) : 0;
+          uSpin.value = spin * live + (Wk ? (1.6 * Wk.yaw - 1.1 * Wk.pitch) * wkT : 0);
+          uSpin2.value = (-1.05 * ct + 0.5 * wave(ct, 3.7, 0.4)) * live;
+          uDraw.value = 2.6 * ct * live;
+          uTwist.value = 2.6 + (2.6 * M.snap(ct, AIM[0], 0.06) + 0.5 * thump - 1.2 * gulp) * live;
+          uLive.value = live;
+          // its middle circles slowly off the middle, and leans to the pointer when woken
+          const off = 0.07 * sm((ct - 1.2) / 0.5) * live;
+          uOff.value.set(off * wave(ct, 2.9, 0) + (Wk ? 0.16 * Wk.yaw * wkT : 0), off * wave(ct, 2.9, 0.25) + (Wk ? 0.16 * Wk.pitch * wkT : 0));
+          const wide = sm((ct - 0.95) / 0.3) * (1 - 0.5 * blink);
+          disc.scale.setScalar(lerp(0.4 + (Wk ? 0.3 * Wk.wake : 0), lerp(0.4, 1, wide), live));
+          uLit.value = (0.5 + 0.3 * sm((ct - 0.95) / 0.5) + 0.3 * thump + 0.6 * gulp) * live;
+        }
 
         // ---- the neck: out of the back wall, sagging and swaying on its own slow clock, into the back of
         // the head. The goal is a sagging curve through five knots, sampled at ten points; each point

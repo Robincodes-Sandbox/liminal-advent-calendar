@@ -54,6 +54,9 @@ export const DECISIONS = {
   D19: { day: 3, value: 'chosen',
     chosen: "while the stalks wrap round each other (D13), the eleven stalks and their eyes are scored as one organ for overlap, crossing and kissing (group 'stalks', as day 7's fingers are 'fingers'): a stalk that curves round another lies across it on screen; the stem is still scored against every stalk, and tools/chains.mjs still checks that no stalk or eye passes through another in 3D. Each stalk gives the bud's turn (part.frame), so its follow-through and variety (S12, V2, V3) are judged on its own bending, not on the head's jerks that all eleven ride. Two stalks pressed together push each other, so the contact is declared (root.userData.contact, band = the solver's margin) and a variety (V2) sample where the two are touching is not scored",
     alt: 'every pair of stalks scored on screen as separate limbs, and their follow-through and variety judged in world space' },
+  D21: { day: 5, value: 'chosen',
+    chosen: 'no eye in the maw-flower: a swirling disc across its throat, bone on ink, arms winding in over arms winding the other way, on the eye\'s old times (Robin, 6 Dec)',
+    alt: 'the slit-pupilled eye at the centre of the mouth, as landed on 6 Dec: it darts ahead of the mouth, pinches on the viewer and blinks in the gulp' },
 };
 
 const override = (() => {
