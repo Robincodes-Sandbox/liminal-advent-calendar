@@ -394,7 +394,7 @@ export default {
     const FLUID = chosen('D28');
     let budGeo = new THREE.IcosahedronGeometry(1, FLUID ? 3 : 1);
     if (FLUID) { budGeo.deleteAttribute('normal'); budGeo.deleteAttribute('uv'); budGeo = mergeVertices(budGeo); }
-    { const pa = budGeo.attributes.position, bv = new THREE.Vector3(); for (let i = 0; i < pa.count; i++) { bv.fromBufferAttribute(pa, i); const k = FLUID ? 1 + 0.16 * Math.sin(bv.x * 3.1 + 1.3) * Math.sin(bv.y * 2.7 + 0.5) * Math.cos(bv.z * 2.3 + 0.4) + 0.05 * Math.sin(bv.x * 7.3 + bv.y * 5.1) : 1 + 0.18 * Math.sin(bv.x * 7.1 + 1.3) * Math.sin(bv.y * 6.3) * Math.cos(bv.z * 5.7 + 0.4); pa.setXYZ(i, bv.x * k, bv.y * k, bv.z * k * 0.55); } budGeo.computeVertexNormals(); }
+    { const pa = budGeo.attributes.position, bv = new THREE.Vector3(); for (let i = 0; i < pa.count; i++) { bv.fromBufferAttribute(pa, i); const k = FLUID ? 1 + 0.07 * Math.sin(bv.x * 2.3 + 1.3) * Math.sin(bv.y * 2.1 + 0.5) * Math.cos(bv.z * 1.9 + 0.4) : 1 + 0.18 * Math.sin(bv.x * 7.1 + 1.3) * Math.sin(bv.y * 6.3) * Math.cos(bv.z * 5.7 + 0.4); pa.setXYZ(i, bv.x * k, bv.y * k, bv.z * k * 0.55); } budGeo.computeVertexNormals(); }
     const buds = kit.instanced(budGeo, MAT.make('wet', tint(blend(PALETTE.redDark, PALETTE.purple, 0.38), 0.24), { rough: 0.3 }), NBUD);
     buds.frustumCulled = false;
     root.add(buds);
@@ -607,7 +607,7 @@ export default {
 
     // scratch
     const v1 = new THREE.Vector3(), v2 = new THREE.Vector3(), v3 = new THREE.Vector3(), g = new THREE.Vector3();
-    const upW = new THREE.Vector3();
+    const upW = new THREE.Vector3(), bdZ = new THREE.Vector3(), bdY = new THREE.Vector3();
     const HOV = new THREE.Vector3(0.1, Math.max(FLOOR + H + 0.14, -0.27), -0.62);
     const IN = new THREE.Vector3(HOLE.x, HOLE.y + 0.03, -D - 0.12);
     const OUT = new THREE.Vector3(), Pr = new THREE.Vector3(), Pl = new THREE.Vector3();
@@ -1065,10 +1065,11 @@ export default {
             const L = Wl[q], grow = sm(clamp01((tc - L.at - L.dur) / 0.5)), back = clamp01((sTip - pathS[NBZ + q] + 0.02) / 0.08);
             const rK = (0.075 + 0.04 * M.hash(f * 13 + q, 88)) * grow * back * fe.girth * (0.85 + 0.15 * gBase);
             if (rK < 1e-3) continue;
-            v1.set(L.x, L.y, 0.55 * rK + 0.006);
-            qe.setFromAxisAngle(ZA, 6.28 * M.hash(f * 13 + q, 89));
-            buds.setMatrixAt(nbud++, Mp.compose(v1, qe, u3.setScalar(rK)));
             v2.set(L.x - Wl[q > 0 ? q - 1 : q].x0, L.y - Wl[q > 0 ? q - 1 : q].y0, 0).normalize();
+            // (D28: a swelling of the feeler itself, drawn out along it and lower, not a bead threaded on it)
+            v1.set(L.x, L.y, (FLUID ? 0.4 : 0.55) * rK + 0.006);
+            qe.setFromAxisAngle(ZA, FLUID ? Math.atan2(v2.y, v2.x) : 6.28 * M.hash(f * 13 + q, 89));
+            buds.setMatrixAt(nbud++, Mp.compose(v1, qe, FLUID ? u3.set(2.1 * rK, 0.8 * rK, 0.75 * rK) : u3.setScalar(rK)));
             const sd = q % 2 ? 1 : -1, rS = rK * (0.45 + 0.2 * M.hash(f * 13 + q, 90));
             v1.set(L.x - v2.y * sd * (rK + rS * 0.7), L.y + v2.x * sd * (rK + rS * 0.7), 0.55 * rS + 0.006);
             qe.setFromAxisAngle(ZA, 6.28 * M.hash(f * 13 + q, 91));
@@ -1086,8 +1087,8 @@ export default {
             const rB = (0.03 + 0.03 * M.hash(f * 17 + q, 93)) * sm(grow) * fe.girth, off = 0.035 * gBase * (0.4 + 0.6 * M.hash(f * 17 + q, 94));
             if (rB < 1e-3) continue;
             v1.set(v1.x - v2.y * sd * off, v1.y + v2.x * sd * off, 0.55 * rB + 0.006);
-            qe.setFromAxisAngle(ZA, 6.28 * M.hash(f * 17 + q, 95));
-            buds.setMatrixAt(nbud++, Mp.compose(v1, qe, u3.setScalar(rB)));
+            qe.setFromAxisAngle(ZA, FLUID ? Math.atan2(v2.y, v2.x) : 6.28 * M.hash(f * 17 + q, 95));
+            buds.setMatrixAt(nbud++, Mp.compose(v1, qe, FLUID ? u3.set(1.6 * rB, 0.9 * rB, 0.9 * rB) : u3.setScalar(rB)));
           }
         }
 
@@ -1128,6 +1129,20 @@ export default {
               const an = (q % 2 ? 1 : -1) * (0.5 + 0.9 * M.hash(f * 19 + q, 98));
               v1.copy(fr.x).multiplyScalar(Math.cos(an)).addScaledVector(v2, Math.sin(an));
               if (v1.z < 0) v1.z = -v1.z;
+              if (FLUID) {
+                // (D28: drawn out along the feeler and set into it, so the flesh swells rather than wears a bead)
+                // centred near the axis and only a little wider than the feeler there, so the feeler goes into it
+                // and comes out of its far end, thickening and thinning again
+                // (every other one, so there is bare feeler between them)
+                const gB = clamp01(rB / 0.12);
+                if (q % 2 || gB < 0.06) continue;
+                bdZ.copy(v1).addScaledVector(fr.t, -v1.dot(fr.t)).normalize(); bdY.crossVectors(bdZ, fr.t);
+                v1.multiplyScalar(fr.r * 0.3 * gB).add(fr.p);
+                const ac = fr.r * (0.95 + 0.5 * gB);
+                Mp.makeBasis(fr.t, bdY, bdZ).scale(u3.set(fr.r * (1.6 + 1.6 * gB), ac, ac / 0.55)).setPosition(v1);
+                buds.setMatrixAt(nbud++, Mp);
+                continue;
+              }
               v1.multiplyScalar(fr.r * 0.85).add(fr.p);
               qe.setFromAxisAngle(ZA, 6.28 * M.hash(f * 19 + q, 99));
               buds.setMatrixAt(nbud++, Mp.compose(v1, qe, u3.setScalar(rB)));
