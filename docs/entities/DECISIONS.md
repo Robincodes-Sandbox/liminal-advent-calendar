@@ -1,0 +1,26 @@
+# Entity decisions, round 7
+
+Robin, 6 Dec 2026: "I'm cool with your decisions! Just make sure we can easily revert any individual one back if I want".
+The open questions in README.md were decided by the coordinator on that basis.
+
+## How each one stays revertible
+- Every decision has a key in `public/js/entities/decisions.js` (one object, one key per decision, the chosen value
+  and the alternative both implemented). Flipping a key restores the other option; nothing else changes.
+- For testing, a URL overrides a key without editing anything: `?decide=D3:alt` (several: `D3:alt,D8:alt`).
+- Each decision lands in its own commit, message starting "Decision Dn:", so `git revert` also works on its own.
+- An entity rebuilt on the system reads its decisions from that file only, never hard-codes the choice.
+
+| Key | Day | Question | Decided | Alternative kept behind the flag |
+|---|---|---|---|---|
+| D1 | 10 | "Get rid of that tail" then "have that tail coming out at the top" (233423 +136s, +149s) | The tail moves: it rises out of the top of the calendar | Tail removed entirely |
+| D2 | 24 | "cover the old bridge tentacle" (153426) | Read as a transcription slip, as #47 did; the build stays as it is | none needed; reopen if Robin says what he meant |
+| D3 | 9 | Real cast light and shadows vs the crash | Faked: emissive, the dim hook, a light decal on the surfaces it faces, a soft contact-shadow quad. No light is added at run time | One shared shadowless point light created at startup and switched on for day 9 |
+| D4 | 4 | Present size | 3x the whole way, out of its room and floating in front of the calendar | 3x closed, 1.6-2x once the crown opens |
+| D5 | 14-24 | Which leave the room and grow | Each spec's proposal stands | Per day: stays in its room (one key per day, D5.14 ... D5.24) |
+| D6 | 17 | Diver or "the hole" | Keep the diver | "The hole" from HORRORS.md |
+| D7 | 20 | Wings | They bend along their spars with the skeletal physics | Stiff wings as accepted in #72 |
+| D8 | all | Entities outside the room on a phone (portrait, #81) | Scaled to keep the whole entity inside the viewport while out of the room | Same size as desktop, allowed to leave the frame |
+| D9 | 7 | Motion checks on the fingers | Checks measure the five main fingers; grown sub-fingers are exempt and declared by the entity | Every finger measured |
+| D10 | 13 | Whirling rings vs motion checks | Rings spin as rigid parts declared exempt from the jerk checks, still measured for clipping | Rings spun in the shader |
+| D11 | 2 | Patch the 233423 asks (look around more, more luminous) or keep frozen | Frozen as the bar; Robin, 6 Dec: "the slime blob are good" | The 233423 asks applied |
+| D12 | 3, 5, 8, 10, 12 | Room requests (green fog, background, hazy clouds, ocean to the horizon, fungus forest) | Deferred: "keep all rooms, sound etc same for now" | Not a flag: these come back when rooms reopen |
