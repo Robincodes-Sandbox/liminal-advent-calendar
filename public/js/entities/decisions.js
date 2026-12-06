@@ -117,6 +117,10 @@ export const DECISIONS = {
   D59: { day: 'all', value: 'chosen',
     chosen: 'Robin, 2026-12-06 (note 162956): "Same for all of them. The internal world should have light." A room whose door has been open a while keeps 45% of its lamp',
     alt: 'a room at rest keeps 20% of its lamp, as before' },
+  // Day 13, the wheels, reworked (liminal-advent-calendar#116)
+  D60: { day: 13, value: 'chosen',
+    chosen: 'Robin, 2026-12-06 (note 162956): "13, I think we rework 13. The concept\'s good". The armillary: four heavy bronze bands in a gimbal, toothed steel razors and a spinning rotor, built on the entity system, out of the door on the stage',
+    alt: 'the gimbal of five thin rims lined with eyes, as it stood on 5 Dec (day13-gimbal.js, untouched)' },
 };
 
 const override = (() => {
