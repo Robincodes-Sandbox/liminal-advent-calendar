@@ -57,6 +57,9 @@ export const DECISIONS = {
   D21: { day: 5, value: 'chosen',
     chosen: 'no eye in the maw-flower: a swirling disc across its throat, bone on ink, arms winding in over arms winding the other way, on the eye\'s old times (Robin, 6 Dec)',
     alt: 'the slit-pupilled eye at the centre of the mouth, as landed on 6 Dec: it darts ahead of the mouth, pinches on the viewer and blinks in the gulp' },
+  D30: { day: 10, value: 'chosen',
+    chosen: 'Robin, 2026-12-06: "10 at the bottom all you should see is choppy ocean, should be a broken looking haunted galleon that moves forward, sticking prow and front of hull out of window. light screaming and drowning sounds": a choppy sea in the room and the cavity, a broken galleon that comes forward and pushes its prow out of the window, and distant drowning voices under the creaks',
+    alt: 'day 10 as landed before: the calm sea, the tide over the lip and the falls, D1\'s tail and its own alt beneath it, the ooze sounds' },
 };
 
 const override = (() => {
