@@ -25,7 +25,7 @@ const REPLAY_AT = 0.12;
 
 export default {
   name: 'Moths',
-  presentFor: 4.8,
+  presentFor: chosen('D23') && chosen('D80') ? (chosen('D98') ? 9.8 : 6.8) : 4.8,
   // a replay starts once the pinned one's wings are open, as they are at rest, so it comes out of the static
   // form (s.fromStatic) and the others rise round it
   replayFrom: REPLAY_AT,
@@ -245,13 +245,88 @@ export default {
     //   D70 its light: glows all over, whiter, with a stronger halo; no light added (alt: a rim glow)
     const BRIGHT = FIG && chosen('D70');
     const HOLD = FIG ? [[2.85, 0.4, 0]] : [];
-    const clock = M.freeze(HOLD);
+    // Robin, voice notes 2026-12-06-214832 and 215350, on the figure and the moths: "Like he freezes at one point.
+    // Don't make him freeze. Don't make the butterflies freeze. This should be a smooth animation. It should be
+    // really slow and creepy. Like, think like the ring", "make him linger a bit longer. like, give him another
+    // couple of seconds".
+    //   D80 no freeze, slow, and longer: the clock never stands still. It slows to about two fifths through his
+    //   time out in front and runs at full pace either side, so the same script takes 6.8 s; his head and arms
+    //   move in eases, not snaps; the moths go round and beat on the director's time, so they keep their pace
+    //   (alt: the frozen clock, 4.8 s, the snaps)
+    const NOFREEZE = FIG && chosen('D80');
+    // Robin, voice note 2026-12-06-224506, on the figure: "it's almost like he's pulling the camera in and everything
+    // else becomes static, and it's like he's sort of overwriting your mind as he pulls you in and everything else
+    // starts to swirl. and his eyes, he's got tiny little eyes that kind of fix on you, and it lasts about 3 seconds
+    // longer than one of the other ones, so add another 3 seconds to it and then all of a sudden it stops, resets
+    // immediately and disappears", "the camera's sort of zooming into it slowly, and he's looking right at you. he's
+    // got these kind of really dark, beady eyes, making like 1.5 times bigger. the butterflies stay the same size,
+    // but he's bigger".
+    //   D97 half as big again once out, the moths as they were (alt: D69's size)
+    //   D98 three more seconds out in front: 9.8 s (alt: 6.8 s)
+    //   D99 the sudden end: at the height of it, arms up and the swarm closed in, it is cut to its static form in
+    //   a tenth of a second and is gone into the cocoon (alt: it lets go, sags and drifts back in as it is cocooned)
+    //   D100 two small dark eyes that stay on the viewer, and its head comes up to look as it pulls (alt: no face)
+    //   D101 the camera is drawn slowly in on it until the cut (alt: the usual lean to an open door)
+    //   D102 the moths slow almost to a hover as the pull begins, then swirl round it faster and faster (the
+    //   coordinator's reading of "everything else becomes static ... starts to swirl"; alt: the ring at its pace)
+    const HUGE = BIG && chosen('D97'), LONG = NOFREEZE && chosen('D98'), ENDCUT = NOFREEZE && chosen('D99');
+    const EYES = FIG && chosen('D100'), CAMPULL = NOFREEZE && chosen('D101'), SWIRL = NOFREEZE && chosen('D102');
+    const LINGER = LONG ? 5 : 2, LOST = FIG ? HOLD[0][1] : 0;
+    // (D99) the cut: asked of the director CUT_D before the end, on the script's moment CUT_S (arms up, the swarm
+    // closed in: STOP). The pull runs from PULL0 to the cut, on the director's time
+    const TOT = PRESENT + LINGER, CUT_D = 0.1, CUT_AT = TOT - CUT_D, CUT_S = 2.855, PULL0 = 3.6;
+    const pullAt = (x) => kit.smooth(PULL0, CUT_AT, x) * (ENDCUT ? 1 : 1 - kit.smooth(TOT - 1.9, TOT - 1.4, x));
+    let pullNow = 0, swirlNow = 0;
+    // (D102) how far round the ring the moths are ahead of (or behind) their usual pace: slower, then far faster
+    const swirlAt = (() => {
+      const H = 1 / 60, n = Math.round(TOT / H), tab = [0];
+      const f = (x) => -0.75 * kit.smooth(PULL0, PULL0 + 0.6, x) * (1 - kit.smooth(PULL0 + 1.2, PULL0 + 2.6, x)) + 2.4 * pullAt(x) ** 2;
+      for (let i = 0; i < n; i++) tab.push(tab[i] + f((i + 0.5) * H) * H);
+      return (x) => { if (x <= 0) return 0; const g = Math.min(n - 1e-6, x / H), i = Math.floor(g); return tab[i] + (tab[i + 1] - tab[i]) * (g - i); };
+    })();
+    const slowed = (() => {
+      // the rate dips between A and B (director time) by as much as loses LOST + LINGER seconds of script
+      const A0 = 1.0, A1 = 1.5, B0 = TOT - 1.9, B1 = TOT - 1.4, END = TOT, H = 1 / 240, n = Math.round(END / H);
+      if (ENDCUT) {
+        // (D99) no return to play: the pace drops to P1 as before, then again from the start of the pull to
+        // whatever brings the script to CUT_S as the cut is asked for. If no one cuts, it runs on at full pace
+        const P1 = 0.49, m = Math.round(CUT_AT / H), sA = (x) => kit.smooth(A0, A1, x), sC = (x) => kit.smooth(PULL0, PULL0 + 0.8, x);
+        let IA = 0, IC = 0;
+        for (let i = 0; i < m; i++) { IA += sA((i + 0.5) * H) * H; IC += sC((i + 0.5) * H) * H; }
+        const P2 = P1 - (CUT_AT - (1 - P1) * IA - CUT_S) / IC, tab = [0];
+        for (let i = 0; i < m; i++) { const x = (i + 0.5) * H; tab.push(tab[i] + (1 - (1 - P1) * sA(x) - (P1 - P2) * sC(x)) * H); }
+        return (x) => {
+          if (x <= 0) return x;
+          if (x >= CUT_AT) return tab[m] + (x - CUT_AT);
+          const f = x / H, i = Math.min(m - 1, Math.floor(f));
+          return tab[i] + (tab[i + 1] - tab[i]) * (f - i);
+        };
+      }
+      const win = (x) => kit.smooth(A0, A1, x) * (1 - kit.smooth(B0, B1, x));
+      let area = 0;
+      for (let i = 0; i < n; i++) area += win((i + 0.5) * H) * H;
+      const dip = (LOST + LINGER) / area, tab = [0];
+      for (let i = 0; i < n; i++) tab.push(tab[i] + (1 - dip * win((i + 0.5) * H)) * H);
+      return (x) => {
+        if (x <= 0) return x;
+        if (x >= END) return x - LOST - LINGER;
+        const f = x / H, i = Math.min(n - 1, Math.floor(f));
+        return tab[i] + (tab[i + 1] - tab[i]) * (f - i);
+      };
+    })();
+    const clock = NOFREEZE ? slowed : M.freeze(HOLD);
+    // (D80) how far the director's time is ahead of the script's: the moths' rings and wings run on the sum
+    let ahead = 0;
+    // a move that was a cut in held steps: under D80 an ease over three times as long
+    const stepUp = (tt, at, d, n) => (NOFREEZE ? kit.smooth(at, at + 3 * d, tt) : M.snap(tt, at, d, n));
     const LIFT = 2.45, STOP = 2.85, REL = 2.86, RET_F = 3.0, HEAD_AT = 1.32;
     const FS = 0.85;                                        // the figure's size, about 0.6 tall
-    const FO = new THREE.Vector3(0.04, BIG ? 0.02 : -0.03, BIG ? 0.72 : 0.56);   // out in front, in the middle of the ring (D69: further out)
+    const FO = new THREE.Vector3(0.04, BIG ? 0.02 : -0.03, HUGE ? 0.92 : BIG ? 0.72 : 0.56);   // out in front, in the middle of the ring (D69: further out)
     const FB = new THREE.Vector3(0.06, -0.12, -0.62);       // where it rises from, low at the back
     const CC = new THREE.Vector3(0.04, -0.03, -0.62);       // the cocoon
-    const fig = { on: FIG, glow: 0, grow: 1, fed: 0, pos: new THREE.Vector3(), centre: new THREE.Vector3(),
+    let eyeMeshes = null;
+    const ev1 = new THREE.Vector3(), ev2 = new THREE.Vector3(), ev3 = new THREE.Vector3(), ev4 = new THREE.Vector3(), ev5 = new THREE.Vector3(), evq = new THREE.Quaternion();
+    const fig = { on: FIG, glow: 0, grow: 1, fed: 0, eyeK: 0, pos: new THREE.Vector3(), centre: new THREE.Vector3(),
       arms: [[], []], q: new THREE.Quaternion() };
     // the eight it feeds on: on the ring by then, none of the three that dart
     const FEED = FIG ? [2, 4, 8, 10, 12, 14, 16, 19].map((i, k) => {
@@ -321,6 +396,11 @@ export default {
       root.add(skin);
       const head = kit.mesh(new THREE.SphereGeometry(1, 18, 12), figMat);
       root.add(head);
+      // (D100) two small dark beads for eyes, on the head's own surface, kept turned to the viewer
+      if (EYES) {
+        const eyeMat = kit.mat('#07060A', { rough: 0.2 });
+        eyeMeshes = [0, 1].map(() => { const e = kit.mesh(new THREE.SphereGeometry(1, 10, 8), eyeMat); e.scale.setScalar(0); e.frustumCulled = false; root.add(e); return e; });
+      }
       // the halo: added light on a quad that faces the camera, gone well before its edge
       const haloMat = kit.mat('#000000', { rough: 1, opacity: 0.999 });
       // added to the colour only: the alpha already there is kept, so a see-through canvas (the lab) stays clear
@@ -475,8 +555,22 @@ export default {
       rig.update();
       head.position.copy(fig.head.p); head.quaternion.copy(fig.head.q);
       if (THICK) head.scale.set(0.031 * R, 0.04 * R, 0.035 * R); else head.scale.set(0.026 * R, 0.043 * R, 0.03 * R);
+      if (eyeMeshes) {
+        // half way between where the head faces and where the viewer is, so they find the viewer before the head does
+        ev1.copy(cam).sub(fig.head.p).normalize();
+        ev2.set(0, 0, 1).applyQuaternion(fig.head.q);
+        ev1.multiplyScalar(0.9).add(ev2).normalize();
+        ev3.set(0, 1, 0).applyQuaternion(fig.head.q);
+        ev4.crossVectors(ev3, ev1).normalize();
+        evq.copy(fig.head.q).invert();
+        for (let s = 0; s < 2; s++) {
+          ev5.copy(ev1).addScaledVector(ev4, s ? -0.42 : 0.42).addScaledVector(ev3, 0.1).normalize();
+          ev5.applyQuaternion(evq).multiply(head.scale).applyQuaternion(fig.head.q).multiplyScalar(0.94).add(fig.head.p);
+          eyeMeshes[s].position.copy(ev5); eyeMeshes[s].scale.setScalar(0.0085 * R * fig.eyeK);
+        }
+      }
       halo.position.copy(fig.centre).lerp(SP[3], 0.5);
-      halo.scale.setScalar(0.62 * R);
+      halo.scale.setScalar(0.62 * R * (fig.haloK ?? 1));
       if (halo.parent) { halo.updateMatrixWorld(); halo.lookAt(camWorld); }
       glowU.value = fig.glow; haloU.value = (BRIGHT ? 0.65 : 0.34) * fig.glow;
       skin.visible = head.visible = halo.visible = true;
@@ -528,6 +622,9 @@ export default {
       return out.set(0, 0, 0).addScaledVector(a, v * v * v).addScaledVector(b, 3 * v * v * u).addScaledVector(c, 3 * v * u * u).addScaledVector(d, u * u * u);
     }
     const SM = kit.smooth;
+    // his arms: up at LIFT and down at REL. Under D80 both are eases (about 0.9 s up on the slowed clock, 0.6 s down), where they
+    // were lunges that did most of the move in a frame
+    const armK = (tt) => (ENDCUT ? SM(LIFT, CUT_S - 0.004, tt) : NOFREEZE ? SM(LIFT, LIFT + 0.36, tt) * (1 - SM(REL, REL + 0.6, tt)) : M.ease.lunge((tt - LIFT) / 0.16) * (1 - M.ease.lunge((tt - REL) / 0.25)));
     // the swarm's surge when it lifts its arms (and the integral of it, for the extra turn of the ring), and
     // the scatter when it lets go
     const iSmooth = (a, b, t) => { const x = (t - a) / (b - a); return x <= 0 ? 0 : x >= 1 ? (b - a) / 2 + (t - b) : (b - a) * (x * x * x - x * x * x * x / 2); };
@@ -544,11 +641,16 @@ export default {
       fbez(out, FBz[0], FBz[1], FBz[2], FBz[3], SM(REPLAY_AT, 1.25, tt));
       out.y += 0.012 * Math.sin(1.9 * tt) * SM(0.8, 1.4, tt);
       out.x += 0.02 * kit.noise1(tt * 0.4, 71) * SM(0.6, 1.2, tt);
+      if (ENDCUT) {
+        // (D99) the script crawls through the long pull, so it hangs and sways on the director's time: never still
+        const d = tt + ahead, k = kit.smooth(1.5, 3.2, d);
+        out.x += 0.024 * Math.sin(0.8 * d + 1.3) * k; out.y += 0.017 * Math.sin(1.15 * d) * k; out.z += 0.02 * Math.sin(0.6 * d + 0.4) * k;
+      }
       if (LIMP) {
         // (D68) a slow drift as it hangs, jerked up on its line when it lifts its arms, dropped when it lets go
         out.x += 0.03 * Math.sin(0.9 * tt + 0.6) * SM(0.9, 1.6, tt);
         out.z += 0.025 * Math.sin(0.7 * tt + 2.1) * SM(0.9, 1.6, tt);
-        out.y += FS * (0.05 * M.snap(tt, LIFT, 0.034, 2) - 0.05 * M.snap(tt, REL, 0.05, 3));
+        out.y += FS * (0.05 * stepUp(tt, LIFT, 0.034, 2) - 0.05 * stepUp(tt, REL, 0.05, 3));
       }
       if (tt > RET_F) {
         const ur = SM(RET_F, RET_F + 1.05, tt);
@@ -565,7 +667,9 @@ export default {
     // way and lag more, the heavy end arriving late. Critically damped springs: lag, never a wobble.
     //   0 body pitch, 1 body roll, 2 head pitch, 3 head roll, 4-7 arm pitch and roll, 8-9 elbows,
     //   10-13 leg pitch and roll, 14-15 knees, 16 the lift of the arms, 17 the offer
-    const LS = LIMP ? makeSprings(18, { omega: [4.2, 4.2, 5, 4.4, 3.4, 3.4, 3.8, 3.8, 4.5, 4.1, 3.9, 3.9, 3.5, 3.5, 3.4, 3.1, 10, 6] }) : null;
+    // (D80) the springs step on the script's clock, which runs at about two fifths of its pace while he lingers: at the
+    // usual 1/120 one frame in four would have no step and the hang would stand still for it, so the step is an eighth
+    const LS = LIMP ? makeSprings(18, { omega: [4.2, 4.2, 5, 4.4, 3.4, 3.4, 3.8, 3.8, 4.5, 4.1, 3.9, 3.9, 3.5, 3.5, 3.4, 3.1, 10, 6], step: ENDCUT ? 1 / 3840 : NOFREEZE ? 1 / 960 : 1 / 120 }) : null;
     const lpA = new THREE.Vector3(), lpB = new THREE.Vector3(), lpC = new THREE.Vector3();
     const GL = 12, cl6 = (x, a) => Math.max(-a, Math.min(a, x));
     function limpGoal(tt, g) {
@@ -577,8 +681,8 @@ export default {
       const sw = SM(0.7, 1.4, tt);
       g[0] = 0.16 * sw + pz + 0.05 * Math.sin(0.9 * tt + 1) * sw + 0.04 * kit.noise1(tt * 0.6, 131);
       g[1] = rx + (0.06 + 0.1 * Math.sin(1.25 * tt)) * sw + 0.05 * kit.noise1(tt * 0.5, 133);
-      const lift = M.snap(tt, HEAD_AT, 0.1, 3) * (1 - 0.6 * SM(REL, REL + 0.4, tt));
-      g[2] = lerp(0.85, 0.35, lift) + 0.4 * pz;
+      const lift = stepUp(tt, HEAD_AT, 0.1, 3) * (1 - 0.6 * SM(REL, REL + 0.4, tt));
+      g[2] = lerp(lerp(0.85, 0.35, lift), 0.08, EYES ? pullNow : 0) + 0.4 * pz;   // (D100) up to the viewer as it pulls
       g[3] = (0.24 + 0.22 * Math.sin(0.8 * tt + 0.5) + 0.14 * kit.noise1(tt * 0.7, 137)) * (1 - 0.4 * lift) + 0.6 * rx;
       for (let s = 0; s < 2; s++) {
         g[4 + s] = 1.25 * pz + 0.05 * kit.noise1(tt * 0.8, 141 + s);
@@ -588,7 +692,7 @@ export default {
         g[12 + s] = 1.15 * rx + 0.04 * kit.noise1(tt * 0.7, 149 + s);
         g[14 + s] = 0.34 + 0.34 * s + cl6(-ay * 0.035, 0.6) + 0.12 * kit.noise1(tt * 0.5, 151 + s);
       }
-      g[16] = M.ease.lunge((tt - LIFT) / 0.16) * (1 - M.ease.lunge((tt - REL) / 0.25));
+      g[16] = armK(tt);
       g[17] = 0.5 * SM(1.3, 1.6, tt) * (1 - SM(LIFT - 0.06, LIFT, tt));
     }
     function figureAt(tt, mode, look, k, wk) {
@@ -596,7 +700,7 @@ export default {
       // static, or a replay that has not set off yet: folded in the cocoon
       const yk = (seed, a) => a * M.yank(tt, seed, { every: 1.1, chance: 0.6, hit: 0.04, hold: 0.3, back: 0.7, from: 0.5 });
       let fold, glow;
-      o.yaw = 0.22 * kit.noise1(tt * 0.35, 73);
+      o.yaw = 0.22 * kit.noise1((tt + (ENDCUT ? ahead : 0)) * 0.35, 73);
       o.hunch = 0.4;
       if (mode === 'static') {
         o.pos.copy(CC); o.yaw = 0.1; fold = 1; o.grow = 1;
@@ -609,7 +713,7 @@ export default {
         o.grow = (rep ? 1 : lerp(0.72, 1, SM(t0, 0.6, tt))) + 0.12 * SM(LIFT, LIFT + 0.4, tt) * (1 - SM(REL, REL + 0.35, tt));
         o.hunch = 0.4 + 0.6 * SM(REL, REL + 0.3, tt) * (1 - SM(RET_F + 0.3, RET_F + 1, tt));
         // (D69) bigger once it is out, back to its size as it goes in
-        if (BIG) o.grow *= 1 + 0.45 * SM(0.35, 1.15, tt) * (1 - SM(RET_F, RET_F + 0.9, tt));
+        if (BIG) o.grow *= 1 + (HUGE ? 1.175 : 0.45) * SM(0.35, 1.15, tt) * (1 - SM(RET_F, RET_F + 0.9, tt));
         // fed: each moth that reaches its chest steps the glow up, in two frames
         let fed = 0;
         for (const m of FEED) fed += M.snap(tt, fedAt(m), 0.034, 2);
@@ -622,14 +726,16 @@ export default {
           o.yaw = lerp(o.yaw, 0.1, ur);
           // inside, it still heaves and turns until the cocoon stops dead, landing on the static form
           const hv = Math.min(tt, FSTOP) - FSTOP, hk = SM(RET_F + 0.7, RET_F + 1.1, tt);
-          o.grow += 0.04 * Math.sin(5 * hv) * hk; o.yaw += 0.3 * Math.sin(2.3 * hv) * hk;
+          // (D80) the heave dies away into the stop where it was cut off mid-swing
+          const hq = NOFREEZE ? hk * (1 - SM(FSTOP - 0.3, FSTOP, tt)) : hk;
+          o.grow += 0.04 * Math.sin(5 * hv) * hq; o.yaw += 0.3 * Math.sin(2.3 * hv) * hq;
         }
         glow = lerp(glow, 0.18, k);
       }
       // arms: hanging and yanked, offered to the moths, raised, folded over the chest
       const lv = LIMP && mode !== 'static' ? LS.advance(tt, limpGoal) : null;
       // (D68) the lift is a jerk on its line, not sprung: the arms are snatched up and let drop (two snaps)
-      const kl = lv ? M.ease.lunge((tt - LIFT) / 0.16) * (1 - M.ease.lunge((tt - REL) / 0.25)) : 0;
+      const kl = lv ? armK(tt) : 0;
       o.limp = lv ? 1 - fold : 0; o.sag = kl * (1 - fold);
       if (LIMP) {
         o.pitch = lv ? lerp(lv[0], 0.06 * o.hunch, fold) : 0.06 * o.hunch;
@@ -653,7 +759,7 @@ export default {
         }
         mixA(a, HANG, OFFER, mode === 'static' ? 0 : SM(1.3, 1.6, tt) * (1 - SM(LIFT - 0.06, LIFT, tt)));
         if (mode !== 'static') {
-          const kl = M.ease.lunge((tt - LIFT) / 0.16) * (1 - M.ease.lunge((tt - REL) / 0.25));
+          const kl = armK(tt);
           mixA(a, a, RAISE, kl);
           a[0] += yk(81 + s, 0.22 * (1 - fold)); a[2] += yk(91 + s, 0.3 * (1 - fold));
         }
@@ -668,15 +774,20 @@ export default {
       o.head[0] = 0; o.head[1] = 0;
       posture(o);
       const hv = headAt(look);
-      const hk = mode === 'static' || rep ? 1 : M.snap(tt, HEAD_AT, 0.1, 3);
+      const hk = mode === 'static' || rep ? 1 : stepUp(tt, HEAD_AT, 0.1, 3);
       o.head[0] = lerp(-0.55 + 0.1 * kit.noise1(tt * 0.5, 77), hv[0], hk);
       o.head[1] = lerp(-0.4, hv[1], hk);
       if (lv) {
         // (D68) the head hangs forward and lolls, lifted to the viewer for a while, with lag
-        o.head[0] *= 0.7; o.head[1] = lerp(lv[2], o.head[1], fold); o.head[2] = lv[3] * (1 - fold);
+        const hp = EYES ? pullNow : 0;
+        o.head[0] *= lerp(0.7, 1, hp); o.head[1] = lerp(lv[2], o.head[1], fold); o.head[2] = lv[3] * (1 - fold) * (1 - 0.7 * hp);
       } else o.head[2] = 0;
       posture(o);
       fig.glow = Math.max(0, glow);
+      fig.eyeK = mode === 'static' ? 0 : 1 - fold;
+      // D97: the halo is a quad of light, and at half as big again its corners crossed the door's face for a frame as
+      // he came through (clip check, 0.029 deep at 0.72 s). It keeps the size it had under D69 until he is clear.
+      { const g = SM(0.35, 1.15, tt); fig.haloK = HUGE && mode !== 'static' ? lerp((1 + 0.45 * g) / (1 + 1.175 * g), 1, SM(1.1, 2.0, tt) * (1 - fold)) : 1; }
     }
 
     // the cocoon: moth m's place on the egg round the figure, turning slowly until it stops dead
@@ -742,7 +853,7 @@ export default {
       const dart = m.dart ? M.snap(tt, m.dart, 0.034, 1) * (1 - kit.smooth(m.dart + 0.08, m.dart + 0.6, tt)) : 0;
       // (with the figure: closing in and racing as it lifts its arms, thrown wide as it lets go)
       const sg = surgeK(tt), sc = scatterK(tt);
-      const ph = m.phi + m.w * (tt - m.a + 0.9 * surgeI(tt)) + 0.45 * kit.noise1(tt * 0.9 + m.bs, m.seed + 3) + 0.4 * m.dir * dart;
+      const ph = m.phi + m.w * (tt + ahead + swirlNow - m.a + 0.9 * surgeI(tt)) + 0.45 * kit.noise1(tt * 0.9 + m.bs, m.seed + 3) + 0.4 * m.dir * dart;
       const yk = M.yank(tt, m.seed, { every: 1.0, chance: 0.5, hit: 0.03, hold: 0.18, back: 0.4, from: m.a });
       if (vel) m.yk = yk;
       const rr = Math.min(1.3, m.R + 0.2 * yk + 0.09 * kit.noise1(tt * 1.6 + m.bs, m.seed + 5)) * (1 - 0.4 * sg + 0.2 * sc);
@@ -766,7 +877,7 @@ export default {
     // the wing angle (0 flat, 1.4 shut over the back) and, from the same stroke, how far the body lifts
     function flap(m, t) {
       const env = Math.max(burst(m, t), 1 - kit.smooth(0.3, 0.8, t - m.e));
-      const w = wave(((t - m.e) * m.fq + m.ph) % 1);
+      const w = wave(((t + ahead - m.e) * m.fq + m.ph) % 1);
       st.lift = env * (0.5 - w) * 0.014 * m.b;
       return lerp(m.gl, lerp(0.08, 1.32 * m.amp, w), env);
     }
@@ -1011,6 +1122,12 @@ export default {
         const t = clock(staticPose ? 0 : s.t);
         const cue = !staticPose && !woke && s.settle < 1 ? say : null;
         now = t;
+        ahead = NOFREEZE && !staticPose ? Math.max(0, s.t - t) : 0;
+        // (D99 to D102) the pull, on the director's time: the head and eyes, the camera, the swirl, and the cut
+        pullNow = NOFREEZE && !staticPose && !woke ? pullAt(s.t) : 0;
+        swirlNow = SWIRL && !staticPose && !woke ? swirlAt(s.t) : 0;
+        root.userData.pull = CAMPULL ? pullNow : 0;
+        if (ENDCUT && !staticPose && !woke && s.phase === 'present' && s.t >= CUT_AT) root.userData.cut = CUT_D;
         if (t < prevT) prevT = -1;
         const fs = staticPose ? 0 : (s.fromStatic || 0);
         // a new run: a replay when it starts from the form that was on screen

@@ -278,6 +278,7 @@ const frames = [];
 const still = params.has('still');
 const focus = new THREE.Vector3(), focusTarget = new THREE.Vector3(), lookAt = new THREE.Vector3();
 let focusK = 0;
+let pullK = 0;
 const lean = { day: 0, at: 0, out: null, from: 0 };
 const smoother = (x) => { x = Math.min(1, Math.max(0, x)); return x * x * x * (x * (x * 6 - 15) + 10); };
 
@@ -383,6 +384,10 @@ renderer.setAnimationLoop((ms) => {
     doors.get(lean.day || a?.day || 1).anchor.getWorldPosition(focusTarget);
   }
   focus.lerp(focusTarget, 1 - Math.exp(-dt * 4));
+  // (D101) a horror may draw the camera further in while it performs (root.userData.pull, 0 to 1): day 6's figure.
+  // It follows the horror in, and eases back out in about half a second when the horror lets go
+  const pullTo = live ? director.runtimeFor(a.day)?.horror?.root.userData.pull || 0 : 0;
+  pullK += (pullTo - pullK) * (1 - Math.exp(-dt * (pullTo > pullK ? 8 : 5)));
   if (PORTRAIT && lean.day) {
     // On an upright phone a door is a tenth of the screen, so the camera comes right in: close
     // enough that the door, with room round it for anything that reaches out, fills the width.
@@ -390,11 +395,11 @@ renderer.setAnimationLoop((ms) => {
     // room for a horror that reaches past its door: day 20 goes 1.1 beyond the edge
     const span = Math.max((w + 2.4) / camera.aspect, h + 2.0);
     const dist = span / 2 / Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
-    camera.position.copy(CAM_HOME).lerp(focus.clone().setZ(focus.z + dist), focusK);
+    camera.position.copy(CAM_HOME).lerp(focus.clone().setZ(focus.z + dist * (1 - 0.22 * pullK)), focusK);
     lookAt.copy(LOOK_HOME).lerp(focus, focusK);
   } else {
-    camera.position.copy(CAM_HOME).lerp(focus.clone().setZ(focus.z + CAM_HOME.z * 0.62), focusK * 0.28);
-    lookAt.copy(LOOK_HOME).lerp(focus, focusK * 0.35);
+    camera.position.copy(CAM_HOME).lerp(focus.clone().setZ(focus.z + CAM_HOME.z * 0.62), focusK * (0.28 + 0.44 * pullK));
+    lookAt.copy(LOOK_HOME).lerp(focus, focusK * (0.35 + 0.5 * pullK));
   }
   camera.lookAt(lookAt);
 
