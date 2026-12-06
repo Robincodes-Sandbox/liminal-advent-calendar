@@ -56,6 +56,14 @@ x to `across[k]`. Each vertex blends the two nearest bones, so the sheet bends t
 make. Its front faces +z; give the material `side: 'double'` where both faces show. Day 3's fourteen petals
 are blades.
 
+`solid(bone, geometry, { under })` binds a rigid piece wholly to one bone: a panel, a plate, a shell. The
+geometry is any BufferGeometry in the bone's frame; every vertex is weighted 1 to that bone and keeps the
+normal it came with, so flat faces and hard edges stay flat and hard. A hinged net (day 4's box, its walls
+each a chain of panels) is bones parented at their hinge lines, each with a solid on it, posed by turning
+each bone about its hinge. All the pieces of a rig are still one SkinnedMesh and one draw, and moving
+panels get TRAA's velocity like any skinned part. `under(p, n)` (position and normal in the bone's frame)
+picks the second colour, as on a limb: the paper's inside.
+
 A turn applied in the material (day 3's resting rosette, so the static form is posed once and never again)
 goes in `positionNode`, which runs after skinning. Skinning has already written last frame's skinned position
 into `positionPrevious`, so apply last frame's turn to that as well, or TRAA sees no motion and smears.

@@ -20,6 +20,7 @@
  *   const a = rig.bone('a', wrist, [0, 0.1, 0], { len: 0.08 });   // a bone points along its local +y
  *   rig.limb([a, b, c], { radius: (u) => ..., from: 0.85 });
  *   rig.sheet([[wrist, mc0], [wrist, mc1], ...], { thickness });
+ *   rig.solid(lidBone, new THREE.BoxGeometry(...));                 // a rigid piece on one bone
  *   const skin = rig.build(material);  root.add(skin);
  *   ...pose bone.quaternion / position / scale each frame, then rig.update();
  */
@@ -330,6 +331,36 @@ export function makeRig(kit, { radial = 10 } = {}) {
     return { bones: chain, set, length };
   }
 
+  /**
+   * A solid: a rigid piece carried wholly by one bone (a panel of a box, a plate, a shell, a blade that does
+   * not bend). `geometry` is any three.js BufferGeometry in the bone's own frame (indexed or not; its normals
+   * and uv are kept, computed if missing); every vertex is weighted 1 to `bone`, so moving the bone moves the
+   * piece and nothing deforms. `under(p, n)` gives 0..1 for the second colour from the vertex's position and
+   * normal in the bone's frame (the inner face of a panel). A hinged net of solids is bones parented to each
+   * other at their hinge lines; posing it is setting each bone's quaternion. The geometry is copied, not kept,
+   * and its normals are kept as given, so hard edges stay hard.
+   */
+  const KEEP = [];
+  function solid(b, geometry, { under = null } = {}) {
+    const g = geometry;
+    if (!g.attributes.normal) g.computeVertexNormals();
+    const pos = g.attributes.position, nor = g.attributes.normal, uv = g.attributes.uv;
+    top.updateMatrixWorld(true);
+    tmpM.multiplyMatrices(inv.copy(top.matrixWorld).invert(), b.matrixWorld);
+    const nm = new THREE.Matrix3().getNormalMatrix(tmpM);
+    const p = new THREE.Vector3(), n = new THREE.Vector3(), pb = new THREE.Vector3(), nb = new THREE.Vector3();
+    const base = P.length / 3;
+    for (let i = 0; i < pos.count; i++) {
+      pb.fromBufferAttribute(pos, i); nb.fromBufferAttribute(nor, i);
+      p.copy(pb).applyMatrix4(tmpM); n.copy(nb).applyMatrix3(nm).normalize();
+      addVert(p, n, [[b, 1]], under ? under(pb, nb) : 0, uv ? uv.getX(i) : 0, uv ? uv.getY(i) : 0);
+    }
+    if (g.index) for (let i = 0; i < g.index.count; i++) IDX.push(base + g.index.getX(i));
+    else for (let i = 0; i < pos.count; i++) IDX.push(base + i);
+    KEEP.push([base, P.length / 3]);
+    return { start: base, end: P.length / 3 };
+  }
+
   /** Build the skin. Call once, after every bone, limb and sheet. */
   function build(material) {
     const g = new THREE.BufferGeometry();
@@ -341,6 +372,8 @@ export function makeRig(kit, { radial = 10 } = {}) {
     g.setAttribute('under', new THREE.Float32BufferAttribute(UND, 1));
     g.setIndex(IDX);
     g.computeVertexNormals();
+    // a solid's normals are its own (flat faces, hard edges): put them back
+    for (const [a, z] of KEEP) for (let i = a * 3; i < z * 3; i++) g.attributes.normal.array[i] = N[i];
     // the seam column's twins each saw only their own side's faces: give both the shared normal
     const nn = g.attributes.normal.array;
     for (const [a, b] of TWIN) {
@@ -390,5 +423,5 @@ export function makeRig(kit, { radial = 10 } = {}) {
   /** A bone's origin (or a point along it) in the rig's current space. */
   const pt = (b, y = 0, out = new THREE.Vector3()) => inRig(b, 0, y, 0, out);
 
-  return { THREE, top, bones, helpers, bone, limb, sheet, rod, blade, build, update, pt, get skin() { return built; } };
+  return { THREE, top, bones, helpers, bone, limb, sheet, rod, blade, solid, build, update, pt, get skin() { return built; } };
 }
