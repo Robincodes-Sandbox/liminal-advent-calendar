@@ -25,6 +25,7 @@ import {
   viewZToPerspectiveDepth, normalViewGeometry, faceDirection, mrt, packNormalToRGB, mx_worley_noise_vec2,
 } from 'three/tsl';
 import { planarST } from '../world/weathered.js';
+import { chosen } from '../entities/decisions.js';
 import { beamAz, glareU, place } from '../world/lighthouse.js';
 
 /* ---------------------------------------------------------------- shared nodes */
@@ -903,19 +904,22 @@ const BEYOND = {
   /** Day 10, the tide's sea: open water at night from just above it, the horizon low, cloud over all
    * of it. Swells roll in towards the window on held frames; far out, lightning goes off inside the
    * cloud and now and then a bolt comes down to the water, and the sea answers it with a long glint.
-   * Between flashes it is almost black. A row of fins crosses far out, slower than the swell. */
-  sea(ctx) {
+   * Between flashes it is almost black. A row of fins crosses far out, slower than the swell.
+   * With `choppy` (Decision D30, Robin, 2026-12-06: "at the bottom all you should see is choppy ocean")
+   * the eye drops into the troughs and the horizon goes above the opening, so the window holds nothing
+   * but water: short steep seas on faster held frames, broken white on the crests, the flash on the wet. */
+  sea(ctx, { choppy = false } = {}) {
     return portalCard(ctx, ({ C, R, F, C0 }) => {
       const Rt = normalize(cross(F, vec3(0, 1, 0))), Up = cross(Rt, F);
       const zf = dot(R, F).max(0.05);
       const X = dot(R, Rt).div(zf).div(0.03), Y = dot(R, Up).div(zf).div(0.03);
       const dC = C.sub(C0), sh = vec2(dot(dC, Rt), dot(dC, Up));
-      const st = floor(time.mul(6)).div(6);
+      const st = choppy ? floor(time.mul(8)).div(8) : floor(time.mul(6)).div(6);
       const ph = fract(time.div(9)), ph2 = fract(time.div(23).add(0.4));
       const flash = smoothstep(0.0, 0.003, ph).mul(smoothstep(0.02, 0.008, ph))
         .add(smoothstep(0.032, 0.035, ph).mul(smoothstep(0.06, 0.04, ph)).mul(0.7));
       const bolt = smoothstep(0.0, 0.002, ph2).mul(smoothstep(0.03, 0.012, ph2));
-      const HZ = -0.12, EYE = 0.06;                      // the horizon in window units; eye height over the swell
+      const HZ = choppy ? 0.46 : -0.12, EYE = choppy ? 0.035 : 0.06;                      // the horizon in window units; eye height over the swell
       // grey and lit all the time, not only in the flash (Robin, 5 Dec: "a full stormy grey ocean ... properly lit so it can be seen")
       const SKY = color('#2A2E31'), CLOUD = color('#6A7176'), COLD = color('#D8DEE0'), SEA = color('#15191B');
       const q = vec2(X, Y).add(sh.mul(0.02));
@@ -936,14 +940,23 @@ const BEYOND = {
       const dy = float(HZ).sub(q.y).max(1e-3);
       const depth = float(EYE).div(dy);                  // how far out, in eye heights
       const wx = q.x.mul(depth), wz = depth;
-      const sw = noise(vec3(wx.mul(0.35), wz.mul(0.5).add(st.mul(0.6)), 1.0)).mul(0.6)
+      let sw = noise(vec3(wx.mul(0.35), wz.mul(0.5).add(st.mul(0.6)), 1.0)).mul(0.6)
         .add(noise(vec3(wx.mul(1.1), wz.mul(1.4).add(st.mul(1.1)), 4.0)).mul(0.3));
+      // choppy: a short steep sea over the swell, running faster, its crests folded sharp (1 - |n|)
+      if (choppy) sw = sw.mul(0.7).add(float(1).sub(abs(noise(vec3(wx.mul(2.6).add(st.mul(0.4)), wz.mul(3.2).add(st.mul(2.2)), 6.0)))).mul(0.45))
+        .add(noise(vec3(wx.mul(6.5), wz.mul(7.5).add(st.mul(3.1)), 8.0)).mul(0.1)).sub(0.12);
       const slope = fwidth(sw).div(fwidth(q.y).max(1e-5)).mul(0.002);
       const crest = smoothstep(0.35, 0.6, sw);
       // the flash and the bolt lie on the water as a long glint under where they are
       const glint = exp(abs(q.x.sub(LX)).div(depth.mul(0.004).add(0.08)).negate()).mul(crest.mul(0.6).add(0.2));
       const seaLit = flash.mul(0.35).add(bolt.mul(1.2)).mul(glint).add(flash.mul(0.04).mul(crest));
       let sea = SEA.add(CLOUD.mul(crest.mul(0.55).add(slope.clamp(0, 0.12)).add(0.08)).mul(exp(depth.div(25).negate()))).add(COLD.mul(seaLit));
+      if (choppy) {
+        // broken white where the short seas crest, torn into streaks along the wind, and darker troughs
+        const tear = noise(vec3(wx.mul(9), wz.mul(3).add(st.mul(2.5)), 11.0)).mul(0.5).add(0.5);
+        const white = smoothstep(0.62, 0.8, sw).mul(smoothstep(0.35, 0.7, tear)).mul(exp(depth.div(30).negate()));
+        sea = mix(sea.mul(smoothstep(0.1, 0.45, sw).mul(0.6).add(0.55)), COLD.mul(0.55), white.mul(0.8));
+      }
       sea = mix(sea, sky.mul(0.35).add(SEA), exp(depth.div(40).negate()).oneMinus().mul(0.7));
       const isSea = q.y.lessThan(HZ);
       let col = select(isSea, sea, sky);
@@ -1500,7 +1513,7 @@ export const INTERIORS = {
   7: { kind: 'dressed', surface: ['paint', { lowHex: '#2C2723', highHex: '#5E584C', stripeHex: '#3B2420', seed: 7 }], props: [['chair', { x: 0.03, z: 0.6, size: 0.4, turn: -0.12 }], ['picture', { x: -0.22, y: 0.12, tilt: -0.09 }]] },
   8: { kind: 'beyond', space: ['cavern', {}] },
   9: { kind: 'dressed', surface: ['planks', { woodHex: '#3F3830', seed: 9, board: 0.14 }], props: [['ring', { x: -0.2, z: 0.9 }]] },
-  10: { kind: 'beyond', space: ['sea', {}] },
+  10: { kind: 'beyond', space: ['sea', { choppy: chosen('D30') }] },
   11: { kind: 'beyond', space: ['desert', {}] },
   12: { kind: 'dressed', surface: ['wallpaper', { paperHex: '#6E5F58', motifHex: '#94857A', seed: 12, pitch: 0.08 }], props: [['chair', { x: 0.33, z: 0.82, size: 0.3, turn: -0.4 }], ['bulb', { x: 0.26, z: 0.31, cord: 0.5 }]] },
   13: { kind: 'dressed', surface: ['paint', { lowHex: '#33474F', highHex: '#A9A48F', seed: 13 }], props: [['chair', { x: 0.36, z: 0.88, size: 0.3, turn: 0.5 }], ['bulb', { x: -0.2, z: 0.75, cord: 0.22 }]] },

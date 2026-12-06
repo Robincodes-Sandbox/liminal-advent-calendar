@@ -1,0 +1,656 @@
+/* Day 10, Decision D30: the galleon. Robin, 2026-12-06: "10 at the bottom all you should see is choppy
+ * ocean, should be a broken looking haunted galleon that moves forward, sticking prow and front of hull out of
+ * window. light screaming and drowning sounds".
+ *
+ * The room is the choppy sea (interiors.js, sea with `choppy`) and the cavity holds the near water: one
+ * Gerstner surface, short steep seas, its front edge folded down to the sill. On it a wreck: a lofted hull,
+ * its planking stove in (the holes show the ribs and a sickly glow inside), three masts snapped to stumps, a
+ * broken bowsprit and a yard hanging off the main stump with two torn sails. The rigging that is left hangs
+ * off the stumps and the bowsprit, some stays still made fast at both ends, some parted and trailing.
+ *
+ * Static: lying across the cavity, low in the swell and listing, still. The performance (one beat script):
+ * it rights itself with a crack, swings its bow round to the window and rides forward over the seas, drops
+ * into a trough, then drives its prow and the fore part of the hull out through the opening, bow up and
+ * shedding water, slams down on the sill and stops dead; it heaves there, a timber parts, it pitches again,
+ * and eases back a little. Woken, it lifts and noses towards the pointer, its rigging stirring.
+ *
+ * Techniques, with sources:
+ * - The swell: Gerstner waves (entities/surface.js; Tessendorf, "Simulating Ocean Water", 2001, sec. 3.2;
+ *   Finch, GPU Gems ch. 1, eq. 9 for Q).
+ * - The ship riding it: heave, pitch and roll as low-frequency sinusoids under the script's beats, the
+ *   standard seakeeping decomposition into the six rigid-body motions (Lewis, ed., "Principles of Naval
+ *   Architecture", vol. III, SNAME 1989, ch. 8), at periods long against the short sea, so the hull rides
+ *   the swell and the chop runs past it.
+ * - The rigging and sails: XPBD distance chains (entities/xpbd.js; Macklin, Muller and Chentanez 2016), roots
+ *   driven by the hull, gravity on, kept out of the calendar (kit.keepOut).
+ * - The lines and rags' own motion: each strand gets four gusts (a sin^2 envelope, its own direction and time)
+ *   and a kick on the struck beats (the crack, the slam, the thud, the roll's snap, the bow dropping), added to
+ *   the solver's velocities once per fixed step, so the performance replays exactly; the sails flutter along
+ *   their chord. Follow-through and overlapping action as Lasseter describes them ("Principles of Traditional
+ *   Animation Applied to 3D Computer Animation", SIGGRAPH 1987): the parts that hang keep moving after the
+ *   ship stops, each at its own time.
+ * - The hull's planking: lofted stations (half-breadth, keel and sheer curves, a raked stem), the way a ship's
+ *   lines plan is drawn from a table of offsets (Gillmer and Johnson, "Introduction to Naval Architecture",
+ *   1982, ch. 2).
+ * - Water shed off the bow: ballistic drops born on the forefoot as it rises, each a pure function of its
+ *   birth time, so the drops replay exactly.
+ * - The glow: emissive only, faded by kit.uniforms.grey (kit.mat); no light is added at run time.
+ */
+import { makeBeats } from '../entities/beats.js';
+import { chosen } from '../entities/decisions.js';
+import { makeXPBD } from '../entities/xpbd.js';
+import { makeStrands } from '../entities/strands.js';
+import { makeMaterials } from '../entities/materials.js';
+import { makeSurface, gerstner } from '../entities/surface.js';
+import { float, color, attribute } from 'three/tsl';
+
+export default {
+  name: 'The galleon',
+  presentFor: 6.3,
+  replayFrom: 0,
+
+  build(kit) {
+    const { THREE, PALETTE, smooth, clamp01, lerp, cavity, motion: M } = kit;
+    const W2 = cavity.w / 2, H2 = cavity.h / 2, D = cavity.d;
+    const root = new THREE.Group();
+    const r = kit.rng(1030);
+    const V = (x, y, z) => new THREE.Vector3(x, y, z);
+    const SEA = -0.2;                              // the sea's mean level in the cavity
+
+    // ---- The script, on the performance's clock (ct). The ship's place: x, y (its waterline), z (its middle),
+    // yaw (0: bow to the viewer), roll (+ to starboard), pitch (+ bow up); sea: how much the swell moves it.
+    const S0 = { x: -0.09, y: SEA - 0.015, z: -0.64, yaw: 1.47, roll: -0.24, pitch: -0.05 };
+    const script = makeBeats({
+      init: { ...S0, sea: 0, gain: 0.55 },
+      beats: [
+        { at: 0.02, dur: 0.3, how: 'strike', set: { roll: 0.07 }, cue: ['snap', { at: 'mid', strength: 0.8 }] },
+        { at: 0.0, dur: 0.9, how: 'creep', set: { sea: 1, gain: 1 } },
+        // the turn: the bow swings off the right wall and round to the window (round the right, where the
+        // door's boards are not; they stack at the left of the opening)
+        { at: 0.32, dur: 1.25, how: 'smooth', set: { yaw: 0.3, z: -0.5, x: -0.02, roll: -0.07 }, cue: ['creak', { at: 'stern', strength: 0.7 }], cueAt: 0.2 },
+        { at: 1.25, dur: 0.2, how: 'strike', set: { pitch: -0.1, y: SEA - 0.03 }, cue: ['wet', { at: 'bow', strength: 0.9 }] },
+        { at: 1.6, dur: 0.85, how: 'creep', set: { z: -0.08, roll: -0.05 } },
+        { at: 1.45, dur: 0.5, how: 'smooth', set: { pitch: 0.03, y: SEA } },
+        { at: 2.45, dur: 0.48, how: 'lunge', set: { z: 0.3, x: -0.06, yaw: 0.16, y: SEA + 0.07, pitch: 0.12 }, cue: ['creak', { at: 'bow', strength: 1 }], cueAt: 0.1 },
+        { at: 2.93, dur: 0.12, how: 'strike', set: { pitch: 0.07, y: SEA + 0.035 }, cue: ['thud', { at: 'bow', strength: 1 }] },
+        { at: 3.05, hold: 0.45 },
+        { at: 3.05, dur: 0.85, how: 'smooth', set: { pitch: 0.1, y: SEA + 0.06 } },
+        { at: 3.05, dur: 0.85, how: 'smooth', set: { roll: 0.02 } },
+        { at: 3.9, dur: 0.14, how: 'strike', set: { roll: -0.1 }, cue: ['snap', { at: 'mid', strength: 0.9 }] },
+        { at: 4.04, dur: 0.6, how: 'smooth', set: { roll: 0.03 } },
+        { at: 4.65, dur: 0.16, how: 'strike', set: { pitch: 0.04, y: SEA + 0.02 }, cue: ['wet', { at: 'bow', strength: 0.8 }] },
+        { at: 4.81, dur: 0.7, how: 'smooth', set: { pitch: 0.09, y: SEA + 0.05 } },
+        { at: 5.3, dur: 0.55, how: 'creep', set: { z: 0.22, x: -0.1 } },
+      ],
+    });
+    const clock = M.freeze(script.holds.map(([at, f]) => [at, f, 0]));
+
+    // ---- Materials. Rotten dark wood; the glow inside is a sick green, emissive, so it fades as the door greys
+    // and lights nothing round it.
+    const MAT = makeMaterials(kit);
+    const lit = float(1).sub(kit.uniforms.grey);
+    const WOOD = kit.blend(PALETTE.ink, PALETTE.slate, 0.55), WOOD2 = kit.blend(PALETTE.ink, PALETTE.greenDark, 0.22);
+    const GLOW = kit.blend(PALETTE.green, PALETTE.paper, 0.45);
+    const hullMat = kit.mat(WOOD, { print: 'rows', printScale: 22, rough: 0.8, side: 'double' });
+    const deckMat = kit.mat(WOOD2, { print: 'rows', printScale: 30, rough: 0.85, side: 'double' });
+    const innerMat = kit.mat(kit.blend(PALETTE.ink, PALETTE.green, 0.25), { emissive: 0.55, glow: GLOW, rough: 0.9, side: 'double' });
+    const ribMat = kit.mat(kit.blend(PALETTE.ink, PALETTE.bone, 0.18), { rough: 0.85 });
+    const sparMat = kit.mat(kit.blend(PALETTE.ink, PALETTE.slate, 0.35), { print: 'rows', printScale: 6, rough: 0.85 });
+    const portMat = kit.mat(GLOW, { emissive: 1.4, glow: GLOW, rough: 0.5 });
+    const ropeMat = kit.mat(kit.blend(PALETTE.ink, PALETTE.grey, 0.35), { rough: 0.95 });
+    const sailMat = kit.mat(kit.blend(PALETTE.grey, PALETTE.greenDark, 0.25), { print: 'hatch', printScale: 9, rough: 0.95, side: 'double' });
+    const seaMat = MAT.make('wet', kit.blend(PALETTE.ink, PALETTE.slate, 0.2), { side: 'double', rough: 0.38, rim: 0.12, rimPow: 3 });
+    // the front the water is cut off at, under the window's lip: dark water seen through, not a lit face
+    const deep = attribute('deep', 'float');
+    seaMat.emissiveNode = color(PALETTE.paper).mul(attribute('under', 'float').mul(0.28)).mul(lit).mul(float(1).sub(deep));
+    seaMat.colorNode = seaMat.colorNode.mul(float(1).sub(deep.mul(0.85)));
+    seaMat.roughnessNode = float(0.38).add(deep.mul(0.6));
+    const dropMat = kit.mat(PALETTE.paper, { emissive: 0.5, glow: PALETTE.paper, rough: 0.3 });
+
+    // ---- The hull, in the ship's own frame (bow +z, up +y, waterline y 0). A table of offsets: per station u
+    // (0 stern, 1 bow) the half-breadth, keel and sheer; the section between them a rounded vee with a little
+    // tumblehome, the stem raked forward at its head.
+    const LEN = 1.5, Z0 = -0.75;
+    const half = (u) => 0.2 * (u < 0.5 ? 0.78 + 0.22 * Math.sin((u / 0.5) * Math.PI / 2) : Math.pow(Math.max(0, Math.cos(((u - 0.5) / 0.5) * Math.PI / 2)), 0.75));
+    const keel = (u) => -0.12 * (u < 0.1 ? 0.6 + 4 * u : u > 0.85 ? Math.max(0.05, (1 - u) / 0.15) : 1);
+    const sheer = (u) => 0.07 + 0.13 * smooth(0.18, 0.0, u) + 0.07 * smooth(0.78, 1.0, u);
+    const NU = 40, NV = 16;
+    const hullPt = (u, v, out, inset = 0) => {
+      // v from -1 (port sheer) through 0 (keel) to 1 (starboard sheer)
+      const b = half(u) * (1 - inset), yk = keel(u) * (1 - inset), yd = sheer(u) - inset * 0.02;
+      const a = Math.abs(v), ph = a * Math.PI / 2;
+      const th = 1 - 0.1 * smooth(0.75, 1, a);   // tumblehome
+      const x = Math.sign(v) * b * Math.pow(Math.sin(ph), 0.8) * th;
+      const y = yk + (yd - yk) * (1 - Math.cos(ph));
+      const z = Z0 + LEN * u + 0.12 * Math.pow(u, 6) * clamp01((y - yk) / (yd - yk + 1e-6));
+      return out.set(x, y, z);
+    };
+    // the holes: patches of planking stove in, on both flanks (centre u, v, radius in grid cells)
+    const HOLES = [[0.34, 0.62, 3.2], [0.55, -0.7, 2.6], [0.22, -0.55, 2.2], [0.7, 0.55, 2.0], [0.46, 0.84, 1.8], [0.62, -0.42, 1.6]];
+    const holeAt = (i, j) => {
+      const u = (i + 0.5) / NU, v = ((j + 0.5) / NV) * 2 - 1;
+      for (const [hu, hv, hr] of HOLES) {
+        const du = (u - hu) * NU, dv = (v - hv) * NV / 2;
+        const ragged = hr * (0.75 + 0.5 * Math.abs(Math.sin(i * 12.9898 + j * 78.233) * 43758.5453 % 1));
+        if (du * du + dv * dv * 2.2 < ragged * ragged) return true;
+      }
+      return false;
+    };
+    const hullGeo = (inset, skipHoles) => {
+      const pos = [], uv = [], idx = [], p = V(0, 0, 0);
+      for (let i = 0; i <= NU; i++) for (let j = 0; j <= NV; j++) {
+        hullPt(i / NU, (j / NV) * 2 - 1, p, inset);
+        pos.push(p.x, p.y, p.z); uv.push(i / NU, j / NV);
+      }
+      for (let i = 0; i < NU; i++) for (let j = 0; j < NV; j++) {
+        if (skipHoles && holeAt(i, j)) continue;
+        const a = i * (NV + 1) + j, b = a + NV + 1;
+        idx.push(a, b, a + 1, b, b + 1, a + 1);
+      }
+      // the transom: a flat stern from sheer to keel
+      const base = pos.length / 3;
+      for (let j = 0; j <= NV; j++) { hullPt(0, (j / NV) * 2 - 1, p, inset); pos.push(p.x, p.y, p.z); uv.push(0.5 + p.x, j / NV); }
+      hullPt(0, 0, p, inset); pos.push(0, sheer(0), p.z); uv.push(0.5, 1);
+      const top = base + NV + 1;
+      for (let j = 0; j < NV; j++) idx.push(base + j, top, base + j + 1);
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+      g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+      g.setIndex(idx); g.computeVertexNormals();
+      return g;
+    };
+    const ship = new THREE.Group();
+    root.add(ship);
+    const hull = kit.mesh(hullGeo(0, true), hullMat); ship.add(hull);
+    const inner = kit.mesh(hullGeo(0.07, false), innerMat); ship.add(inner);
+    // the deck: planked across the sheer, broken through in the waist
+    {
+      const pos = [], uv = [], idx = [], a = V(0, 0, 0), b = V(0, 0, 0), NX = 6;
+      for (let i = 0; i <= NU; i++) {
+        const u = i / NU; hullPt(u, -1, a); hullPt(u, 1, b);
+        for (let k = 0; k <= NX; k++) { const f = k / NX; pos.push(lerp(a.x, b.x, f) * 0.97, a.y - 0.004, a.z); uv.push(f, u * 4); }
+      }
+      for (let i = 0; i < NU; i++) for (let k = 0; k < NX; k++) {
+        const u = (i + 0.5) / NU;
+        if (u > 0.36 && u < 0.52 && k > 1 && k < 5 && (i + k) % 3 !== 0) continue;   // the stove-in waist
+        const p0 = i * (NX + 1) + k, p1 = p0 + NX + 1;
+        idx.push(p0, p0 + 1, p1, p1, p0 + 1, p1 + 1);
+      }
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+      g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+      g.setIndex(idx); g.computeVertexNormals();
+      ship.add(kit.mesh(g, deckMat));
+    }
+    // the ribs: frames between the planking and the glow, seen only through the holes
+    {
+      const geos = [];
+      for (let i = 2; i < NU - 1; i += 2) {
+        const pts = [];
+        for (let j = 1; j < NV; j++) pts.push(hullPt(i / NU, (j / NV) * 2 - 1, V(0, 0, 0), 0.035));
+        geos.push(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 16, 0.007, 4, false));
+      }
+      for (const g of geos) ship.add(kit.mesh(g, ribMat));
+    }
+    // masts snapped to stumps (each a jagged top), the broken bowsprit, the yard hanging off the main
+    const spar = (a, b, r0, r1, jag = 0) => {
+      const g = new THREE.CylinderGeometry(r1, r0, a.distanceTo(b), 7, 3, false);
+      if (jag) {   // the snapped end: the top ring torn into splinters
+        const P = g.attributes.position;
+        for (let k = 0; k < P.count; k++) if (P.getY(k) > a.distanceTo(b) / 2 - 1e-6) P.setY(k, P.getY(k) + jag * (0.3 + Math.abs(Math.sin(k * 7.13)) * 1.2) * (k % 2 ? 1 : -0.6));
+        g.computeVertexNormals();
+      }
+      const m = kit.mesh(g, sparMat);
+      m.position.copy(a).add(b).multiplyScalar(0.5);
+      m.quaternion.setFromUnitVectors(V(0, 1, 0), b.clone().sub(a).normalize());
+      ship.add(m);
+      return m;
+    };
+    const MASTS = [
+      { base: V(0, 0.02, 0.42), top: V(0.012, 0.36, 0.44) },    // fore
+      { base: V(0, 0.02, -0.06), top: V(-0.01, 0.42, -0.08) },  // main
+      { base: V(0, 0.08, -0.55), top: V(0.008, 0.33, -0.56) },  // mizzen
+    ];
+    for (const m of MASTS) spar(m.base, m.top, 0.024, 0.018, 0.03);
+    const SPRIT = { a: V(0, sheer(1) - 0.01, LEN + Z0 + 0.06), b: V(0, sheer(1) + 0.15, LEN + Z0 + 0.36) };
+    spar(SPRIT.a, SPRIT.b, 0.018, 0.012, 0.025);
+    const YARD = { a: V(-0.24, 0.27, -0.1), b: V(0.2, 0.37, -0.06) };   // fouled across the main stump
+    spar(YARD.a, YARD.b, 0.011, 0.009, 0.015);
+    // the gunports and the stern lantern, glowing from inside
+    const PORTS = [];
+    for (const side of [-1, 1]) for (let k = 0; k < 6; k++) { const u = 0.2 + 0.1 * k; if (k === 2 && side === 1) continue; PORTS.push([u, side * 0.84]); }
+    const portMesh = kit.instanced(new THREE.BoxGeometry(0.03, 0.022, 0.012), portMat, PORTS.length + 1);
+    {
+      const m = new THREE.Matrix4(), q = new THREE.Quaternion(), p = V(0, 0, 0), n = V(0, 0, 0), e = V(0, 0, 0);
+      PORTS.forEach(([u, v], k) => {
+        hullPt(u, v, p); hullPt(u, v + 0.02 * Math.sign(v), n); hullPt(u + 0.01, v, e);
+        const out = V(Math.sign(v), 0, 0);
+        q.setFromUnitVectors(V(0, 0, 1), out);
+        m.compose(p.addScaledVector(out, 0.002), q, V(1, 1, 1));
+        portMesh.setMatrixAt(k, m);
+      });
+      m.compose(V(0, sheer(0) + 0.06, Z0 - 0.02), q.identity(), V(1.1, 1.8, 2.4));
+      portMesh.setMatrixAt(PORTS.length, m);
+      portMesh.instanceMatrix.needsUpdate = true;
+    }
+    ship.add(portMesh);
+    spar(V(0, sheer(0), Z0 - 0.02), V(0, sheer(0) + 0.05, Z0 - 0.02), 0.004, 0.004);   // the lantern's post
+
+    // ---- The ship's place at ct, as a matrix (ship frame to root). Every pose is lerp(static, live, live) per
+    // channel, plus the swell under it and the pointer's pull, then pushed whole out of anything solid.
+    const PIV = -0.35;                                   // pitch and roll turn about here, near the window
+    const SH = { x: 0, y: 0, z: 0, yaw: 0, roll: 0, pitch: 0 };
+    const swell = (ct, out) => {
+      const w = 2 * Math.PI;
+      out.heave = 0.014 * Math.sin(w * 0.52 * ct) + 0.006 * Math.sin(w * 1.27 * ct + 1.1);
+      out.pitch = 0.028 * Math.sin(w * 0.52 * ct + 0.9) + 0.01 * Math.sin(w * 0.93 * ct + 2.3);
+      out.roll = 0.032 * Math.sin(w * 0.41 * ct + 2.0) + 0.012 * Math.sin(w * 1.07 * ct + 0.4);
+      out.yaw = 0.015 * Math.sin(w * 0.27 * ct + 0.7);
+      return out;
+    };
+    const SW = {};
+    const qY = new THREE.Quaternion(), qP = new THREE.Quaternion(), qR = new THREE.Quaternion(), qq = new THREE.Quaternion();
+    const tP = V(0, 0, 0), Ax = V(1, 0, 0), Ay = V(0, 1, 0), Az = V(0, 0, 1);
+    const tA = new THREE.Matrix4(), tB = new THREE.Matrix4();
+    function placeAt(ct, live, pull, out) {
+      const g = (ch) => lerp(S0[ch], script.get(ch, ct), live);
+      const sea = live * script.get('sea', ct);
+      swell(ct, SW);
+      SH.x = g('x'); SH.z = g('z');
+      SH.y = g('y') + SW.heave * sea + (pull ? pull.lift : 0);
+      SH.yaw = g('yaw') + SW.yaw * sea + (pull ? pull.yaw : 0);
+      SH.pitch = g('pitch') + SW.pitch * sea + (pull ? pull.pitch : 0);
+      SH.roll = g('roll') + SW.roll * sea;
+      qY.setFromAxisAngle(Ay, SH.yaw); qP.setFromAxisAngle(Ax, -SH.pitch); qR.setFromAxisAngle(Az, SH.roll);
+      qq.copy(qY).multiply(qP).multiply(qR);
+      // x, y, z place the ship's middle and yaw turns it there; pitch and roll turn about the pivot:
+      // T(place) . Ry . T(piv) . Rpr . T(-piv)
+      qq.copy(qP).multiply(qR);
+      tA.makeRotationFromQuaternion(qq);
+      tB.makeTranslation(0, 0, -PIV); tA.multiply(tB);
+      tB.makeTranslation(0, 0, PIV); tA.premultiply(tB);
+      tB.makeRotationFromQuaternion(qY); tA.premultiply(tB);
+      tB.makeTranslation(SH.x, SH.y, SH.z); tA.premultiply(tB);
+      return out.copy(tA);
+    }
+    // the hull's outline for keeping it out of the calendar: points on the sheer, the bilge and the keel,
+    // the stumps' tops and the bowsprit's end, each with a radius
+    const KEEP = [];
+    for (let i = 0; i <= 24; i++) for (const v of [-1, -0.75, -0.4, 0, 0.4, 0.75, 1]) KEEP.push([hullPt(i / 24, v, V(0, 0, 0)), 0.008]);
+    const along = (a, b, n, rr) => { for (let k = 0; k <= n; k++) KEEP.push([a.clone().lerp(b, k / n), rr]); };
+    for (const m of MASTS) along(m.base, m.top, 6, 0.035);
+    along(SPRIT.a, SPRIT.b, 5, 0.025); along(YARD.a, YARD.b, 6, 0.016);
+    KEEP.push([V(0, sheer(0) + 0.1, Z0 - 0.02), 0.03]);
+    const kp = V(0, 0, 0), kq = V(0, 0, 0);
+    const MSH = new THREE.Matrix4();
+    function place(ct, live, pull, MS) {
+      placeAt(ct, live, pull, MS);
+      // a rigid keepOut: the whole ship moves by the largest push any of its points needs, twice over
+      for (let pass = 0; pass < 2; pass++) {
+        let x0 = 0, x1 = 0, y0 = 0, y1 = 0, z0 = 0, z1 = 0;
+        for (const [p, rr] of KEEP) {
+          kp.copy(p).applyMatrix4(MS); kq.copy(kp);
+          kit.keepOut(kq, rr + 0.012);
+          const dx = kq.x - kp.x, dy = kq.y - kp.y, dz = kq.z - kp.z;
+          x0 = Math.min(x0, dx); x1 = Math.max(x1, dx); y0 = Math.min(y0, dy); y1 = Math.max(y1, dy); z0 = Math.min(z0, dz); z1 = Math.max(z1, dz);
+        }
+        const sx = x0 + x1, sy = y0 + y1, sz = z0 + z1;
+        if (Math.abs(sx) + Math.abs(sy) + Math.abs(sz) < 1e-7) break;
+        MS.elements[12] += sx; MS.elements[13] += sy; MS.elements[14] += sz;
+      }
+      return MS;
+    }
+
+    // ---- The near water: one surface across the cavity, its front row folded down to the sill
+    const COLS = 28, ROWS = 20;
+    const sea = makeSurface(kit, seaMat, { cols: COLS, rows: ROWS });
+    const C = COLS + 1;
+    const foam = new Float32Array(C * (ROWS + 1));
+    const foamAttr = new THREE.BufferAttribute(foam, 1).setUsage(THREE.DynamicDrawUsage);
+    sea.mesh.geometry.setAttribute('under', foamAttr);
+    const deepA = new Float32Array(C * (ROWS + 1));
+    for (let j = 0; j <= COLS; j++) deepA[ROWS * C + j] = deepA[(ROWS - 1) * C + j] = 1;
+    sea.mesh.geometry.setAttribute('deep', new THREE.BufferAttribute(deepA, 1));
+    sea.mesh.castShadow = false;
+    root.add(sea.mesh);
+    const WAVES = [
+      { dir: [0.25, 1], len: 0.42, amp: 0.022, speed: 0.75, steep: 0.8 },
+      { dir: [-0.9, 0.5], len: 0.23, amp: 0.013, speed: 0.6, steep: 0.75, phase: 1.3 },
+      { dir: [1, 0.3], len: 0.14, amp: 0.007, speed: 0.55, steep: 0.6, phase: 2.1 },
+      { dir: [-0.3, 1], len: 0.09, amp: 0.004, speed: 0.5, steep: 0.5, phase: 0.7 },
+    ];
+    const wave = gerstner(WAVES);
+    const wv = { x: 0, y: 0, z: 0 };
+    const MI = new THREE.Matrix4(), lp = V(0, 0, 0);
+    const XL = -W2 + 0.012, XR = W2 - 0.012, ZB = -D + 0.012, ZF = -0.012;
+    // the folded boards stand at the left of the opening; the water keeps off them, as the tide's did
+    const pinch = (z, f) => (f ? smooth(f.z0 - 0.17, f.z0 - 0.05, z) * (1 - smooth(f.z1 + 0.05, f.z1 + 0.12, z)) : 0);
+    // Once folded the stack keeps settling by a millimetre or two (the touches on it relaxing), so the water's
+    // edge there is fixed a little outside its rest (x1 about -0.83, z -0.40 to -0.01): the static form must
+    // not drift with it after a wake.
+    const REST = { x0: XL, x1: -0.79, z0: -0.44, z1: -0.005 };
+    const xminAt = (z, f) => Math.max(Math.min(XR - 0.03, lerp(XL, (f ? f.x1 : XL) + 0.03, pinch(z, f))), lerp(XL, REST.x1, pinch(z, REST)));
+    function writeSea(ct, gain, M0, live) {
+      MI.copy(M0).invert();
+      sea.write((i, j, u, v, out) => {
+        // while the boards still stand across the whole opening the water's front waits behind them
+        const f = kit.fold, zf = f ? lerp(ZF, Math.min(ZF, f.z0 - 0.015), smooth(XR - 0.12, XR - 0.06, f.x1)) : ZF;
+        const z = i === ROWS ? zf : lerp(ZB, zf, i / (ROWS - 1));
+        const xm = xminAt(z, f), x = lerp(xm, XR, u);
+        if (i === ROWS) { out.set(x, -H2 + 0.012, zf); return; }
+        wave(x, z, ct, wv, gain);
+        // the waves fade at the walls so the surface keeps inside them
+        const edge = smooth(0, 0.06, Math.min(x - xm, XR - x, z - ZB, zf - z));
+        out.set(x + wv.x * edge, SEA + wv.y, z + wv.z * edge);
+        // foam: on the crests, and round the hull at the waterline, more as it drives
+        lp.set(out.x, 0, out.z).applyMatrix4(MI);
+        const e = Math.hypot(lp.x / 0.24, (lp.z + 0.02) / 0.86);
+        // (white only where a crest breaks: the tops of the steepest, highest waves, so troughs stay dark)
+        const crest = smooth(0.012, 0.03, wv.y);
+        foam[i * C + j] = clamp01(crest * gain * 0.85 + smooth(1.45, 0.95, e) * (0.35 + 0.65 * live));
+      });
+      for (let j = 0; j <= COLS; j++) foam[ROWS * C + j] = 0;
+      sea.done();
+      // the folded front reads as more of the same water from the window, not as a lit wall: its normals,
+      // and the last row's, are the row behind's
+      const N = sea.nor;
+      for (let j = 0; j <= COLS; j++) for (const i of [ROWS - 1, ROWS]) {
+        const a = 3 * (i * C + j), b = 3 * ((ROWS - 2) * C + j);
+        N[a] = N[b]; N[a + 1] = N[b + 1]; N[a + 2] = N[b + 2];
+      }
+      foamAttr.needsUpdate = true;
+    }
+
+    // ---- Rigging: strands off the stumps, the bowsprit and the yard. Each is [from, to | null, length,
+    // radius]; a stay with `to` is made fast at both ends, a parted one hangs free.
+    const RP = 7;
+    const RIG = [
+      { a: MASTS[0].top, b: SPRIT.b, len: 0.52, rad: 0.0045 },                 // the forestay, still fast
+      { a: MASTS[1].top, b: null, len: 0.42, rad: 0.004, out: V(0.3, 0, 0.1) },  // a parted shroud, starboard
+      { a: MASTS[1].top, b: hullPtC(0.3, -1), len: 0.5, rad: 0.004 },          // a shroud to the port rail
+      { a: SPRIT.b, b: null, len: 0.38, rad: 0.0035, out: V(0, -0.2, 0.3) },     // trailing off the bowsprit
+      { a: MASTS[2].top, b: null, len: 0.34, rad: 0.0035, out: V(-0.25, 0, -0.1) }, // off the mizzen
+    ];
+    function hullPtC(u, v) { return hullPt(u, v, V(0, 0, 0)); }
+    const SAILS = [
+      { a: V(-0.2, 0.28, -0.1), len: 0.24, w: 0.1 },
+      { a: V(0.1, 0.35, -0.07), len: 0.3, w: 0.13 },
+    ];
+    const SP = 6;
+    const NP = RIG.length * RP + SAILS.length * SP;
+    const sim = makeXPBD(NP, { step: 1 / 120, warm: 0.8, damping: 0.03, gravity: [0, -3.2, 0] });
+    RIG.forEach((s, k) => {
+      const o = k * RP; s.o = o;
+      for (let i = 0; i < RP - 1; i++) sim.distance(o + i, o + i + 1, s.len / (RP - 1));
+      for (let i = 0; i < RP - 2; i++) sim.bend(o + i, o + i + 2, (2 * s.len) / (RP - 1) * 0.98, 2e-3);
+      sim.w[o] = 0; if (s.b) sim.w[o + RP - 1] = 0;
+    });
+    SAILS.forEach((s, k) => {
+      const o = RIG.length * RP + k * SP; s.o = o;
+      for (let i = 0; i < SP - 1; i++) sim.distance(o + i, o + i + 1, s.len / (SP - 1));
+      for (let i = 0; i < SP - 2; i++) sim.bend(o + i, o + i + 2, (2 * s.len) / (SP - 1) * 0.97, 5e-3);
+      sim.w[o] = 0;
+    });
+    // the kinematic hang: a sagging line between a stay's ends, a free line hanging and drifting off the side
+    const wa = V(0, 0, 0), wb = V(0, 0, 0), wo = V(0, 0, 0);
+    function hang(Mx, X, stir) {
+      for (const s of RIG) {
+        wa.copy(s.a).applyMatrix4(Mx);
+        if (s.b) wb.copy(s.b).applyMatrix4(Mx);
+        else wb.copy(s.a).add(s.out).applyMatrix4(Mx).sub(wa).setY(0).normalize().multiplyScalar(s.len * 0.35).add(wa).setY(wa.y - s.len * 0.9);
+        const chord = wa.distanceTo(wb), sag = s.b ? 0.35 * Math.sqrt(Math.max(0, s.len * s.len - chord * chord)) : 0;
+        for (let i = 0; i < RP; i++) {
+          const f = i / (RP - 1), q = 3 * (s.o + i);
+          X[q] = lerp(wa.x, wb.x, f); X[q + 1] = lerp(wa.y, wb.y, f) - sag * 4 * f * (1 - f); X[q + 2] = lerp(wa.z, wb.z, f);
+          if (stir) { X[q] += stir * f * Math.sin(stirT * 2.1 + s.o + f * 3); X[q + 2] += stir * f * Math.cos(stirT * 1.7 + s.o * 0.7 + f * 2); }
+        }
+      }
+      for (const s of SAILS) {
+        wa.copy(s.a).applyMatrix4(Mx);
+        for (let i = 0; i < SP; i++) {
+          const f = i / (SP - 1), q = 3 * (s.o + i);
+          X[q] = wa.x; X[q + 1] = wa.y - s.len * f; X[q + 2] = wa.z + 0.02 * f;
+          if (stir) { X[q] += 0.7 * stir * f * Math.sin(stirT * 2.6 + s.o + f * 4); X[q + 2] += 0.7 * stir * f * Math.cos(stirT * 2.2 + s.o + f * 3); }
+        }
+      }
+      return X;
+    }
+    let stirT = 0;
+    const KIN = new Float64Array(3 * NP), MT = new THREE.Matrix4();
+    let simLive = 1, simPull = null;
+    // the solver's pinned ends ride the ship where it is put, after it has been kept out of the calendar
+    const posePinned = (tt, X) => { place(tt, simLive, simPull, MT); return hang(MT, X, 0); };
+    const collide = (i, v) => kit.keepOut(v, 0.006);
+    // Each line and sail has a wind of its own: a few gusts at its own times, from its own quarter of the ship,
+    // so no two stream alike; and on the script's cued strikes one of them is snapped out by the jolt, a different
+    // one each time (the parted shroud on the crack, the bowsprit's line on the slam, a sail on the thud...).
+    // Velocities added in the solver's drive, on its own fixed step, so a replay gives the same frames.
+    const FREE = [...RIG.map((s, k) => ({ o: s.o, n: RP, pinnedEnd: !!s.b })), ...SAILS.map((s) => ({ o: s.o, n: SP, pinnedEnd: false }))];
+    FREE.forEach((f, k) => {
+      f.gusts = Array.from({ length: 4 }, (_, g) => ({ at: 0.35 + 1.3 * g + 1.1 * r() + 0.27 * k, len: 0.35 + 0.4 * r(), amp: 1.4 + 1.6 * r() }));
+      const a = 2 * Math.PI * r();
+      f.dir = V(Math.cos(a), 0.35 * (r() - 0.3), Math.sin(a)).normalize();
+    });
+    const KICKS = [
+      { at: 0.02, k: 1, v: V(0.9, 0.5, 0.2), sp: 8.5 },                  // the crack: the parted shroud whips out
+      { at: 1.25, k: 3, v: V(0.1, 0.9, 0.5), sp: 8 },                   // the slam: the line off the bowsprit flies up
+      { at: 2.93, k: RIG.length + 1, v: V(-0.3, 0.4, 0.9), sp: 11 },    // the thud: the main's rag bellies forward
+      { at: 3.9, k: 4, v: V(-0.9, 0.4, -0.2), sp: 8.5 },                // the roll's snap: the mizzen line lashes out
+      { at: 4.65, k: RIG.length, v: V(0.5, 0.6, 0.6), sp: 10.5 },       // the bow drops: the fore rag jumps
+    ].map((o) => ({ ...o, v: o.v.normalize() }));
+    const gd = V(0, 0, 0), FLUT = V(0, 0, 0).subVectors(YARD.b, YARD.a).normalize().add(V(0, 0, 0.6)).normalize();
+    const drive = (tt) => {
+      if (simLive <= 0) return;
+      const h = 1 / 120, vv = sim.v;
+      FREE.forEach((f) => {
+        let g = 0;
+        for (const u of f.gusts) { const x = (tt - u.at) / u.len; if (x > 0 && x < 1) g += u.amp * Math.sin(Math.PI * x) ** 2; }
+        if (!g) return;
+        gd.copy(f.dir).transformDirection(MT).multiplyScalar(g * h * simLive);
+        for (let i = 1; i < f.n; i++) { const q = 3 * (f.o + i), e = f.pinnedEnd ? Math.sin(Math.PI * i / (f.n - 1)) : i / (f.n - 1); vv[q] += gd.x * e; vv[q + 1] += gd.y * e; vv[q + 2] += gd.z * e; }
+      });
+      // the rags flutter across the yard, each at its own rate (a torn sail luffing): a few millimetres
+      SAILS.forEach((sl, k) => {
+        const f = FREE[RIG.length + k], w = 2 * Math.PI * (3.4 + 0.7 * k), A = 0.006 * w * w * Math.sin(w * tt + 1.9 * k);
+        gd.copy(FLUT).transformDirection(MT).multiplyScalar(A * h * simLive);
+        for (let i = 1; i < f.n; i++) { const q = 3 * (f.o + i), e = i / (f.n - 1); vv[q] += gd.x * e; vv[q + 1] += gd.y * e; vv[q + 2] += gd.z * e; }
+      });
+      for (const o of KICKS) {
+        if (tt < o.at || tt >= o.at + h) continue;
+        const f = FREE[o.k];
+        gd.copy(o.v).transformDirection(MT).multiplyScalar(o.sp * simLive);
+        for (let i = 1; i < f.n; i++) { const q = 3 * (f.o + i), e = (f.pinnedEnd ? Math.sin(Math.PI * i / (f.n - 1)) : i / (f.n - 1)) ** 1.3; vv[q] += gd.x * e; vv[q + 1] += gd.y * e; vv[q + 2] += gd.z * e; }
+      }
+    };
+
+    const ropes = makeStrands(kit, ropeMat, { count: RIG.length, rows: RP, radial: 4 });
+    root.add(ropes.mesh);
+    const RPTS = RIG.map(() => Array.from({ length: RP }, () => V(0, 0, 0)));
+    const RRAD = RIG.map((s) => Array.from({ length: RP }, (_, i) => s.rad * (1 - 0.3 * (i / (RP - 1)) * (s.b ? 0 : 1))));
+    // the sails: a ribbon each, its width laid along the yard, its foot torn
+    const sailGeo = new THREE.BufferGeometry();
+    const sailPos = new Float32Array(SAILS.length * SP * 2 * 3), sailUV = [], sailIdx = [];
+    SAILS.forEach((s, k) => {
+      const o = k * SP * 2;
+      for (let i = 0; i < SP; i++) { sailUV.push(0, i / (SP - 1), 1, i / (SP - 1)); }
+      for (let i = 0; i < SP - 1; i++) { const a = o + 2 * i; sailIdx.push(a, a + 2, a + 1, a + 1, a + 2, a + 3); }
+    });
+    sailGeo.setAttribute('position', new THREE.BufferAttribute(sailPos, 3).setUsage(THREE.DynamicDrawUsage));
+    sailGeo.setAttribute('uv', new THREE.Float32BufferAttribute(sailUV, 2));
+    sailGeo.setIndex(sailIdx);
+    const sailMesh = kit.mesh(sailGeo, sailMat);
+    sailMesh.frustumCulled = false;
+    root.add(sailMesh);
+    const SPTS = SAILS.map(() => Array.from({ length: SP }, () => V(0, 0, 0)));
+    const yardDir = V(0, 0, 0), sv = V(0, 0, 0);
+
+    // ---- Water shed off the bow as it rises: drops born on the forefoot over the lunge and the jolts
+    const ND = 36, dropMesh = kit.instanced(new THREE.SphereGeometry(1, 6, 4), dropMat, ND);
+    root.add(dropMesh);
+    const DROPS = Array.from({ length: ND }, (_, k) => ({
+      tb: k < 22 ? 2.5 + 0.5 * (k / 22) + 0.02 * r() : k < 30 ? 2.93 + 0.12 * r() : 4.65 + 0.15 * r(),
+      u: 0.78 + 0.2 * r(), v: (r() < 0.5 ? -1 : 1) * (0.2 + 0.7 * r()), vy: 0.15 + 0.35 * r(), vs: 0.1 + 0.25 * r(), s: 0.004 + 0.005 * r(),
+    }));
+    const MD = new THREE.Matrix4(), dp = V(0, 0, 0), dn = V(0, 0, 0), dmx = new THREE.Matrix4(), qI = new THREE.Quaternion(), dsc = V(0, 0, 0);
+    const PARK = new THREE.Matrix4().compose(V(0, SEA - 0.1, -0.6), qI, V(0, 0, 0));
+    function writeDrops(ct, live) {
+      for (let k = 0; k < ND; k++) {
+        const o = DROPS[k], age = ct - o.tb;
+        if (live <= 0 || age < 0 || age > 0.9) { dropMesh.setMatrixAt(k, PARK); continue; }
+        placeAt(o.tb, live, null, MD);
+        hullPt(o.u, o.v, dp).applyMatrix4(MD);
+        dn.set(Math.sign(o.v) * o.vs, 0, 0).transformDirection(MD).multiplyScalar(o.vs);
+        dp.x += dn.x * age; dp.z += dn.z * age; dp.y += o.vy * age - 0.5 * 3.2 * age * age;
+        const gone = (dp.z < 0.02 && dp.y < SEA) || (dp.z >= 0.02 && dp.y < -H2 - 0.05) || (dp.z < 0.12 && dp.y < -H2 + 0.02);
+        if (gone) { dropMesh.setMatrixAt(k, PARK); continue; }
+        kit.keepOut(dp, o.s);
+        dmx.compose(dp, qI, dsc.set(o.s, o.s * (1.4 + 2 * clamp01(age * 3)), o.s));
+        dropMesh.setMatrixAt(k, dmx);
+      }
+      dropMesh.instanceMatrix.needsUpdate = true;
+    }
+
+    // ---- The parts, for the motion lab: the hull (stern, middle, bow), the bowsprit, the stumps, each line of
+    // rigging root to end, each sail head to foot
+    const D31 = chosen('D31');
+    const PR = [], qShip = new THREE.Quaternion(), pShip = V(0, 0, 0), sShip = V(0, 0, 0);
+    const shipQ = () => [qShip.x, qShip.y, qShip.z, qShip.w];
+    const keelP = [hullPtC(0.02, 0), hullPtC(0.5, 0), hullPtC(0.98, 0.0)];
+    const hp = keelP.map(() => [0, 0, 0, 0.12]);
+    const sprP = [[0, 0, 0, 0.018], [0, 0, 0, 0.012]], mastP = MASTS.map(() => [0, 0, 0, 0.03]);
+    const ropeP = RIG.map(() => Array.from({ length: RP }, () => [0, 0, 0, 0.005]));
+    const sailP = SAILS.map((s) => Array.from({ length: SP }, () => [0, 0, 0, s.w / 2]));
+    root.userData.parts = [
+      { name: 'hull', group: 'ship', objects: [hull, inner], probe: () => hp },
+      { name: 'bowsprit', group: 'ship', objects: [hull], probe: () => sprP },
+      { name: 'stumps', group: 'ship', objects: [hull], probe: () => mastP },
+      // (the lines and sails are measured in the ship's frame: they hang from it, so its turning is not theirs)
+      ...RIG.map((s, k) => ({ name: `rigging ${k + 1}`, group: 'rigging', objects: [ropes.mesh], ...(D31 ? { frame: shipQ } : {}), probe: () => ropeP[k] })),
+      ...SAILS.map((s, k) => ({ name: `sail ${k + 1}`, group: 'rigging', objects: [sailMesh], ...(D31 ? { frame: shipQ } : {}), probe: () => sailP[k] })),
+    ];
+    // D31: the lines and rags hang from the ship; over its three lurches they move as its wake (scene seconds)
+    if (D31) root.userData.wake = { groups: ['rigging'], at: [[0.3, 1.95], [2.4, 3.2], [4.35, 4.9]] };
+    let probe = {};
+    root.userData.probe = () => probe;
+
+    // ---- Sound: the script's cues, one budget, as day 3
+    const heard = { t: -1e9, ct: -1e9, last: {}, recent: [] };
+    let nowT = 0;
+    const cueAt = { bow: V(0, 0, 0), mid: V(0, 0, 0), stern: V(0, 0, 0) };
+    function cue(name, o) {
+      const last = heard.last[name];
+      if (last !== undefined && nowT - last < 4 / 60 && nowT >= last) return;
+      heard.last[name] = nowT;
+      while (heard.recent.length && heard.recent[0] < nowT - 1) heard.recent.shift();
+      if (heard.recent.length >= 7) return;
+      heard.recent.push(nowT);
+      kit.cue(name, o);
+    }
+    const scriptCue = (name, o) => cue(name, { p: cueAt[o.at] || cueAt.mid, strength: o.strength, bulk: 1 });
+
+    // ---- Waking: it lifts and noses round towards the pointer
+    const aim = kit.follow({ hold: 0.35, cut: 0.7, rate: 1.0 });
+    let woke = null, lastPull = null;
+    const replayPull = { lift: 0, yaw: 0, pitch: 0, stir: 0 };
+    const at = V(0, 0, 0), at2 = V(0, 0, 0);
+
+    return {
+      root,
+      update(s) {
+        const staticPose = s.phase === 'static';
+        const fs = staticPose ? 0 : (s.fromStatic || 0);
+        const live = staticPose ? 0 : Math.min(1 - M.ease.creep(s.settle), 1 - fs);
+        if (staticPose && !woke) lastPull = null;
+        let pull = woke;
+        if (!woke && fs > 0 && lastPull && s.fromWake > 0) {
+          pull = replayPull;
+          pull.lift = lastPull.lift * fs; pull.yaw = lastPull.yaw * fs; pull.pitch = lastPull.pitch * fs; pull.stir = lastPull.stir * fs;
+          stirT = lastPull.t;
+        }
+        const t = staticPose ? 0 : s.t, ct = clock(t);
+        nowT = t;
+
+        const Mx = place(ct, live, pull, MSH);
+        ship.matrixAutoUpdate = false;
+        ship.matrix.copy(Mx);
+        Mx.decompose(pShip, qShip, sShip);
+        ship.matrixWorldNeedsUpdate = true;
+        const gain = lerp(0.55, script.get('gain', ct), live);
+        writeSea(staticPose ? 0 : ct, gain, Mx, live);
+
+        // rigging and sails: the solver while live, blended into the kinematic hang as it settles
+        hang(Mx, KIN, pull ? pull.stir : 0);
+        let X = KIN;
+        if (live > 0) {
+          simLive = live; simPull = pull;
+          X = sim.advance(ct, posePinned, drive, collide);
+        }
+        const mix = live;
+        for (let k = 0; k < RIG.length; k++) {
+          const P = RPTS[k], o = RIG[k].o;
+          for (let i = 0; i < RP; i++) { const q = 3 * (o + i); P[i].set(lerp(KIN[q], X[q], mix), lerp(KIN[q + 1], X[q + 1], mix), lerp(KIN[q + 2], X[q + 2], mix)); }
+          kit.keepOutChain(P, RRAD[k][0] + 0.016, RP, { from: 1, passes: 4 });
+          ropes.set(k, P, RRAD[k]);
+          for (let i = 0; i < RP; i++) { const pp = ropeP[k][i]; pp[0] = P[i].x; pp[1] = P[i].y; pp[2] = P[i].z; }
+        }
+        ropes.done();
+        yardDir.copy(YARD.b).sub(YARD.a).transformDirection(Mx);
+        SAILS.forEach((sl, k) => {
+          const P = SPTS[k];
+          for (let i = 0; i < SP; i++) { const q = 3 * (sl.o + i); P[i].set(lerp(KIN[q], X[q], mix), lerp(KIN[q + 1], X[q + 1], mix), lerp(KIN[q + 2], X[q + 2], mix)); }
+          for (let i = 0; i < SP; i++) {
+            const f = i / (SP - 1), w = sl.w * (1 - 0.45 * f) * (i === SP - 1 ? 0.6 + 0.4 * Math.sin(k * 3.1) : 1);
+            for (const side of [0, 1]) {
+              sv.copy(P[i]).addScaledVector(yardDir, (side ? 0.5 : -0.5) * w + (i === SP - 1 && side ? -0.02 : 0));
+              kit.keepOut(sv, 0.004);
+              const q = ((k * SP + i) * 2 + side) * 3;
+              sailPos[q] = sv.x; sailPos[q + 1] = sv.y; sailPos[q + 2] = sv.z;
+            }
+            const pp = sailP[k][i]; pp[0] = P[i].x; pp[1] = P[i].y; pp[2] = P[i].z;
+          }
+        });
+        sailGeo.attributes.position.needsUpdate = true;
+        sailGeo.computeVertexNormals();
+        writeDrops(ct, live);
+
+        // probes and the cue points
+        keelP.forEach((p, k) => { at.copy(p).applyMatrix4(Mx); hp[k][0] = at.x; hp[k][1] = at.y; hp[k][2] = at.z; });
+        at.copy(SPRIT.a).applyMatrix4(Mx); sprP[0][0] = at.x; sprP[0][1] = at.y; sprP[0][2] = at.z;
+        at.copy(SPRIT.b).applyMatrix4(Mx); sprP[1][0] = at.x; sprP[1][1] = at.y; sprP[1][2] = at.z;
+        MASTS.forEach((m, k) => { at.copy(m.top).applyMatrix4(Mx); mastP[k][0] = at.x; mastP[k][1] = at.y; mastP[k][2] = at.z; });
+        cueAt.bow.copy(keelP[2]).applyMatrix4(Mx); cueAt.mid.copy(keelP[1]).applyMatrix4(Mx); cueAt.stern.copy(keelP[0]).applyMatrix4(Mx);
+
+        // the seas it throws slop over the folded boards; the hull grinds on the room's water as it drives
+        if (!staticPose && live > 0) {
+          const f = kit.fold, rough = live * script.get('sea', ct);
+          if (f) kit.touch(at.set(f.x1, SEA + 0.03, 0.5 * (f.z0 + f.z1)), 0.35 * rough);
+          if (kit.interior) kit.interior.touch(at2.copy(cueAt.stern), 0.5 * rough, 0.1);
+        }
+
+        const sound = !woke && !staticPose && s.settle < 1 && s.dt > 0 && t > heard.t;
+        if (sound && heard.t > -1e8) script.cues(heard.ct, ct, scriptCue);
+        if (!woke) {
+          if (t < heard.t || (heard.t <= -1e8 && !staticPose)) { heard.last = {}; heard.recent.length = 0; }
+          heard.t = staticPose || s.settle >= 1 ? -1e9 : t;
+          heard.ct = ct;
+          probe = { ct, live };
+        }
+      },
+
+      // The static form re-posed with the pointer's pull: a lift, the bow lifting and turning to the pointer,
+      // the rigging stirring.
+      look(s) {
+        const cx = S0.x, cz = S0.z;
+        const px = Math.max(-W2, Math.min(W2, s.pointer.x)), pz = Math.max(-D, Math.min(0.4, -0.2 + s.pointer.y * 0.4));
+        let yaw = Math.atan2(px - cx, pz - cz) - S0.yaw;
+        while (yaw > Math.PI) yaw -= 2 * Math.PI;
+        while (yaw < -Math.PI) yaw += 2 * Math.PI;
+        const a = aim.update(Math.max(-0.16, Math.min(0.16, yaw * 0.25)), 0, s);
+        const w = smooth(0.05, 1, s.wake);
+        stirT = s.t;
+        woke = { lift: 0.025 * w, yaw: a.yaw * w, pitch: 0.04 * w, stir: 0.03 * w, t: s.t };
+        try { this.update({ phase: 'static', settle: 1, t: 0, dt: s.dt }); } finally { lastPull = woke; woke = null; }
+      },
+    };
+  },
+};
