@@ -13,6 +13,17 @@
  * Static form: the bell deflated on the tray floor, eyes shut, fronds pooled round it, the tied one running
  * to the ring. Woken: one small pulse, two rim eyes open on the pointer, the fronds nearest it lift.
  *
+ * Decision D41 (Robin, voice note 2026-12-06-162956), chosen; the above is its alternative. Half the size out
+ * front. No eyes. Forty-four hair-fine fronds where there were sixteen, blown by a wind: one breeze across the
+ * front of the calendar with gusts carried along on it, so a gust is seen to cross the curtain, each frond
+ * answering from the root down and its tip last. Inside the gas a knot of spines turns slowly over and over,
+ * glowing. And the tie no longer snaps the bell through a sideways roll between two frames (its 'snap' beat
+ * was 0.034 s, under one frame): the bell is carried to the end of the line, stopped over a sixth of a
+ * second, pitched crown-forward (its weight is above where the tie is fastened, at the back of the margin)
+ * and drawn back, then swings on the line, each swing smaller. There is no dead stop now: the wind does not
+ * stop with the bell. The three strokes gather speed over their squeeze rather than leaving at full speed on
+ * its first frame.
+ *
  * Built from:
  *  - the bell and the gas: one surface of revolution evaluated in the vertex shader from four numbers
  *    (radius, height, squeeze, wrinkle), so the CPU writes four uniforms a frame, not 1,700 vertices. The
@@ -37,6 +48,7 @@ import { makeSprings, followLeader } from '../entities/spring.js';
 import { makeStrands } from '../entities/strands.js';
 import { chosen } from '../entities/decisions.js';
 import { makeStage } from '../entities/stage.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 const TENDRILS = 16;
 const T_ROWS = 30;        // points per tendril
@@ -59,6 +71,11 @@ const POSE_HZ = 120;      // the pose table the trailing fronds read
 // out in front of the calendar it grows to about two and a half doors across (the spec: "pulses out of the box";
 // the coordinator, 6 Dec: "grow it well out in front")
 const R_OUT = 1.2, H_OUT = 1.0;
+// D41: the fronds, the catch and the wind
+const FINE = 44;          // hair-fine fronds round the margin, the tie among them
+const CATCH = 0.16;       // the line stops the bell's way in this long
+const SAG = 0.45;         // and draws it back in this long
+const SWING = 0.6;        // each swing on the line after
 
 export default {
   name: 'The bell',
@@ -74,6 +91,9 @@ export default {
     const floorY = -cavity.h / 2, halfW = cavity.w / 2;
     const lit = float(1).sub(kit.uniforms.grey);
     const rimOf = (p) => float(1).sub(abs(dot(normalView, normalize(positionView.negate())))).pow(p);
+    // Decision D41 (see the head of this file): half the size out front, no eyes, the wind, the core, the catch
+    const NEW = chosen('D41');
+    const NTEN = NEW ? FINE : TENDRILS, ROUT = NEW ? R_OUT / 2 : R_OUT, HOUT = NEW ? H_OUT / 2 : H_OUT;
     // Decision D8: on a narrow screen the grown bell is scaled to keep it in view (stage.fitView). Read at
     // build and again on the first frames of a presentation, once the camera has leant in, before it is out.
     const stage = makeStage(kit);
@@ -86,17 +106,69 @@ export default {
       stage.toward(onLine.subVectors(OUTP, c.pos).dot(c.fwd), onLine);
       outAt.copy(OUTP).lerp(onLine, a); outAt.z = OUTP.z;
       shift.subVectors(outAt, OUTP);
-      return stage.fitView(outAt, R_OUT * 1.1 + 0.5);
+      return stage.fitView(outAt, ROUT * 1.1 + 0.5);
     };
     fit.G = fitNow();
 
     /* ---- The script ---- */
-    const Q0 = [0.12, floorY + 0.02, -0.7], Q1 = [-0.02, -0.2, -0.42], Q2 = [0.02, 0, 0.1], Q3 = [0.75, 0.42, 1.7], Q4 = [1.05, 0.55, 2.05];
+    // (D41: it starts where it lay, SB's x. At 0.12 the filled bell was inside the right wall, held off it by
+    // the keep-out, and the first squeeze let it go: 0.05 sideways in one frame)
+    const Q0 = [NEW ? 0.06 : 0.12, floorY + 0.02, -0.7], Q1 = [-0.02, -0.2, -0.42], Q2 = [0.02, 0, 0.1], Q3 = [0.75, 0.42, 1.7], Q4 = [1.05, 0.55, 2.05];
     const add = (a, b) => a.map((v, i) => v + b[i]), mixA = (a, b, k) => a.map((v, i) => v + (b[i] - v) * k);
     const Q5 = add(Q4, [-0.05, -0.1, -0.2]), Q6 = add(Q5, [0.03, 0.03, 0.06]);
     // between contractions it drifts on a little way, so it is never quite still
     const Q4d = add(Q4, [0.02, 0.015, 0.03]), Q0d = add(Q0, [0.01, 0.015, 0.03]), Q1d = mixA(Q1, Q2, 0.03), Q2d = mixA(Q2, Q3, 0.02);
     const wet = ['wet', { strength: 0.7, bulk: 0.8, at: 'bell' }];
+    // D41's catch. The bell strains on away from the box, faster and faster ('strike'), to the end of the line;
+    // the line stops its way in CATCH ('lunge' from the speed it arrived at, so no frame jumps), it is drawn
+    // back as the line gives up its stretch, and swings forward on it again. Its weight is above where the tie
+    // is fastened, at the back of the margin, so being stopped pitches its crown forward (rotation about x),
+    // and as the tie runs nearly straight back it has no cause to roll sideways.
+    const DRIFT = YANK_AT - PU[2] - 0.62, OUT = [0.03, 0.02, 0.12];
+    const Q4n = add(Q4, OUT), Q4c = add(Q4n, OUT.map((d) => ((3 * d) / DRIFT) * (CATCH / 4)));
+    const Q5n = add(Q4c, [-0.035, -0.06, -0.14]), Q5s = add(Q5n, [0.012, 0.015, 0.05]), Q6n = add(Q5s, [0.02, 0.02, 0.04]);
+    const T1 = YANK_AT + CATCH, T2 = T1 + SAG, T3 = T2 + SWING;
+    const P0 = -0.2, P1 = -0.08, P2 = P1 + ((3 * (P1 - P0)) / CATCH) * (0.3 / 4);   // pitch: on, through the catch, crown forward
+    const creak = ['creak', { strength: 0.6, bulk: 0.5, at: 'ring' }], creak2 = ['creak', { strength: 0.35, bulk: 0.3, at: 'ring' }];
+    const tail = NEW ? [
+      { at: PU[2] + 0.62, dur: DRIFT, how: 'strike', set: { pos: Q4n } },
+      { at: PU[2] + 0.62, dur: DRIFT, how: 'creep', set: { rot: [P0, 0.06] } },
+      { at: YANK_AT, dur: CATCH, how: 'lunge', set: { pos: Q4c }, cue: creak },
+      { at: YANK_AT, dur: CATCH, how: 'strike', set: { rot: [P1, 0.05] } },
+      { at: T1, dur: 0.3, how: 'lunge', set: { rot: [P2, 0.04] } },
+      { at: YANK_AT, dur: 0.1, how: 'lunge', set: { c: 0.45 } },
+      { at: YANK_AT + 0.22, dur: 0.5, how: 'smooth', set: { c: 0 } },
+      { at: T1, dur: SAG, how: 'smooth', set: { pos: Q5n } },
+      { at: T1 + 0.3, dur: 0.55, how: 'smooth', set: { rot: [-0.05, 0.05] } },
+      { at: T2, dur: SWING, how: 'smooth', set: { pos: Q5s } },
+      { at: T1 + 0.85, dur: 0.6, how: 'smooth', set: { rot: [0.03, 0.04] } },
+      { at: T1 + 1.45, dur: PRESENT - T1 - 1.45, how: 'creep', set: { rot: [0, 0.03] } },
+      // the line takes its weight again at the end of the swing
+      { at: T3, dur: PRESENT - T3, how: 'creep', set: { pos: Q6n }, cue: creak2 },
+    ] : [
+      { at: PU[2] + 0.62, dur: YANK_AT - PU[2] - 0.62, how: 'creep', set: { pos: Q4d, rot: [-0.18, 0.08] } },
+      // pulled up short: tilted all at once, a spasm through the bell, and a dead stop
+      { at: YANK_AT, dur: YS - YANK_AT, how: 'snap', set: { pos: Q5, rot: [0.16, -0.4] } },
+      { at: YS, hold: HOLD, cue: creak },
+      { at: YS, dur: 0.03, how: 'lunge', set: { c: 0.55 } },
+      { at: YS + HOLD, dur: 0.4, how: 'smooth', set: { c: 0 }, cue: creak2 },
+      { at: YS + HOLD, dur: PRESENT - YS - HOLD, how: 'creep', set: { pos: Q6, rot: [0.2, -0.47] } },
+    ];
+    // the bob begins once the bell is back on the line
+    const BOB0 = NEW ? T2 : YS + HOLD;
+    // A stroke: D41 gives the bell its way as it squeezes (JET, the squeeze's own length), faster and faster
+    // ('strike'), then lets it coast off that speed ('lunge'). The share a of the way taken in the squeeze
+    // matches the two speeds where they meet (3a/JET = 4(1 - a)/(dur - JET)). It used to leave at full speed
+    // on the frame the squeeze began: 0.2 to 15 a second in one frame on the stroke out of the room.
+    const JET = 0.07;
+    const stroke = (at, dur, from, fromRot, pos, rot) => {
+      if (!NEW) return [{ at, dur, how: 'lunge', set: { pos, rot } }];
+      const a = (4 * JET) / (3 * dur + JET);
+      return [
+        { at, dur: JET, how: 'strike', set: { pos: mixA(from, pos, a), rot: mixA(fromRot, rot, a) } },
+        { at: at + JET, dur: dur - JET, how: 'lunge', set: { pos, rot } },
+      ];
+    };
     const script = makeBeats({
       init: { fill: 0, grow: 0, c: 0, dim: 0, rings: 0, pos: Q0, rot: [0.05, 0] },
       beats: [
@@ -116,18 +188,12 @@ export default {
         { at: 8.4, dur: 0.6, how: 'smooth', set: { dim: 0.45 } },
         // the lurches: each contraction throws it forward, and it drifts on a little between
         { at: 0, dur: PU[0], how: 'creep', set: { pos: Q0d, rot: [0.08, 0] } },
-        { at: PU[0], dur: 0.42, how: 'lunge', set: { pos: Q1, rot: [0.18, 0] } },
+        ...stroke(PU[0], 0.42, Q0d, [0.08, 0], Q1, [0.18, 0]),
         { at: PU[0] + 0.42, dur: PU[1] - PU[0] - 0.42, how: 'creep', set: { pos: Q1d, rot: [0.21, 0] } },
-        { at: PU[1], dur: 0.42, how: 'lunge', set: { pos: Q2, rot: [0.3, 0] } },
+        ...stroke(PU[1], 0.42, Q1d, [0.21, 0], Q2, [0.3, 0]),
         { at: PU[1] + 0.42, dur: PU[2] - PU[1] - 0.42, how: 'creep', set: { pos: Q2d, rot: [0.26, 0] } },
-        { at: PU[2], dur: 0.62, how: 'lunge', set: { pos: Q4, rot: [-0.15, 0.07] } },
-        { at: PU[2] + 0.62, dur: YANK_AT - PU[2] - 0.62, how: 'creep', set: { pos: Q4d, rot: [-0.18, 0.08] } },
-        // pulled up short: tilted all at once, a spasm through the bell, and a dead stop
-        { at: YANK_AT, dur: YS - YANK_AT, how: 'snap', set: { pos: Q5, rot: [0.16, -0.4] } },
-        { at: YS, hold: HOLD, cue: ['creak', { strength: 0.6, bulk: 0.5, at: 'ring' }] },
-        { at: YS, dur: 0.03, how: 'lunge', set: { c: 0.55 } },
-        { at: YS + HOLD, dur: 0.4, how: 'smooth', set: { c: 0 }, cue: ['creak', { strength: 0.35, bulk: 0.3, at: 'ring' }] },
-        { at: YS + HOLD, dur: PRESENT - YS - HOLD, how: 'creep', set: { pos: Q6, rot: [0.2, -0.47] } },
+        ...stroke(PU[2], 0.62, Q2d, [0.26, 0], Q4, [-0.15, 0.07]),
+        ...tail,
       ],
     });
     const still = M.freeze(script.holds.map(([at, dur]) => [at, dur, 0]));
@@ -252,12 +318,50 @@ export default {
     rings.castShadow = false;
     rings.frustumCulled = false;
     bell.add(gas, skin, rings);
-    const eyes = makeEyes(kit, RIM_EYES, { pupil: 'slit', seed: 909, palette: { skin: '#CDBFE6' } });
-    eyes.group.traverse((o) => { o.frustumCulled = false; });
-    bell.add(eyes.group);
-    const tend = makeStrands(kit, tendrilMat, { count: TENDRILS, rows: T_ROWS, radial: 5 });
+    const eyes = NEW ? null : makeEyes(kit, RIM_EYES, { pupil: 'slit', seed: 909, palette: { skin: '#CDBFE6' } });
+    if (eyes) { eyes.group.traverse((o) => { o.frustumCulled = false; }); bell.add(eyes.group); }
+    // D41's fronds are hair: four sides round is round enough at a hundredth of a unit
+    const tend = makeStrands(kit, tendrilMat, { count: NTEN, rows: T_ROWS, radial: NEW ? 4 : 5 });
     const arms = makeStrands(kit, armMat, { count: ARMS, rows: A_ROWS, radial: 8 });
     root.add(tend.mesh, arms.mesh);
+
+    // D41's core: a knot of spines floating in the gas, turning over and over. A small icosahedron with a
+    // spine out of each of its twelve corners and its twenty faces (the corners' spines the longer), merged
+    // into one mesh a unit across at the longest spine. Emissive only, white-hot at the heart and violet at
+    // the points, on a pulse of its own; it lights nothing (no light at run time, decision D3).
+    const coreU = uniform(0);
+    let core = null;
+    if (NEW) {
+      const parts = [new THREE.IcosahedronGeometry(0.3, 0)];
+      const ico = new THREE.IcosahedronGeometry(1, 0).getAttribute('position'), dirs = [];
+      const seen = new Set(), add3 = (x, y, z, long) => {
+        const key = [x, y, z].map((v) => v.toFixed(3)).join();
+        if (!seen.has(key)) { seen.add(key); dirs.push([x, y, z, long]); }
+      };
+      for (let i = 0; i < ico.count; i++) add3(ico.getX(i), ico.getY(i), ico.getZ(i), true);
+      for (let i = 0; i < ico.count; i += 3) {
+        const cx = (ico.getX(i) + ico.getX(i + 1) + ico.getX(i + 2)) / 3, cy = (ico.getY(i) + ico.getY(i + 1) + ico.getY(i + 2)) / 3, cz = (ico.getZ(i) + ico.getZ(i + 1) + ico.getZ(i + 2)) / 3;
+        const l = Math.hypot(cx, cy, cz);
+        add3(cx / l, cy / l, cz / l, false);
+      }
+      const up = V(0, 1, 0), dq = new THREE.Quaternion(), cr = kit.rng(9041);
+      for (const [x, y, z, long] of dirs) {
+        const len = long ? cr.range(0.78, 1) : cr.range(0.45, 0.68), base = long ? 0.085 : 0.06;
+        const g = new THREE.ConeGeometry(base, len - 0.22, 5, 1);
+        g.translate(0, 0.22 + (len - 0.22) / 2, 0);
+        g.applyQuaternion(dq.setFromUnitVectors(up, V(x, y, z)));
+        parts.push(g.toNonIndexed());
+      }
+      const geo = mergeGeometries(parts);
+      const coreMat = kit.mat('#1A0A2E', { rough: 0.6 });
+      const len = positionLocal.length();
+      const heat = color('#FFF1FF').mul(3.2).mix(color('#B57BFF').mul(1.6), smoothstep(0.3, 0.85, len)).mix(color('#7A3CE0').mul(1.1), smoothstep(0.85, 1, len));
+      coreMat.emissiveNode = heat.mul(coreU).mul(lit);
+      core = new THREE.Mesh(geo, coreMat);
+      core.castShadow = false; core.receiveShadow = false;
+      core.visible = false;
+      bell.add(core);
+    }
 
     // The light it casts, faked. A purple wash added to the calendar face round the bell, falling off as a
     // point light's does on a plane (Lambert's cosine over the square of the distance, z^3 / (d^2 + z^2)^1.5),
@@ -308,12 +412,24 @@ export default {
 
     /* ---- The ropes ---- */
     const ropes = [];
-    for (let k = 0; k < TENDRILS; k++) {
-      const j = k === TETHER ? 14 : Math.round(((k + 0.5) / TENDRILS) * COLS) % COLS;
-      ropes.push({ kind: 'tendril', k, j, rows: T_ROWS, L: r.range(1.35, 1.9), rad: r.range(0.022, 0.03), ph: r.range(0, 6.28), curl: r.sign() * r.range(0.6, 1.1), spread: r.range(-0.7, 0.7), yank: r() < 0.3 });
+    // D41: the tie is the frond that leaves the margin nearest the back (column 13.6 of 48, 102 degrees round)
+    const TIE = NEW ? 12 : TETHER;
+    if (NEW) {
+      // forty-four hairs, a little uneven round the margin, each with its own length, weight in the wind
+      // (blow) and flutter (fl, in hertz)
+      for (let k = 0; k < FINE; k++) {
+        const j = ((k + 0.5 + (k === TIE ? 0 : r.range(-0.3, 0.3))) / FINE) * COLS;
+        ropes.push({ kind: 'tendril', k, j, rows: T_ROWS, L: k === TIE ? 1.6 : r.range(1.1, 1.9), rad: k === TIE ? 0.012 : r.range(0.006, 0.0095), ph: r.range(0, 6.28), curl: r.sign() * r.range(0.6, 1.1), spread: r.range(-0.7, 0.7), yank: false, blow: r.range(0.35, 0.6), fl: r.range(1.1, 1.6) });
+      }
+      for (let k = 0; k < ARMS; k++) ropes.push({ kind: 'arm', k, a: (k / ARMS) * Math.PI * 2 + 0.4, rows: A_ROWS, L: r.range(0.8, 1.05), rad: r.range(0.026, 0.032), ph: r.range(0, 6.28), curl: r.sign() * 0.7, spread: r.range(-0.4, 0.4), yank: false, blow: r.range(0.15, 0.25), fl: r.range(0.7, 0.9) });
+    } else {
+      for (let k = 0; k < TENDRILS; k++) {
+        const j = k === TETHER ? 14 : Math.round(((k + 0.5) / TENDRILS) * COLS) % COLS;
+        ropes.push({ kind: 'tendril', k, j, rows: T_ROWS, L: r.range(1.35, 1.9), rad: r.range(0.022, 0.03), ph: r.range(0, 6.28), curl: r.sign() * r.range(0.6, 1.1), spread: r.range(-0.7, 0.7), yank: r() < 0.3 });
+      }
+      for (let k = 0; k < ARMS; k++) ropes.push({ kind: 'arm', k, a: (k / ARMS) * Math.PI * 2 + 0.4, rows: A_ROWS, L: r.range(0.8, 1.05), rad: 0.07, ph: r.range(0, 6.28), curl: r.sign() * 0.7, spread: r.range(-0.4, 0.4), yank: false });
     }
-    for (let k = 0; k < ARMS; k++) ropes.push({ kind: 'arm', k, a: (k / ARMS) * Math.PI * 2 + 0.4, rows: A_ROWS, L: r.range(0.8, 1.05), rad: 0.07, ph: r.range(0, 6.28), curl: r.sign() * 0.7, spread: r.range(-0.4, 0.4), yank: false });
-    const tieRope = ropes[TETHER];
+    const tieRope = ropes[TIE];
     // Each frond and arm keeps its own time out front, underwater, no two alike: its own lag behind the bell,
     // and gestures of its own while the bell is still (between the third lurch and the yank, and between the
     // soft pulses of the bob), so that the bell and its fronds take turns. A gesture goes out and comes back:
@@ -327,13 +443,15 @@ export default {
     // how late each trails the bell, low and high side by side, so neighbours never swing back as one
     const LAGK = [0.45, 1.9, 1.2, 0.45, 1.9, 0, 1.2, 0.45, 1.9, 1.2, 0.45, 0.45, 1.2, 1.9, 1.9, 0.6, 1.9, 0.6, 1.2, 0.45];
     ropes.forEach((rope, n) => {
-      rope.lagK = LAGK[n];
+      // (D41: low and high side by side still, each its own)
+      rope.lagK = NEW ? (n % 2 ? r.range(1.2, 1.9) : r.range(0.3, 0.75)) : LAGK[n];
       const third = Math.floor((n + 1) / 3);
       rope.draws = rope.kind !== 'arm' && rope !== tieRope && third % 2 === 1;
       const a = r.range(0, Math.PI * 2);
       rope.fd = [Math.cos(a), Math.abs(Math.sin(a)) * 0.6];
       rope.gs = [];
-      if (rope === tieRope) return;
+      // D41: no gestures; the wind moves them
+      if (rope === tieRope || NEW) return;
       const c = third % 4;
       [c, 4 + (c % 2)].forEach((si, k) => {
         const [w0, w1] = SLOTS[si], dur = (w1 - w0) * r.range(0.85, 0.95);
@@ -377,8 +495,8 @@ export default {
     /** The bell's shape at t: it fills in held frames, fast then slower, and grows once more as it rises. */
     function shapeAt(t, sh) {
       const fill = script.get('fill', t < 0.8 ? Math.floor(t * 12) / 12 : t), grow = script.get('grow', t);
-      sh.R = 0.2 + 0.13 * fill + Math.max(0, R_OUT * fit.G - 0.33) * grow;
-      sh.H = 0.05 + 0.23 * fill + Math.max(0, H_OUT * fit.G - 0.28) * grow;
+      sh.R = 0.2 + 0.13 * fill + Math.max(0, ROUT * fit.G - 0.33) * grow;
+      sh.H = 0.05 + 0.23 * fill + Math.max(0, HOUT * fit.G - 0.28) * grow;
       sh.c = script.get('c', t);
       sh.wr = 0;
       return sh;
@@ -513,7 +631,7 @@ export default {
     bellPts.push({ j: 0, phi: 0, eye: 0, at: V(0, 0, 0) });
     const BELL_HULL = bellPts.length;
     // the rim eyes' sockets, which stand about 0.02 proud of the skin once the eyes open (from 0.42 s)
-    for (let e = 0; e < RIM_EYES; e++) bellPts.push({ j: Math.round(((e + 0.5) / RIM_EYES) * COLS) % COLS, phi: 0.9, eye: 0.02, at: V(0, 0, 0) });
+    if (eyes) for (let e = 0; e < RIM_EYES; e++) bellPts.push({ j: Math.round(((e + 0.5) / RIM_EYES) * COLS) % COLS, phi: 0.9, eye: 0.02, at: V(0, 0, 0) });
     /** st: { t, sK (settle), live, down, isStatic, breath, pulse }. Writes p, q, sh and the matrix m. */
     function bellAt(st, p, q, sh, m) {
       const { t, sK, live, down } = st;
@@ -536,8 +654,8 @@ export default {
       }
       // after the dead stop it strains against the tie a moment, then gives up and bobs, as if under water:
       // a slow rise on each soft pulse, a sink between, a lean that lags behind
-      if (t >= YS + HOLD) {
-        const u = t - YS - HOLD, amp = 0.005 * Math.min(1, u * 6) * (1 - smooth(0.6, 1.8, u)) * live;
+      if (t >= BOB0) {
+        const u = t - BOB0, amp = 0.005 * Math.min(1, u * 6) * (1 - smooth(0.6, 1.8, u)) * live;
         p.x += Math.sin(u * 31) * Math.sin(u * 4.3 + 1) * amp; p.y += Math.cos(u * 23) * amp * 0.8;
         const b = smooth(0.4, 1.8, u) * live, ph = (u * Math.PI * 2) / BOB;
         // a quick rise on each soft pulse and a long slow sink between
@@ -576,6 +694,38 @@ export default {
         p.add(best);
       }
       m.compose(p, q, one);
+    }
+
+    /* ---- D41's wind ---- */
+    // One breeze across the front of the calendar from the right (WD, along the face and a little out of it),
+    // its strength a gust field carried along on it at WU a second: value noise in three octaves (1.6, 0.7 and
+    // 0.33 long), so a gust is seen to cross the curtain of fronds from one side to the other. A frond hears
+    // the gust at its root and its lower length later (WLAG), and is bent along the wind: out by a share of
+    // its length that grows towards the tip (f^1.6, as a cantilever under even drag bends), raised by as much
+    // as keeps it near its length (for x = A f^p the length gained is A^2 p^2 / (2(2p - 1)) by f, so 0.58 A^2
+    // f^2.2), and fluttering in the stream (a wave down from the root, the faster the gustier). Seek-safe: all
+    // of it is a function of the time and the frond's root.
+    // Under the gust, each frond is in eddies of its own (wind past a fringe is turbulent at the scale of the
+    // gaps between hairs, far finer than a gust): its push swells and slackens and swings off the wind's line
+    // at its own two slow rates, each change running down it root to tip. So the curtain leans as one in a
+    // gust and every hair in it goes its own way.
+    const WD = V(-0.97, 0, 0.24).normalize(), WC = V(WD.z, 0, -WD.x), WU = 1.0, WLAG = 0.35, ELAG = 0.3;
+    const hashW = (i) => { const x = Math.sin(i * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
+    const vnoise = (x) => { const i = Math.floor(x), u = x - i; return lerp(hashW(i), hashW(i + 1), u * u * (3 - 2 * u)) * 2 - 1; };
+    const gustAt = (s) => Math.max(0.12, Math.min(1, 0.5 + 0.55 * (0.65 * vnoise(s / 1.6) + 0.35 * vnoise(s / 0.8 + 17.3))));
+    const eddyOf = (n) => Array.from({ length: 4 }, (_, k) => [2 * Math.PI * (0.3 + 0.6 * hashW(n * 13.7 + k * 3.1)), 6.283 * hashW(n * 5.3 + k * 11.9 + 2)]);
+    const eddy = (e, a, b, x) => 0.6 * Math.sin(e[a][0] * x + e[a][1]) + 0.4 * Math.sin(e[b][0] * x + e[b][1]);
+    if (NEW) ropes.forEach((rope, n) => { rope.eddy = eddyOf(n); });
+    function blowAt(p, rope, Lh, f, tc, sW, wz) {
+      if (wz <= 0 || f <= 0) return;
+      const x = tc - ELAG * f, push = eddy(rope.eddy, 0, 1, x), veer = 0.5 * eddy(rope.eddy, 2, 3, x);
+      const G = gustAt(sW - WU * (tc - WLAG * f)), A = rope.blow * wz * Math.max(0.05, G * (1 + 0.4 * push) + 0.1 * push);
+      const h = Lh * A * Math.pow(f, 1.6), lift = Lh * 0.58 * A * A * Math.pow(f, 2.2);
+      const fl = Math.sin(2 * Math.PI * rope.fl * tc + rope.ph - 3 * f) * (0.3 + 0.7 * G) * 0.035 * f * f * wz;
+      const cv = Math.cos(veer), sv = Math.sin(veer);
+      p.x += (WD.x * cv + WC.x * sv) * h + WD.x * fl + WC.x * fl * 0.5;
+      p.z += (WD.z * cv + WC.z * sv) * h + WD.z * fl + WC.z * fl * 0.5;
+      p.y += lift;
     }
 
     /* ---- The ropes at a moment, written into out (the springs' goal) ---- */
@@ -641,6 +791,8 @@ export default {
             let ge = 0, gk = '', gA = 0;
             for (const g of rope.gs) { const x = (tc - g.at) / g.dur; if (x > 0 && x < 1) { ge = (0.5 - 0.5 * Math.cos(2 * Math.PI * x)) * live; gk = g.kind; gA = g.A; } }
             const yk = rope.yank ? M.yank(tc, 300 + n, { every: 1.2, chance: 0.6, hit: 0.034, hold: 0.25, back: 0.6, from: 2.4 }) * 0.18 : 0;
+            // D41: where along the wind this frond hangs, and how far out of the calendar's shelter it is
+            const sW = Rt.x * WD.x + Rt.z * WD.z, wz = smooth(0, 0.6, Rt.z) * live;
             for (let i = 0; i < rowsN; i++) {
               const f = i / (rowsN - 1);
               const lag = M.lead(1 - f, 0.25, 'tip', n) + f * (0.08 + 0.22 * rope.lagK * (1.2 - 0.4 * rope.front));
@@ -653,6 +805,14 @@ export default {
               if (rope.draws) { const w = Math.max(0, sh.c - 0.3) / 0.7 * live * 0.24 * Math.pow(f, 2); P[i].y += w; P[i].x -= (Rt.x - bp.x) * w * 0.6; P[i].z -= (Rt.z - bp.z) * w * 0.6; }
               // splayed like a skirt, each frond out from where it leaves the margin, so they fan rather than cross,
               // and each sways at its own rate, so neighbours do not move as one
+              // (D41: a frond is moved by the wind alone; an oral arm, heavier and muscled, still sways on its own
+              // and is pushed less)
+              if (NEW && !isArm) {
+                P[i].x += (Rt.x - bp.x) * 0.5 * f * (1 - sK);
+                blowAt(P[i], rope, Lh, f, tc, sW, wz);
+                continue;
+              }
+              if (NEW) blowAt(P[i], rope, Lh, f, tc, sW, wz);
               const sw = 0.75 + 0.5 * ((rope.ph * 0.159) % 1);
               P[i].x += (Rt.x - bp.x) * 0.5 * f * (1 - sK) + (Math.sin(tc * 1.7 * sw + rope.ph + f * 2) * 0.05 + yk) * f;
               P[i].z += Math.cos(tc * 1.3 / sw + rope.ph + f * 1.6) * 0.03 * f;
@@ -723,19 +883,25 @@ export default {
     // day 5's eye with the head. Decision D16: the oral arms hang inside the curtain of fronds and are
     // measured with it as one hanging mass ('alt': measured as limbs of their own)
     const armGroup = chosen('D16') ? 'tendrils' : 'arms';
+    // D41: no eyes; the core is measured with the bell it floats in (its heart and two spine points), and six
+    // fronds evenly spaced round the margin (every 44/6th) stand for the forty-three
+    const coreStore = new Float32Array(3 * 4);
     root.userData.parts = [
       { name: 'bell', group: 'bell', objects: [skin, gas, rings], probe: () => [0, 1, 2].map((i) => [bellStore[i * 4], bellStore[i * 4 + 1], bellStore[i * 4 + 2], bellStore[i * 4 + 3]]) },
-      ...[0, 3, 6].flatMap((e) => eyes.at(e).parts(root, `eye ${e + 1}`).map((pt) => ({ ...pt, group: 'bell' }))),
-      ...[0, 3, 8, 11, 14].map((n) => ({ name: 'tendril' + n, group: 'tendrils', objects: [tend.mesh], probe: ropeProbe(n, TR) })),
-      { name: 'tie', group: 'tendrils', objects: [tend.mesh], probe: ropeProbe(TETHER, TR) },
-      ...[0, 2].map((k) => ({ name: 'arm' + k, group: armGroup, objects: [arms.mesh], probe: ropeProbe(TENDRILS + k, AR) })),
+      ...(eyes ? [0, 3, 6].flatMap((e) => eyes.at(e).parts(root, `eye ${e + 1}`).map((pt) => ({ ...pt, group: 'bell' }))) : []),
+      ...(core ? [{ name: 'core', group: 'bell', objects: [core], probe: () => [0, 1, 2].map((i) => [coreStore[i * 4], coreStore[i * 4 + 1], coreStore[i * 4 + 2], coreStore[i * 4 + 3]]) }] : []),
+      ...(NEW ? [0, 1, 2, 3, 4, 5].map((i) => Math.round((i * FINE) / 6)) : [0, 3, 8, 11, 14]).map((n) => ({ name: 'tendril' + n, group: 'tendrils', objects: [tend.mesh], probe: ropeProbe(n, TR) })),
+      { name: 'tie', group: 'tendrils', objects: [tend.mesh], probe: ropeProbe(TIE, TR) },
+      ...[0, 2].map((k) => ({ name: 'arm' + k, group: armGroup, objects: [arms.mesh], probe: ropeProbe(NTEN + k, AR) })),
     ];
     root.userData.dim = 0;
     // Decision D15: the fronds and arms hang from the bell, so the lurches carry them and they stream back
     // together until they settle. That wake is declared: from the first lurch to the yank, and from the release
     // through the bell's 0.4 s let-go and three time constants of a frond tip's spring (omega 5, so 0.2 s each),
     // 3.7 s of the 9 in all. Counterpoint and neighbour variety are measured over the rest ('alt': every frame)
-    if (chosen('D15')) root.userData.wake = { groups: ['tendrils', 'arms'], at: [[PU[0] - 0.05, YANK_AT], [YS + HOLD, YS + HOLD + 0.4 + 0.6]] };
+    // (D41: the catch and the sag stand for the release and its let-go: the bell's way is stopped and it is drawn
+    // back on the line over CATCH + SAG, then the same three time constants)
+    if (chosen('D15')) root.userData.wake = { groups: ['tendrils', 'arms'], at: NEW ? [[PU[0] - 0.05, YANK_AT], [YANK_AT, YANK_AT + CATCH + SAG + 0.6]] : [[PU[0] - 0.05, YANK_AT], [YS + HOLD, YS + HOLD + 0.4 + 0.6]] };
 
     const self = {
       root,
@@ -774,6 +940,27 @@ export default {
         for (let i = 0; i < 3; i++) {
           surf(sh, i ? 0.98 : 0, i === 2 ? COLS / 2 : 0, false, tmp).applyMatrix4(bell.matrix);
           bellStore[i * 4] = tmp.x; bellStore[i * 4 + 1] = tmp.y; bellStore[i * 4 + 2] = tmp.z; bellStore[i * 4 + 3] = i ? 0.05 : sh.R * 0.5;
+        }
+        // D41's core: in the gas at the bell's middle, as big as the bell has room for (its spines clear of the
+        // skin above, 0.58 of the height, and the sides), wandering a little and turning over and over on two
+        // axes at once; it comes as the bell fills and goes as it deflates
+        if (core) {
+          const hh = sh.H * (1 + LONG * sh.c), reach = Math.min(0.4 * hh, 0.45 * sh.R) * smooth(0.1, 0.25, sh.H);
+          core.visible = reach > 0.004;
+          if (core.visible) {
+            const tt = isStatic ? 0 : s.t;
+            core.position.set(0.05 * sh.R * Math.sin(tt * 0.9 + 0.4), hh * (0.44 + 0.04 * Math.sin(tt * 1.3 + 1)), 0.05 * sh.R * Math.sin(tt * 0.7 + 2.1));
+            core.rotation.set(tt * 1.1 + 0.3, tt * 0.67, tt * 0.43 + 0.9);
+            core.scale.setScalar(reach);
+            core.updateMatrix(); core.updateMatrixWorld(true);
+            for (let i = 0; i < 3; i++) {
+              tmp.set(0, i ? (i === 1 ? 1 : -1) * 0.95 : 0, 0).applyMatrix4(core.matrix).applyMatrix4(bell.matrix);
+              coreStore[i * 4] = tmp.x; coreStore[i * 4 + 1] = tmp.y; coreStore[i * 4 + 2] = tmp.z; coreStore[i * 4 + 3] = i ? 0.02 : reach * 0.3;
+            }
+          }
+          // a pulse of its own, uneven (two rates that never line up), brighter as the room dims
+          const tt = isStatic ? 0 : s.t, beat = 0.5 + 0.5 * (0.6 * Math.sin(tt * 8.2) + 0.4 * Math.sin(tt * 13.1 + 1.3));
+          coreU.value = live * (0.55 + 0.45 * beat * beat) * (0.7 + 0.6 * script.get('dim', t)) * (1 + 0.5 * sh.c);
         }
 
         // the light: the dim, the gas, the rings, the wash on the face; all gone as it settles
@@ -814,7 +1001,7 @@ export default {
         if (s.pointerNow) want.subVectors(s.pointerNow, VIEW).multiplyScalar(4 / Math.max(0.5, VIEW.z - s.pointerNow.z)).add(VIEW);
         else want.copy(VIEW);
         const target = woke.on ? woke.at : fs > 0 && held.wake > 0 ? aimW.copy(want).lerp(held.at, fs) : want;
-        for (let e = 0; e < RIM_EYES; e++) {
+        for (let e = 0; eyes && e < RIM_EYES; e++) {
           const h = eyes.at(e);
           surf(sh, 0.9, eyeJ[e], false, rimLocal);
           rest.set(rimLocal.x, -0.25, rimLocal.z).normalize();
@@ -862,7 +1049,8 @@ export default {
           const rope = ropes[n], isArm = rope.kind === 'arm', rowsN = rope.rows;
           for (let i = 0, o = rope.off; i < rowsN; i++, o += 3) {
             const f = i / (rowsN - 1);
-            RB[i] = isArm ? (rope.rad * (1 - 0.55 * f) + 0.006) * lerp(0.45, 1, live) : (rope.rad * (1 - 0.6 * f) + 0.003) * lerp(0.5, 1, live);
+            RB[i] = isArm ? (rope.rad * (1 - 0.55 * f) + 0.006) * lerp(0.45, 1, live)
+              : NEW ? (rope.rad * (1 - 0.75 * f) + 0.0016) * lerp(0.8, 1, live) : (rope.rad * (1 - 0.6 * f) + 0.003) * lerp(0.5, 1, live);
             P[i].set(x[o], x[o + 1], x[o + 2]);
             RK[i] = RB[i] + 0.009;
           }
@@ -890,7 +1078,7 @@ export default {
           }
           const S = store[n];
           for (let i = 0; i < rowsN; i++) { S[i * 4] = P[i].x; S[i * 4 + 1] = P[i].y; S[i * 4 + 2] = P[i].z; S[i * 4 + 3] = RB[i]; }
-          (isArm ? arms : tend).set(isArm ? n - TENDRILS : n, P, RB);
+          (isArm ? arms : tend).set(isArm ? n - NTEN : n, P, RB);
         }
         tend.done(); arms.done();
 
