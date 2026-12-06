@@ -1,510 +1,487 @@
-/* Day 8: the long one. A segmented eel lies in an S on the floor of the tray, and its eight eyes
- * crack open a pair at a time. Its body slides out over the sill at a dead even speed, like a thing
- * drawn on a line, while its head is yanked sideways now and then by something else. Out in front
- * of the box it gathers, then rears into a tall curve and stops dead, and back in the box the tip of
- * its tail lifts in a few frames to point the same way. Six of its eyes search the room in quick
- * jumps; the last pair never leave the viewer. Its neck is suddenly longer and its head tilted, and
- * it draws back along its own track on held frames, still watching. Its bends brush the folded door
- * as they pass. Static form: coiled small on the tray floor, head resting on the coil, eyes sunk shut. */
+/* Day 8: the long one. A long segmented eel lies coiled small on the floor of the top wide door, head resting
+ * on its coil, ten red eyes shut. They crack open in series, front to back. It slides out over the sill at a
+ * dead even speed, like a thing drawn on a line, its head yanked sideways now and then by something else and
+ * its bends brushing the folded boards; out in front of the calendar it swirls round a wide loop and then a
+ * tighter one, the body following its own track, rears into a tall curve and stops dead, the tip of its tail
+ * lifting to point the same way. Six eyes search in quick jumps while the last pair stay on the viewer, and
+ * they blink in series. Its neck is suddenly longer and its head tilted; it draws back along its own track in
+ * jerks, still watching, and coils up again. Dark and wet under a green luminous film that runs head to tail,
+ * a strong green rim, a row of pale green lights down each flank.
+ *
+ * Robin's notes (docs/entities/day08.md):
+ * - 2026-12-05-223307: "swirl around and swirl around": two loops out in front, wide then tight, on one path
+ *   the whole body follows (follow-the-leader: every point of the spine is the head's own track a fixed
+ *   distance back, so the body draws the loops the head drew). "five red eyes on each side of its head that
+ *   kind of blink in series": makeEyes, five a flank down a wedge head, lids opening and blinking with a
+ *   delay front to back. "glisten ... luminescent, poisonous material": a wet dark skin with a green film
+ *   (a fresnel rim, emissive) and a slow pulse that travels head to tail.
+ * - 2026-12-05-233423: "The snake as well isn't terribly clear ... I need to rework it": the read rests on
+ *   the silhouette. The body is about twice as thick out in front of the calendar as in the box (it comes
+ *   towards the viewer), the head is a wedge wider than the neck with a jaw, the skin is one plain tone with
+ *   shallow segment grooves and no markings, and the film is a rim, not a pattern.
+ *
+ * Technique:
+ * - The spine is a path (one centripetal Catmull-Rom curve, Yuksel, Schaefer and Keyser, "Parameterization
+ *   and applications of Catmull-Rom curves", CAD 43, 2011: no cusps or self-loops between control points) read
+ *   by arc length; point i of the body sits at s_head - i * spacing.
+ * - The coil is an Archimedean spiral (r = c * theta) stretched across the door, laid so the body fills it.
+ * - The swim out front is anguilliform: a lateral wave of near-constant amplitude, growing a little to the
+ *   tail, travelling from head to tail (Gillis, "Undulatory locomotion in elongate aquatic vertebrates:
+ *   anguilliform swimming since Sir James Gray", Am. Zool. 36, 1996). Its wavelength puts neighbouring
+ *   stretches about 0.6 of a half-wave apart, so they bend out of step but never turn on the same frame.
+ * - The skin is entities/rig.js's rod: one SkinnedMesh on 48 bones, posed through the body points.
+ */
+import { makeRig } from '../entities/rig.js';
+import { makeBeats } from '../entities/beats.js';
+import { makeMaterials } from '../entities/materials.js';
+import { makeStage } from '../entities/stage.js';
+import { makeEyes } from './eye.js';
+import { float, color, uv, sin, dot, normalView, positionView } from 'three/tsl';
 
-const ROWS = 161;          // body samples, head to tail
-const LEN = 4.15;          // body length while present
-const RAD = 0.1;           // body radius at its widest
-const LIGHTS = 22;         // glowing dots down each flank
-const EYES = 10;           // five a side, red, blinking down the head in series
-
-/* A tube swept through given points (not control points) with a radius per row, oriented by an
- * up hint so the back stays the back. Normals follow the taper. Writes in place, no allocation. */
-function sweep(kit, material, { segments, radial, vScale = 1 }) {
-  const { THREE } = kit;
-  const rows = segments + 1, cols = radial + 1;
-  const pos = new Float32Array(rows * cols * 3), nor = new Float32Array(rows * cols * 3), uvs = new Float32Array(rows * cols * 2);
-  const index = [];
-  for (let i = 0; i < rows; i++) for (let j = 0; j < cols; j++) {
-    uvs[(i * cols + j) * 2] = j / radial; uvs[(i * cols + j) * 2 + 1] = (i / segments) * vScale;
-    if (i < segments && j < radial) { const a = i * cols + j, b = a + cols; index.push(a, b, a + 1, b, b + 1, a + 1); }
-  }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.BufferAttribute(pos, 3).setUsage(THREE.DynamicDrawUsage));
-  g.setAttribute('normal', new THREE.BufferAttribute(nor, 3).setUsage(THREE.DynamicDrawUsage));
-  g.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
-  g.setIndex(index);
-  const m = kit.mesh(g, material);
-  m.frustumCulled = false;
-  const T = [], N = [], B = [], q = new THREE.Quaternion();
-  for (let i = 0; i < rows; i++) { T.push(new THREE.Vector3()); N.push(new THREE.Vector3()); B.push(new THREE.Vector3()); }
-  const cs = [], sn = [];
-  for (let j = 0; j < cols; j++) { cs.push(Math.cos((j / radial) * Math.PI * 2)); sn.push(Math.sin((j / radial) * Math.PI * 2)); }
-  m.T = T; m.N = N; m.B = B;
-  /** P: rows Vector3s; R: rows radii; up: a hint for N. */
-  m.set = (P, R, up) => {
-    for (let i = 0; i < rows; i++) {
-      const a = P[Math.max(0, i - 1)], b = P[Math.min(segments, i + 1)];
-      T[i].subVectors(b, a); if (T[i].lengthSq() < 1e-14) T[i].set(0, 0, 1); T[i].normalize();
-    }
-    // the first normal from the up hint, then carried along so a loop keeps its back outward
-    N[0].copy(up).addScaledVector(T[0], -up.dot(T[0]));
-    if (N[0].lengthSq() < 1e-8) N[0].set(1, 0, 0).addScaledVector(T[0], -T[0].x);
-    N[0].normalize(); B[0].crossVectors(T[0], N[0]);
-    for (let i = 1; i < rows; i++) {
-      q.setFromUnitVectors(T[i - 1], T[i]);
-      N[i].copy(N[i - 1]).applyQuaternion(q).addScaledVector(T[i], -N[i].dot(T[i])).normalize();
-      B[i].crossVectors(T[i], N[i]);
-    }
-    for (let i = 0; i < rows; i++) {
-      const i0 = Math.max(0, i - 1), i1 = Math.min(segments, i + 1);
-      const slope = (R[i1] - R[i0]) / Math.max(1e-6, P[i1].distanceTo(P[i0]));
-      for (let j = 0; j < cols; j++) {
-        const k = (i * cols + j) * 3, c = cs[j], s = sn[j];
-        const nx = N[i].x * c + B[i].x * s, ny = N[i].y * c + B[i].y * s, nz = N[i].z * c + B[i].z * s;
-        pos[k] = P[i].x + nx * R[i]; pos[k + 1] = P[i].y + ny * R[i]; pos[k + 2] = P[i].z + nz * R[i];
-        let ox = nx - T[i].x * slope, oy = ny - T[i].y * slope, oz = nz - T[i].z * slope;
-        const l = Math.hypot(ox, oy, oz) || 1;
-        nor[k] = ox / l; nor[k + 1] = oy / l; nor[k + 2] = oz / l;
-      }
-    }
-    g.attributes.position.needsUpdate = true; g.attributes.normal.needsUpdate = true;
-  };
-  return m;
-}
-
-// The performance, in seconds of s.t (docs/MOTION.md):
-const OUT_AT = 0.3;        // starts to slide, as the last of its eyes crack open
-const OUT_END = 2.05;      // even slide out ends here...
-const REAR_AT = 2.4;       // ...and the last of it is a strike up into the arc, a dead stop
-const TAIL_AT = 2.68;      // the stop breaks: back in the box the tip of its tail lifts
-const GLITCH_AT = 2.85;    // the neck is suddenly longer and the head tilted
-const BACK_AT = 3.0;       // draws back
-const BACK_END = 4.75;     // in the box again
+const N = 48;               // bones down the body; N + 1 body points, head (0) to tail tip (N)
+const LEN = 3.6;            // body length
+const R0 = 0.07;            // body radius at its widest, in the box
+const GROW = 2.2;           // how much thicker the body is out in front (scaled down to fit a narrow screen)
+const LIGHTS = 22;          // lights down each flank
+const EYE_PAIRS = 5;
 
 export default {
   name: 'The long one',
   presentFor: 5,
-  // a replay starts as the eyes crack open, out of the coil it was clicked in (s.fromStatic)
   replayFrom: 0.02,
 
   build(kit) {
-    const { THREE, PALETTE, smooth, clamp01, lerp, cavity, motion: M } = kit;
-    const V = (x, y, z) => new THREE.Vector3(x, y, z);
+    const { THREE, PALETTE, smooth, lerp, cavity, motion: M } = kit;
+    const W2 = cavity.w / 2, H2 = cavity.h / 2;
     const root = new THREE.Group();
-    const floorY = -cavity.h / 2;
+    const V = (x, y, z) => new THREE.Vector3(x, y, z);
+    const Y = V(0, 1, 0);
+    const stage = makeStage(kit);
+    const hash = (a, b) => { const s = Math.sin(a * 127.1 + b * 311.7 + 74.7) * 43758.5453; return s - Math.floor(s); };
 
-    // Wet all over, as if coated in something luminous and poisonous (Robin, 5 Dec): a glossy dark skin
-    // with a sickly green glow coming off it, green-yellow photophores, a fin that glows at its edge.
-    const skin = kit.mat('#142529', { rough: 0.1, metal: 0.45, print: 'rows', printScale: 46, emissive: 0.07, glow: '#6CF26A' });
-    const lightMat = kit.mat('#D6FF6A', { rough: 0.3, emissive: 1.6, glow: '#B8FF4A' });
-    const finMat = kit.mat('#2C5A55', { rough: 0.2, metal: 0.2, side: 'double', print: 'hatch', printScale: 14, emissive: 0.14, glow: '#7DFFB0' });
-    const headMat = kit.mat('#1C3238', { rough: 0.12, metal: 0.35, print: 'dots', printScale: 18, emissive: 0.06, glow: '#6CF26A' });
-    const scleraMat = kit.mat('#2A0806', { rough: 0.15 });
-    const irisMat = kit.mat('#FF2A1A', { rough: 0.2, emissive: 1.8, glow: '#FF3020' });
-    const pupilMat = kit.mat(PALETTE.ink, { rough: 0.3 });
+    // ---- The body's radius down its length (u 0 head, 1 tail tip) with a shallow groove between segments
+    const SEGS = 22;
+    const taper = (u) => (0.82 + 0.18 * smooth(0, 0.12, u)) * (1 - 0.72 * smooth(0.55, 1, u));
+    const groove = (u) => { const f = (u * SEGS) % 1; return 1 - 0.07 * Math.exp(-((f - 0.5) ** 2) / 0.006); };
+    const radius = (u) => R0 * taper(u) * groove(u);
+    const SP = LEN / N;
+    const rAt = (i) => R0 * taper(i / N);
 
-    // The track it slides along: an S on the tray floor whose left bend lies against the folded
-    // boards, out through the right of the opening (clear of the boards as they sweep across), then a
-    // wide arc that rises in front of the box. Arc-length parameterised so the body slides along it.
-    const fy = floorY + RAD + 0.012;
-    const track = new THREE.CatmullRomCurve3([
-      V(0.85, fy, -1.12), V(-0.8, fy, -1.12), V(-0.97, fy, -0.92), V(-0.88, fy, -0.47),
-      V(0.75, fy, -0.62), V(0.95, fy, -0.45), V(0.6, fy, -0.28), V(0.22, fy + 0.01, -0.06),
-      V(0.05, fy + 0.02, 0.22), V(0.12, fy + 0.03, 0.6),
-      V(0.42, -0.24, 0.95), V(0.5, 0.18, 1.18), V(0.32, 0.6, 1.26), V(0.06, 0.88, 1.2), V(-0.12, 0.98, 1.3),
-    ], false, 'centripetal');
-    track.arcLengthDivisions = 1200;
-    const trackLen = track.getLength();
-    // where the opening is along the track
-    let sDoor = 0;
-    { const p = new THREE.Vector3(); for (let k = 0; k <= 400; k++) { track.getPointAt(k / 400, p); if (p.z > -0.08) { sDoor = (k / 400) * trackLen; break; } } }
-    const sill = track.getPointAt(sDoor / trackLen, new THREE.Vector3());
-    const s0 = sDoor - 0.95;                 // the head starts well inside, on the right
-    const reach = trackLen - s0 - 0.02;
-    const travel = M.track([[OUT_AT, 0], [OUT_END, reach * 0.84, 'creep'], [REAR_AT, reach, 'strike'],
-      [BACK_AT, reach], [BACK_END, 0, 'creep']]);
-    // the dead stop: nothing of its own moves from just before the strike lands until the tail lifts
-    const gate = (t) => 1 - smooth(REAR_AT - 0.16, REAR_AT - 0.02, t) * (1 - smooth(TAIL_AT, TAIL_AT + 0.2, t));
-    // its swimming wave runs on a clock that stops for the dead stop
-    const waveT = (t) => t - Math.max(0, Math.min(TAIL_AT - REAR_AT + 0.02, t - REAR_AT + 0.02));
-    const off = new Float32Array(ROWS * 2), swy = new Float32Array(ROWS * 3);
-    // as its eyes open it lifts its head off the floor of the tray, then lowers it to slide
-    const lift = M.track([[0, 0], [0.24, 1, 'smooth'], [0.34, 1], [0.8, 0, 'smooth']]);
-    // its head comes round to face you as it rears, keeps watching as it is drawn back, and turns
-    // to the track as it gets home
-    const rearK = M.track([[OUT_END, 0], [REAR_AT, 1, 'strike'], [BACK_AT + 1.0, 1], [BACK_END - 0.25, 0, 'smooth']]);
-    const stretch = M.track([[GLITCH_AT, 0], [GLITCH_AT + 0.034, 1, 'snap'], [BACK_AT + 0.3, 1], [BACK_END - 0.4, 0, 'creep']]);
-    const tilt = M.track([[GLITCH_AT, 0], [GLITCH_AT + 0.034, 1, 'snap'], [BACK_AT + 0.6, 1], [BACK_AT + 1.3, 0, 'smooth']]);
-    const tailUp = M.track([[TAIL_AT, 0], [TAIL_AT + 0.034, 1, 'snap'], [BACK_AT + 0.15, 1], [BACK_AT + 0.9, 0, 'smooth']]);
-
-    // The static coil: an Archimedean spiral on the tray floor, head at the middle, raised on it.
-    const coilC = V(0.05, floorY, -cavity.d * 0.53);
-    const sLen = LEN * 0.78, sRad = 0.72;   // shorter and thinner when static
-    const coil = [];
+    // ---- The path, head first: the coil (inner end to outer), round past the boards, over the lip, down
+    // the face, two loops out in front, the rear. Out in front it is scaled about the lip for a narrow screen.
+    const FLOOR = -H2 + R0 + 0.004;
+    const COIL = { x: 0.12, z: -0.8, c: 0.025, sx: 1.8, end: 5 * Math.PI };
+    const coilAt = (th, out) => { const r = COIL.c * th; return out.set(COIL.x + COIL.sx * r * Math.cos(th), FLOOR, COIL.z - r * Math.sin(th)); };
+    // start far enough in that the whole body lies on the coil at rest
+    let th0 = COIL.end;
     {
-      const b = (RAD * sRad * 2.25) / (Math.PI * 2), r0 = 0.1;
-      let th = 0, acc = 0, prev = null;
-      const pts = [];
-      while (acc < sLen + 0.02) {
-        const r = r0 + b * th;
-        const p = V(coilC.x + Math.cos(th) * r, 0, coilC.z + Math.sin(th) * r);
-        if (prev) acc += p.distanceTo(prev);
-        pts.push({ p, acc }); prev = p; th += 0.01;
-      }
-      let k = 0;
-      for (let i = 0; i < ROWS; i++) {
-        const s = (i / (ROWS - 1)) * sLen;
-        while (k < pts.length - 2 && pts[k + 1].acc < s) k++;
-        const a = pts[k], c = pts[k + 1], f = clamp01((s - a.acc) / Math.max(1e-6, c.acc - a.acc));
-        const v = a.p.clone().lerp(c.p, f);
-        v.y = floorY + RAD * sRad * 1.16 + 0.004 + 0.11 * Math.pow(1 - smooth(0, 0.55, s), 1.5);
-        coil.push(v);
-      }
+      const a = V(0, 0, 0), b = V(0, 0, 0);
+      let len = 0;
+      coilAt(th0, a);
+      while (len < LEN + 0.06) { th0 -= 0.01; coilAt(th0, b); len += a.distanceTo(b); a.copy(b); }
     }
-    // Body radius along it: a neck, the full girth, a long taper to a fine tail.
-    const SEGS = 34;
-    const radAt = (u) => {
-      const girth = RAD * (0.82 + 0.18 * smooth(0, 0.1, u)) * (1 - 0.92 * Math.pow(smooth(0.25, 1, u), 1.2)) + 0.004;
-      const seg = Math.pow(Math.abs(Math.sin(u * SEGS * Math.PI)), 0.6);
-      return girth * (0.9 + 0.1 * seg);
-    };
-    const body = sweep(kit, skin, { segments: ROWS - 1, radial: 14 });
-    const P = [], R = new Float32Array(ROWS), R0 = new Float32Array(ROWS);
-    for (let i = 0; i < ROWS; i++) { P.push(new THREE.Vector3()); R0[i] = radAt(i / (ROWS - 1)); }
-    root.add(body);
-
-    // Photophores: a row of small lit dots down each flank.
-    const lights = kit.instanced(new THREE.SphereGeometry(1, 10, 8), lightMat, LIGHTS * 2);
-    root.add(lights);
-
-    // The fin: one ribbon along the back that grows into a tail fan, scalloped and rippling.
-    const finRows = ROWS;
-    const finPos = new Float32Array(finRows * 2 * 3), finNor = new Float32Array(finRows * 2 * 3), finUv = new Float32Array(finRows * 2 * 2);
-    const finIdx = [];
-    for (let i = 0; i < finRows; i++) {
-      finUv[i * 4] = i / (finRows - 1); finUv[i * 4 + 1] = 0; finUv[i * 4 + 2] = i / (finRows - 1); finUv[i * 4 + 3] = 1;
-      if (i < finRows - 1) { const a = i * 2; finIdx.push(a, a + 2, a + 1, a + 1, a + 2, a + 3); }
+    const E = V(-0.6, -H2, 0);   // the lip, where the path leaves the box
+    const LOOP = { x: -1.02, y: -0.95, r0: 0.44, r1: 0.28, z0: 0.24, z1: 0.95, turns: 1.75 };
+    const tags = {};
+    function pathPoints(k) {
+      const P = [];
+      for (let th = th0; th < COIL.end - 1e-6; th += Math.PI / 8) P.push(coilAt(th, V(0, 0, 0)));
+      P.push(coilAt(COIL.end, V(0, 0, 0))); tags.coil = P.length - 1;
+      P.push(V(-0.6, FLOOR, -0.62), V(-0.7, FLOOR, -0.45), V(-0.782, FLOOR, -0.3), V(-0.77, FLOOR, -0.17));
+      P.push(V(-0.7, FLOOR, -0.075), V(-0.63, FLOOR + 0.004, -0.02));
+      const rho = R0 + 0.018;
+      for (const a of [80, 55, 30, 0]) { const r = (a * Math.PI) / 180; P.push(V(-0.6, -H2 + rho * Math.sin(r), rho * Math.cos(r))); }
+      const out = [V(-0.6, -0.62, 0.1), V(-0.59, -0.78, 0.15)];
+      const steps = Math.round(LOOP.turns * 16);
+      tags.loop = P.length + out.length;
+      for (let j = 0; j <= steps; j++) {
+        const f = j / steps, ph = -f * LOOP.turns * 2 * Math.PI, rr = lerp(LOOP.r0, LOOP.r1, f);
+        out.push(V(LOOP.x + rr * Math.cos(ph), LOOP.y + rr * Math.sin(ph), lerp(LOOP.z0, LOOP.z1, f)));
+      }
+      // the top of the tight loop, heading right (clockwise); the rear curls up off it and back over the loop,
+      // towards the viewer, so on screen the whole swirl stays left of the neck that hangs from the lip
+      const b = out[out.length - 1].clone();
+      tags.rear0 = P.length + out.length - 1;
+      out.push(V(b.x + 0.16, b.y + 0.06, b.z + 0.06), V(b.x + 0.24, b.y + 0.24, b.z + 0.16), V(b.x + 0.16, b.y + 0.46, b.z + 0.3), V(b.x + 0.02, b.y + 0.62, b.z + 0.45));
+      tags.rear = P.length + out.length - 1;
+      out.push(V(b.x - 0.08, b.y + 0.82, b.z + 0.62));
+      for (const p of out) P.push(p.sub(E).multiplyScalar(k).add(E));
+      return P;
     }
-    const finGeo = new THREE.BufferGeometry();
-    finGeo.setAttribute('position', new THREE.BufferAttribute(finPos, 3).setUsage(THREE.DynamicDrawUsage));
-    finGeo.setAttribute('normal', new THREE.BufferAttribute(finNor, 3).setUsage(THREE.DynamicDrawUsage));
-    finGeo.setAttribute('uv', new THREE.BufferAttribute(finUv, 2));
-    finGeo.setIndex(finIdx);
-    const fin = kit.mesh(finGeo, finMat);
-    fin.frustumCulled = false;
-    root.add(fin);
-    const finH = (u) => {
-      const back = 0.05 * smooth(0.06, 0.2, u) * (1 - smooth(0.7, 0.8, u) * 0.5);
-      const tail = 0.17 * smooth(0.78, 1.0, u);
-      const scallop = 0.86 + 0.14 * Math.abs(Math.sin(u * Math.PI * 22));
-      return (back + tail) * scallop;
+    const path = { curve: null, L: 0, at: {}, k: -1, t0: V(0, 0, 0), t1: V(0, 0, 0), p0: V(0, 0, 0), p1: V(0, 0, 0), rearDir: V(0, 0, 0) };
+    function buildPath(k) {
+      const P = pathPoints(k);
+      const curve = new THREE.CatmullRomCurve3(P, false, 'centripetal');
+      curve.arcLengthDivisions = 1600;
+      const lens = curve.getLengths(1600);
+      path.curve = curve; path.L = lens[1600]; path.k = k;
+      // the arc length at each tagged control point: the nearest sample to it
+      const pt = V(0, 0, 0);
+      for (const [name, idx] of Object.entries(tags)) {
+        let best = 1e9, at = 0;
+        for (let j = 0; j <= 1600; j++) { curve.getPoint(j / 1600, pt); const d = pt.distanceToSquared(P[idx]); if (d < best) { best = d; at = lens[j]; } }
+        path.at[name] = at;
+      }
+      curve.getPointAt(0, path.p0); curve.getTangentAt(0, path.t0);
+      curve.getPointAt(1, path.p1); curve.getTangentAt(1, path.t1);
+      curve.getTangentAt(path.at.rear / path.L, path.rearDir);
+    }
+    const sample = (s, out) => {
+      if (s <= 0) return out.copy(path.p0).addScaledVector(path.t0, s);
+      if (s >= path.L) return out.copy(path.p1).addScaledVector(path.t1, s - path.L);
+      return path.curve.getPointAt(s / path.L, out);
     };
+    const loopMid = V(LOOP.x, LOOP.y + 0.1, 0.7);
+    const fitK = () => { stage.view(); return Math.round(stage.fitView(loopMid, 0.95) * 50) / 50; };
+    buildPath(fitK());
 
-    // The head: a flattened lathe, rounded snout, eight eyes in pairs down its top.
-    const prof = [];
-    const headR = (z) => {
-      // z from 0 (neck) to 0.27 (snout)
-      const k = z / 0.27;
-      return 0.074 + 0.022 * Math.sin(Math.min(1, k * 2.2) * Math.PI * 0.5) * (1 - k) - 0.07 * Math.pow(k, 2.6);
+    // ---- The script, on the performance's clock (ct). Present ends at ct 4.7 (5.0 with the dead stop).
+    const HOLD_AT = 3.0, HOLD = 0.3, CUT = 3.7;
+    const YANKS = [[0.28, 1], [0.52, 1], [1.18, 1]];   // two in the box (away from the stack of boards, never into it), one on the face, never on the lip
+    const script = makeBeats({
+      init: { rest: 1, tail: 0, cut: 0, search: 0 },
+      beats: [
+        { at: 0.02, cue: ['wet', { strength: 0.35, bulk: 0.15, at: 'head' }] },
+        { at: 0.1, dur: 0.25, how: 'creep', set: { rest: 0 } },
+        { at: 0.1, cue: ['scrape', { strength: 0.7, bulk: 0.6, at: 'lip' }] },
+        ...YANKS.map(([at]) => ({ at, cue: ['tick', { strength: 0.5, bulk: 0.2, at: 'head' }] })),
+        { at: 1.42, cue: ['wet', { strength: 0.3, bulk: 0.3, at: 'head' }] },
+        { at: 2.8, dur: 0.2, how: 'lunge', set: { tail: 1 } },
+        { at: HOLD_AT, cue: ['thud', { strength: 0.85, bulk: 0.8, at: 'head' }] },
+        { at: HOLD_AT, hold: HOLD },
+        { at: 3.02, dur: 0.05, how: 'creep', set: { search: 1 } },
+        { at: 3.6, dur: 0.3, how: 'creep', set: { tail: 0 } },
+        { at: CUT, dur: 0.02, how: 'cut', set: { cut: 1 } },
+        { at: CUT, cue: ['snap', { strength: 0.8, bulk: 0.4, at: 'head' }] },
+        { at: CUT, dur: 0.05, how: 'creep', set: { search: 0 } },
+      ],
+    });
+    const clock = M.freeze(script.holds.map(([at, f]) => [at, f, 0]));
+    // the head's place on the path: an even slide, the swirl, the rear and dead stop, then back in jerks
+    // (a speed that pulses between a crawl and a lurch, never quite stopping)
+    function headAt(ct) {
+      const A = path.at;
+      if (ct <= 0.1) return A.coil;
+      if (ct <= 1.35) return lerp(A.coil, A.loop, (ct - 0.1) / 1.25);
+      if (ct <= 2.7) { const x = (ct - 1.35) / 1.35; return lerp(A.loop, A.rear0, x + 0.06 * Math.sin(Math.PI * x) * (1 - x)); }
+      // the rear: up the curve, then the last of it in one frame as the clock stops dead
+      if (ct < HOLD_AT) return lerp(A.rear0, A.rear - 0.16, (ct - 2.7) / 0.3);
+      if (ct <= CUT + 0.02) return A.rear;
+      const x = Math.min(1, (ct - CUT - 0.02) / 0.98), n = 5;
+      return A.rear - 1.6 * (x - (0.85 * Math.sin(2 * Math.PI * n * x)) / (2 * Math.PI * n));
+    }
+    // the yanks: the head thrown sideways in one frame, drawn back over 0.3 s
+    function yankAt(ct) {
+      let y = 0;
+      for (const [at, d] of YANKS) { const x = ct - at; if (x >= 0 && x < 0.3) y += d * (x < 0.017 ? 1 : 1 - smooth(0.017, 0.3, x)); }
+      return y;
+    }
+
+    // ---- Materials: one dark wet tone with a green film on its rim, pulsing slowly head to tail
+    const MAT = makeMaterials(kit);
+    const lit = float(1).sub(kit.uniforms.grey);
+    const green = kit.blend(PALETTE.green, PALETTE.paper, 0.2);
+    const facing = dot(normalView, positionView.normalize().negate()).clamp(0, 1);
+    const film = (pulse) => {
+      const m = MAT.make('wet', kit.blend(PALETTE.ink, PALETTE.greenDark, 0.32), { rough: 0.18, rim: 0.4, rimPow: 3 });
+      const edge = float(1).sub(facing).pow(2.2);
+      const wave = pulse ? sin(uv().x.mul(9).sub(kit.uniforms.time.mul(2.4))).mul(0.5).add(0.5) : float(0.6);
+      m.emissiveNode = color(green).mul(edge.mul(wave.mul(0.55).add(0.35)).mul(0.9)).mul(lit);
+      return m;
     };
-    for (let k = 0; k <= 24; k++) { const z = (k / 24) * 0.27; prof.push(new THREE.Vector2(Math.max(0.0005, k === 24 ? 0 : headR(z)), z)); }
-    const headGeo = new THREE.LatheGeometry(prof, 28);
-    headGeo.rotateX(Math.PI / 2);
-    headGeo.scale(1.12, 0.82, 1);
+    const skinMat = film(true);
+    const headMat = film(false);
+    const lightMat = kit.mat(kit.blend(PALETTE.green, PALETTE.paper, 0.55), { emissive: 1.2, glow: kit.blend(PALETTE.green, PALETTE.paper, 0.45), rough: 0.4 });
+
+    // ---- The body
+    const rig = makeRig(kit, { radial: 12 });
+    const UPS = Array.from({ length: N + 1 }, () => V(0, 1, 0));
+    const LAT = Array.from({ length: N + 1 }, () => V(1, 0, 0));
+    const body = rig.rod(N, {
+      radius, rings: 3, side: 12, cap: 'point', capLen: 0.25,   // in the rod's rest length of 1: stretched by LEN, about 0.9
+      toward: (T, u, out) => out.crossVectors(UPS[Math.min(N, Math.round(u * N))], T),
+    });
+    const skin = rig.build(skinMat);
+    skin.frustumCulled = false;
+    root.add(skin);
+    const lightMesh = kit.instanced(new THREE.SphereGeometry(1, 6, 4), lightMat, LIGHTS * 2);
+    lightMesh.castShadow = false;
+    lightMesh.frustumCulled = false;
+    root.add(lightMesh);
+
+    // ---- The head: a wedge wider than the neck, a jaw hinged at its back, ten eyes. Head space: +z forward
+    // (the snout), +y up (its back), +x across; the body's front end sits at the origin.
     const head = new THREE.Group();
-    head.add(kit.mesh(headGeo, headMat));
     root.add(head);
-
-    const eyeGeo = new THREE.SphereGeometry(1, 16, 12);
-    const discGeo = new THREE.CircleGeometry(1, 20);
-    const sclera = kit.instanced(eyeGeo, scleraMat, EYES);
-    const iris = kit.instanced(discGeo, irisMat, EYES);
-    const pupil = kit.instanced(discGeo, pupilMat, EYES);
-    head.add(sclera, iris, pupil);
-    const eyes = [];
-    for (let e = 0; e < EYES; e++) {
-      const pair = e >> 1, side = e & 1 ? 1 : -1;
-      const z = 0.2 - pair * 0.038;
-      const size = 0.019 - pair * 0.0015;
-      const phi = side * (0.78 + pair * 0.1);
-      const r = headR(z);
-      const out = V(Math.sin(phi) * 1.12, Math.cos(phi) * 0.82, 0.25 - pair * 0.05).normalize();
-      eyes.push({ base: V(Math.sin(phi) * r * 1.12, Math.cos(phi) * r * 0.82, z), out, size, blinkAt: 1.1 + e * 0.37 });
+    const halfWidth = (f) => 0.105 * (1 - 0.62 * f * f) * (1 - 0.15 * (1 - f) ** 4);
+    const wedge = (lower) => {
+      const g = new THREE.SphereGeometry(1, 18, 12);
+      const p = g.attributes.position;
+      for (let i = 0; i < p.count; i++) {
+        let x = p.getX(i), y = p.getY(i), z = p.getZ(i);
+        const f = (z + 1) / 2;                              // 0 back, 1 snout
+        const h = (lower ? 0.032 : 0.05) * (1 - 0.55 * f);
+        x *= halfWidth(f); z = -0.11 + 0.32 * f;
+        y = lower ? Math.min(0, y) * h * 1.4 - 0.004 : (y > 0 ? y * h * (1 - 0.35 * (x / 0.105) ** 2) : y * h * 0.45);
+        p.setXYZ(i, x, y, z);
+      }
+      g.computeVertexNormals();
+      if (lower) g.translate(0, 0, 0.09);   // hinged at the back: the mesh's origin is the hinge
+      return g;
+    };
+    const skull = kit.mesh(wedge(false), headMat);
+    const jaw = kit.mesh(wedge(true), headMat);
+    jaw.position.set(0, -0.012, -0.09);
+    head.add(skull, jaw);
+    const eyes = makeEyes(kit, EYE_PAIRS * 2, {
+      pupil: 'slit', seed: 88, lidOpen: 0.8,
+      palette: { iris: PALETTE.red, inner: kit.tint(PALETTE.red, 0.2), deep: PALETTE.redDark, sclera: kit.blend(PALETTE.redDark, PALETTE.ink, 0.55), skin: kit.blend(PALETTE.ink, PALETTE.greenDark, 0.32), wet: kit.blend(PALETTE.redDark, PALETTE.ink, 0.3) },
+    });
+    head.add(eyes.group);
+    {
+      const q = new THREE.Quaternion(), m = new THREE.Matrix4(), out = V(0, 0, 0), upv = V(0, 0, 0), xv = V(0, 0, 0);
+      for (let j = 0; j < EYE_PAIRS; j++) {
+        const z = 0.12 - 0.05 * j, w = halfWidth((z + 0.11) / 0.32);
+        for (const sd of [-1, 1]) {
+          out.set(sd, 0.5, 0.15).normalize();
+          upv.set(0, 1, 0).addScaledVector(out, -out.y).normalize();
+          xv.crossVectors(upv, out);
+          q.setFromRotationMatrix(m.makeBasis(xv, upv, out));
+          eyes.at(j * 2 + (sd > 0 ? 1 : 0)).place(V(sd * w * 0.86, 0.022, z), q, 0.017 - 0.0012 * j);
+        }
+      }
     }
 
-    // Two small side fins behind the head.
-    const fs = new THREE.Shape();
-    fs.moveTo(0, 0); fs.bezierCurveTo(0.05, 0.02, 0.11, 0.0, 0.13, -0.04); fs.bezierCurveTo(0.09, -0.04, 0.05, -0.06, 0, -0.03); fs.lineTo(0, 0);
-    const pecGeo = new THREE.ShapeGeometry(fs, 10);
-    const pecs = kit.instanced(pecGeo, finMat, 2);
-    head.add(pecs);
-
-    // scratch
-    const up = V(0, 1, 0), tmp = V(0, 0, 0), tmp2 = V(0, 0, 0), fwd = V(0, 0, 1), view = V(0, 0.4, 7);
-    const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), q2 = new THREE.Quaternion(), sc = V(1, 1, 1), ZERO = V(0, 0, 0);
-    const inv = new THREE.Matrix4(), Z = V(0, 0, 1), lookL = V(0, 0, 0), neckDir = V(0, 0, 0);
-    const e1 = new THREE.Euler(), heldQ = new THREE.Quaternion(), probe = [V(0, 0, 0), V(0, 0, 0), V(0, 0, 0)], shove = V(0, 0, 0);
-    const cueP = V(0, 0, 0);
-    let prevStep = 0, heldFrame = -1, prevT = -1, prevYank = 0, prevGlance = 0, prevGlance2 = 0;
-    const woke = { on: false, wake: 0, yaw: 0, pitch: 0 };
-    const headAim = kit.follow({ hold: 0.4, cut: 0.7, rate: 1.0 });
-    // the form a replay starts from: the head turn and eye openings of the last static or woken call
-    const prevHeldQ = new THREE.Quaternion(), fwdT = V(0, 0, 1), fwdS = V(0, 0, 1); let headT = -1;
-    const held = { yaw: 0, pitch: 0, wake: 0 }, heldOpen = new Float32Array(EYES);
-    // where it looks while it plays: the pointer when it is on the door, else the viewer; followed
-    // quickly, so the front pair track the pointer and the head rears towards it
-    const aimAt = view.clone(), want = V(0, 0, 0);
-    let aimT = -1, staticBuilt = false;
-
-    const rowsP = (list) => () => list.map((i) => [P[i].x, P[i].y, P[i].z, R[i]]);
+    // ---- The parts, for the motion lab and tools/motion/: the head and five stretches of the body, all one
+    // animal (the loops lie over the body's own track, which is not a collision)
+    const P = Array.from({ length: N + 1 }, () => V(0, 0, 0));   // the posed body points
+    const G = new Float32Array(N + 1).fill(1);
+    const LIMBS = [['neck', 2], ['fore', 11], ['mid', 20], ['hind', 29], ['tail', 44]];
+    const headProbe = [[0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0]];
+    let probe = {};
+    const PROBE = {};
+    root.userData.probe = () => probe;
     root.userData.parts = [
-      { name: 'head', objects: [head], probe: () => { tmp2.set(0, 0, 0.2).applyQuaternion(head.quaternion).multiplyScalar(head.scale.x).add(head.position);
-        return [[head.position.x, head.position.y, head.position.z, 0.08 * head.scale.x], [tmp2.x, tmp2.y, tmp2.z, 0.04 * head.scale.x]]; } },
-      { name: 'neck', objects: [body], probe: rowsP([4, 12, 20, 28]) },
-      { name: 'body', objects: [body], probe: rowsP([45, 60, 75, 90]) },
-      { name: 'tail', objects: [body, fin], probe: rowsP([115, 130, 145, 160]) },
+      { name: 'head', group: 'eel', objects: [skull, jaw, eyes.globes, eyes.lids], probe: () => headProbe },
+      ...LIMBS.map(([name, a]) => ({ name, group: 'eel', objects: [skin], probe: () => [0, 1, 2, 3, 4].map((j) => { const p = P[a + j]; return [p.x, p.y, p.z, rAt(a + j) * G[a + j]]; }) })),
     ];
 
-    const self = {
+    // ---- Sound: the script's cues, one budget, so it never chatters (as day 3)
+    const heard = { t: -1e9, ct: -1e9, minor: -1e9, last: {}, recent: [] };
+    let nowT = 0;
+    function cue(name, o, minor = false, must = false) {
+      const last = heard.last[name];
+      if (!must && last !== undefined && nowT - last < 4 / 60 && nowT >= last) return;
+      heard.last[name] = nowT;
+      if (name === 'scrape') { kit.cue(name, o); return; }
+      while (heard.recent.length && heard.recent[0] < nowT - 1) heard.recent.shift();
+      const n = heard.recent.length, big = must || name === 'thud' || name === 'snap' || name === 'creak';
+      if (minor && (nowT - heard.minor < 9 / 60 || n >= 4)) return;
+      if (!big && n >= 7) return;
+      if (big && !must && n >= 8) return;
+      if (minor) heard.minor = nowT;
+      heard.recent.push(nowT);
+      kit.cue(name, o);
+    }
+    const lipP = V(-0.6, -H2, 0.02);
+    const scriptCue = (name, o) => cue(name, { p: o.at === 'lip' ? lipP : P[0], strength: o.strength, bulk: o.bulk }, false, true);
+
+    // ---- Posing
+    const B = Array.from({ length: N + 1 }, () => V(0, 0, 0));   // the path points before the offsets
+    const T = Array.from({ length: N + 1 }, () => V(0, 0, 0));
+    const tmp2 = V(0, 0, 0), camDir = V(0, 0, 0), at = V(0, 0, 0), dp = V(0, 0, 0), sc = V(0, 0, 0);
+    const qI = new THREE.Quaternion(), mtx = new THREE.Matrix4(), hq = new THREE.Quaternion(), hm = new THREE.Matrix4();
+    const hx = V(0, 0, 0), hy = V(0, 0, 0), hz = V(0, 0, 0), target = V(0, 0, 0), camW = V(0, 0, 0);
+    const hd = V(0, 0, 0), hc = V(0, 0, 0), hk = V(0, 0, 0);
+    const HEAD_BALLS = [[0.16, 0.08], [0.05, 0.15], [-0.07, 0.135]];
+    // the boards it presses spring back a frame after the fold box this frame's keepOut sees, by up to
+    // about 0.03 (clip, t 0.55-0.58): the head and the neck keep that much further off them
+    const BOUNCE = 0.03;
+    const NECK_CARRY = [1, 0.85, 0.7, 0.55, 0.4, 0.27, 0.15, 0.06];   // [along the head from its root, radius]
+    const girth = (u) => G[Math.min(N, Math.round(u * N))];
+    const across = () => 1.12;
+    let woke = null, lastPull = null, pull = null;
+    const replayPull = { wake: 0, lift: 0, px: 0, py: 0, tb: 0 };
+    const LAMBDA = 0.52, OMEGA = 2 * Math.PI * 2.2;
+
+    // the lids, front pair first: crack open in series, blink once in series after the rear, shut at rest
+    function lidsAt(j, ct) {
+      const open = smooth(0.02 + 0.06 * j, 0.12 + 0.06 * j, ct);
+      const b = ct - (3.42 + 0.06 * j);
+      const blink = b > 0 && b < 0.16 ? Math.sin((Math.PI * b) / 0.16) : 0;
+      return open * (1 - blink);
+    }
+    // woken: the front pairs open on the pointer, then all blink in series
+    function wakeLids(j, w) {
+      if (!w) return 0;
+      const open = (j < 2 ? 0.85 : 0.25 * Math.max(0, 1 - j / 4)) * smooth(0.15, 0.8, w.wake);
+      const b = w.tb - (1.1 + 0.07 * j);
+      const blink = b > 0 && b < 0.18 ? Math.sin((Math.PI * b) / 0.18) : 0;
+      return open * (1 - blink);
+    }
+
+    function pose(ct, live, staticPose) {
+      const gMax = Math.max(1, GROW * path.k);
+      const sHead = lerp(path.at.coil, headAt(ct), live);
+      const cutX = script.get('cut', ct) * live;
+      const ext = 0.28 * cutX;
+      for (let i = 0; i <= N; i++) sample(sHead + ext * (1 - smooth(0, 7, i)) - i * SP, B[i]);
+      // which way is up: in the box, up; out in front its back turns to the viewer
+      const cam = stage.cam;
+      for (let i = 0; i <= N; i++) {
+        const a = B[Math.max(0, i - 1)], b = B[Math.min(N, i + 1)];
+        T[i].subVectors(a, b);
+        if (T[i].lengthSq() < 1e-12) T[i].copy(i ? T[i - 1] : Y); else T[i].normalize();
+        const z = B[i].z, inBox = smooth(0.05, -0.12, z);
+        camDir.subVectors(cam.pos, B[i]).normalize();
+        UPS[i].copy(Y).multiplyScalar(inBox + 0.35).addScaledVector(camDir, 1 - inBox);
+        UPS[i].addScaledVector(T[i], -UPS[i].dot(T[i]));
+        if (UPS[i].lengthSq() < 1e-4) UPS[i].copy(i ? UPS[i - 1] : Y);
+        UPS[i].normalize();
+        LAT[i].crossVectors(UPS[i], T[i]).normalize();
+        G[i] = 1 + (gMax - 1) * smooth(0.1, 0.6, z);
+      }
+      // offsets: the swim wave, the yanks, the rest on the coil, the hover's lift, the tail's echo of the rear
+      const rest = lerp(1, script.get('rest', ct), live);
+      const yank = 0.2 * yankAt(ct) * live;
+      const tailUp = 0.32 * script.get('tail', ct) * live;
+      const lift = pull ? pull.lift : 0;
+      const swim = live * (ct > HOLD_AT + 0.001 && ct < CUT ? 0.55 : 1);
+      for (let i = 0; i <= N; i++) {
+        const p = P[i].copy(B[i]), d = i * SP, front = 1 - smooth(0, 5, i);
+        // on the floor the thinner parts lie lower, on it
+        if (B[i].z < 0) p.y += (rAt(i) - R0) * smooth(FLOOR + 0.05, FLOOR, B[i].y);
+        const outFront = smooth(-0.05, 0.4, B[i].z);
+        const amp = 0.04 * (0.25 + 0.75 * outFront) * (0.55 + (0.45 * i) / N) * G[i] * swim * smooth(0, 3, i);
+        p.addScaledVector(LAT[i], amp * Math.sin((2 * Math.PI * d) / LAMBDA - OMEGA * ct) + yank * front);
+        p.y += (rest * R0 * 1.25 + lift) * front;
+        p.x += rest * 0.1 * front;
+        if (tailUp > 0) p.addScaledVector(path.rearDir, tailUp * smooth(N - 7, N, i));
+        kit.keepOut(p, rAt(i) * G[i] * 1.12 + 0.012 + BOUNCE * smooth(6, 2, i), staticPose ? 0 : 0.6 * live);
+      }
+      // the head is wider than the neck it sits on: keep its three widths (snout, eyes, back of the head) off
+      // the walls, the lip and the folded boards too, and carry the neck with it
+      hz.subVectors(P[0], P[2]).normalize();
+      hd.set(0, 0, 0);
+      for (const [zz, rr] of HEAD_BALLS) {
+        hc.copy(P[0]).addScaledVector(hz, zz * G[0]); hk.copy(hc);
+        kit.keepOut(hk, rr * G[0] + BOUNCE, staticPose ? 0 : 0.6 * live);
+        hk.sub(hc); if (hk.lengthSq() > hd.lengthSq()) hd.copy(hk);
+      }
+      if (hd.lengthSq() > 0) {
+        // (down the neck, fading, so no stretch of it is drawn out into a chord that cuts a corner of the stack)
+        for (let i = 0; i < NECK_CARRY.length; i++) {
+          P[i].addScaledVector(hd, NECK_CARRY[i]);
+          kit.keepOut(P[i], rAt(i) * G[i] * 1.12 + 0.012 + BOUNCE, staticPose ? 0 : 0.6 * live);
+        }
+      }
+      body.set(P, { girth, across });
+      rig.update();
+
+      // the flank lights, on the upper flank either side
+      let li = 0;
+      for (let kk = 0; kk < LIGHTS; kk++) {
+        const fr = body.frameAt(0.08 + (0.8 * kk) / (LIGHTS - 1));
+        tmp2.crossVectors(fr.t, fr.x);   // the back
+        for (const sd of [-1, 1]) {
+          dp.copy(fr.p).addScaledVector(fr.x, sd * fr.r * 0.82).addScaledVector(tmp2, fr.r * 0.38);
+          mtx.compose(dp, qI, sc.setScalar(fr.r * 0.11));
+          lightMesh.setMatrixAt(li++, mtx);
+        }
+      }
+      lightMesh.instanceMatrix.needsUpdate = true;
+
+      // the head on the body's front end: forward, its back up, tilted at the cut
+      hz.subVectors(P[0], P[2]).normalize();
+      hy.copy(UPS[0]).addScaledVector(hz, -UPS[0].dot(hz)).normalize();
+      if (cutX > 0) hy.applyAxisAngle(hz, -0.38 * cutX);
+      hx.crossVectors(hy, hz).normalize();
+      hq.setFromRotationMatrix(hm.makeBasis(hx, hy, hz));
+      head.position.copy(P[0]);
+      head.quaternion.copy(hq);
+      head.scale.setScalar(G[0]);
+      // the jaw parts at the rear and the cut, and a little when woken
+      const gape = live * (0.32 * smooth(2.85, 3.0, ct) * (1 - smooth(3.3, 3.6, ct)) + 0.42 * cutX * (1 - smooth(CUT + 0.1, CUT + 0.5, ct))) + (pull ? 0.12 * pull.wake : 0);
+      jaw.rotation.x = gape;
+      head.updateMatrixWorld(true);
+      // probes: snout, head, back of head
+      const hp = (row, zz) => { at.set(0, 0, zz).applyQuaternion(hq).multiplyScalar(G[0]).add(P[0]); row[0] = at.x; row[1] = at.y; row[2] = at.z; row[3] = 0.06 * G[0]; };
+      hp(headProbe[0], 0.18); hp(headProbe[1], 0.06); hp(headProbe[2], -0.06);
+
+      // the eyes: open in series, the back pairs always on the viewer; the front three search in quick jumps
+      root.localToWorld(camW.copy(cam.pos));
+      const search = script.get('search', ct) * live;
+      if (pull) root.localToWorld(target.set(pull.px, pull.py, 1.4));
+      for (let j = 0; j < EYE_PAIRS; j++) {
+        for (let sd = 0; sd < 2; sd++) {
+          const e = eyes.at(j * 2 + sd);
+          e.setLids(Math.max(lidsAt(j, ct) * live, wakeLids(j, pull) * (1 - live)));
+          let { yaw, pitch } = e.aim(camW, ct, { micro: live });
+          if (pull && pull.wake > 0) {
+            const w = e.aim(target, 0, { micro: 0 }), f = 1 - live;
+            yaw = lerp(yaw, w.yaw, f); pitch = lerp(pitch, w.pitch, f);
+          }
+          if (j < 3 && search > 0) {
+            const n = Math.floor((ct - 3.0) / 0.13 + j * 0.37 + sd * 0.5), id = j * 2 + sd;
+            yaw = lerp(yaw, (hash(n, id) - 0.5) * 1.1, search);
+            pitch = lerp(pitch, (hash(n, id + 20) - 0.5) * 0.7, search);
+          }
+          e.setGaze(yaw, pitch);
+        }
+      }
+    }
+
+    return {
       root,
       update(s) {
-        const isStatic = s.phase === 'static' || s.settle >= 1;
-        const t = s.phase === 'static' ? 0 : s.t;
-        // the settle is a withdrawal in held steps into the coil, ending exactly on it
-        const kSet = s.phase === 'static' ? 1 : M.steps(s.settle, 10);
-        // a replay blends out of the held coil as it starts to move (eyes aside: they still crack open)
-        const fs = isStatic ? 0 : (s.fromStatic || 0);
-        const k = Math.max(kSet, fs);
-        const live = 1 - k, liveE = 1 - kSet;
-        const passed = (at) => !isStatic && prevT >= 0 && prevT < at && t >= at;
-        const sh = s0 + travel(t) * live;
+        const staticPose = s.phase === 'static';
+        const fs = staticPose ? 0 : (s.fromStatic || 0);
+        const live = staticPose ? 0 : Math.min(1 - M.ease.creep(s.settle), 1 - fs);
+        if (staticPose && !woke) lastPull = null;
+        pull = woke;
+        if (!woke && fs > 0 && lastPull && s.fromWake > 0) {
+          const R = replayPull; pull = R;
+          R.wake = s.fromWake * fs; R.lift = lastPull.lift * fs;
+          R.px = lastPull.px; R.py = lastPull.py; R.tb = lastPull.tb;
+        }
+        const t = staticPose ? 0 : s.t, ct = clock(t);
+        nowT = t;
+        // the loops out in front are scaled to the screen; changed only while the body is all in the box
+        if (staticPose || ct < 0.1 || live <= 0) {
+          const k = fitK();
+          if (Math.abs(k - path.k) > 0.015) buildPath(k);
+        } else stage.view();
 
-        // the head is yanked sideways now and then by something that is not the eel
-        const gt = gate(t), lf = lift(t) * live;
-        const yk = gt * live * M.yank(t, 7, { every: 0.8, chance: 0.75, hit: 0.012, hold: 0.2, back: 0.5, from: OUT_AT + 0.1 });
-        const st = stretch(t) * live, up1 = tailUp(t) * live;
-        const tailFlick = gt * live * M.yank(t, 23, { every: 1.1, chance: 0.6, hit: 0.04, hold: 0.15, back: 0.4, from: 0.7 });
+        pose(ct, live, staticPose);
 
-        const rebuild = !(isStatic && staticBuilt);
-        staticBuilt = isStatic;
-        if (rebuild) {
-        for (let i = 0; i < ROWS; i++) {
-          const u = i / (ROWS - 1), sig = u * LEN;
-          const ss = Math.max(0, Math.min(trackLen, sh - sig));
-          track.getPointAt(ss / trackLen, P[i]);
-          // the tip of its tail lifts in a few frames, and flicks
-          const f = smooth(0.8, 1, u);
-          if (f > 0) { P[i].y += up1 * 0.3 * f * f; P[i].z += up1 * 0.06 * f * f; P[i].x += tailFlick * 0.06 * f * f; }
-          if (i < 12) P[i].x += yk * 0.07 * (1 - i / 12) * (1 - i / 12);
-          if (i < 24) P[i].y += lf * 0.12 * (1 - i / 24) * (1 - i / 24);
-        }
-        // a swimming wave runs down it, head to tail, side to side across its track: small at the head
-        // and in the box, larger towards the tail
-        const wt = waveT(t), wa = live * 0.032 * (0.35 + 0.65 * smooth(0, 0.3, t));
-        for (let i = 0; i < ROWS; i++) {
-          const u = i / (ROWS - 1);
-          off[i * 2] = off[i * 2 + 1] = 0;
-          if (wa <= 0) continue;
-          const a = P[Math.max(0, i - 1)], b = P[Math.min(ROWS - 1, i + 1)];
-          const dx = b.x - a.x, dz = b.z - a.z, l = Math.hypot(dx, dz);
-          if (l < 1e-5) continue;
-          // (none where it lies in the corner between the folded boards and the wall)
-          const w = wa * smooth(-0.75, -0.45, P[i].x) * (0.25 + 0.75 * smooth(0.04, 0.5, u)) * Math.min(1, l / Math.hypot(dx, b.y - a.y, dz) * 1.5) * Math.sin(u * 15 - wt * 6.5);
-          off[i * 2] = -dz / l * w; off[i * 2 + 1] = dx / l * w;
-        }
-        // out of the box it swirls: a corkscrew runs down the body round its own track, wider the further
-        // it is from the box, turning on the wave's clock so it holds through the dead stop
-        const sw = live * smooth(OUT_AT, OUT_AT + 0.8, t);
-        swy.fill(0);
-        if (sw > 0) for (let i = 0; i < ROWS; i++) {
-          const out = smooth(0.12, 0.55, P[i].z);
-          if (out <= 0) continue;
-          const a = P[Math.max(0, i - 1)], b = P[Math.min(ROWS - 1, i + 1)];
-          tmp.subVectors(b, a); if (tmp.lengthSq() < 1e-10) continue; tmp.normalize();
-          tmp2.crossVectors(tmp, up); if (tmp2.lengthSq() < 1e-6) tmp2.set(1, 0, 0); tmp2.normalize();
-          const u = i / (ROWS - 1), ph = u * 26 - wt * 7.5, amp = 0.085 * sw * out * (0.5 + 0.5 * smooth(0, 0.15, u));
-          const cx = Math.cos(ph) * amp, sy = Math.sin(ph) * amp;
-          off[i * 2] += tmp2.x * cx; off[i * 2 + 1] += tmp2.z * cx;
-          // the vertical part of the swirl goes straight onto the point
-          shove.crossVectors(tmp2, tmp);
-          swy[i * 3] = shove.x * sy; swy[i * 3 + 1] = shove.y * sy; swy[i * 3 + 2] = shove.z * sy;
-        }
-        for (let i = 0; i < ROWS; i++) {
-          P[i].x += off[i * 2] + swy[i * 3]; P[i].y += swy[i * 3 + 1]; P[i].z += off[i * 2 + 1] + swy[i * 3 + 2];
-          if (k > 0) P[i].lerp(coil[i], k);
-          R[i] = R0[i] * lerp(sRad, 1, live);
-        }
-        // the stretch: the neck is suddenly longer, along the way it already points
-        if (st > 0) {
-          neckDir.subVectors(P[0], P[14]).normalize();
-          for (let i = 0; i < 14; i++) P[i].addScaledVector(neckDir, 0.11 * st * (1 - i / 14));
-        }
-        // off the boards, the tray and the face; the bend that lies against the folded door presses
-        // on it as each length of body passes, and the door gives
-        for (let i = 0; i < ROWS; i++) kit.keepOut(P[i], R[i] + 0.012 + finH(i / (ROWS - 1)) * (isStatic ? 0.6 : lerp(0.6, 1, live)), isStatic ? 0 : 0.45 * live);   // the swirl rolls the fin over: keep its full height clear
-        body.set(P, R, up);
-
-        // flank lights, two per segment, each on its own slow breath (the one smooth thing about it)
-        for (let c = 0; c < LIGHTS; c++) {
-          const u = (c + 0.5) / SEGS + 0.06;
-          const i = Math.round(u * (ROWS - 1));
-          const pulse = 0.8 + 0.2 * live * M.breath(t, c + 1, 2.2);
-          const r = R[i] * 0.17 * pulse;
-          for (let side = 0; side < 2; side++) {
-            const sg = side ? 1 : -1;
-            tmp.copy(P[i]).addScaledVector(body.B[i], sg * R[i] * 0.84).addScaledVector(body.N[i], R[i] * 0.42);
-            m4.compose(tmp, q.identity(), sc.set(r, r, r));
-            lights.setMatrixAt(c * 2 + side, m4);
-          }
-        }
-        lights.instanceMatrix.needsUpdate = true;
-
-        // the fin ribbon
-        for (let i = 0; i < ROWS; i++) {
-          const u = i / (ROWS - 1);
-          const h = finH(u) * lerp(0.55, 1, live);
-          const N = body.N[i], Bn = body.B[i];
-          const bx = P[i].x + N.x * R[i] * 0.8, by = P[i].y + N.y * R[i] * 0.8, bz = P[i].z + N.z * R[i] * 0.8;
-          const o = i * 6;
-          finPos[o] = bx; finPos[o + 1] = by; finPos[o + 2] = bz;
-          tmp.set(bx + N.x * h, by + N.y * h, bz + N.z * h);
-          kit.keepOut(tmp, 0.004);
-          finPos[o + 3] = tmp.x; finPos[o + 4] = tmp.y; finPos[o + 5] = tmp.z;
-          finNor[o] = finNor[o + 3] = Bn.x; finNor[o + 1] = finNor[o + 4] = Bn.y; finNor[o + 2] = finNor[o + 5] = Bn.z;
-        }
-        finGeo.attributes.position.needsUpdate = true; finGeo.attributes.normal.needsUpdate = true;
+        // it brushes the boards and drags on the floor of the room while it slides
+        if (!staticPose && live > 0 && ct > 0.1 && ct < 1.8) {
+          let bi = -1, bx = 1e9;
+          for (let i = 0; i <= N; i += 2) if (P[i].z < 0 && P[i].x < bx) { bx = P[i].x; bi = i; }
+          if (bi >= 0 && kit.fold) kit.touch(at.set(kit.fold.x1, P[bi].y, Math.max(kit.fold.z0, Math.min(kit.fold.z1, P[bi].z))), 0.35 * live * smooth(-0.68, -0.76, bx));
+          let fi = -1;
+          for (let i = N; i >= 0; i -= 3) if (P[i].z < -0.1) { fi = i; break; }
+          if (fi >= 0 && kit.interior) kit.interior.touch(at.set(P[fi].x, -H2, P[fi].z), 0.45 * live, 0.18);
         }
 
-        // the aim point follows the pointer (or the viewer) quickly, reset on a new performance
-        if (!isStatic) {
-          const p = s.pointerNow;
-          // a point on the line from the viewer through the pointer, out in front of the box
-          if (p) want.subVectors(p, view).multiplyScalar(4 / Math.max(0.5, view.z - p.z)).add(view); else want.copy(view);
-          if (aimT < 0 || t < aimT) aimAt.copy(want); else aimAt.lerp(want, 1 - Math.exp(-(t - aimT) * 10));
-          aimT = t;
-        } else { aimAt.copy(view); aimT = -1; }
-
-        // The head follows the body a beat behind its own neck; coming back it turns on held frames,
-        // 8 a second, still watching.
-        // the heading it turns to: along the neck, followed at a limited rate so it comes round the tight
-        // bend in the box over several frames, a beat behind its neck
-        fwdT.subVectors(P[0], P[6]); if (fwdT.lengthSq() < 1e-10) fwdT.copy(body.T[0]).negate(); fwdT.normalize();
-        if (isStatic || headT < 0 || t < headT) fwdS.copy(fwdT);
-        else { fwdS.lerp(fwdT, 1 - Math.exp(-(waveT(t) - waveT(headT)) * 16)); if (fwdS.lengthSq() < 1e-6) fwdS.copy(fwdT); fwdS.normalize(); }
-        headT = isStatic ? -1 : t;
-        const hf = isStatic ? -2 : t < BACK_AT + 0.3 ? -1 : 1000 + Math.floor(t * 8);
-        if (hf !== heldFrame || hf < 0 || fs > 0) {
-          if (hf >= 1000 && heldFrame >= 1000) prevHeldQ.copy(heldQ);
-          fwd.copy(fwdS);
-          const rk = rearK(t) * live;
-          if (rk > 0) { tmp.copy(aimAt).sub(P[0]).normalize(); fwd.lerp(tmp, rk * 0.85).normalize(); }
-          if (woke.on) { held.yaw = woke.yaw; held.pitch = woke.pitch; held.wake = woke.wake; }
-          else if (isStatic) held.wake = 0;
-          // woken, and a replay out of the woken form: the head turned a little to the pointer
-          const wk = woke.on ? woke.wake : held.wake * fs;
-          if (wk > 0) { tmp.set(Math.sin(held.yaw), Math.max(0, held.pitch) + 0.3, Math.cos(held.yaw)).normalize(); fwd.lerp(tmp, 0.4 * wk).normalize(); }
-          m4.lookAt(fwd, ZERO, up);
-          heldQ.setFromRotationMatrix(m4);
-          e1.set(0, yk * 0.45, 0); heldQ.multiply(q2.setFromEuler(e1));
-          // a held frame that turns it far enough to see is a click
-          if (hf >= 1000 && heldFrame >= 1000 && hf !== heldFrame && kSet < 0.05 && heldQ.angleTo(prevHeldQ) > 0.4) kit.cue('tick', { p: head.position, strength: 0.18, bulk: 0.1 });
-          heldFrame = hf;
+        // sound: the script's beats
+        const sound = !woke && !staticPose && s.settle < 1 && s.dt > 0 && t > heard.t;
+        if (sound && heard.t > -1e8) script.cues(heard.ct, ct, scriptCue);
+        if (!woke) {
+          if (t < heard.t || (heard.t <= -1e8 && !staticPose)) { heard.minor = -1e9; heard.last = {}; heard.recent.length = 0; }
+          heard.t = staticPose || s.settle >= 1 ? -1e9 : t;
+          heard.ct = ct;
+          probe = PROBE; PROBE.ct = ct; PROBE.live = live; PROBE.k = path.k; PROBE.G = G[0];
         }
-        head.quaternion.copy(heldQ);
-        const tl = tilt(t) * live;
-        if (tl > 0) { e1.set(0.12 * tl, 0, 0.42 * tl); head.quaternion.multiply(q2.setFromEuler(e1)); }
-        const hs = (RAD / 0.075) * lerp(0.95, 1.3, live);
-        head.scale.setScalar(hs);
-        head.position.copy(P[0]);
-        // the head is wider than the neck: keep its length off the boards and walls too, by sliding
-        // the whole head the furthest any of three points along it had to move
-        fwd.set(0, 0, 1).applyQuaternion(head.quaternion);
-        shove.set(0, 0, 0);
-        for (let j = 0; j < 3; j++) {
-          tmp.copy(P[0]).addScaledVector(fwd, (0.03 + j * 0.1) * hs);
-          probe[j].copy(tmp);
-          kit.keepOut(probe[j], 0.09 * hs, isStatic ? 0 : 0.4 * live);
-          tmp2.subVectors(probe[j], tmp);
-          if (tmp2.lengthSq() > shove.lengthSq()) shove.copy(tmp2);
-        }
-        head.position.add(shove);
-        head.updateMatrix();
-
-        // Eyes: crack open a pair at a time, back pair first. The front pair never leave the viewer;
-        // the other six search in quick jumps, together, one pair a beat late. Sunk shut at rest.
-        inv.copy(head.matrix).invert();
-        lookL.copy(aimAt).applyMatrix4(inv);
-        const gy = M.glance(t, 11, { every: 0.7, jitter: 0.4 }), gp = M.glance(t, 12, { every: 0.7, jitter: 0.4 });
-        const gyL = M.glance(t - 0.09, 11, { every: 0.7, jitter: 0.4 }), gpL = M.glance(t - 0.09, 12, { every: 0.7, jitter: 0.4 });
-        for (let e = 0; e < EYES; e++) {
-          const ey = eyes[e], pair = e >> 1;
-          const openAt = 0.04 + (4 - pair) * 0.065;
-          let open = isStatic ? (woke.on && pair === 0 ? 0.55 * woke.wake : 0) : M.snap(t, openAt, 0.07, 2) * liveE;
-          // blinks run down each side in series, front to back, the far side a beat behind
-          if (!isStatic && t > 0.6) {
-            const bt = (waveT(t) - 0.6 - pair * 0.07 - (e & 1) * 0.035) % 1.45;
-            if (bt >= 0 && bt < 0.13) open *= 1 - Math.sin((bt / 0.13) * Math.PI);
-          }
-          if (isStatic) heldOpen[e] = open; else if (fs > 0) open = Math.max(open, heldOpen[e] * fs);
-          const shut = 1 - open;
-          tmp.copy(ey.base).addScaledVector(ey.out, -ey.size * (0.35 + 1.05 * shut));
-          sc.setScalar(ey.size);
-          m4.compose(tmp, q.identity(), sc);
-          sclera.setMatrixAt(e, m4);
-          tmp2.copy(lookL).sub(tmp).normalize();
-          if (pair > 0 && !isStatic) {
-            const a = pair & 1 ? gy : gyL, b = pair & 1 ? gp : gpL;
-            tmp2.x += a * 0.9 * live * gt; tmp2.y += b * 0.45 * live * gt; tmp2.normalize();
-          }
-          tmp2.lerp(ey.out, 1 - open).normalize();
-          q.setFromUnitVectors(Z, tmp2);
-          tmp.addScaledVector(tmp2, ey.size * 1.002);
-          m4.compose(tmp, q, sc.set(ey.size * 0.62, ey.size * 0.62, 1));
-          iris.setMatrixAt(e, m4);
-          tmp.addScaledVector(tmp2, ey.size * 0.004);
-          m4.compose(tmp, q, sc.set(ey.size * 0.26, ey.size * 0.62 * 0.9, 1));
-          pupil.setMatrixAt(e, m4);
-          if (passed(openAt) && !(e & 1) && pair % 2 === 0) kit.cue('wet', { p: head.position, strength: 0.2 + 0.05 * (3 - pair), bulk: 0.1 });
-        }
-        sclera.instanceMatrix.needsUpdate = true; iris.instanceMatrix.needsUpdate = true; pupil.instanceMatrix.needsUpdate = true;
-
-        // side fins held flat, yanked open now and then; folded at rest
-        for (let f = 0; f < 2; f++) {
-          const side = f ? 1 : -1;
-          const flap = live * (0.2 + 0.4 * gt * Math.abs(M.yank(t, 40 + f, { every: 0.7, chance: 0.6, hit: 0.04, hold: 0.12, back: 0.3 })));
-          e1.set(0, side * (Math.PI / 2 + 0.5 + flap - k * 0.9), side * 0.25);
-          q.setFromEuler(e1);
-          m4.compose(tmp.set(side * 0.075, -0.01, 0.03), q, sc.set(side, 1, 1));
-          pecs.setMatrixAt(f, m4);
-        }
-        pecs.instanceMatrix.needsUpdate = true;
-
-        // Sound: the moves that change something, and the drag over the sill while it slides.
-        if (!isStatic && prevT >= 0 && t > prevT) {
-          const speed = Math.abs(travel(t) - travel(prevT)) / (t - prevT);
-          if (speed > 0.05 && live > 0.5) kit.cue('scrape', { p: sill, strength: Math.min(0.45, 0.1 + speed * 0.12), bulk: 0.6 });
-          if (Math.abs(prevYank) < 0.05 && Math.abs(yk) > 0.15 && kSet < 0.05) kit.cue('tick', { p: head.position, strength: 0.3, bulk: 0.25 });
-          if (Math.abs(gy - prevGlance) > 0.2 && Math.abs(prevGlance - prevGlance2) < 0.01 && t > 0.5 && gt > 0.5 && kSet < 0.05) kit.cue('tick', { p: head.position, strength: 0.12, bulk: 0.05 });
-          if (passed(REAR_AT)) kit.cue('thud', { p: head.position, strength: 0.8, bulk: 0.9 });
-          if (passed(TAIL_AT)) { cueP.copy(P[ROWS - 1]); kit.cue('tick', { p: cueP, strength: 0.3, bulk: 0.15 }); }
-          if (passed(GLITCH_AT)) kit.cue('snap', { p: head.position, strength: 0.65, bulk: 0.45 });
-          if (passed(BACK_AT)) kit.cue('creak', { p: head.position, strength: 0.4, bulk: 0.7 });
-        }
-        // the withdrawal's held steps land on every other one with a tick (t has stopped, so not above)
-        const step = Math.round(kSet * 10);
-        if (s.phase === 'settle' && fs < 0.5 && step > prevStep && step % 2 === 1) kit.cue('tick', { p: head.position, strength: 0.16, bulk: 0.12 });
-        prevStep = isStatic ? 0 : step;
-        if (!isStatic) { prevT = t; prevYank = yk; prevGlance2 = prevGlance; prevGlance = gy; } else { prevT = -1; heldFrame = -1; }
       },
 
-      // Woken: posed from the static form, the front pair of eyes half open on the pointer and the
-      // head lifted and turned a little towards it, on the house attention (held, a step, a slow lag).
+      // The static form re-posed every frame with the pointer's pull added, so it ends exactly there:
+      // the head lifts off its coil, the front eyes open on the pointer and blink in series.
       look(s) {
-        const p = s.pointer, h = coil[0];
-        const yaw = Math.max(-0.6, Math.min(0.6, Math.atan2(p.x - h.x, p.z - h.z)));
-        const pitch = Math.max(-0.4, Math.min(0.4, Math.atan2(p.y - h.y, Math.hypot(p.x - h.x, p.z - h.z))));
-        const g = headAim.update(yaw, pitch, s);
-        woke.on = true; woke.wake = s.wake; woke.yaw = g.yaw; woke.pitch = g.pitch;
-        self.update({ phase: 'static', settle: 1, t: 0 });
-        woke.on = false;
+        const px = Math.max(-W2 - 1, Math.min(W2 + 1, s.pointer.x)), py = Math.max(-H2 - 1, Math.min(H2 + 1, s.pointer.y));
+        woke = { wake: s.wake, lift: 0.09 * smooth(0.05, 0.9, s.wake), px, py, tb: s.t };
+        try { this.update({ phase: 'static', settle: 1, t: 0, dt: s.dt }); } finally { lastPull = woke; woke = null; }
       },
     };
-    return self;
   },
 };
