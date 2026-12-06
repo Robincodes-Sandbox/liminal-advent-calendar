@@ -18,6 +18,7 @@
 import { attribute, float, vec2, vec3, vec4, color, mix, smoothstep, abs, length, fract, sin, floor, step, fwidth, luminance, mx_noise_float, dot, select, normalViewGeometry, positionView, normalView, normalize, uniform, uv } from 'three/tsl';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { makeRig } from '../entities/rig.js';
+import { chosen } from '../entities/decisions.js';
 
 const REPLAY_AT = 0.12;
 
@@ -224,7 +225,7 @@ export default {
     // everything stops dead; it lets go, the swarm scatters, it sags, and it drifts back into the box as the
     // moths come back in and close over it, wing over wing. Its light is faked: an emissive rim and an
     // additive halo, both fading with grey; no light.
-    const FIG = true;
+    const FIG = chosen('D23');
     const HOLD = FIG ? [[2.85, 0.4, 0]] : [];
     const clock = M.freeze(HOLD);
     const LIFT = 2.45, STOP = 2.85, REL = 2.86, RET_F = 3.0, HEAD_AT = 1.32;
