@@ -74,6 +74,14 @@ export default {
     // its own way of moving, four of them carrying a small light on the tip that pulses on its own slow clock.
     // ?decide=D40:alt is day 3 as landed before, every stalk ending in an eye.)
     const TENT = chosen('D40');
+    // (Decision D42, Robin, voice note 2026-12-06-175940: "this one, the green, I think it's really good, only
+    // three times as big". In force: once the bud has stopped dead in the door, the whole head, petals,
+    // receptacle, tentacles and their lights, swells to three times its size about the bud on a stiff spring,
+    // and the bud is carried further out as it does, so the bouquet opens in front of the calendar and lies
+    // over its face, never into it. In the settle it shrinks back before the bud goes in, so the static form is
+    // as it was. ?decide=D42:alt is day 3 at its old size.)
+    const BIG = chosen('D42');
+    const GROW_TO = 3, GROW_OUT = 0.25;   // the size it swells to, and how far out the bud goes for each size
     // Each tentacle: its length (against the eyed stalk's), how much its weight hangs it, how far and how fast
     // its two travelling bends swing (the stiff ones barely, the loose ones a lot), how hard and how fast its
     // thin end lashes (a wave run out along it, so the point trails the root), and whether it carries a light.
@@ -139,6 +147,9 @@ export default {
 
     // ---- Materials. The petals glow from the heart and the rim (Robin: "much more luminous"); the glow is
     // emissive and fades as it greys, so it lights nothing. The inner petals are paler (`under`).
+    // (D42: the head is drawn GS times as big about the bud; everything in it is posed at its own size)
+    const head = new THREE.Group();
+    root.add(head);
     const MAT = makeMaterials(kit);
     const petalMat = MAT.make('petal', PALETTE.red, { rough: 0.7, print: 'rows', printScale: 18, under: kit.blend(PALETTE.red, PALETTE.bone, 0.38), rim: 0.5 });
     const stalkMat = kit.mat(PALETTE.green, { rough: 0.6, print: 'dots', printScale: 26, under: kit.blend(PALETTE.green, PALETTE.bone, 0.3) });
@@ -183,7 +194,8 @@ export default {
       petals.push(p);
     }
     const petalSkin = petalRig.build(petalMat);
-    root.add(petalSkin);
+    petalSkin.name = 'petals';
+    head.add(petalSkin);
 
     // The resting rosette turns (Robin: "a few more petals and kind of rotating"). A static form is posed once
     // and never again, so the turn is the shader's: after skinning, the petals rotate about the bud's axis by
@@ -245,7 +257,7 @@ export default {
       }
       budBase = kit.mesh(mergeGeometries(parts), budMat);
       budBase.frustumCulled = false;
-      root.add(budBase);
+      head.add(budBase);
     }
 
     // the paler underside, baked on a rod's skin as the side its bones' x is turned to (`toward`)
@@ -348,7 +360,8 @@ export default {
       return b;
     });
     const stalkSkin = stalkRig.build(stalkMat);
-    root.add(stalkSkin);
+    stalkSkin.name = 'stalks';
+    head.add(stalkSkin);
 
     // each petal flinches with the stalk nearest it round the bud
     for (const p of petals) {
@@ -360,9 +373,9 @@ export default {
     // draws. Lids of the stalks' own green skin.
     const skin = kit.shade(PALETTE.green, 0.08);
     const budEye = TENT ? null : makeEye(kit, { radius: stalks[0].R, pupil: 'slit', seed: 40, detail: 1, membrane: true, inner: 1, palette: { skin } });
-    if (budEye) root.add(budEye.group);
+    if (budEye) head.add(budEye.group);
     const crowd = TENT ? null : makeEyes(kit, STALKS - 1, { pupil: 'slit', seed: 43, palette: { skin } });
-    if (crowd) { crowd.group.traverse((o) => { o.frustumCulled = false; }); root.add(crowd.group); }
+    if (crowd) { crowd.group.traverse((o) => { o.frustumCulled = false; }); head.add(crowd.group); }
 
     // ---- The lights on the tentacles' points (D40): a small bead each, emissive only (no light is added at run
     // time), pulsing on its own slow clock, never in step with another: a slow swell and a quicker fall, the
@@ -376,7 +389,7 @@ export default {
       m.positionNode = positionLocal.mul(pu.mul(0.28).add(0.86));
       const mesh = new THREE.Mesh(beadGeo, m);
       mesh.castShadow = false; mesh.receiveShadow = false; mesh.frustumCulled = false; mesh.visible = false;
-      root.add(mesh);
+      head.add(mesh);
       return { k, pu, mesh, per: [2.6, 1.9, 3.1, 2.25][n], ph: [0.2, 2.3, 4.1, 1.2][n] };
     });
     let glowT = 0;
@@ -387,6 +400,25 @@ export default {
     const by = new THREE.Vector3(), bz = new THREE.Vector3(), g = new THREE.Vector3(), m4 = new THREE.Matrix4(), qY = new THREE.Quaternion();
     const STILL_BUD = new THREE.Vector3(0.0, -0.06, -0.62);
     const ACROSS = Array.from({ length: PB }, () => tang);
+    // (D42: the head's points are posed at the bouquet's own size and drawn GS times as big about the bud, so
+    // each is kept out of the calendar where it is drawn, with its clearance drawn as big; `drawn` is where a
+    // head point is drawn)
+    let GS = 1;
+    const kq = new THREE.Vector3(), kd = new THREE.Vector3();
+    const keepH = (p, rr, press) => {
+      if (GS === 1) return kit.keepOut(p, rr, press);
+      kq.copy(p).sub(bud).multiplyScalar(GS).add(bud);
+      // (swelling carries a point that trails the bud back past the face; beside the opening it is still in
+      // front of the calendar, so it rests on the face: keepOut alone takes anything behind the face to be in
+      // the box and threw a tentacle's point in from 0.8 to the lip, 37 to 120 px in a frame)
+      if (kq.z < 0 && (Math.abs(kq.x) > cavity.w / 2 || Math.abs(kq.y) > cavity.h / 2)) kq.z = 0;
+      kit.keepOut(kq, rr * GS, press);
+      return p.copy(kq).sub(bud).divideScalar(GS).add(bud);
+    };
+    const drawn = (p, o) => (GS === 1 ? o.copy(p) : o.copy(p).sub(bud).multiplyScalar(GS).add(bud));
+    const DP = (p, rr) => (GS === 1 ? [p.x, p.y, p.z, rr] : [bud.x + GS * (p.x - bud.x), bud.y + GS * (p.y - bud.y), bud.z + GS * (p.z - bud.z), rr * GS]);
+    // the stem near the bud thickens with the head, so a bouquet three times the size is not on a thread
+    const stemGirth = (u) => 1 + (GS - 1) * 0.55 * u * u;
 
     // Pose one petal: its hinge angle at the base (theta), how far its tip has peeled back (curl, radians at the
     // tip, growing along it) and how closed it is (cl: narrower, alternate petals a layer further out), turned
@@ -424,7 +456,7 @@ export default {
         for (const s of PS) {   // (across the blade as well as its edges: a board's corner can poke through between them)
           pq.lerpVectors(p.st[i], p.st[i + 1], f).addScaledVector(tang, s * w).addScaledVector(pN, s * s * ez);
           const x = pq.x, y = pq.y, z = pq.z;
-          kit.keepOut(pq, PR, 0);
+          keepH(pq, PR, 0);
           worst = Math.max(worst, Math.hypot(pq.x - x, pq.y - y, pq.z - z));
         }
       }
@@ -460,7 +492,7 @@ export default {
     const grains = Array.from({ length: POLLEN }, (_, j) => {
       const late = j >= 46;
       return { t0: late ? LUNGE + r.range(0, 0.05) : OPEN + r.range(0, 0.1), sp: r.range(0.7, 1.5) * (late ? 0.55 : 1), life: r.range(1.1, 1.9),
-        sz: r.range(0.55, 1.3), ph: r.range(0, 6.28), dir: new THREE.Vector3(r.range(-1, 1), r.range(-0.4, 0.95), r.range(0.7, 1.2)).normalize() };
+        late, sz: r.range(0.55, 1.3), ph: r.range(0, 6.28), dir: new THREE.Vector3(r.range(-1, 1), r.range(-0.4, 0.95), r.range(0.7, 1.2)).normalize() };
     });
     const pAt = new THREE.Vector3(), pS = new THREE.Vector3(), pQ = new THREE.Quaternion();
     function writePollen(tb, live, staticPose) {
@@ -470,11 +502,11 @@ export default {
         let sz = 0;
         if (!staticPose && live > 0 && age > 0 && age < gr.life) {
           budAt(gr.t0, 1, pAt); pAt.z += 0.06;
-          pAt.addScaledVector(gr.dir, gr.sp * 0.42 * (1 - Math.exp(-age * 7)));
+          pAt.addScaledVector(gr.dir, gr.sp * 0.42 * (1 - Math.exp(-age * 7)) * (gr.late ? GS : 1));
           pAt.x += 0.02 * Math.sin(gr.ph + age * 2.3) * age;
           pAt.y += -0.06 * age * age + 0.012 * Math.sin(gr.ph * 1.7 + age * 3.1);
-          kit.keepOut(pAt, 0.01, 0);
-          sz = gr.sz * smooth(0, 0.02, age) * (1 - smooth(gr.life * 0.45, gr.life, age)) * live;
+          kit.keepOut(pAt, GS === 1 ? 0.01 : Math.max(0.01, 0.0085 * gr.sz * GS), 0);
+          sz = gr.sz * GS * smooth(0, 0.02, age) * (1 - smooth(gr.life * 0.45, gr.life, age)) * live;
         }
         if (sz > 1e-3) any = true; else pAt.copy(bud);
         pS.setScalar(Math.max(sz, 1e-4));
@@ -554,9 +586,16 @@ export default {
     // the bud at time tb: crawl, lunge and dead stop (jo-ha-kyu, the crawl carried on under the break so it
     // never sags to a halt before it lunges), with the body's heave on top
     const jhk = (x) => { x = clamp01(x); if (x < 0.55) return 0.2 * (x / 0.55); const k = (x - 0.55) / 0.45; return 0.2 + 0.1636 * k + 0.6364 * k * k * k; };
+    // the bouquet's size (D42): its own until the bud has stopped dead in the door, then three times it on a
+    // stiff spring (starting from rest, so nothing jumps), and its own again in the first half of the settle,
+    // before the bud goes back in
+    const rise = (x) => { if (x <= 0) return 0; const w = 6.5, z = 0.7, wd = w * Math.sqrt(1 - z * z), e = Math.exp(-z * w * x); return 1 - e * (Math.cos(wd * x) + (z * w / wd) * Math.sin(wd * x)); };
+    const sizeAt = (tb, live) => (BIG ? 1 + (GROW_TO - 1) * rise(tb - LUNGE - 0.04) * smooth(0.5, 0.92, live) : 1);
     function budAt(tb, live, o) {
       const u = tb <= 0 ? 0 : jhk(tb / LUNGE);
       o.set(0.05, -0.04, lerp(-0.82, 0.42, u));
+      // (and carried further out as it swells, so the bigger head is in front of the calendar)
+      if (BIG) o.z += GROW_OUT * (sizeAt(tb, live) - 1);
       o.x += live * 0.03 * (M.heave(tb, 5, 2.3) - 0.5);
       o.y += live * 0.026 * (M.heave(tb, 6, 3.1) - 0.5);
       o.z += live * 0.024 * (M.heave(tb, 7, 2.7) - 0.5);
@@ -702,7 +741,7 @@ export default {
     // past it. Measured as the camera sees it, from the stalks' outer halves and against the stem below the bud.
     const PX = Math.tan(13 * Math.PI / 180) / 400, BAND = 5.6 * PX, EPS = 2.5 * PX;
     const vF = new THREE.Vector3(), vR = new THREE.Vector3(), vU = new THREE.Vector3(), vT = new THREE.Vector3();
-    const scr = (p, o) => { vT.copy(p).sub(VIEW); const z = Math.max(1e-3, vT.dot(vF)); o[0] = vT.dot(vR) / z; o[1] = vT.dot(vU) / z; o[2] = z; return o; };
+    const scr = (p, o) => { if (GS === 1) vT.copy(p).sub(VIEW); else vT.copy(p).sub(bud).multiplyScalar(GS).add(bud).sub(VIEW); const z = Math.max(1e-3, vT.dot(vF)); o[0] = vT.dot(vR) / z; o[1] = vT.dot(vU) / z; o[2] = z; return o; };
     const sA = [0, 0, 0], sB = [0, 0, 0], sC = [0, 0, 0], sD = [0, 0, 0];
     function segGap(a0, a1, b0, b1, out) {
       const ux = a1[0] - a0[0], uy = a1[1] - a0[1], vx = b1[0] - b0[0], vy = b1[1] - b0[1], wx = a0[0] - b0[0], wy = a0[1] - b0[1];
@@ -721,7 +760,7 @@ export default {
     // easing two stalks apart parts them where they met and barely swings the heads)
     const easeW = (at, q) => { at = Math.min(at, CP - 1.5); return smooth(0, at, q) * (1 - 0.65 * smooth(at, CP - 1, q)); };
     function push(k, c, s, nx, ny, z, amt) {
-      sideW.copy(vR).multiplyScalar(nx * z * amt).addScaledVector(vU, ny * z * amt);
+      sideW.copy(vR).multiplyScalar(nx * z * amt).addScaledVector(vU, ny * z * amt).divideScalar(GS);
       const at = c + s;
       for (let q = 1; q < CP; q++) k.pts[q].addScaledVector(sideW, easeW(at, q));
       k.eW += amt; k.eA += amt * at;
@@ -788,7 +827,9 @@ export default {
         head: TENT && !k.glow ? null : { radius: () => k.R * k.grow, ahead: () => k.R * k.grow * (TENT ? 0.35 : 0.72) } });
       k.chain.k = k;
     }
-    chainSet.add({ pts: stemPts, radius: (c) => stemR(c / (stemPts.length - 1)), give: () => 0 });
+    // (the stem as the head sees it, D42: where it is drawn, brought to the head's own size)
+    const stemH = stemPts.map(() => new THREE.Vector3());
+    chainSet.add({ pts: stemH, radius: (c) => stemR(c / (stemH.length - 1)) * stemGirth(c / (stemH.length - 1)) / GS, give: () => 0 });
     const dsE = new THREE.Vector3(), dsQ = new THREE.Vector3();
     const distSeg = (p, a, b) => { dsE.subVectors(b, a); const L = dsE.lengthSq(), u = L > 1e-12 ? clamp01(dsQ.subVectors(p, a).dot(dsE) / L) : 0; return dsQ.copy(a).addScaledVector(dsE, u).distanceTo(p); };
     function untangle(t) {
@@ -801,7 +842,7 @@ export default {
       budCollar.r = HEART;
       for (const k of stalks) if (!k.hid) budCollar.r = Math.max(budCollar.r, distSeg(k.pts[0], budHeart, bud) + rStalk(k, 0) + 0.02);
       for (const k of stalks) k.chain.on = !k.hid;
-      chainSet.solve(t, (ch, c, p) => { if (ch.k) kit.keepOut(p, rStalk(ch.k, c) + 0.03, 0); });
+      chainSet.solve(t, (ch, c, p) => { if (ch.k) keepH(p, rStalk(ch.k, c) + 0.03, 0); });
     }
     function easeApart(live) {
       const H = CP / 3 | 0;   // (from a third of the way out: past where the stalks leave the bud bunched)
@@ -809,12 +850,12 @@ export default {
         if (j >= 0 && j <= i) continue;
         const a = stalks[i], b = j < 0 ? null : stalks[j];
         if (a.hid || (b && b.hid)) continue;
-        const bp = b ? b.pts : stemPts, y0 = b ? H : 1, y1 = b ? CP - 1 : stemPts.length - 1 - (stemPts.length - 1 >> 1);
+        const bp = b ? b.pts : stemH, y0 = b ? H : 1, y1 = b ? CP - 1 : stemPts.length - 1 - (stemPts.length - 1 >> 1);
         let best = Infinity, bx = 0, byy = 0, bs = 0, bt = 0, bnx = 0, bny = 0, bzz = 1;
         for (let x = H; x < CP - 1; x++) for (let y = y0; y < y1; y++) {
           scr(a.pts[x], sA); scr(a.pts[x + 1], sB); scr(bp[y], sC); scr(bp[y + 1], sD);
           segGap(sA, sB, sC, sD, gapOut);
-          const rr = rStalk(a, x) / sA[2] + (b ? rStalk(b, y) : stemR(y / (stemPts.length - 1))) / sC[2];
+          const rr = rStalk(a, x) * GS / sA[2] + (b ? rStalk(b, y) * GS : stemR(y / (stemPts.length - 1)) * stemGirth(y / (stemPts.length - 1))) / sC[2];
           const gg = gapOut[0] - rr;
           if (gg < best) { best = gg; bx = x; byy = y; bs = gapOut[1]; bt = gapOut[2]; bnx = gapOut[3]; bny = gapOut[4]; bzz = sA[2]; }
         }
@@ -850,14 +891,16 @@ export default {
         for (let c = 0; c < 4; c++) {
           const f = c / 3;
           b.pts[c].copy(fP).addScaledVector(od, rr * 0.3).addScaledVector(d, L * f).addScaledVector(fT, 0.25 * L * f * f);
-          if (c > 0 && !staticPose && b.grow > 0.01) kit.keepOut(b.pts[c], 0.012, 0);
+          if (c > 0 && !staticPose && b.grow > 0.01) keepH(b.pts[c], 0.012, 0);
         }
         b.rod.set(b.pts, { girth: b.girth });
       }
     }
     const TQ = new THREE.Quaternion(), TS = new THREE.Vector3();
+    // (D42: the stem's girth near the bud, and how far it is kept from the boards: its own radius at least)
+    const stemKeep = (c) => Math.max(0.06, stemR(c / (stemPts.length - 1)) * stemGirth(c / (stemPts.length - 1)));
     function poseStem() {
-      stemRod.set(stemPts);
+      stemRod.set(stemPts, GS === 1 ? undefined : { girth: stemGirth });
       for (let j = 0; j < THORNS; j++) {
         const th = thorns[j], fr = stemRod.frameAt(th.u);
         od.set(Math.cos(th.a), Math.sin(th.a), 0.2);
@@ -895,13 +938,14 @@ export default {
     const PROBE = {};
     root.userData.probe = () => probe;
     // the stalks as chains, for tools/chains.mjs: each rod as drawn (its chords' ends and radii) and its eye
-    // (the heart, where they leave the bud together, is the solver's collar)
+    // (the heart, where they leave the bud together, is the solver's collar) (D42: all where they are drawn)
+    const collarD = () => [...DP(budHeart, 0).slice(0, 3), bud.x, bud.y, bud.z, budCollar.r * GS];
     root.userData.chains = () => [
       ...stalks.filter((k) => !k.hid).map((k) => ({
-        name: `stalk ${stalks.indexOf(k) + 1}`, collar: [budHeart.x, budHeart.y, budHeart.z, bud.x, bud.y, bud.z, budCollar.r],
-        pts: k.rod.points.map((p, c) => [p.x, p.y, p.z, k.rod.frameAt(c / SB).r]),
-        ...(k.R > 0 ? { head: [k.pos.x, k.pos.y, k.pos.z, k.R * k.grow] } : {}) })),
-      { name: 'stem', collar: [budHeart.x, budHeart.y, budHeart.z, bud.x, bud.y, bud.z, budCollar.r], pts: stemRod.points.map((p, c) => [p.x, p.y, p.z, stemR(c / (stemRod.points.length - 1))]) },
+        name: `stalk ${stalks.indexOf(k) + 1}`, collar: collarD(),
+        pts: k.rod.points.map((p, c) => DP(p, k.rod.frameAt(c / SB).r)),
+        ...(k.R > 0 ? { head: DP(k.pos, k.R * k.grow) } : {}) })),
+      { name: 'stem', collar: collarD(), pts: stemRod.points.map((p, c, a) => [p.x, p.y, p.z, stemR(c / (a.length - 1)) * stemGirth(c / (a.length - 1))]) },
     ];
     const eyeParts = (i) => (TENT ? [] : i === 0 ? budEye.parts(root, 'eye 1') : crowd.at(i - 1).parts(root, `eye ${i + 1}`));
     // the parts, for the motion lab and tools/motion/: the stem, each petal as its base and tip, each stalk from
@@ -911,14 +955,14 @@ export default {
     const SHEAF = WRAP && chosen('D19');
     // (and two stalks pressed together move each other: a shared action while their skins are within the
     // solver's margin is the push, not two choices, and is not scored for variety, V2)
-    root.userData.contact = SHEAF ? { groups: ['stalks'], band: MARGIN } : null;
+    root.userData.contact = SHEAF ? { groups: ['stalks'], band: MARGIN * (BIG ? GROW_TO : 1) } : null;
     root.userData.parts = [
-      { name: 'stem', objects: [stemSkin], probe: () => stemPts.map((p, c) => [p.x, p.y, p.z, stemR(c / (stemPts.length - 1))]) },
+      { name: 'stem', objects: [stemSkin], probe: () => stemPts.map((p, c) => [p.x, p.y, p.z, stemR(c / (stemPts.length - 1)) * stemGirth(c / (stemPts.length - 1))]) },
       ...petals.map((p, i) => ({ name: i < OUTER ? `petal ${i + 1}` : `inner petal ${i - OUTER + 1}`, group: 'petals', objects: [petalSkin],
-        probe: () => [[p.base.x, p.base.y, p.base.z, 0.06], [p.tip.x, p.tip.y, p.tip.z, 0.03]] })),
+        probe: () => [DP(p.base, 0.06), DP(p.tip, 0.03)] })),
       ...stalks.map((k, i) => ({ name: `stalk ${i + 1}${k.catches ? ' (hinge)' : ''}`, group: SHEAF ? 'stalks' : `stalk ${i + 1}`, objects: [stalkSkin],
         ...(SHEAF ? { frame: () => [qY.x, qY.y, qY.z, qY.w] } : {}),
-        probe: () => k.pts.map((p, c) => [p.x, p.y, p.z, k.hid ? 0 : rStalk(k, c)]) })),
+        probe: () => k.pts.map((p, c) => DP(p, k.hid ? 0 : rStalk(k, c))) })),
       ...stalks.flatMap((k, i) => eyeParts(i).map((pt) => ({ ...pt, group: SHEAF ? 'stalks' : `stalk ${i + 1}`,
         probe: () => { const x = pt.probe(); if (k.grow < 0.05 || k.hid) for (const y of x) y[3] = 0; return x; } }))),
     ];
@@ -975,6 +1019,9 @@ export default {
 
         // The bud, late: it crawls forward from the back of the box, then comes the rest at once and stops dead.
         const tb = ct - LAG, out = budAt(tb, live, bud);
+        // (D42: the head at its size, about the bud)
+        GS = sizeAt(tb, live);
+        head.position.copy(bud).multiplyScalar(1 - GS); head.scale.setScalar(GS);
         budAt(tb - 1 / 60, live, budIn);
         const yaw = live * script.get('yaw', tb);
         qY.setFromAxisAngle(Yax, yaw);
@@ -994,9 +1041,10 @@ export default {
         budAt(s3, live, v);
         stemPts[3].set(v.x * 0.6, v.y - 0.03, v.z - 0.14);
         stemPts[4].copy(bud).z += 0.02;
-        for (const p of stemPts) kit.keepOut(p, 0.06, staticPose ? 0 : 0.5 * live);
-        if (!staticPose && kit.interior) for (const p of stemPts) kit.interior.touch(p, 0.5 * live, 0.06);
+        for (let c = 0; c < stemPts.length; c++) kit.keepOut(stemPts[c], stemKeep(c), staticPose ? 0 : 0.5 * live);
+        if (!staticPose && kit.interior) for (let c = 0; c < stemPts.length; c++) kit.interior.touch(stemPts[c], 0.5 * live, stemKeep(c));
         poseStem();
+        for (let c = 0; c < stemPts.length; c++) stemH[c].copy(stemPts[c]).sub(bud).divideScalar(GS).add(bud);
 
         // Petals: each on its own beat, hard: the tip peels back and the petal swings open from its base on a
         // stiff spring, overshooting and settling. The outer ring opens from the rosette, the inner from closed.
@@ -1033,7 +1081,7 @@ export default {
           k.yd.copy(k.tang).addScaledVector(vF, -k.tang.dot(vF)); if (k.yd.lengthSq() > 1e-6) k.yd.normalize(); else k.yd.copy(k.tang);
           for (let c = 0; c < CP; c++) stalkPoint(k, i, c, ct, live, k.pts[c]);
           k.held = k.catches && live > 0 && k.g > 0.4199 && k.g < 0.4201;
-          for (let c = 1; c < CP; c++) kit.keepOut(k.pts[c], rStalk(k, c) + 0.012 + (c === CP - 1 ? k.R * 1.25 : 0), staticPose ? 0 : (k.held ? 1 : 0.4) * live);
+          for (let c = 1; c < CP; c++) keepH(k.pts[c], rStalk(k, c) + 0.012 + (c === CP - 1 ? k.R * 1.25 : 0), staticPose ? 0 : (k.held ? 1 : 0.4) * live);
           // the eye swells into being as the stalk starts to unroll, overshooting a little
           const x = clamp01((ct - k.delay + 0.2) / 0.45);
           k.grow = i === 0 ? lerp(0.8, 1, live) : live * (1 - Math.pow(1 - x, 3) + 0.15 * Math.sin(Math.PI * x));
@@ -1051,14 +1099,14 @@ export default {
           for (let i = 0; i < STALKS; i++) {
             const k = stalks[i]; if (k.hid) continue;
             for (let pass = 0; pass < 2; pass++) {
-              for (let c = 1; c < CP; c++) kit.keepOut(k.pts[c], rStalk(k, c) + 0.03, 0);
+              for (let c = 1; c < CP; c++) keepH(k.pts[c], rStalk(k, c) + 0.03, 0);
               for (let c = 1; c < CP - 1; c++) {
                 tw.copy(k.pts[c]).add(k.pts[c + 1]).multiplyScalar(0.5); mid.copy(tw);
-                kit.keepOut(tw, rStalk(k, c + 0.5) + 0.03, 0);
+                keepH(tw, rStalk(k, c + 0.5) + 0.03, 0);
                 tw.sub(mid); if (tw.lengthSq() > 0) { k.pts[c].add(tw); k.pts[c + 1].add(tw); }
               }
             }
-            for (let c = 1; c < CP; c++) kit.keepOut(k.pts[c], rStalk(k, c) + 0.03, 0);
+            for (let c = 1; c < CP; c++) keepH(k.pts[c], rStalk(k, c) + 0.03, 0);
           }
         }
         if (WRAP) chainSet.heads();
@@ -1072,8 +1120,8 @@ export default {
           k.dir.copy(k.pts[CP - 1]).sub(k.pts[CP - 4]).addScaledVector(fr.t, 0.03).normalize();
           // (the eye where the chains put it, keeping out of its neighbours: R * 0.72 on along the last quarter)
           if (k.hid || !WRAP || !k.chain.hp) k.pos.copy(fr.p).addScaledVector(k.dir, R * (TENT ? 0.35 : 0.72)); else k.pos.copy(k.chain.hp);
-          kit.keepOut(k.pos, R * 1.25, staticPose ? 0 : 0.6 * live);
-          if (!staticPose && kit.interior && R > 1e-3) kit.interior.touch(k.pos, 0.6 * live, R);
+          keepH(k.pos, R * 1.25, staticPose ? 0 : 0.6 * live);
+          if (!staticPose && kit.interior && R > 1e-3) kit.interior.touch(drawn(k.pos, kd), 0.6 * live, R * GS);
           const shown = !k.hid && R > 1e-4;
           if (TENT) { k.face.copy(k.pos); continue; }
           // the script's target, reaching this eye a little after its neighbour on one side (a ripple across the
