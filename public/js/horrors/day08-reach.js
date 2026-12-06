@@ -197,6 +197,22 @@ export default {
     const FLOOR = -cavity.h / 2;
     const offFloor = D75 ? (t, pts) => { for (let n = 1; n < Q; n++) if (pts[n].z > -D) pts[n].y = Math.max(pts[n].y, FLOOR + t.R[n]); } : () => {};
     for (const t of T) offFloor(t, t.rest);
+    /* D75: a point whose pose puts it inside the panel beside the opening. kit.keepOut sends it to the wall
+     * of the box or out onto the face according to which side of the face's plane it is on, so a point that
+     * crosses that plane inside the panel jumps from one to the other, and at the swollen radius the jump
+     * shows. Here it is rolled round the lip instead: down the wall, round the edge at its own radius, out
+     * along the face, by how far through the corner it is. keepOut then finds it clear and leaves it. */
+    const H2 = cavity.h / 2;
+    const roll = D75 ? (v, r) => {
+      if (v.z >= 0) return v;
+      const ex = Math.abs(v.x) - W2, ey = Math.abs(v.y) - H2, e = Math.max(ex, ey);
+      if (e <= 0) return v;
+      const s = v.z + e + r * Math.atan2(e, -v.z), turn = r * Math.PI / 2;
+      const ne = s <= 0 ? -r : s < turn ? -r * Math.cos(s / r) : s - turn, nz = s <= 0 ? s : s < turn ? r * Math.sin(s / r) : r;
+      if (ex >= ey) v.x = Math.sign(v.x) * (W2 + ne); else v.y = Math.sign(v.y) * (H2 + ne);
+      v.z = nz;
+      return v;
+    } : (v) => v;
     for (const t of T) {
       t.shape = D75 ? { girth: (u) => { const k = Math.min(N - 1, Math.floor(u * N)); return gz((t.pts[k].z + t.pts[k + 1].z) / 2); }, across: t.flat || null } : undefined;
     }
@@ -242,7 +258,7 @@ export default {
         t.pts[n].add(tw);
       }
       offFloor(t, t.pts);
-      for (let n = Q; n <= N; n++) kit.keepOut(t.pts[n], off(t, n), press * (n > N - TIP ? 1 : 0.4));
+      for (let n = Q; n <= N; n++) { const r = off(t, n); kit.keepOut(roll(t.pts[n], r), r, press * (n > N - TIP ? 1 : 0.4)); }
       return y;
     }
 
@@ -277,7 +293,7 @@ export default {
         T.forEach((t, i) => {
           const y = livePose(t, i, c, amp, press);
           if (set > 0) for (let n = 0; n <= N; n++) t.pts[n].lerp(t.rest[n], set);
-          if (set > 0) for (let n = Q; n <= N; n++) kit.keepOut(t.pts[n], off(t, n));
+          if (set > 0) for (let n = Q; n <= N; n++) { const r = off(t, n); kit.keepOut(roll(t.pts[n], r), r); }
           // a yank is heard as it lands
           if (s.settle < 1 && prevC >= 0 && Math.abs(y) > 0.2 && Math.abs(prevY[i]) < 0.05) say('tick', t.pts[N], 0.25 + 0.1 * i, 0.15);
           prevY[i] = y;
