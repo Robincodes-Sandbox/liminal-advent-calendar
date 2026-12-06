@@ -129,7 +129,7 @@ export default {
     // the tip goes first and the rest follows it, as if it were pulled (motion.lead)
     const spread = [0.32, 0.28, 0.36];
 
-    const rig = makeRig(kit, { radial: 10 });
+    const rig = makeRig(kit, { radial: D75 ? 14 : 10 });   // (D75: at ten sides the thick roots, seen end-on, had corners)
     for (const t of T) {
       t.rad = (u) => lerp(t.r0, t.r1, Math.pow(u, 0.85));
       if (D75) {
@@ -175,6 +175,15 @@ export default {
      * is its own size), and up to 1.6 times as thick in front of the face. The same factor goes to
      * everything that knows its thickness: what keeps it off the lip and the face, the suckers, the probes. */
     const gz = D75 ? (z) => 1 + 0.6 * kit.smooth(-0.45, 0.35, z) : () => 1;
+    // What a point is kept out by. Swollen, the tube between two of its points stood 7 mm into the lip for
+    // three frames of the strike, so in front it is kept a little further off (D75 only).
+    const off = D75 ? (t, n) => t.R[n] * gz(t.pts[n].z) + 0.016 * kit.smooth(-0.45, 0.1, t.pts[n].z) : (t, n) => t.R[n];
+    // The root's own points come through the back and are not kept out. The old taper left them within the
+    // floor's tolerance; D75's stalk keeps its thickness further along and went 12 mm into the floor, so
+    // under D75 the root's points inside the box are held off the floor like the rest.
+    const FLOOR = -cavity.h / 2;
+    const offFloor = D75 ? (t, pts) => { for (let n = 1; n < Q; n++) if (pts[n].z > -D) pts[n].y = Math.max(pts[n].y, FLOOR + t.R[n]); } : () => {};
+    for (const t of T) offFloor(t, t.rest);
     for (const t of T) {
       t.shape = D75 ? { girth: (u) => { const k = Math.min(N - 1, Math.floor(u * N)); return gz((t.pts[k].z + t.pts[k + 1].z) / 2); }, across: t.flat || null } : undefined;
     }
@@ -219,7 +228,8 @@ export default {
         tw.addScaledVector(t.under, -0.05 * y * Math.max(0, (u - 0.6) / 0.4) * amp);
         t.pts[n].add(tw);
       }
-      for (let n = Q; n <= N; n++) kit.keepOut(t.pts[n], t.R[n] * gz(t.pts[n].z), press * (n > N - TIP ? 1 : 0.4));
+      offFloor(t, t.pts);
+      for (let n = Q; n <= N; n++) kit.keepOut(t.pts[n], off(t, n), press * (n > N - TIP ? 1 : 0.4));
       return y;
     }
 
@@ -240,7 +250,7 @@ export default {
             for (const t of T) {
               aim.copy(woke.p).sub(t.pts[N]); const l = aim.length() || 1;
               for (let n = 2; n <= N; n++) { const w = ((n - 2) / (N - 2)) ** 2 * 0.13 * woke.wake; t.pts[n].addScaledVector(aim, w / l); t.pts[n].y += 0.04 * w / 0.13; }
-              for (let n = Q; n <= N; n++) kit.keepOut(t.pts[n], t.R[n] * gz(t.pts[n].z));
+              for (let n = Q; n <= N; n++) kit.keepOut(t.pts[n], off(t, n));
             }
           }
           draw();
@@ -254,7 +264,7 @@ export default {
         T.forEach((t, i) => {
           const y = livePose(t, i, c, amp, press);
           if (set > 0) for (let n = 0; n <= N; n++) t.pts[n].lerp(t.rest[n], set);
-          if (set > 0) for (let n = Q; n <= N; n++) kit.keepOut(t.pts[n], t.R[n] * gz(t.pts[n].z));
+          if (set > 0) for (let n = Q; n <= N; n++) kit.keepOut(t.pts[n], off(t, n));
           // a yank is heard as it lands
           if (s.settle < 1 && prevC >= 0 && Math.abs(y) > 0.2 && Math.abs(prevY[i]) < 0.05) say('tick', t.pts[N], 0.25 + 0.1 * i, 0.15);
           prevY[i] = y;
