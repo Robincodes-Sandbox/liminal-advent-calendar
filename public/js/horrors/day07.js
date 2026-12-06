@@ -307,7 +307,7 @@ export default {
     // Decision D66: a hole in the back wall where the forearm starts (the room's damage, as day 4's hole is
     // made), standing open from the first frame: nothing bursts. The two bones run back into its dark; the
     // rest of the arm is where it was.
-    const HOLE = chosen('D66') ? { x: A0.x, y: A0.y, R: 0.1, crack: 0.05 } : null;
+    const HOLE = chosen('D66') ? { x: A0.x, y: A0.y, R: 0.1, crack: 0.09 } : null;
     if (HOLE) root.userData.through = () => [{ x: HOLE.x, y: HOLE.y, r: HOLE.R * 0.8 }];
     const O = V(0, 0, 0), wr = V(0, 0, 0), handX = V(0, 0, 0), tq = V(0, 0, 0), mid = [V(0, 0, 0), V(0, 0, 0)];
     function armMid(out0, out1) {
