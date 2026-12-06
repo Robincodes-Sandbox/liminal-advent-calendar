@@ -90,7 +90,7 @@ export default {
     const wave = (t, per, ph) => Math.sin(TAU * (t / per + ph));
     const root = new THREE.Group();
     const floorY = -cavity.h / 2;
-    const D61 = chosen('D61'), D62 = chosen('D62'), D10 = chosen('D10'), D63 = chosen('D63'), D64 = chosen('D64'), D65 = chosen('D65');
+    const D61 = chosen('D61'), D62 = chosen('D62'), D10 = chosen('D10'), D63 = chosen('D63'), D64 = chosen('D64'), D65 = chosen('D65'), D83 = chosen('D83');
     const stage = makeStage(kit);
     const MAT = makeMaterials(kit);
     // burnished bronze, engraved (the print darkens a groove round each band's rim and a ring of degree
@@ -361,7 +361,7 @@ export default {
     const tick = (at, k = 0.3) => ({ at, cue: ['tick', { strength: k, bulk: 0.15, minor: true }] });
     const script = makeBeats({
       init: { rock: 0, lift: 0, fly: 0, shove: 0, face: 0, grow: 0, shrink: 0, turn: 0, a1: 0, yaw: 0, pitch: 0, w0: 0, wr: 0, wz: 0,
-        foldA: 0, foldB: 0, lock: 0, eye: 0, dil: 0, jolt: 0, near: 0, b0: 0, b1: 0, tip: 0, rest: 1 },
+        foldA: 0, foldB: 0, lock: 0, eye: 0, dil: 0, jolt: 0, near: 0, b0: 0, b1: 0, tip: 0, rest: 1, shiver: 0 },
       beats: [
         // in the cup: it starts to rock, the core looks round, the second band unlocks, the rotor spins up
         { at: 0, dur: 0.25, how: 'lunge', set: { rock: 1 } },
@@ -400,8 +400,24 @@ export default {
         { at: WHIRL, dur: 0.25, how: 'strike', set: { w0: 1 }, cue: ['creak', { strength: 0.7, bulk: 0.9 }], cueAt: 0.1 },
         { at: WHIRL + 0.05, dur: 0.5, how: 'smooth', set: { a1: 0.3 } },
         // everything locks flat in one cut, facing the viewer; the eye opens; dead still
-        { at: STOP, dur: 0.01, how: 'cut', set: { w0: 0, wr: 0, wz: 0 } },
-        { at: STOP, dur: CUT, how: 'lunge', set: { lock: 1, eye: 1, foldA: 0, foldB: 0, tip: 0 }, cue: ['snap', { strength: 0.9, bulk: 0.9 }] },
+        // D83 (Robin, 2026-12-06, note 214832: "the bit where it goes flat and the eye looks at you ... there's too
+        // much of a jump there ... it should be a smooth transition. Add a little bit of jitter in it but that's
+        // too sudden"): the whirl runs down over 0.42 s and still lands flat (K0 and the rest take the tables' ends),
+        // the frame comes round to face the viewer in three catches, and the eye opens as it seats
+        ...(D83 ? [
+          { at: STOP - 0.42, dur: 0.42, how: 'smooth', set: { w0: 0, wr: 0, wz: 0 } },
+          { at: STOP - 0.34, dur: 0.36, how: 'smooth', set: { foldA: 0, foldB: 0, tip: 0 } },
+          { at: STOP - 0.34, dur: 0.13, how: 'smooth', set: { lock: 0.45 }, cue: ['tick', { strength: 0.4, bulk: 0.4, minor: true }], cueAt: 0.11 },
+          { at: STOP - 0.18, dur: 0.1, how: 'smooth', set: { lock: 0.8 }, cue: ['tick', { strength: 0.5, bulk: 0.5, minor: true }], cueAt: 0.08 },
+          { at: STOP - 0.06, dur: 0.1, how: 'smooth', set: { lock: 1 }, cue: ['snap', { strength: 0.9, bulk: 0.9 }], cueAt: 0.08 },
+          { at: STOP - 0.1, dur: 0.15, how: 'smooth', set: { eye: 1 } },
+          // the little jitter: the frame chatters a degree or two as the bands catch, and is still when it seats
+          { at: STOP - 0.3, dur: 0.12, how: 'smooth', set: { shiver: 1 } },
+          { at: STOP - 0.12, dur: 0.15, how: 'smooth', set: { shiver: 0 } },
+        ] : [
+          { at: STOP, dur: 0.01, how: 'cut', set: { w0: 0, wr: 0, wz: 0 } },
+          { at: STOP, dur: CUT, how: 'lunge', set: { lock: 1, eye: 1, foldA: 0, foldB: 0, tip: 0 }, cue: ['snap', { strength: 0.9, bulk: 0.9 }] },
+        ]),
         { at: HOLD, hold: HOLD_T },
         // each band cracks larger in turn, from the eye outwards; the frame begins to turn again and it looms
         // while the eye stays on the viewer
@@ -542,6 +558,8 @@ export default {
         const free = hang * (1 - L);
         qB.multiply(qa.setFromAxisAngle(X, 0.1 * free * wave(ct, 2.9, 0))).multiply(qa.setFromAxisAngle(Z, 0.08 * free * wave(ct, 3.7, 0.3)));
         qB.multiply(qa.setFromAxisAngle(X, TIP * g('tip')));
+        const shiver = g('shiver') * live;
+        if (shiver > 0) qB.multiply(qa.setFromAxisAngle(Z, 0.03 * shiver * Math.sin(TAU * 11 * ct))).multiply(qa.setFromAxisAngle(X, 0.02 * shiver * Math.sin(TAU * 13 * ct + 1)));
         qB.premultiply(qRock);
 
         // ---- where the core looks: out of the door, then at the viewer, turned aside by the script's
