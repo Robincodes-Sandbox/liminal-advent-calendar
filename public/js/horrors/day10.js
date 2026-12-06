@@ -30,6 +30,7 @@ import { makeRig } from '../entities/rig.js';
 import { makeBeats } from '../entities/beats.js';
 import { makeMaterials, refract } from '../entities/materials.js';
 import { makeSurface, gerstner } from '../entities/surface.js';
+import { chosen } from '../entities/decisions.js';
 import { float, color, attribute } from 'three/tsl';
 
 /* Fritsch-Carlson monotone cubic through (xs, ys): never overshoots, so a fish never swims backwards between
@@ -60,7 +61,7 @@ export default {
 
   build(kit) {
     const { THREE, PALETTE, smooth, clamp01, lerp, cavity, motion: M } = kit;
-    const TAIL = false;   // the tail out of the top of the calendar comes with Decision D1
+    const TAIL = chosen('D1');
     const W2 = cavity.w / 2, D = cavity.d;
     const root = new THREE.Group();
     const r = kit.rng(1010);

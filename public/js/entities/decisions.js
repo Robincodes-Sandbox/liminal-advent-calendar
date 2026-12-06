@@ -18,6 +18,9 @@
 
 export const DECISIONS = {
   // the static key set: { key: { day, value, chosen: what 'chosen' does, alt: what 'alt' does } }
+  D1: { day: 10, value: 'chosen',
+    chosen: 'a tail rises out of the top of the calendar, lifts towards the viewer and slaps the face in spray',
+    alt: 'no tail: the slam and the spray come from the foot of the falls' },
   D3: { day: 9, value: 'chosen',
     chosen: 'the bell\'s light faked: the dim hook, emissive bell and rings, a purple wash and a soft shadow on the face; no light',
     alt: 'one shared shadowless lamp made at startup (main.js) borrowed through root.userData.glow, moved and coloured purple' },
