@@ -449,7 +449,7 @@ export function buildElders() {
     return p;
   }
 
-  const tierQ = { high: 2, medium: 1, low: 0 };
+  const tierQ = { ultra: 2, high: 2, medium: 1, low: 0 };
   api.setTier = (name) => { const m = mats[tierQ[name] ?? 2]; if (mesh.material !== m) mesh.material = m; };
 
   const steady = (t, show) => {

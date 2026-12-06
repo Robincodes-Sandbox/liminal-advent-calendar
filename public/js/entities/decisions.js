@@ -105,6 +105,9 @@ export const DECISIONS = {
   D55: { day: 11, value: 'chosen',
     chosen: 'Robin, 2026-12-06 (note 181946): "it\'s a bit jerky as it leaves the room ... It kind of shakes a little bit". It grew as it came through the opening, was too big for it for two frames, and was shoved aside off the boards and let go again: 19 px back across the screen in a sixtieth of a second. It comes through at its resting size and grows once it is out. Once out, its roll changed direction three times in 0.6 s; it rolls back once, over half a second',
     alt: 'the shell grows from the moment it leaves its resting place and rolls back, on and back again once out, as landed under D53' },
+  D56: { day: 'all', value: 'chosen',
+    chosen: 'Robin, 2026-12-06 (note 181946): "have quality options as well, high, medium, low, and automatically detect. and you can have ultra as well". A Quality button beside Open all and Reset steps through auto, low, medium, high and ultra, and the choice is kept in the browser. Auto follows the frame time between low, medium and high as before; ultra is by choice only: full retina resolution, more light samples and more steps in the air and the relief',
+    alt: 'no control on the page: quality follows the frame time, or ?tier= fixes it' },
 };
 
 const override = (() => {

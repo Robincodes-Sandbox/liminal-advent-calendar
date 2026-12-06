@@ -19,7 +19,7 @@ import {
 } from 'three/tsl';
 
 /** Steps per tier. Low keeps the normal from the height field but neither marches. */
-const STEPS = { high: [14, 10], medium: [8, 6], low: [0, 0] };
+const STEPS = { ultra: [20, 14], high: [14, 10], medium: [8, 6], low: [0, 0] };
 const pomSteps = uniform(14), shadowSteps = uniform(10);
 let tierNow = 'high';
 /** The step counts, for measuring and debugging from the console. */

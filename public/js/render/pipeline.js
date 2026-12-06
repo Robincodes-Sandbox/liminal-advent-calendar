@@ -17,6 +17,9 @@ import { beamAir, SEA_Y } from '../world/lighthouse.js';
 import { applyHDR, outputWhite } from './hdr.js';
 
 export const TIERS = {
+  // ultra is never chosen by the page for itself (render/adapt.js stops at high): full retina resolution, a third
+  // more light samples and steps in the air. It is for a machine with room to spare, by choice (D56)
+  ultra: { slices: 4, steps: 16, pixelRatio: 2, bloom: true, shaftSteps: 28 },
   high: { slices: 3, steps: 12, pixelRatio: 1.5, bloom: true, shaftSteps: 20 },
   medium: { slices: 2, steps: 8, pixelRatio: 1.25, bloom: true, shaftSteps: 14 },
   low: { slices: 1, steps: 8, pixelRatio: 1, bloom: false, shaftSteps: 9 },

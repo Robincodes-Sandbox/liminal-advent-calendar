@@ -189,7 +189,14 @@ updateCount();
 
 const tierParam = params.get('tier');
 const coarse = matchMedia('(pointer: coarse)').matches;
-const pipe = makePipeline(renderer, scene, camera, tierParam || (coarse ? 'medium' : 'high'));
+// D56 (Robin, 2026-12-06, note 181946: "have quality options as well, high, medium, low, and automatically detect.
+// and you can have ultra as well"): the choice is kept in this browser. Auto starts at high (medium on a touch
+// screen) and follows the frame time; any other choice holds that tier. ?tier= still fixes it for one visit.
+const QUALITY = ['auto', 'low', 'medium', 'high', 'ultra'], QUALITY_KEY = 'liminal-advent:quality';
+const autoTier = () => (coarse ? 'medium' : 'high');
+const kept = chosen('D56') ? localStorage.getItem(QUALITY_KEY) : null;
+let quality = tierParam || (QUALITY.includes(kept) ? kept : 'auto');
+const pipe = makePipeline(renderer, scene, camera, quality === 'auto' ? autoTier() : quality);
 precompile = makePrecompiler(renderer, { scenePass: pipe.scenePass, scene, camera });
 window.__progress?.(0.8);
 
@@ -303,7 +310,7 @@ function shadowCadence() {
   // D51: not while a door is presenting or awake. A thing drawing back from the light fell behind its own
   // shadow of the frame before, so it went dark on every other frame (day 11's shell at its shy duck and
   // its yank home; Robin, 2026-12-06: "the colours and texture on it flash and flicker a lot").
-  const split = (coarse || pipe.tier !== 'high') && !(SHADOWS_FOLLOW && director.isActive());
+  const split = (coarse || (pipe.tier !== 'high' && pipe.tier !== 'ultra')) && !(SHADOWS_FOLLOW && director.isActive());
   const every = idleNow ? KEY_SHADOW_EVERY : split ? 2 : 1;
   key.shadow.autoUpdate = false;
   if (idleNow ? idleDrawn++ % every === 0 : shadowFrame % every === 0) key.shadow.needsUpdate = true;
@@ -414,14 +421,29 @@ function stats(series) {
 }
 
 // Quality follows the frame time unless ?tier fixes it (render/adapt.js).
-const adapt = tierParam ? () => {} : makeAdapter(() => pipe.tier, (t) => pipe.setTier(t));
+const showQuality = () => {
+  const b = document.querySelector('#quality');
+  if (b) b.textContent = `Quality: ${quality === 'auto' ? `auto (${pipe.tier})` : quality}`;
+};
+const adapter = makeAdapter(() => pipe.tier, (t) => { pipe.setTier(t); showQuality(); });
+const adapt = (ms) => { if (quality === 'auto') adapter(ms); };
+adapt.pause = adapter.pause;
+function setQuality(q) {
+  if (!QUALITY.includes(q)) return quality;
+  quality = q;
+  pipe.setTier(q === 'auto' ? autoTier() : q);
+  if (q === 'auto') { localStorage.removeItem(QUALITY_KEY); adapter.pause(); } else localStorage.setItem(QUALITY_KEY, q);
+  showQuality();
+  return quality;
+}
 
 // The debug API: open doors, read state, read frame times.
 window.__advent = {
   open: (day) => director.open(day),
   state: () => director.state(),
   tier: (n) => (n ? pipe.setTier(n) : pipe.tier),
-  tierLog: () => adapt.probe?.() ?? null,
+  tierLog: () => (quality === 'auto' ? adapter.probe() : null),
+  quality: (q) => (q ? setQuality(q) : quality),
   frames: () => stats(frames),
   idle: () => ({ idle: idleNow, fps: IDLE_FPS, since: +idleSince.toFixed(2), skipped: idleSkipped }),
   backend: () => (renderer.backend.isWebGPUBackend ? 'webgpu' : 'webgl2'),
@@ -448,6 +470,12 @@ if (params.has('day')) {
     for (const k of ['reset', 'day']) u.searchParams.delete(k);
     location.replace(u);
   });
+  const qb = document.querySelector('#quality');
+  if (chosen('D56') && !tierParam) {
+    qb.hidden = false;
+    showQuality();
+    qb.addEventListener('click', () => setQuality(QUALITY[(QUALITY.indexOf(quality) + 1) % QUALITY.length]));
+  }
   bar.hidden = false;
 }
 document.body.classList.add('ready');
