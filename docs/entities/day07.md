@@ -21,12 +21,24 @@ All from 2026-12-05-223307, +301s to +361s, frames 223810 to 223902 (door 7 open
   looking for something and then it flips and it looks on the other side"*.
 - *"really, really ominous, creepy hand"*.
 
+From 2026-12-06-162956 (frames 163126 and 163127, door 7 open):
+
+- *"Seven's looking really good."*
+- *"We'll have the skeleton hand coming out of the hole on the wall as well, same sort of hole that the
+  little present comes out of."* *"It doesn't need to burst through it, it just needs to have a hole where
+  the arms stop and show."*
+
 ## What must exist
 
 ### Anatomy (a skeletal limb, the pattern for 14, 20 and 22)
 
 - **Forearm.** Radius and ulna, two long bones running back into the dark, rigid, one solver for the wrist's
   position and orientation.
+- **The hole** (decision D66). Where the two bones stop there is a hole broken in the room's back wall,
+  made as day 4's is (the room's `damage` in `calendar/interiors.js`: plaster edge, lath, the dark behind),
+  0.1 door widths in radius with short cracks. It stands open from the first frame and nothing bursts. The
+  bones run back through it; the rest of the arm and all of its motion are as they were. `?decide=D66:alt`:
+  no hole, the forearm starting in the air a hand's width in front of the wall.
 - **Carpus.** Eight small rounded bones in two rows at the wrist, fixed to each other.
 - **Metacarpals.** Five, fanning from the carpus, the thumb's set lower and turned.
 - **Phalanges.** Three per finger (two in the thumb), each shorter than the one before, with knobbed

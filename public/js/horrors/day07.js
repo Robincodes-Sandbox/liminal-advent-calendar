@@ -304,6 +304,11 @@ export default {
     // where the arm comes out of the dark: just behind the static wrist, so the resting hand shows no forearm
     // lying across its own folded fingers
     const A0 = V(Math.max(-w2 + 0.1, Math.min(w2 - 0.1, seat.x * 0.6 - 0.2)), Math.max(-h2 + 0.08, Math.min(h2 - 0.08, seat.y + 0.31)), -D + 0.1);
+    // Decision D66: a hole in the back wall where the forearm starts (the room's damage, as day 4's hole is
+    // made), standing open from the first frame: nothing bursts. The two bones run back into its dark; the
+    // rest of the arm is where it was.
+    const HOLE = chosen('D66') ? { x: A0.x, y: A0.y, R: 0.1, crack: 0.05 } : null;
+    if (HOLE) root.userData.through = () => [{ x: HOLE.x, y: HOLE.y, r: HOLE.R * 0.8 }];
     const O = V(0, 0, 0), wr = V(0, 0, 0), handX = V(0, 0, 0), tq = V(0, 0, 0), mid = [V(0, 0, 0), V(0, 0, 0)];
     function armMid(out0, out1) {
       // the forearm from the back of the box, through the opening when the hand is out, to the wrist
@@ -456,6 +461,7 @@ export default {
     return {
       root,
       update(s) {
+        if (HOLE) kit.interior?.damage?.set(0, HOLE.x, HOLE.y, HOLE.R, HOLE.crack);
         const staticPose = s.phase === 'static';
         const t = staticPose ? 0 : s.t;
         const tc = staticPose ? 0 : clock(t);
@@ -518,11 +524,12 @@ export default {
         for (let a = 0; a < 2; a++) {
           const sg = a === 0 ? -1 : 1, pts = armPts[a];
           pts[0].copy(A0); pts[0].x += sg * 0.02;
+          if (HOLE) pts[0].z = -D - 0.06;
           pts[1].copy(mid[0]).addScaledVector(handX, sg * 0.014);
           pts[3].copy(mid[1]).addScaledVector(handX, sg * 0.02);
           pts[4].copy(wr).addScaledVector(handX, sg * 0.024 * P.s);
           pts[2].lerpVectors(pts[1], pts[3], 0.5);
-          for (let k = 0; k < 5; k++) kit.keepOut(pts[k], 0.026 * P.s, k > 2 ? press : 0);
+          for (let k = HOLE ? 1 : 0; k < 5; k++) kit.keepOut(pts[k], 0.026 * P.s, k > 2 ? press : 0);
           arms[a].set(pts, { girth });
         }
         for (let k = 0; k < 5; k++) spine[k].lerpVectors(armPts[0][k], armPts[1][k], 0.5);
