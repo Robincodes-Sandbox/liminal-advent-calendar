@@ -72,20 +72,24 @@ export default {
     const cb = kit.calendar();
     const cal = cb ? { ...cb } : { x0: -3.96, x1: 5.12, y0: -1.077, y1: 5.69, z0: -1.71, z1: 0.096 };
     const XT = 0.675;
-    let Ys = 2.7;
-    {
+    // Ys: where the fluke lands, 0.6 of the way from the middle of the view to its top edge, on the face. Read
+    // from the live camera before each tail beat (aimTail below), not at build: a door is built before the
+    // camera has framed it, and on a narrow screen that put the slap off the top of the view.
+    const aimAt = () => {
+      let y = 2.7;
       const c = kit.camera();
       if (c) {
         const pos = V(...c.position), fwd = V(...c.target).sub(pos).normalize();
         const right = fwd.clone().cross(V(0, 1, 0)).normalize(), up = right.clone().cross(fwd).normalize();
-        const ray = fwd.clone().addScaledVector(up, Math.tan((c.fov * Math.PI) / 360) * 0.35);
+        const ray = fwd.clone().addScaledVector(up, Math.tan((c.fov * Math.PI) / 360) * 0.6);
         if (Math.abs(ray.z) > 1e-4) {
           const k = (cal.z1 - pos.z) / ray.z;
-          if (k > 0) Ys = pos.y + ray.y * k;
+          if (k > 0) y = pos.y + ray.y * k;
         }
       }
-      Ys = Math.max(0.9, Math.min(cal.y1 - 1.6, Ys));
-    }
+      return Math.max(0.9, Math.min(cal.y1 - 1.6, y));
+    };
+    let Ys = aimAt();
     const FLOOR = cal.y0 + 0.02;   // the falls stop at the calendar's bottom edge
 
     // ---- The script, on the performance's clock (ct). Present ends at ct 4.3 (4.6 with the dead stop).
@@ -121,13 +125,14 @@ export default {
         return out;
       };
     };
-    const tailPath = ['b', 'c', 'd', 'tip'].map((k, i) => {
+    const makeTailPath = () => ['b', 'c', 'd', 'tip'].map((k, i) => {
       const keyed = (list) => list.filter(([, pose]) => pose[k]).map(([t, pose]) => [t - (3 - i) * TAIL_LAG, pose[k]]);
       const kin = keyed(TAIL_IN), split = TAIL_OUT[0][0] - (3 - i) * TAIL_LAG;
       // out of the hold from wherever this point stopped
       const into = hermite(kin, true), out = hermite([[split, kin.at(-1)[1]], ...keyed(TAIL_OUT).filter(([t]) => t > split)], false);
       return (t, o) => (t < split ? into(t, o) : out(t, o));
     });
+    let tailPath = makeTailPath();
     const SLAP_AT = 2.9, HOLD_AT = 2.94, HOLD = 0.3;
     const CSTART = [[1, 0.45, -1], [1, 2.1, 1], [2, 1.7, 1]];   // [fish, ct, which way]
     const script = makeBeats({
@@ -477,6 +482,14 @@ export default {
       kit.cue(name, o);
     }
     const slapP = V(XT + 0.1, Ys - 0.3, Z1 + 0.25);
+    // the slap's height follows the camera (see aimAt); moved only while the tail is hidden, before its beat
+    const aimTail = () => {
+      const y = aimAt();
+      if (Math.abs(y - Ys) < 1e-3) return;
+      Ys = y; DOWN.tip[1] = Ys + 0.6; LIFT.tip[1] = Ys + 1.2; SLAP.tip[1] = Ys;
+      tailPath = makeTailPath();
+      slapP.y = Ys - 0.3; if (TAIL) SPRAY_AT.y = Ys - 0.3;
+    };
     const scriptCue = (name, o) => {
       const p = o.at === 'lip' ? falls[0] : o.at === 'foot' ? falls[2] : o.at === 'slap' ? slapP : o.at === 'tail' ? (tail ? tail.pts[4] : slapP) : fish[o.at].p[0];
       cue(name, { p, strength: o.strength, bulk: o.bulk }, !!o.minor, !o.minor);
@@ -540,6 +553,7 @@ export default {
         }
         const t = staticPose ? 0 : s.t, ct = clock(t);
         nowT = t;
+        if (TAIL && !staticPose && ct > TAIL_IN[0][0] - 0.35 && ct < TAIL_IN[0][0]) aimTail();
 
         // the sea
         const st = (ch, v0) => lerp(v0, script.get(ch, ct), live);
