@@ -90,6 +90,10 @@ export const DECISIONS = {
   D53: { day: 11, value: 'chosen',
     chosen: 'Robin, 2026-12-06 (note 162956): "11 glitches a lot. I think it\'s not moving very smoothly". The ribs sit about 15 degrees apart and the fastest rolls stepped 17 to 51 degrees in a frame, so the ribs strobed. Every roll eases in and out, the knocks roll less than half as far, the spin out takes 0.44 s, the shy duck eases over 0.26 s, and it rolls home the short way, arriving a tenth to the right of where it rests and settling across: no frame turns more than 7 degrees (was up to 51), 24 of 25 as before (S15 69%, was 73%)',
     alt: 'the knocks roll up to 1.9 rad in a tenth of a second, the spin out snaps back in 0.05 s, and the duck is a 0.2 s lunge, and it turns once and a quarter on the way home in 0.46 s' },
+  // Day 13, the wheels, reworked (liminal-advent-calendar#116)
+  D60: { day: 13, value: 'chosen',
+    chosen: 'Robin, 2026-12-06 (note 162956): "13, I think we rework 13. The concept\'s good". The armillary: four heavy bronze bands in a gimbal, toothed steel razors and a spinning rotor, built on the entity system, out of the door on the stage',
+    alt: 'the gimbal of five thin rims lined with eyes, as it stood on 5 Dec (day13-gimbal.js, untouched)' },
 };
 
 const override = (() => {
