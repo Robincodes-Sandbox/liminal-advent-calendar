@@ -1,664 +1,698 @@
-/* Day 4: the present. The back wall of a faded papered room cracks low down by the skirting, and
- * something pushes from behind: the plaster gives in three frames and a small present wrapped in red
- * paper, a gold ribbon round it both ways and a bow on top, comes out of the hole, inching along the floor on a cord of flesh that
- * runs back into the dark. Then it comes the rest of the way at once and stops dead (jo-ha-kyu). The
- * bow's loops pull through in two cuts, the knot slips and the ribbon slides off to the floor. The lid
- * flips back, the walls drop open in cuts, and the paper keeps unfolding into a hard crown of planes,
- * far more paper than the box could hold. Inside there is nothing but eyes: a packed knot of them that
- * swells as the walls fall, more on the inner faces, opening in a cascade and glancing about until they
- * all turn on the viewer at once. Tendrils come out from between them, each with an eye at its tip, and
- * snake out over the lip and across the face of the calendar towards the doors round it. Where a
- * neighbouring door stands open, the tendril goes in; where it is shut, its tip feels along the boards
- * and taps. One climbs the wall inside; the cord to the hole stays. As it settles, the tendrils draw back
- * along their paths in held steps and curl up short, and the eyes half close.
- * Static form: the unfolded present on the floor of the room in its crown of paper, the knot of eyes
- * half-lidded inside it, short curled tendrils, the cord of flesh running back into the hole, the gold
- * cord lying loose on the floor and the broken wall.
- * Woken by the pointer: the knot of eyes turns after it and opens wider; the tendrils lift.
- * Motion: docs/MOTION.md. Neighbours: docs/HORROR-CONTRACT.md, "Neighbours". */
+/* Day 4: the present. A proper little Christmas present, red paper printed with dots and a gold ribbon
+ * tied in a bow, hovers in the room on a fleshy cord that runs back into a cracked hole low in the wall,
+ * turning slowly. When the door opens the plaster gives and it noses out of the hole on its cord; then it
+ * flies out of the door (Robin, 5 Dec: "the present has to fly out of the door"), growing to three times
+ * its size as it clears the opening ("pops out and grows three times in size"), and stops dead in front of
+ * the calendar. The bow's loops pull through in two cuts, the knot slips and the ribbon slides off and
+ * hangs round the cord. Then it opens, jerkily and several times ("opens up very kind of jerkily",
+ * "unfolds several times"): the lid flips, the walls drop, and each wall's fold chain keeps opening, panel
+ * after panel, into a crown of hard planes at wrong angles, full of eyes ("inside should be just eyes.
+ * loads of eyes"). The eyes open in a cascade, glance about and all turn on the viewer at once. Feelers
+ * slap out in three volleys and grapple the calendar like hooks ("shoot out and attach to surfaces ...
+ * grappling hooks"): its own door's frame, the neighbouring doors (into their rooms where they stand
+ * open), the folded boards, the floor of its room. It hangs there on them, breathing; one taps. It holds
+ * dead still, then lets go: the feelers whip back in steps, the crown folds up, the ribbon ties itself
+ * round again and it flies home through the door, small again, into present form ("when it folds back up,
+ * it just goes into present form"). Motion: docs/MOTION.md. Spec: docs/entities/day04.md.
+ * Static form: the closed present at its gift size, bow tied, hovering just off the floor of the room on
+ * its cord, turning slowly; the hole open and its plaster on the floor.
+ * Woken by the pointer: it turns a little faster ("rotating soft, slowly when you move the mouse over
+ * it"), leans towards the pointer and the bow's loops lift.
+ * Replay (HORROR-CONTRACT.md, "Replay"): from 0.3 s, the start of the fly-out, where the live present
+ * hovers where the static one does.
+ *
+ * Round 7: built on the entity system. One beat script holds the flight, the untying, every unfolding
+ * step, the dead stop and every cue. The box is a hinged net of rigid panels on one rig; the ribbon is two
+ * blades round it with a knot, loops and tails; the cord and the feelers are rods through points on
+ * springs, kept out of the calendar as chains (into open neighbours through their openings); the eyes are
+ * the shared ones. Out of the room it keeps to the stage (entities/stage.js): out through the mouth, in
+ * front of the face by its own size, in view. Decision D4 holds the size: 3x the whole way (chosen) or
+ * 3x closed and smaller once the crown opens (alt). No light at run time: the glow inside is emissive. */
 
 import { makeEyes } from './eye.js';
+import { makeRig } from '../entities/rig.js';
+import { makeBeats } from '../entities/beats.js';
+import { makeMaterials } from '../entities/materials.js';
+import { makeSprings, followLeader } from '../entities/spring.js';
+import { makeStage } from '../entities/stage.js';
+import { chosen } from '../entities/decisions.js';
+import { Fn, uniform, positionLocal, positionPrevious, normalLocal, cos, sin, vec3 } from 'three/tsl';
 
 export default {
   name: 'The present',
-  presentFor: 4.4,
-  // a replay starts with the paper falling open and the gold ribbon on the floor
-  replayFrom: 2.55,
+  presentFor: 6.8,
+  replayFrom: 0.3,
 
   build(kit) {
-    const { THREE, PALETTE, clamp01, lerp, smooth, motion: M } = kit;
+    const { THREE, PALETTE, clamp01, lerp, blend, motion: M } = kit;
     const r = kit.rng(404);
     const root = new THREE.Group();
     const cav = kit.cavity, D = cav.d, W2 = cav.w / 2, H2 = cav.h / 2, FLOOR = -H2;
-    const hv = (t, seed, p) => 2 * M.heave(t, seed, p) - 1;   // -1..1
+    const MAT = makeMaterials(kit);
+    const stage = makeStage(kit, { clear: 0.3 });
+    const sm = M.ease.smooth;
+    const wave = (t, per, ph) => Math.sin(2 * Math.PI * (t / per + ph));
+    const XA = new THREE.Vector3(1, 0, 0), YA = new THREE.Vector3(0, 1, 0), ZA = new THREE.Vector3(0, 0, 1);
 
-    /* ---- Timing (seconds of s.t) ---- */
-    const PUNCH = 0.35;               // the wall gives
-    const DASH = 1.25, DASH_T = 0.07; // the rest of the way at once, in four frames
-    const STOP = DASH + DASH_T;       // the dead stop starts
-    const STOP_T = 0.32;              // and lasts
-    const PULL = STOP + STOP_T;       // the bow's loops pull through
-    const SLIP = PULL + 0.16;         // the knot slips, the cord slides off
-    const LID = SLIP + 0.3;           // the lid flips back
-    const WALLS = LID + 0.12;         // the walls drop open
-    const LOCK = 2.95;                // every eye on the viewer
-    // one clock for the creature, frozen for the dead stop
-    const clock = M.freeze([[STOP, STOP_T, 0]]);
+    // ---- The timing, on the performance's clock (ct): one dead stop at HOLD.
+    const EMERGE = 0.28, FLY = 0.3, STOP = 0.9;
+    const CUT = [0.95, 1.05], SLIP = 1.12, SLIP_T = 0.3;
+    const LID = 1.45, WALLS = 1.62, P2 = 1.84, P3 = 2.02, STEP = 0.07;
+    const CASCADE = 1.8, LOCK = 2.55;
+    const VOLLEY = [2.45, 2.68, 2.92];
+    const TAP = 3.9, HOLD = 4.6, HOLD_T = 0.4, REL = 4.62;
+    const FOLD = 4.72, TIE = 5.22, TIE_T = 0.26, HOME = 5.6, HOME_T = 0.7;
+    const SPIN = 0.35;
 
-    /* ---- The hole: low on the back wall, at the skirting ---- */
+    // ---- The hole, low in the back wall at the skirting, and the plaster off its rim
     const HOLE = { x: 0.08, y: FLOOR + 0.16, R: 0.27 };
-    const holeR = (t) => HOLE.R * (0.55 * smooth(PUNCH, PUNCH + 3 / 60, t) + 0.45 * smooth(PUNCH + 3 / 60, PUNCH + 0.45, t));
-    const crackL = (t) => 0.42 * (0.5 * smooth(0, PUNCH, t) + 0.5 * smooth(PUNCH, PUNCH + 0.6, t));
-    // what is open behind the wall, for tools/clip.mjs: the dark inside the hole
+    const holeR = (t) => HOLE.R * (0.55 * clamp01(t / 0.05) + 0.45 * sm(clamp01((t - 0.05) / 0.4)));
+    const crackL = (t) => 0.42 * (0.5 * sm(clamp01(t / 0.05)) + 0.5 * sm(clamp01((t - 0.05) / 0.6)));
     root.userData.through = () => [{ x: HOLE.x, y: HOLE.y, r: HOLE.R * 0.8 }];
-
-    /* ---- The box: a net of hinged panels (the paper). Panel space: x across, y from the hinge (0) to
-     * the far edge (A), z from the outer face (0) to the inner face (TH). Children hinge on the parent's
-     * inner face and fold towards it as the angle rises. The base lies on the floor, inner face up, its
-     * far edge to the back. */
-    const A = 0.24, TH = 0.014, HALF = Math.PI / 2;
-    const EDGES = { far: [0, A, 0], near: [0, 0, Math.PI], left: [-A / 2, A / 2, Math.PI / 2], right: [A / 2, A / 2, -Math.PI / 2] };
-    const nodes = [];
-    function add(parent, edge, closed, kind, open) {
-      const n = { parent, edge: EDGES[edge], closed, kind, open, depth: parent ? parent.depth + 1 : 0, m: new THREE.Matrix4(), kids: [], a: closed, o: nodes.length };
-      if (parent) parent.kids.push(n);
-      nodes.push(n);
-      return n;
-    }
-    const F = Math.PI - 0.035;    // folded flat inside, against the face it hangs from
-    const base = add(null, null, 0, 'base', 0);
-    const front = add(base, 'near', HALF, 'wall', 0.74), back = add(base, 'far', HALF, 'wall', 0.98);
-    const left = add(base, 'left', HALF, 'wall', 0.84), right = add(base, 'right', HALF, 'wall', 0.8);
-    const WALL = [front, back, left, right];
-    const lid = add(back, 'far', HALF, 'lid', -0.62);
-    // more inside than out: paper folded flat against the inner faces, which stands up as a crown
-    const crown = [
-      add(front, 'far', F, 'extra', 0.62), add(back, 'far', F, 'extra', 0.4), add(left, 'far', F, 'extra', 0.55), add(right, 'far', F, 'extra', 0.7),
-      add(front, 'left', F, 'extra', 1.05), add(back, 'right', F, 'extra', 0.95),
-      add(lid, 'left', F, 'extra', 0.5), add(lid, 'right', F, 'extra', -0.35),
-    ];
-    crown.push(add(crown[0], 'far', F, 'extra', -0.45), add(crown[3], 'far', F, 'extra', 0.5));
-    const order = []; { const q = [base]; while (q.length) { const n = q.shift(); order.push(n); q.push(...n.kids); } }
-    order.forEach((n, i) => {
-      n.seed = 41 + i * 13;
-      // the crown creeps open on held frames, the deeper faces later
-      n.t0 = n.kind === 'extra' ? WALLS + 0.1 + (n.depth - 2) * 0.12 + r.range(0, 0.1) : 0;
-      n.dur = r.range(0.32, 0.45);
-      n.stat = n.kind === 'extra' ? n.open * 0.85 : n.open;   // the static crown, a little drawn in
-      n.br = r.range(0.015, 0.03);   // how far it breathes
-    });
-
-    const slab = (z0, z1) => { const g = new THREE.BoxGeometry(A * 0.98, A * 0.98, z1 - z0); g.translate(0, A / 2, (z0 + z1) / 2); return g; };
-    const outer = kit.instanced(slab(0, TH * 0.6), kit.mat(PALETTE.red, { rough: 0.62, print: 'dots', printScale: 7 }), nodes.length);
-    const inner = kit.instanced(slab(TH * 0.6, TH), kit.mat(PALETTE.bone, { rough: 0.85, print: 'hatch', printScale: 14 }), nodes.length);
-    const pinGeo = new THREE.CylinderGeometry(TH * 0.4, TH * 0.4, A * 0.3, 8); pinGeo.rotateZ(HALF);
-    const pins = kit.instanced(pinGeo, kit.mat(PALETTE.amber, { rough: 0.45, metal: 0.3 }), nodes.length - 1);
-    for (const x of [outer, inner, pins]) { x.frustumCulled = false; root.add(x); }
-
-    /* ---- The gold ribbon: two flat bands round the box both ways and a bow of two loops on its lid ---- */
-    const cordMat = kit.mat(kit.blend(PALETTE.amber, PALETTE.bone, 0.18), { rough: 0.3, metal: 0.35 });
-    // a kit tube's faces wind inward; turned round so its outside is the side drawn
-    const outward = (m) => { const ix = m.geometry.index.array; for (let i = 0; i < ix.length; i += 3) { const k = ix[i + 1]; ix[i + 1] = ix[i + 2]; ix[i + 2] = k; } return m; };
-    const CR = 0.0025;   // how far the ribbon stands off the paper
-    // a flat strip through the points, both faces. Its width lies across `hint` (per point), turning to
-    // lie flat on the floor as `flat` (per point, 0..1) rises; each row's normal follows the last one's
-    // so the strip never folds through itself
-    const ribbon = (material, segs, width) => {
-      const rows = segs + 1, nv = rows * 4, pos = new Float32Array(nv * 3), nor = new Float32Array(nv * 3), uvs = new Float32Array(nv * 2), idx = [];
-      for (let i = 0; i < rows; i++) for (let j = 0; j < 4; j++) { uvs[(i * 4 + j) * 2] = i / segs; uvs[(i * 4 + j) * 2 + 1] = j & 1; }
-      for (let i = 0; i < segs; i++) { const a = i * 4, b = a + 4; idx.push(a, b, a + 1, a + 1, b, b + 1, a + 2, a + 3, b + 2, a + 3, b + 3, b + 2); }
-      const g = new THREE.BufferGeometry();
-      g.setAttribute('position', new THREE.BufferAttribute(pos, 3).setUsage(THREE.DynamicDrawUsage));
-      g.setAttribute('normal', new THREE.BufferAttribute(nor, 3).setUsage(THREE.DynamicDrawUsage));
-      g.setAttribute('uv', new THREE.BufferAttribute(uvs, 2)); g.setIndex(idx);
-      const m = new THREE.Mesh(g, material); m.frustumCulled = false;
-      const curve = new THREE.CatmullRomCurve3([], false, 'centripetal');
-      const P = Array.from({ length: rows }, () => new THREE.Vector3()), T = new THREE.Vector3(), H = new THREE.Vector3(), Nw = new THREE.Vector3(), Nf = new THREE.Vector3(), N = new THREE.Vector3(), Np = new THREE.Vector3(), Wd = new THREE.Vector3();
-      m.setPoints = (points, hints, flat) => {
-        curve.points = points;
-        for (let i = 0; i < rows; i++) curve.getPoint(i / segs, P[i]);
-        const n = points.length;
-        for (let i = 0; i < rows; i++) {
-          T.subVectors(P[Math.min(segs, i + 1)], P[Math.max(0, i - 1)]); if (T.lengthSq() < 1e-12) T.set(1, 0, 0); T.normalize();
-          const k = i / segs * (n - 1), k0 = Math.min(n - 2, Math.floor(k)), kf = k - k0;
-          H.copy(hints[k0]).lerp(hints[k0 + 1], kf);
-          const f = lerp(flat[k0], flat[k0 + 1], kf);
-          Nw.crossVectors(T, H); if (Nw.lengthSq() < 1e-8) Nw.copy(Np); Nw.normalize();
-          Nf.set(0, 1, 0).addScaledVector(T, -T.y); if (Nf.lengthSq() < 1e-6) Nf.copy(Nw); Nf.normalize();
-          if (Nw.dot(Nf) < 0) Nw.negate();
-          N.copy(Nw).lerp(Nf, f); if (i > 0 && N.dot(Np) < 0) N.negate();
-          Wd.crossVectors(N, T).normalize(); N.crossVectors(T, Wd).normalize(); Np.copy(N);
-          for (let j = 0; j < 4; j++) {
-            const q = (i * 4 + j) * 3, sw = (j & 1 ? 0.5 : -0.5) * width, sn = j < 2 ? 1 : -1;
-            pos[q] = P[i].x + Wd.x * sw; pos[q + 1] = P[i].y + Wd.y * sw; pos[q + 2] = P[i].z + Wd.z * sw;
-            nor[q] = N.x * sn; nor[q + 1] = N.y * sn; nor[q + 2] = N.z * sn;
-          }
-        }
-        g.attributes.position.needsUpdate = true; g.attributes.normal.needsUpdate = true;
-      };
-      m.frameAt = (u) => ({ p: P[Math.round(clamp01(u) * segs)], r: width / 2 });
-      return m;
-    };
-    const RW = 0.03;
-    const bands = [0, 1].map(() => ribbon(cordMat, 48, RW));
-    const bow = ribbon(cordMat, 96, RW * 0.85);
-    for (const x of [...bands, bow]) root.add(x);
-    const NB = 9;
-    // wrapped, in the box's own space (origin on the floor under its centre, +y up, +z to the front)
-    // the outer faces: the walls stand on the base's inner face, the lid lies on the walls' top edges
-    const E = A / 2 + TH + CR, TOP = A + 2 * TH + CR;
-    const wrapBand = (k) => Array.from({ length: NB }, (_, i) => {
-      // from the floor on one side, up, over the lid, down the other side
-      const s = -1 + 2 * i / (NB - 1);
-      const a = Math.abs(s) > 0.5 ? Math.sign(s) * E : s * 2 * E, y = Math.abs(s) > 0.5 ? lerp(0.004, TOP, (1 - Math.abs(s)) / 0.5) : TOP;
-      return k === 0 ? new THREE.Vector3(a, y, 0.02) : new THREE.Vector3(-0.02, y, a);
-    });
-    const wrapBands = [wrapBand(0), wrapBand(1)];
-    // the bow: a tail, a loop standing up to the left, the knot, a loop to the right, a tail ([x, height, z])
-    const BOWKEY = [[-0.1, 0, 0.085], [-0.045, 0, 0.045], [-0.008, 0.008, 0.006], [-0.045, 0.044, -0.012], [-0.098, 0.066, -0.024], [-0.13, 0.032, -0.016], [-0.075, 0.007, -0.004],
-      [0, 0.014, 0], [0.075, 0.007, -0.004], [0.13, 0.032, -0.016], [0.098, 0.066, -0.024], [0.045, 0.044, -0.012], [0.008, 0.008, 0.006], [0.045, 0, 0.045], [0.1, 0, 0.08]];
-    const NW = BOWKEY.length;
-    const isLoop = (i) => (i >= 3 && i <= 6) || (i >= 8 && i <= 11);
-    const wrapBow = BOWKEY.map(([x, y, z]) => new THREE.Vector3(x, TOP + y, z + 0.02));
-    // which way each ribbon's width lies: the bands across the faces they wrap; the bow's loops turned
-    // out to the sides and up, so their broad faces show from the front and above instead of edge-on
-    const ACROSS_Z = new THREE.Vector3(0, 0, 1), ACROSS_X = new THREE.Vector3(1, 0, 0);
-    const bowAcross = BOWKEY.map(([x], i) => isLoop(i) ? new THREE.Vector3(0.6 * Math.sign(x), 0.5, 1).normalize() : ACROSS_Z);
-    // where it lies once it has slid off: loose curves on the floor, clear of the crown (cavity space)
-    const restCurve = (n, x0, z0, x1, z1, wig, ph) => Array.from({ length: n }, (_, i) => {
-      const u = i / (n - 1);
-      return new THREE.Vector3(lerp(x0, x1, u) + wig * 0.5 * Math.sin(u * 5.1 + ph), FLOOR + CR + 0.001, lerp(z0, z1, u) + wig * Math.cos(u * 4.3 + ph));
-    });
-    const restBands = [restCurve(NB, -0.33, -0.3, -0.15, -0.12, 0.05, 0.4), restCurve(NB, 0.42, -0.98, 0.43, -0.36, 0.05, 2.1)];
-    const restBow = restCurve(NW, -0.1, -0.1, 0.3, -0.14, 0.05, 4.0);
-    const cords = [[bands[0], wrapBands[0], restBands[0], false], [bands[1], wrapBands[1], restBands[1], false], [bow, wrapBow, restBow, true]]
-      .map(([m, wrap, rest, isBow], k) => ({ m, wrap, rest, isBow, across: wrap.map((_, i) => isBow ? bowAcross[i] : k === 1 ? ACROSS_X : ACROSS_Z), pts: wrap.map(() => new THREE.Vector3()), hint: wrap.map(() => new THREE.Vector3()), flat: wrap.map(() => 0) }));
-
-    /* ---- Debris: plaster off the rim of the hole, falling to the floor ---- */
-    const NDB = 14, dr = kit.rng(211), debris = [];
+    const NDB = 14, dr = kit.rng(211), debris = [], G = 3.2;
     for (let j = 0; j < NDB; j++) {
       const th = dr.range(0.15, Math.PI - 0.15) * (dr() < 0.8 ? 1 : -1), size = dr.range(0.008, 0.022);
       debris.push({
         p0: new THREE.Vector3(HOLE.x + Math.cos(th) * HOLE.R * 0.8, HOLE.y + Math.sin(th) * HOLE.R * 0.8, -D + 0.01),
         v: new THREE.Vector3(Math.cos(th) * dr.range(0.15, 0.45), dr.range(0, 0.3), dr.range(0.15, 0.5)),
-        at: PUNCH + dr.range(0, 0.12), size, spin: new THREE.Vector3(dr.range(-9, 9), dr.range(-9, 9), dr.range(-9, 9)),
+        at: dr.range(0, 0.12), size, spin: new THREE.Vector3(dr.range(-9, 9), dr.range(-9, 9), dr.range(-9, 9)),
       });
     }
     const chunks = kit.instanced(new THREE.IcosahedronGeometry(1, 0).scale(1, 0.55, 0.8), kit.mat('#B9AE98', { rough: 0.95 }), NDB);
-    chunks.frustumCulled = false; root.add(chunks);
-    const G = 3.2;
+    chunks.frustumCulled = false;
+    root.add(chunks);
 
-    /* ---- Eyes: a knot of them on the base, more on the inner faces, one at each tendril's tip ---- */
-    const NC = 16, NT = 6;
-    const PANEL_EYES = [...WALL, ...crown.slice(0, 4), crown[6], crown[4]];
-    const NE = NC + PANEL_EYES.length + NT;
-    const EYES = makeEyes(kit, NE, { pupil: 'slit', seed: 4, palette: { skin: kit.blend(PALETTE.redDark, PALETTE.purple, 0.45) } });
-    root.add(EYES.group);
-    const knot = [];   // the knot's eyes: direction from its centre, radius
-    for (let i = 0; i < NC; i++) {
-      const y = 1 - (i + 0.5) / NC * 1.35, rr = Math.sqrt(Math.max(0, 1 - y * y)), ph = i * 2.39996;
-      knot.push({ dir: new THREE.Vector3(Math.cos(ph) * rr, y, Math.sin(ph) * rr).normalize(), R: r.range(0.026, 0.036), seed: 100 + i * 7, at: 0 });
+    // ---- The spin at rest: the static form is posed once, so its turn is the shader's (as day 3's): after
+    // skinning, box and ribbon turn about the vertical through the box's centre by spinU, which runs only
+    // while it rests. When it plays the bones take the angle it stopped at, so nothing jumps.
+    const spinning = { on: false, at: 0, rate: SPIN };
+    const spinPrev = uniform(0), spinAt = uniform(new THREE.Vector3()), spinOn = uniform(0);
+    const spinU = uniform(0).onFrameUpdate(function () {
+      const now = performance.now() / 1000, dt = spinning.at ? Math.min(0.1, now - spinning.at) : 0;
+      spinning.at = now;
+      spinPrev.value = this.value;
+      return spinning.on ? (this.value + dt * spinning.rate) % (2 * Math.PI) : this.value;
+    });
+    let spinOff = 0;
+    const turned = (p, a) => { const c = cos(a), sn = sin(a), q = p.sub(spinAt); return vec3(q.x.mul(c).add(q.z.mul(sn)), q.y, q.x.negate().mul(sn).add(q.z.mul(c))).add(spinAt); };
+    const spinMat = (mat) => {
+      mat.positionNode = Fn(() => {
+        const a = spinU.mul(spinOn), c = cos(a), sn = sin(a), n = normalLocal;
+        normalLocal.assign(vec3(n.x.mul(c).add(n.z.mul(sn)), n.y, n.x.negate().mul(sn).add(n.z.mul(c))));
+        positionPrevious.assign(turned(positionPrevious, spinPrev.mul(spinOn)));
+        return turned(positionLocal, a);
+      })();
+      return mat;
+    };
+
+    // ---- The box: a hinged net of rigid panels on one rig. bb carries it (position, turn, size). Box space:
+    // y up, the box A on a side. Each wall hinges on the base's edge and is a fold chain of three panels:
+    // the wall, a second panel folded down inside it from its top edge, and a third folded back up inside
+    // that, so a wall opens out into nearly three times the paper. The lid hinges on the back wall's top.
+    const A = 0.26, H = A / 2, TH = 0.012, F = Math.PI - 0.09, PW2 = 0.32 * A, PW3 = 0.24 * A;
+    const slab = (x0, x1, y0, y1, z0, z1) => { const g = new THREE.BoxGeometry(x1 - x0, y1 - y0, z1 - z0); g.translate((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2); return g; };
+    const qOf = (axis, a) => new THREE.Quaternion().setFromAxisAngle(axis, a);
+    const boxRig = makeRig(kit);
+    const bb = boxRig.bone('box', null, [0, 0, 0]);
+    boxRig.solid(bb, slab(-H, H, -H - TH, -H, -H, H), { under: (p, n) => (n.y > 0.5 ? 1 : 0) });
+    const OUTS = [[0, 1], [1, 0], [0, -1], [-1, 0]], YAW = [0, Math.PI / 2, Math.PI, -Math.PI / 2];
+    // the crown: each wall leaning out, its second panel bent on past it, its third back, all at angles a
+    // folding box never takes (hard planes, no curves)
+    const CROWN = [[1.12, 0.7, -1.2], [1.25, -0.5, 1.4], [1.05, 0.95, -0.9], [1.18, 0.35, 1.1]];
+    const walls = [];
+    for (let i = 0; i < 4; i++) {
+      const q0 = qOf(YA, YAW[i]);
+      const w = boxRig.bone(`wall${i}`, bb, [OUTS[i][0] * H, -H, OUTS[i][1] * H], { quat: q0 });
+      const hx = i % 2 ? H - TH : H;
+      boxRig.solid(w, slab(-hx, hx, 0, A, -TH, 0), { under: (p, n) => (n.z < -0.5 ? 1 : 0) });
+      const p2 = boxRig.bone(`p2.${i}`, w, [0, A, -TH], { quat: qOf(XA, -F) });
+      boxRig.solid(p2, slab(-PW2, PW2, 0, 0.8 * A, 0, TH), { under: (p, n) => (n.z < -0.5 ? 1 : 0) });
+      const p3 = boxRig.bone(`p3.${i}`, p2, [0, 0.8 * A, TH], { quat: qOf(XA, F) });
+      boxRig.solid(p3, slab(-PW3, PW3, 0, 0.72 * A, -TH, 0), { under: (p, n) => (n.z > 0.5 ? 1 : 0) });
+      walls.push({ w, q0, p2, p3, crown: CROWN[i], ph: M.hash(i, 17) });
     }
-    // they open in a cascade from the top
-    knot.forEach((k, i) => { k.at = WALLS + 0.04 + i * 0.022 + r.range(0, 0.03); });
-    PANEL_EYES.forEach((n, i) => { n.eye = NC + i; n.eyeR = n.kind === 'wall' ? 0.042 : r.range(0.03, 0.036); n.eyeSeed = 300 + i * 11; });
+    const lid = boxRig.bone('lid', walls[2].w, [0, A, 0], { quat: qOf(XA, -Math.PI / 2) });
+    boxRig.solid(lid, slab(-H, H, 0, A, 0, TH), { under: (p, n) => (n.z < -0.5 ? 1 : 0) });
+    const boxSkin = boxRig.build(spinMat(MAT.make('skin', PALETTE.red, { rough: 0.72, print: 'dots', printScale: 9, under: blend(PALETTE.redDark, PALETTE.ink, 0.35) })));
+    root.add(boxSkin);
+    // the faint glow inside, seen as the lid lifts
+    const glow = kit.mesh(new THREE.SphereGeometry(0.07, 16, 10), kit.mat(PALETTE.amber, { rough: 0.5, emissive: 0.9 }));
+    glow.visible = false; glow.castShadow = false;
+    root.add(glow);
 
-    /* ---- Tendrils: six tubes from the knot, each with an eye at its tip ---- */
-    const NP = 14;   // control points
-    const skin = kit.mat(kit.blend(PALETTE.redDark, PALETTE.purple, 0.35), { rough: 0.55, print: 'rows', printScale: 34, under: kit.blend(PALETTE.bone, PALETTE.red, 0.35) });
-    const radAt = (u) => lerp(0.022, 0.0075, u);
-    // where each goes. door: the neighbour it heads for (its rectangle when the calendar gives none, as in
-    // the motion lab, where every door counts as shut); lane: across its path; L: reach along the path
-    // over time (0 to 1), curl: the hook at its tip
-    const PLAN = [
-      { door: 11, side: 'left', def: { x: -1.154, y: 0, w: 1, h: 1 }, lane: 0.02, exit: [-0.3, -0.13, -0.1], lip: [-0.4, -0.04, 0.08], from: 2.42,
-        root: [-0.7, 0.5, 0.3], L: [[0, 0], [0.5, 0.42], [0.62, 0.48], [1.0, 0.78], [1.12, 0.72, 'snap'], [1.5, 1]], curl: [[0, 0.7], [0.5, 0.2], [0.9, 0.55], [1.3, 0.1], [1.7, 0.6]] },
-      { door: 22, side: 'up', def: { x: 0, y: 1.154, w: 1, h: 1 }, lane: 0.06, exit: [0.08, 0, -0.4], lip: [0.06, 0.46, 0.05], from: 2.86,
-        root: [0.1, 0.9, 0.2], L: [[0, 0], [0.35, 0.2], [0.9, 0.66], [1.05, 0.66], [1.45, 1]], curl: [[0, 0.2], [0.4, 0.75], [0.8, 0.15], [1.2, 0.5], [1.6, 0.2]] },
-      { door: 1, side: 'right', def: { x: 1.732, y: 0.578, w: 2.156, h: 2.156 }, lane: -0.22, exit: [0.36, -0.32, -0.32], lip: [0.47, -0.26, 0.05], from: 2.58,
-        root: [0.85, -0.2, 0.3], L: [[0, 0], [0.7, 0.62], [0.82, 0.5, 'snap'], [1.2, 0.86], [1.6, 1]], curl: [[0, 0.45], [0.6, 0.1], [0.75, 0.7], [1.1, 0.3], [1.6, 0.65]] },
-      { door: 16, side: 'down', def: { x: 0, y: -1.154, w: 1, h: 1 }, lane: 0.26, exit: [0.24, -0.45, -0.3], lip: [0.26, -0.53, 0.05], from: 2.3,
-        root: [0.5, -0.6, 0.5], L: [[0, 0], [0.45, 0.5], [0.95, 0.74], [1.3, 1], [1.5, 0.9, 'snap'], [1.8, 1]], curl: [[0, 0.6], [0.35, 0.3], [0.85, 0.75], [1.25, 0.2], [1.7, 0.5]] },
-      { door: 0, side: 'wall', from: 2.72, root: [0.45, 0.7, -0.55],
-        L: [[0, 0], [0.6, 0.5], [0.72, 0.5], [1.3, 0.9], [1.7, 1]], curl: [[0, 0.3], [0.5, 0.65], [1.0, 0.15], [1.5, 0.6]] },
-      { door: -1, side: 'hole', from: -10, root: [0.05, 0.2, -1] },
-    ];
-    const tendrils = PLAN.map((p, j) => {
-      const m = outward(kit.tube(skin, { segments: 44, radial: 9, radius: radAt, crease: 0.25, under: true }));
-      root.add(m);
+    const qa = new THREE.Quaternion(), qb = new THREE.Quaternion();
+    // pose the net: o = { lid 0..1, w[i], p2[i], p3[i] } (0 closed, 1 the crown), plus a breath on the hinges
+    function poseNet(o, breath) {
+      lid.quaternion.setFromAxisAngle(XA, -Math.PI / 2 + 2.3 * o.lid + 0.05 * breath * o.lid);
+      for (let i = 0; i < 4; i++) {
+        const W = walls[i], c = W.crown, b = breath * Math.sin(6.28 * W.ph + i);
+        W.w.quaternion.copy(W.q0).multiply(qa.setFromAxisAngle(XA, c[0] * o.w[i] + 0.06 * b * o.w[i]));
+        W.p2.quaternion.setFromAxisAngle(XA, lerp(-F, c[1], o.p2[i]) + 0.08 * b * o.p2[i]);
+        W.p3.quaternion.setFromAxisAngle(XA, lerp(F, c[2], o.p3[i]) - 0.1 * b * o.p3[i]);
+      }
+    }
+    // the crown's reach from the box's centre (box space), measured once on the full crown
+    const net0 = { lid: 0, w: [0, 0, 0, 0], p2: [0, 0, 0, 0], p3: [0, 0, 0, 0] };
+    const netC = { lid: 1, w: [1, 1, 1, 1], p2: [1, 1, 1, 1], p3: [1, 1, 1, 1] };
+    const tipLocal = new THREE.Vector3();
+    let CR = 0;
+    {
+      poseNet(netC, 0);
+      bb.position.set(0, 0, 0); bb.quaternion.identity(); bb.scale.setScalar(1);
+      bb.updateMatrixWorld(true);
+      const inv = new THREE.Matrix4().copy(bb.matrixWorld).invert(), v = new THREE.Vector3(), m = new THREE.Matrix4();
+      for (const W of walls) for (const [b, len] of [[W.w, A], [W.p2, 0.8 * A], [W.p3, 0.72 * A]]) for (const x of [-H, H]) {
+        v.set(x, len, 0).applyMatrix4(m.multiplyMatrices(inv, b.matrixWorld));
+        CR = Math.max(CR, v.length());
+      }
+      poseNet(net0, 0);
+    }
+    const RBOX = 0.25;   // the closed present's reach, bow and all
+
+    // ---- The ribbon: two closed bands round the box (blades through eight stations each, the ninth the
+    // first again), a knot and two loops on top and two tails. One rig, gold, both faces.
+    const ribRig = makeRig(kit);
+    const RW = 0.05, TOP = H + TH;
+    const bandAt = (k, o) => {
+      // [box y, along] for the 9 stations round a band in its own plane, `o` off the surface
+      const t = TOP + o, b = -H - TH - o, s = H + o;
+      return [[t, 0], [t, s], [0, s], [b, s], [b, 0], [b, -s], [0, -s], [t, -s], [t, 0]][k];
+    };
+    const bands = [0, 1].map((k) => {
+      const o = k ? 0.007 : 0.004;
+      // band 0 runs over front and back (x = 0), band 1 over the sides (z = 0)
+      const local = Array.from({ length: 9 }, (_, j) => { const [y, a] = bandAt(j, o); return k ? new THREE.Vector3(a, y, 0) : new THREE.Vector3(0, y, a); });
       return {
-        ...p, j, mesh: m, pts: Array.from({ length: NP }, () => new THREE.Vector3()), route: [], C: [], len: 0,
-        Lk: p.L ? M.track(p.L.map(([a, val, how]) => [p.from + a, val, how || 'creep'])) : null,
-        snaps: (p.L || []).filter((k) => k[2] === 'snap').map((k) => { const q = p.L[p.L.indexOf(k) - 1][0]; return p.from + q + (k[0] - q) / 3; }),
-        curlK: p.curl ? M.track(p.curl.map(([a, val]) => [p.from + a, val, 'creep'])) : null,
-        rootDir: new THREE.Vector3().fromArray(p.root).normalize(), seed: 500 + j * 37, eye: NC + PANEL_EYES.length + j,
-        g: 0, shown: false,
+        bl: ribRig.blade(8, { length: 1, width: () => RW / 2, rows: 16, across: 2 }), local,
+        across: k ? ZA : XA,
+        st: local.map(() => new THREE.Vector3()), acr: Array.from({ length: 8 }, () => new THREE.Vector3()),
+        ph: k * 1.7,
       };
     });
+    const tails = [-1, 1].map((sd) => ({
+      sd, bl: ribRig.blade(3, { length: 1, width: (u) => (RW / 2) * (1 - 0.3 * u), rows: 6, across: 2 }),
+      local: [new THREE.Vector3(0, TOP + 0.012, 0), new THREE.Vector3(sd * 0.04, TOP + 0.01, 0.05), new THREE.Vector3(sd * 0.08, TOP + 0.007, 0.1), new THREE.Vector3(sd * 0.1, TOP - 0.035, H + 0.012)],
+      st: Array.from({ length: 4 }, () => new THREE.Vector3()), acr: Array.from({ length: 3 }, () => new THREE.Vector3()),
+    }));
+    const knotB = ribRig.bone('knot', null);
+    ribRig.solid(knotB, new THREE.BoxGeometry(0.045, 0.03, 0.04));
+    const loops = [-1, 1].map((sd) => {
+      const b = ribRig.bone(`loop${sd}`, null);
+      const g = new THREE.TorusGeometry(0.036, 0.008, 6, 16).scale(1, 0.85, 3);
+      g.translate(sd * 0.036, 0.008, 0);
+      ribRig.solid(b, g);
+      return { sd, b };
+    });
+    const ribSkin = ribRig.build(spinMat(MAT.make('metal', PALETTE.amber, { rough: 0.32, side: 'double' })));
+    root.add(ribSkin);
 
-    /* ---- Scratch ---- */
-    const Mb = new THREE.Matrix4(), R4 = new THREE.Matrix4(), T4 = new THREE.Matrix4(), P4 = new THREE.Matrix4();
-    const qb = new THREE.Quaternion(), qk = new THREE.Quaternion(), qe = new THREE.Quaternion(), eul = new THREE.Euler(), one = new THREE.Vector3(1, 1, 1);
-    const v = new THREE.Vector3(), w = new THREE.Vector3(), u3 = new THREE.Vector3(), body = new THREE.Vector3(), shift = new THREE.Vector3(), shiftS = new THREE.Vector3();
-    const lo = new THREE.Vector3(), hi = new THREE.Vector3(), C = new THREE.Vector3(), side = new THREE.Vector3(), nrm = new THREE.Vector3(), perp = new THREE.Vector3();
-    const X = new THREE.Vector3(1, 0, 0), Y = new THREE.Vector3(0, 1, 0), Z = new THREE.Vector3(0, 0, 1), ZM = new THREE.Matrix4().makeScale(0, 0, 0);
-    const bx = new THREE.Vector3(), by = new THREE.Vector3(), bz = new THREE.Vector3(), basis = new THREE.Matrix4();
-    const VIEW = new THREE.Vector3(0, 0.2, 6);   // the viewer, near enough, in horror units
-    const rootP = new THREE.Vector3(), tipP = new THREE.Vector3(), target = new THREE.Vector3();
-
-    function hinge(out, parentM, edge, angle) {
-      out.copy(parentM);
-      out.multiply(T4.makeTranslation(edge[0], edge[1], TH));
-      out.multiply(R4.makeRotationZ(edge[2]));
-      out.multiply(R4.makeRotationX(angle));
-      out.multiply(T4.makeTranslation(0, 0, -TH));
-      return out;
+    // ---- The eyes: a ball of them inside, more on the second panels' faces (the side that faces into the
+    // crown once it is open), different sizes; all hidden while the box is shut
+    const NBALL = 22, NPAN = 8, NE = NBALL + NPAN;
+    const eyes = makeEyes(kit, NE, { pupil: 'slit', seed: 4, palette: { skin: blend(PALETTE.redDark, PALETTE.purple, 0.45) } });
+    eyes.group.traverse((o) => { o.frustumCulled = false; });
+    root.add(eyes.group);
+    const eyeSpec = [];
+    for (let i = 0; i < NBALL; i++) {
+      const y = 1 - ((i + 0.5) / NBALL) * 1.35, rr = Math.sqrt(Math.max(0, 1 - y * y)), ph = i * 2.39996;
+      const dir = new THREE.Vector3(Math.cos(ph) * rr, y, Math.sin(ph) * rr).normalize();
+      eyeSpec.push({ ball: true, dir, q: new THREE.Quaternion().setFromUnitVectors(ZA, dir), size: r.range(0.022, 0.04), open: CASCADE + 0.5 * M.hash(i, 31) });
     }
-    const BASE = new THREE.Matrix4().makeRotationX(-HALF).multiply(new THREE.Matrix4().makeTranslation(0, -A / 2, 0));
-    function poseNet() {
-      Mb.compose(w.copy(body).add(shift), qb, one);
-      base.m.copy(Mb).multiply(BASE);
-      for (const n of order) if (n !== base) hinge(n.m, n.parent.m, n.edge, n.a);
-    }
-    const SAMPLES = [[-0.5, 0], [0.5, 0], [-0.5, 1], [0.5, 1], [0, 0.5], [0, 1]];
-    const RS = TH / 2 + 0.008;
-    /** Moves the whole paper, rigidly, off the walls, the floor and the lip. */
-    function solve() {
-      shift.set(0, 0, 0);
-      for (let it = 0; it < 4; it++) {
-        poseNet();
-        lo.set(0, 0, 0); hi.set(0, 0, 0);
-        for (const n of nodes) for (const [sx, sy] of SAMPLES) {
-          v.set(sx * A, sy * A, TH / 2).applyMatrix4(n.m); w.copy(v);
-          kit.keepOut(v, RS, 0);
-          v.sub(w); lo.min(v); hi.max(v);
+    // which face of each second panel looks into the crown, found on the full crown
+    {
+      poseNet(netC, 0);
+      bb.updateMatrixWorld(true);
+      const inv = new THREE.Matrix4().copy(bb.matrixWorld).invert(), m = new THREE.Matrix4(), n = new THREE.Vector3();
+      for (let i = 0; i < 4; i++) {
+        m.multiplyMatrices(inv, walls[i].p2.matrixWorld);
+        n.set(0, 0, 1).transformDirection(m);
+        const face = n.y > 0 ? 1 : -1;   // +z or -z of the panel
+        for (const sd of [-1, 1]) {
+          const size = r.range(0.026, 0.036);
+          eyeSpec.push({ ball: false, wall: i, face, at: new THREE.Vector3(sd * 0.1 * A, (0.42 + 0.12 * (sd + 1)) * A, face > 0 ? TH + 0.6 * size : -0.6 * size),
+            q: face > 0 ? new THREE.Quaternion() : qOf(YA, Math.PI), size, open: CASCADE + 0.2 + 0.3 * M.hash(i * 2 + sd, 33) });
         }
-        v.copy(lo).add(hi);
-        if (v.lengthSq() < 1e-10) break;
-        shift.add(v);
       }
-      poseNet();
+      poseNet(net0, 0);
     }
 
-    /** an eye socket's orientation with +z along dir and +y as near up as it can be */
-    function socket(dir, out, up = Y) {
-      bz.copy(dir).normalize();
-      bx.copy(Math.abs(bz.dot(up)) > 0.95 ? Z : up).cross(bz).normalize();
-      by.copy(bz).cross(bx);
-      basis.makeBasis(bx, by, bz);
-      return out.setFromRotationMatrix(basis);
-    }
-    const qi = new THREE.Quaternion(), gz = new THREE.Vector3();
-    /** yaw and pitch for an eye at p, turned q, to look at tgt, within its socket's reach, plus extra */
-    function gazeAt(h, p, q, tgt, extraYaw = 0, extraPitch = 0, k = 1) {
-      gz.copy(tgt).sub(p).applyQuaternion(qi.copy(q).invert());
-      const yaw = Math.max(-0.75, Math.min(0.75, Math.atan2(gz.x, gz.z))) * k + extraYaw;
-      const pitch = Math.max(-0.5, Math.min(0.5, Math.atan2(gz.y, Math.hypot(gz.x, gz.z)))) * k + extraPitch;
-      h.setGaze(yaw, pitch);
-    }
+    // ---- The cord and the feelers: rods through points on springs, one flesh rig
+    const fleshRig = makeRig(kit);
+    const NCD = 8;
+    const cordR = (u) => lerp(0.03, 0.022, u);
+    const cordRod = fleshRig.rod(9, { radius: cordR, cap: 'round' });
+    const cordPts = Array.from({ length: NCD }, () => new THREE.Vector3()), cordGoal = Array.from({ length: NCD }, () => new THREE.Vector3());
+    const cordSp = makeSprings(NCD * 3, { omega: Array.from({ length: NCD }, (_, i) => [400, 400, 16, 13, 12, 14, 20, 400][i]).flatMap((x) => [x, x, x]) });
+    const cordKnot = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
+    const cordCurve = new THREE.CatmullRomCurve3(cordKnot, false, 'centripetal');
+    const cordRad = Array.from({ length: NCD }, (_, i) => cordR(i / (NCD - 1)) + 0.012);
 
-    /* ---- Routes: a polyline per tendril, sampled by arc length ---- */
-    const RP = Array.from({ length: 10 }, () => new THREE.Vector3());
-    function setRoute(t, pts, n) {
-      t.route.length = 0; t.C.length = 0;
-      let acc = 0;
-      for (let i = 0; i < n; i++) {
-        if (i) acc += pts[i].distanceTo(pts[i - 1]);
-        t.route.push(pts[i]); t.C.push(acc);
-      }
-      t.len = acc;
-    }
-    function routeAt(t, s, out) {
-      const R = t.route, Cc = t.C;
-      if (s <= 0) return out.copy(R[0]);
-      for (let i = 1; i < R.length; i++) if (s <= Cc[i]) return out.copy(R[i - 1]).lerp(R[i], (s - Cc[i - 1]) / Math.max(1e-6, Cc[i] - Cc[i - 1]));
-      return out.copy(R[R.length - 1]);
-    }
-    function dirAt(t, s, out) {
-      const R = t.route, Cc = t.C;
-      let i = 1;
-      while (i < R.length - 1 && s > Cc[i]) i++;
-      return out.copy(R[i]).sub(R[i - 1]).normalize();
-    }
+    // Feelers: twelve, each a rod through ten points, thin, with a hook at the tip. Where each takes hold:
+    // its own door's frame (six), the four neighbouring doors (into the room where one stands open), the
+    // folded boards and the floor of its own room.
+    const NF = 12, FN = 10;
+    const fR = (u) => lerp(0.03, 0.009, u);
     const near = new Map();
     function neighbour(day, def) {
       for (const n of kit.neighbours()) if (n.day === day) return n;
       if (!near.has(day)) near.set(day, { day, ...def, d: 1.29, open: false, fold: null });
       return near.get(day);
     }
-    /** the live route for tendril t from p: out over the lip, along the face, into the door or onto it */
-    function liveRoute(t, p) {
-      let k = 0;
-      const P = (x, y, z) => RP[k++].set(x, y, z);
-      RP[k++].copy(p);
-      let n = null;
-      if (t.side === 'hole') {
-        P(lerp(p.x, HOLE.x, 0.5), lerp(p.y, HOLE.y - 0.08, 0.6), lerp(p.z, -D, 0.55));
-        P(HOLE.x - 0.02, HOLE.y - 0.08, -D + 0.04);
-        P(HOLE.x - 0.03, HOLE.y - 0.06, -D - 0.25);
-      } else if (t.side === 'wall') {
-        P(0.22, -0.08, -0.9); P(0.34, 0.1, -1.2); P(0.38, 0.32, -1.24); P(0.35, 0.44, -1.0); P(0.4, 0.44, -0.62);
+    const FX = W2 + 0.05, FY = H2 + 0.05;
+    const TARGETS = [
+      { side: 'face', at: [FX, FY * 0.55] }, { side: 'door', door: 1, def: { x: 1.732, y: 0.578, w: 2.156, h: 2.156 }, edge: 'right', lane: -0.35 },
+      { side: 'face', at: [FX, -FY * 0.6] }, { side: 'face', at: [W2 * 0.45, -FY] },
+      { side: 'door', door: 16, def: { x: 0, y: -1.154, w: cav.w, h: cav.h }, edge: 'down', lane: 0.12 },
+      { side: 'room', at: [-0.22, FLOOR + 0.03, -0.32] }, { side: 'boards' },
+      { side: 'face', at: [-FX, -FY * 0.45] }, { side: 'door', door: 11, def: { x: -1.154, y: 0, w: cav.w, h: cav.h }, edge: 'left', lane: 0.18 },
+      { side: 'face', at: [-FX, FY * 0.6] }, { side: 'door', door: 22, def: { x: 0, y: 1.154, w: cav.w, h: cav.h }, edge: 'up', lane: -0.1 },
+      { side: 'face', at: [W2 * 0.35, FY] },
+    ];
+    const feelRig = fleshRig;
+    const feelers = TARGETS.map((tg, f) => {
+      const omega = Array.from({ length: FN }, (_, i) => lerp(18, 60, i / (FN - 1))).flatMap((x) => [x, x, x]);
+      const hook = feelRig.bone(`hook${f}`, null);
+      const hg = new THREE.ConeGeometry(0.016, 0.07, 6); hg.translate(0, 0.035, 0);
+      const barb = new THREE.ConeGeometry(0.01, 0.045, 5); barb.translate(0, 0.022, 0); barb.rotateZ(2.4); barb.translate(0, 0.05, 0);
+      feelRig.solid(hook, hg); feelRig.solid(hook, barb);
+      const v = Math.floor(f / 4), k = f % 4;
+      return {
+        tg, rod: feelRig.rod(8, { radius: fR, cap: 'point' }), hook,
+        pts: Array.from({ length: FN }, () => new THREE.Vector3()), goal: Array.from({ length: FN }, () => new THREE.Vector3()),
+        prev: Array.from({ length: FN }, () => new THREE.Vector3()),
+        sp: makeSprings(FN * 3, { omega }),
+        T: new THREE.Vector3(), B: [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()], inside: false, n: null,
+        // three volleys, each fired inside three frames; the releases inside four
+        at: VOLLEY[(f * 7) % 3] + 0.016 * ((f * 5) % 3), rel: REL + 0.012 * ((f * 3) % 4),
+        ph: M.hash(f, 51), ph2: M.hash(f, 52), per: 0.9 + 0.8 * M.hash(f, 53),
+        e: 0, girth: 0, v, k,
+        shown: true,   // so the first frame lays the rod down hidden
+      };
+    });
+    const fleshSkin = fleshRig.build(MAT.make('wet', blend(PALETTE.redDark, PALETTE.purple, 0.25), { rough: 0.35 }));
+    root.add(fleshSkin);
+    const fRad = Array.from({ length: FN }, (_, i) => fR(i / (FN - 1)) + 0.006);
+
+    // where feeler f takes hold (T) and whether that is inside an opening
+    function aimFeeler(fe) {
+      const tg = fe.tg, a = fe.T;
+      fe.inside = false; fe.n = null;
+      if (tg.side === 'face') a.set(tg.at[0], tg.at[1], fRad[FN - 1] + 0.004);
+      else if (tg.side === 'room') { a.fromArray(tg.at); fe.inside = true; }
+      else if (tg.side === 'boards') {
+        const fd = kit.fold;
+        if (fd) a.set(fd.x1 + 0.02, 0.06, lerp(fd.z0, fd.z1, 0.5)); else a.set(-W2 + 0.1, 0.06, -0.14);
+        fe.inside = true;
       } else {
-        n = neighbour(t.door, t.def);
-        const L = t.lane;
-        P(...t.exit); P(...t.lip);
-        if (t.side === 'left') {
-          const e = n.x + n.w / 2;
-          P(e + 0.07, L + 0.02, 0.05);
-          if (n.open) { P(e - 0.08, L - 0.02, 0.02); P(e - 0.2, L - 0.1, -0.3); P(e - 0.28, L - 0.26, -0.5); }
-          else { P(e - 0.16, L + 0.06, 0.04); P(e - 0.32, L + 0.02, 0.04); }
-        } else if (t.side === 'right') {
-          const e = n.x - n.w / 2, f = n.open && n.fold ? Math.max(e + 0.1, n.fold.x1 + 0.08) : e + 0.1;
-          P(e - 0.06, L - 0.02, 0.05);
-          if (n.open) { P(f, L - 0.04, 0.03); P(f + 0.1, L - 0.12, -0.22); P(f + 0.16, L - 0.24, -0.42); }
-          else { P(e + 0.18, L + 0.05, 0.04); P(e + 0.34, L, 0.04); }
-        } else if (t.side === 'up') {
-          const e = n.y - n.h / 2;
-          P(L - 0.03, e - 0.06, 0.05);
-          if (n.open) { P(L - 0.05, e + 0.1, 0.02); P(L - 0.1, e + 0.24, -0.3); P(L - 0.18, e + 0.34, -0.5); }
-          else { P(L - 0.08, e + 0.18, 0.04); P(L - 0.04, e + 0.34, 0.04); }
-        } else {
-          const e = n.y + n.h / 2;
-          P(L, e + 0.06, 0.05);
-          if (n.open) { P(L - 0.03, e - 0.1, 0.02); P(L - 0.08, e - 0.24, -0.3); P(L - 0.14, e - 0.36, -0.48); }
-          else { P(L + 0.05, e - 0.18, 0.04); P(L + 0.02, e - 0.34, 0.04); }
-        }
+        const n = neighbour(tg.door, tg.def), L = tg.lane, deep = n.open ? -0.35 : fRad[FN - 1] + 0.004;
+        if (tg.edge === 'left') a.set(n.x + n.w / 2 - 0.26, n.y + L, deep);
+        else if (tg.edge === 'right') a.set(n.x - n.w / 2 + 0.3, Math.max(n.y - n.h / 2 + 0.2, L), deep);
+        else if (tg.edge === 'up') a.set(n.x + L, n.y - n.h / 2 + 0.26, deep);
+        else a.set(n.x + L, n.y + n.h / 2 - 0.26, deep);
+        fe.inside = n.open; fe.n = n.open ? n : null;
       }
-      setRoute(t, RP, k);
-      return n;
-    }
-    // the static form's short curled tendrils: out of the knot, then up and over (the cord of flesh
-    // keeps its way to the hole)
-    const SR = Array.from({ length: 4 }, () => new THREE.Vector3());
-    const still = { route: [], C: [], len: 0 };
-    function stillRoute(t, p, lift) {
-      SR[0].copy(p);
-      if (t.side === 'hole') {
-        SR[1].set(lerp(p.x, HOLE.x, 0.5), lerp(p.y, HOLE.y - 0.08, 0.6), lerp(p.z, -D, 0.55));
-        SR[2].set(HOLE.x - 0.02, HOLE.y - 0.08, -D + 0.04);
-        SR[3].set(HOLE.x - 0.03, HOLE.y - 0.06, -D - 0.25);
-      } else {
-        const d = u3.copy(t.rootDir).applyQuaternion(qb);
-        SR[1].copy(p).addScaledVector(d, 0.12).addScaledVector(Y, 0.02 + lift * 0.05);
-        SR[2].copy(SR[1]).addScaledVector(d, 0.08).addScaledVector(Y, 0.07 + lift * 0.08);
-        SR[3].copy(SR[2]).addScaledVector(d, -0.03).addScaledVector(Y, 0.05 + lift * 0.06);
-      }
-      setRoute(still, SR, 4);
     }
 
-    /* ---- Waking and replay ---- */
-    let woke = null, lastLook = null;
-    const aim = kit.follow({ hold: 0.45, cut: 0.8, rate: 1.0 });
+    // ---- The script: flight, untying, each unfolding step, the dead stop and every sound cue.
+    const step = (at, ch, v, cue) => ({ at, dur: STEP, how: 'lunge', set: { [ch]: v }, ...(cue ? { cue } : {}) });
+    const script = makeBeats({
+      init: { em: 0, fly: 0, tie: 1, l0: 1, l1: 1, lid: 0, w0: 0, w1: 0, w2: 0, w3: 0, a0: 0, a1: 0, a2: 0, a3: 0, b0: 0, b1: 0, b2: 0, b3: 0, crown: 0 },
+      beats: [
+        { at: 0, dur: EMERGE, how: 'lunge', set: { em: 1 }, cue: ['crumble', { strength: 0.75, bulk: 0.8 }] },
+        { at: FLY, dur: STOP - FLY, how: 'jhk', set: { fly: 1 } },
+        { at: STOP, cue: ['snap', { strength: 0.5, bulk: 0.5 }] },
+        { at: CUT[0], dur: 0.02, how: 'cut', set: { l0: 0 }, cue: ['tick', { strength: 0.3, bulk: 0.1, minor: true }] },
+        { at: CUT[1], dur: 0.02, how: 'cut', set: { l1: 0 }, cue: ['tick', { strength: 0.3, bulk: 0.1, minor: true }] },
+        { at: SLIP, dur: SLIP_T, how: 'smooth', set: { tie: 0 }, cue: ['scrape', { strength: 0.25, bulk: 0.2, minor: true }] },
+        step(LID, 'lid', 1, ['creak', { strength: 0.4, bulk: 0.3 }]),
+        // the walls drop most of the way, nearly together; each second panel swings up; each third panel
+        // kicks out and every hinge jerks on to its wrong angle at once
+        ...[0, 1, 2, 3].map((i) => step(WALLS + 0.014 * i, `w${i}`, 0.72, i === 0 ? ['creak', { strength: 0.45, bulk: 0.4 }] : null)),
+        ...[0, 1, 2, 3].map((i) => step(P2 + 0.014 * ((i * 3) % 4), `a${i}`, 1, i === 0 ? ['creak', { strength: 0.45, bulk: 0.4 }] : null)),
+        ...[0, 1, 2, 3].map((i) => step(P3 + 0.014 * ((i * 2) % 4), `b${i}`, 1, i === 0 ? ['thud', { strength: 0.65, bulk: 0.7 }] : null)),
+        { at: P3, dur: STEP, how: 'lunge', set: { crown: 1 } },
+        { at: CASCADE, cue: ['wet', { strength: 0.4, bulk: 0.3 }] },
+        ...VOLLEY.map((at, v) => ({ at: at + 0.06, cue: ['snap', { strength: 0.45 + 0.05 * v, bulk: 0.4 }] })),
+        { at: TAP + 0.18, cue: ['tick', { strength: 0.3, bulk: 0.1 }] },
+        { at: HOLD, hold: HOLD_T, cue: ['creak', { strength: 0.25, bulk: 0.4, minor: true }] },
+        { at: REL, cue: ['snap', { strength: 0.5, bulk: 0.5 }] },
+        // the return: the crown folds up smoothly in reverse, the ribbon ties itself round again
+        { at: FOLD, dur: 0.3, how: 'smooth', set: { crown: 0, b0: 0, b1: 0, b2: 0, b3: 0 }, cue: ['creak', { strength: 0.3, bulk: 0.3, minor: true }] },
+        { at: FOLD + 0.12, dur: 0.3, how: 'smooth', set: { a0: 0, a1: 0, a2: 0, a3: 0 } },
+        { at: FOLD + 0.24, dur: 0.28, how: 'smooth', set: { w0: 0, w1: 0, w2: 0, w3: 0 } },
+        { at: FOLD + 0.3, dur: 0.22, how: 'smooth', set: { lid: 0 }, cue: ['creak', { strength: 0.3, bulk: 0.3, minor: true }] },
+        { at: TIE, dur: TIE_T, how: 'smooth', set: { tie: 1 } },
+        { at: TIE + TIE_T + 0.04, dur: 0.02, how: 'cut', set: { l0: 1 }, cue: ['tick', { strength: 0.25, bulk: 0.1, minor: true }] },
+        { at: TIE + TIE_T + 0.1, dur: 0.02, how: 'cut', set: { l1: 1 }, cue: ['tick', { strength: 0.25, bulk: 0.1, minor: true }] },
+        { at: HOME, dur: HOME_T, how: 'smooth', set: { fly: 0 }, cue: ['scrape', { strength: 0.5, bulk: 0.6 }] },
+      ],
+    });
+    const clock = M.freeze(script.holds.map(([at, f]) => [at, f, 0]));
 
-    /* ---- Sound: a cue the frame a pose changes; never in a static, woken or replayed-static pose ---- */
-    let prevT = -1, now = 0, lastName = '', lastAt = -1, lastTick = -1;
+    // ---- Waking, replay and sound
+    let woke = null, lastWoke = null;
+    const aimF = kit.follow({ hold: 0.45, cut: 0.75, rate: 1.0 });
+    let prevT = -1, now = 0, replayRun = false;
+    const heard = [];
+    const P = new THREE.Vector3();
     function say(name, o) {
-      if (name === lastName && now === lastAt) return;
-      if (name === 'tick') { if (now - lastTick < 0.4 && now >= lastTick) return; lastTick = now; }
-      lastName = name; lastAt = now;
-      kit.cue(name, o);
+      while (heard.length && (heard[0] > now || now - heard[0] >= 1)) heard.shift();
+      if (heard.length >= (o.minor ? 5 : 7)) return;
+      heard.push(now);
+      const { minor, ...rest } = o;
+      kit.cue(name, { ...rest, p: name === 'crumble' ? v1.set(HOLE.x, HOLE.y, -D) : P });
     }
-    const tapped = new Uint8Array(NT), yankAt = [];
-    let wetAt = -9;
+    const smeared = (x, n) => { if (x <= 0) return 0; if (x >= 1) return 1; const f = x * n, i = Math.floor(f); return Math.min(1, (i + sm((f - i - 0.6) / 0.4)) / n); };
+
+    // scratch
+    const v1 = new THREE.Vector3(), v2 = new THREE.Vector3(), v3 = new THREE.Vector3(), g = new THREE.Vector3();
+    const HOV = new THREE.Vector3(0.1, Math.max(FLOOR + H + 0.14, -0.27), -0.62);
+    const IN = new THREE.Vector3(HOLE.x, HOLE.y + 0.03, -D - 0.12);
+    const OUT = new THREE.Vector3(), Pr = new THREE.Vector3(), Pl = new THREE.Vector3();
+    const Q = new THREE.Quaternion(), qUp = new THREE.Quaternion(), qYaw = new THREE.Quaternion(), qT = new THREE.Quaternion();
+    const Mb = new THREE.Matrix4(), Mp = new THREE.Matrix4(), Mi = new THREE.Matrix4();
+    const toCam = new THREE.Vector3(), upDir = new THREE.Vector3();
+    const net = { lid: 0, w: [0, 0, 0, 0], p2: [0, 0, 0, 0], p3: [0, 0, 0, 0] };
+    const ZM = new THREE.Matrix4().makeScale(0, 0, 0), eul = new THREE.Euler(), qe = new THREE.Quaternion(), u3 = new THREE.Vector3();
+    const camWorld = new THREE.Vector3(0, 0, 10);
+    glow.onBeforeRender = (renderer, scene, camera) => { if (camera.isPerspectiveCamera) camera.getWorldPosition(camWorld); };
+    boxSkin.onBeforeRender = glow.onBeforeRender;
+    const prevBox = new THREE.Vector3(), prevCord = cordPts.map(() => new THREE.Vector3());
+    let eyesShown = false, crownK = 0, sNow = 1, outK = 0;
 
     let probe = {};
     root.userData.probe = () => probe;
-
-    const panelProbe = (n) => () => {
-      const a = v.set(0, A * 0.5, TH / 2).applyMatrix4(n.m), b = w.set(0, A, TH / 2).applyMatrix4(n.m);
-      return [[a.x, a.y, a.z, 0.03], [b.x, b.y, b.z, 0.012]];
-    };
-    let cordShown = true;
-    const cordProbe = (c) => () => [0, 0.5, 1].map((u) => { const f = c.m.frameAt(u).p; return [f.x, f.y, f.z, cordShown ? RW / 2 : 0]; });
-    const tProbe = (t) => () => {
-      const out = [];
-      for (let k = 1; k < NP; k += 2) out.push([t.pts[k].x, t.pts[k].y, t.pts[k].z, t.shown ? radAt(k / (NP - 1)) * t.g : 0]);
-      out.push([t.pts[NP - 1].x, t.pts[NP - 1].y, t.pts[NP - 1].z, t.shown ? radAt(1) * t.g : 0]);
-      return out;
-    };
+    const pv = (p, rr) => [p.x, p.y, p.z, rr];
+    const tipW = walls.map(() => new THREE.Vector3());
     root.userData.parts = [
-      { name: 'base', group: 'present', objects: [outer], probe: panelProbe(base) },
-      { name: 'lid', group: 'present', objects: [outer], probe: panelProbe(lid) },
-      ...WALL.map((n, i) => ({ name: ['front', 'back', 'left', 'right'][i] + ' wall', group: 'present', objects: [outer], probe: panelProbe(n) })),
-      ...cords.map((c, i) => ({ name: ['band 1', 'band 2', 'bow'][i], group: 'cord', objects: [c.m], probe: cordProbe(c) })),
-      ...knot.flatMap((k, i) => EYES.at(i).parts(root, `knot eye ${i + 1}`).map((pt) => ({ ...pt, group: 'present' }))),
-      ...PANEL_EYES.flatMap((n, i) => EYES.at(n.eye).parts(root, `paper eye ${i + 1}`).map((pt) => ({ ...pt, group: 'present' }))),
-      ...tendrils.map((t) => ({ name: t.side === 'hole' ? 'cord of flesh' : `tendril ${t.j + 1} (${t.side})`, group: `tendril ${t.j + 1}`, objects: [t.mesh], probe: tProbe(t) })),
-      ...tendrils.flatMap((t) => EYES.at(t.eye).parts(root, `tip eye ${t.j + 1}`).map((pt) => ({ ...pt, group: `tendril ${t.j + 1}` }))),
+      { name: 'box', group: 'present', objects: [boxSkin, glow], probe: () => [pv(P, RBOX * sNow * 0.6), ...tipW.map((p) => pv(p, 0.02 * sNow))] },
+      { name: 'ribbon', group: 'present', objects: [ribSkin], probe: () => [pv(bands[0].st[0], 0.02 * sNow), pv(bands[0].st[4], 0.02 * sNow), pv(bands[1].st[2], 0.02 * sNow)] },
+      { name: 'cord', group: 'present', objects: [fleshSkin], probe: () => cordPts.map((p, i) => pv(p, cordR(i / (NCD - 1)))) },
+      ...feelers.map((fe, f) => ({ name: `feeler ${f + 1}`, group: 'present', objects: [fleshSkin],
+        probe: () => [0, 2, 4, 6, 8, 9].map((i) => pv(fe.pts[i], fe.shown ? fR(i / (FN - 1)) * fe.girth : 0)) })),
+      ...eyes.at(0).parts(root, 'eye 1').map((x) => ({ ...x, group: 'present' })),
+      ...eyes.at(NBALL).parts(root, 'panel eye 1').map((x) => ({ ...x, group: 'present' })),
     ];
-
-    /* ---- The body's path (cavity space): out of the hole, inching, then the rest at once ---- */
-    const Z0 = -D - A / 2 - 0.1, Z1 = -D + 0.05, ZS = -0.6, XS = 0.1, YS = FLOOR + 0.009, RYS = -0.14;
-    const pz = M.track([[0, Z0], [PUNCH, Z0 + 0.05], [DASH, Z1], [DASH + DASH_T, ZS, 'snap']]);
-    const px = M.track([[0, HOLE.x], [DASH, HOLE.x + 0.02], [DASH + DASH_T, XS, 'snap']]);
-    const ry = M.track([[0, 0.05], [PUNCH, 0.05], [DASH, 0.22], [DASH + DASH_T, RYS, 'snap']]);
 
     return {
       root,
       update(s) {
         const staticPose = s.phase === 'static';
-        const t = staticPose ? 0 : s.t;
-        const settle = staticPose ? 1 : s.settle || 0;
-        const fs = staticPose ? 0 : s.fromStatic || 0;   // a replay: 1 at the click, falling to 0
-        const ct = staticPose ? 99 : clock(t), ft = M.frames(ct, 12);
-        const cue = !staticPose && !woke && settle < 1 && fs < 0.5 ? say : null;
+        const fs = staticPose ? 0 : (s.fromStatic || 0);
+        const K = staticPose ? 1 : Math.max(smeared(s.settle, 8), fs), live = 1 - K;
+        if (staticPose && !woke) lastWoke = null;
+        const Wk = woke || (fs > 0 && lastWoke && s.fromWake > 0 ? { wake: s.fromWake * fs, yaw: lastWoke.yaw * fs, pitch: lastWoke.pitch * fs } : null);
+        const t = staticPose ? 0 : s.t, ct = clock(t);
+        const sounding = !staticPose && !woke && fs < 0.5 && s.settle < 1;
         now = t;
         if (t < prevT) prevT = -1;
+        if (!staticPose && !woke) { if (fs > 0) replayRun = true; else if (t <= s.dt + 1e-6) replayRun = false; }
         const pct = prevT >= 0 ? clock(prevT) : -1;
-        const crossed = (at) => pct >= 0 && pct < at && ct >= at;
-        // how far each value sits towards the static form: the settle in held steps, or the replay's blend
-        const toStatic = staticPose ? 1 : Math.max(M.steps(settle, 10), fs);
-        const wk = woke || (fs > 0 && lastLook ? { wake: (s.fromWake ?? lastLook.wake) * fs, yaw: lastLook.yaw, pitch: lastLook.pitch } : null);
+        const presenting = s.phase === 'present' && !woke && fs === 0;
+        stage.view();
 
-        // the wall
-        kit.interior?.damage?.set(0, HOLE.x, HOLE.y, holeR(staticPose ? 99 : t), crackL(staticPose ? 99 : t));
-        if (cue && crossed(PUNCH)) cue('crumble', { p: v.set(HOLE.x, HOLE.y, -D), strength: 0.75, bulk: 0.8 });
+        // the rest turns in the shader; while it plays the bones hold the angle it stopped at
+        spinning.on = staticPose; spinOn.value = staticPose ? 1 : 0; spinOff = staticPose ? 0 : spinU.value;
+        spinning.rate = SPIN * (1 + 2 * (Wk ? Wk.wake : 0));
 
-        // the body: behind the wall, inching out, the dash, then breathing where it stopped
-        const breath = ct > STOP ? hv(ct, 7, 2.2) : 0;
-        const rock = ct < DASH ? 0.035 * Math.sin(ct * 9) * smooth(0.1, 0.4, ct) : 0;
-        // it never quite stops: a slow sway on the floor, and a shuffle as it inches out
-        const sway = ct > STOP ? 1 : smooth(0, 0.3, ct);
-        body.set(lerp(px(ct) + sway * 0.02 * hv(ct, 21, 1.9), XS, toStatic), YS, lerp(pz(ct) + sway * 0.016 * hv(ct, 23, 2.7), ZS, toStatic));
-        eul.set(lerp(rock, 0, toStatic), lerp(ry(ct) + 0.09 * breath, RYS, toStatic), 0);
-        qb.setFromEuler(eul);
-        if (cue && crossed(DASH)) cue('scrape', { p: body, strength: 0.6, bulk: 0.7 });
-        if (cue && crossed(DASH + 0.03)) cue('thud', { p: body, strength: 0.85, bulk: 0.9 });
-        if (!staticPose && settle < 1 && kit.interior?.touch && ct > PUNCH && ct < DASH + DASH_T) kit.interior.touch(v.set(body.x, FLOOR, body.z + A / 2), 0.35, 0.12);
-
-        // the paper
-        for (const n of order) {
-          if (n === base) continue;
-          let a;
-          if (n === lid) a = lerp(n.closed, n.open, M.snap(ct, LID, 0.06, 3)) + (ct > LID ? 0.06 * hv(ct, n.seed, 1.7) : 0);
-          else if (n.kind === 'wall') {
-            const at = WALLS + (n === front || n === back ? 0 : 0.04);
-            a = lerp(n.closed, n.open, M.snap(ct, at, 0.06, 3)) + (ct > at ? n.br * hv(ct, n.seed, 2.1) : 0);
-          } else {
-            const k = 0.6 * M.ease.creep(clamp01((ct - n.t0) / n.dur)) + 0.4 * M.ease.creep(clamp01((ct - n.t0 - n.dur) / 0.25));
-            a = lerp(n.closed, n.open, k) + (ct > n.t0 ? n.br * 2 * hv(ct, n.seed, 1.6) : 0);
-          }
-          n.a = lerp(a, n.stat, toStatic);
-          if (wk && n.kind === 'extra') n.a -= 0.05 * wk.wake;
-        }
-        if (cue && crossed(LID)) cue('snap', { p: v.set(body.x, body.y + A, body.z - A / 2), strength: 0.5, bulk: 0.35 });
-        if (cue && crossed(WALLS)) cue('thud', { p: body, strength: 0.55, bulk: 0.6 });
-        for (const n of crown.slice(0, 1)) if (cue && crossed(n.t0 + 0.05)) cue('creak', { p: v.copy(body), strength: 0.2, bulk: 0.3 });
-        // the paper is kept off the room once it is out of the hole
-        if (ct > DASH || toStatic > 0) solve(); else { shift.set(0, 0, 0); poseNet(); }
-        // the push off the floor and the walls is felt as weight, eased in over a few frames, not as a jolt
-        if (toStatic < 1 && s.dt && ct > DASH + 0.2) { shiftS.lerp(shift, 1 - Math.exp(-s.dt * 14)); shiftS.y = Math.max(shiftS.y, shift.y - 0.004); shift.copy(shiftS); poseNet(); }
-        else shiftS.copy(shift);
-        for (const n of nodes) { outer.setMatrixAt(n.o, n.m); inner.setMatrixAt(n.o, n.m); }
-        let pi = 0;
-        for (const n of order) {
-          if (n === base) continue;
-          P4.copy(n.parent.m).multiply(T4.makeTranslation(n.edge[0], n.edge[1], TH)).multiply(R4.makeRotationZ(n.edge[2]));
-          pins.setMatrixAt(pi++, P4);
-        }
-
-        // the gold ribbon: on the box until the knot slips, then it slides off to the floor, tail first
-        const pull = 0.55 * M.snap(ct, PULL, 0.06, 2) + 0.45 * M.snap(ct, SLIP, 0.05, 2);
-        const fling = M.snap(ct, SLIP, 0.05, 2);
-        for (const c of cords) {
-          const n = c.wrap.length;
-          for (let i = 0; i < n; i++) {
-            v.copy(c.wrap[i]);
-            if (c.isBow) {
-              // the loops pull through to the knot, the tails fling out
-              if (isLoop(i)) { v.x *= 1 - 0.8 * pull; v.y = lerp(v.y, TOP + 0.004, pull); }
-              else if (i === 0 || i === n - 1) v.x *= 1 + 0.9 * fling;
-            }
-            v.applyMatrix4(Mb);
-            const f = Math.max(M.ease.creep(clamp01((ct - SLIP - 0.06 - (1 - i / (n - 1)) * 0.12) / 0.3)), toStatic);
-            c.pts[i].copy(v).lerp(c.rest[i], f);
-            c.pts[i].y += 0.09 * Math.sin(Math.PI * f) * (1 - toStatic);
-            kit.keepOut(c.pts[i], CR, 0);
-            c.hint[i].copy(c.across[i]).transformDirection(Mb); c.flat[i] = f;
-          }
-          c.m.setPoints(c.pts, c.hint, c.flat);
-        }
-        cordShown = !staticPose && ct < SLIP + 0.5 && toStatic < 0.5;
-        if (cue && crossed(PULL)) cue('snap', { p: v.set(body.x, body.y + TOP, body.z), strength: 0.4, bulk: 0.1 });
-        if (cue && crossed(SLIP)) cue('snap', { p: v.set(body.x, body.y + TOP, body.z), strength: 0.5, bulk: 0.15 });
-
-        // the plaster
+        // ---- the hole and its plaster: open and settled in the static form and a replay
+        const holeT = staticPose || replayRun ? 99 : ct;
+        kit.interior?.damage?.set(0, HOLE.x, HOLE.y, holeR(holeT), crackL(holeT));
         for (let j = 0; j < NDB; j++) {
-          const c = debris[j], tt = ct - c.at;
+          const c = debris[j], tt = holeT - c.at;
           if (tt < 0) { chunks.setMatrixAt(j, ZM); continue; }
           const y0 = c.p0.y - (FLOOR + c.size * 0.55), tl = (c.v.y + Math.sqrt(c.v.y * c.v.y + 2 * G * y0)) / G, k = Math.min(tt, tl);
-          v.set(c.p0.x + c.v.x * k, c.p0.y + c.v.y * k - 0.5 * G * k * k, c.p0.z + c.v.z * k);
-          v.x = Math.max(-W2 + c.size, Math.min(W2 - c.size, v.x));
+          v1.set(c.p0.x + c.v.x * k, c.p0.y + c.v.y * k - 0.5 * G * k * k, c.p0.z + c.v.z * k);
+          v1.x = Math.max(-W2 + c.size, Math.min(W2 - c.size, v1.x));
           eul.set(c.spin.x * k, c.spin.y * k, c.spin.z * k); qe.setFromEuler(eul);
-          chunks.setMatrixAt(j, P4.compose(v, qe, u3.setScalar(c.size)));
-          if (cue && j % 4 === 0 && crossed(c.at + tl)) cue('tick', { p: v, strength: 0.15, bulk: 0.05 });
+          chunks.setMatrixAt(j, Mp.compose(v1, qe, u3.setScalar(c.size)));
         }
+        chunks.instanceMatrix.needsUpdate = true;
 
-        // the knot of eyes: small and shut in the box, swelling as the walls fall
-        const grow = lerp(lerp(0.72, 1, M.ease.creep(clamp01((ct - WALLS) / 0.4))), 1, toStatic) + 0.04 * breath * (1 - toStatic);
-        C.set(0, lerp(lerp(0.075, 0.11, clamp01((ct - WALLS) / 0.4)), 0.11, toStatic), 0).applyMatrix4(Mb);
-        const rc = 0.072 * grow;
-        const lockK = smooth(LOCK - 0.05, LOCK + 0.2, ct) * (1 - toStatic);
-        const free = (1 - smooth(LOCK - 0.05, LOCK + 0.2, ct)) * (1 - toStatic);
-        const drift = (seed) => 0.6 * Math.sin(ct * 1.9 + seed * 2.3) + 0.4 * Math.sin(ct * 3.3 + seed * 5.1);
-        // where they look when woken: the pointer, through the attention that follows it
-        const wakeAt = wk ? target.set(C.x + Math.sin(wk.yaw) * 3, C.y + Math.sin(wk.pitch) * 3, C.z + Math.cos(wk.yaw) * 3).lerp(VIEW, 1 - clamp01(wk.wake / 0.35)) : null;
-        // the knot churns, slowly, as one mass
-        eul.set(0.3 * hv(ct, 31, 3.1) * (1 - toStatic), 0.4 * hv(ct, 35, 2.7) * (1 - toStatic), 0.22 * hv(ct, 33, 2.3) * (1 - toStatic)); qk.setFromEuler(eul).premultiply(qb);
-        for (let i = 0; i < NC; i++) {
-          const k = knot[i], h = EYES.at(i);
-          v.copy(k.dir).applyQuaternion(qk);
-          const p = w.copy(C).addScaledVector(v, rc);
-          socket(v, qe);
-          h.place(p, qe, k.R * grow);
-          h.setLids(Math.min(1, lerp(M.ease.creep(clamp01((ct - k.at) / 0.22)) * 0.95, 0.42, toStatic) + (wk ? 0.45 * wk.wake : 0)));
-          h.setPupil(lerp(0.3, 0.85, lockK) * (1 - toStatic) + 0.5 * toStatic);
-          gazeAt(h, p, qe, wk ? wakeAt : VIEW, free * 0.7 * drift(k.seed), free * 0.45 * drift(k.seed + 3), 1 - free * 0.6);
-        }
-        if (cue && crossed(LOCK)) cue('wet', { p: C, strength: 0.6, bulk: 0.3 });
-        // the eyes on the paper: open once their face has turned out
-        for (const n of PANEL_EYES) {
-          const h = EYES.at(n.eye);
-          const turned = n.kind === 'wall' ? WALLS + 0.12 : n.t0 + n.dur * 0.7;
-          const show = Math.max(ct > turned - 0.15 ? 1 : 0, toStatic);
-          const p = v.set(0, A * 0.5, TH + n.eyeR * 0.15).applyMatrix4(n.m);
-          qe.setFromRotationMatrix(R4.extractRotation(n.m));
-          h.place(p, qe, n.eyeR * show);
-          h.setLids(Math.min(1, lerp(M.ease.creep(clamp01((ct - turned) / 0.3)) * 0.9, 0.38, toStatic) + (wk ? 0.3 * wk.wake : 0)));
-          gazeAt(h, p, qe, wk ? wakeAt : VIEW, free * 0.6 * drift(n.eyeSeed), free * 0.4 * drift(n.eyeSeed + 5), 1 - free * 0.6);
-        }
+        // ---- where it is, how it is turned and how big: out of the hole, out of the door along the stage's
+        // route, growing as it clears the face, and home the same way
+        const em = staticPose ? 1 : script.get('em', ct);
+        const fly = script.get('fly', ct) * live;
+        crownK = script.get('crown', ct) * live;
+        const breath = live * sm(clamp01((ct - STOP) / 0.4));
+        // where it floats: on the line from the door to the viewer, in front of the face by its size
+        const SF0 = 3;
+        stage.toward(stage.cam.pos.length() - (CR * SF0 + 0.25), OUT);
+        stage.safe(OUT, CR * SF0, OUT);
+        const fitMax = Math.min(stage.maxScale(OUT, CR), stage.maxScale(OUT, RBOX * 1.3));
+        const SF = Math.min(SF0, fitMax) * stage.fitView(OUT, CR);
+        // D4 (docs/entities/DECISIONS.md): 3x the whole way, or 3x closed and smaller once the crown opens
+        const SFc = chosen('D4') ? SF : Math.min(SF, 1.8);
+        Pl.copy(IN).lerp(HOV, em);
+        stage.route(fly, Pl, OUT, Pr);
+        Pr.x += 0.03 * breath * wave(ct, 2.6, 0.2); Pr.y += 0.025 * breath * wave(ct, 1.9, 0.5); Pr.z += 0.02 * breath * wave(ct, 2.2, 0.1);
+        P.copy(Pr).lerp(HOV, staticPose ? 1 : K);
+        const sFly = lerp(SF, SFc, sm(clamp01((ct - LID) / 0.6)) * (1 - sm(clamp01((ct - FOLD) / 0.5))));
+        let s0 = staticPose ? 1 : lerp(0.62, 1, em);
+        s0 = Math.max(s0, Math.min(sFly, (P.z - 0.04) / RBOX));
+        const sc = lerp(s0 * (1 + 0.015 * breath * wave(ct, 1.3, 0)), 1, staticPose ? 1 : K);
+        sNow = sc;
+        outK = clamp01(P.z / 0.4);
+        // it keeps off the boards and the walls as a whole
+        if (P.z < 0.4 && em > 0.999) kit.keepOut(P, RBOX * sc, presenting ? 0.6 : 0);
 
-        // the tendrils
-        const openList = kit.neighbours().filter((n) => n.open);
-        const back6 = M.steps(clamp01(settle / 0.6), 6);
-        for (const t of tendrils) {
-          if (t.side === 'hole') rootP.set(-A * 0.3, A * 0.3, -A / 2 - 0.005).applyMatrix4(Mb);
-          else rootP.copy(t.rootDir).applyQuaternion(qb).multiplyScalar(rc * 0.55).add(C);
-          const n = liveRoute(t, rootP);
-          // the settle: drawn back along the path in held steps
-          const Lf = (tc) => (t.side === 'hole' ? 1 : (t.Lk ? t.Lk(tc) : 1) * (1 - back6));
-          const L = t.len * Lf(ct);
-          stillRoute(t, rootP, wk ? wk.wake : 0);
-          const mix = t.side === 'hole' ? toStatic : Math.max(fs, M.steps(clamp01((settle - 0.35) / 0.55), 5), staticPose ? 1 : 0);
-          const tap = n && !n.open ? smooth(t.from + 1.0, t.from + 1.35, ct) * (1 - mix) : 0;
-          const amp = (t.side === 'hole' ? 0.02 : 0.032) * (1 - mix);
-          const yk = (tc) => (t.side === 'hole' ? 0 : 0.08 * M.yank(tc, t.seed, { every: 0.8, chance: 0.5, hold: 0.18, back: 0.35, from: t.from + 0.4 }));
-          const ph = ct * (t.side === 'hole' ? 5 : 8.5) + t.j * 1.7;
-          // mass: the tip leads on some, the root on others, so the motion travels down each one
-          const order = t.j % 2 ? 'root' : 'tip';
-          for (let k = 0; k < NP; k++) {
-            const u = k / (NP - 1), tc = ct - M.lead(u, 0.13, order, t.seed);
-            const Lk = t.len * Lf(tc), sL = Lk * u;
-            const p = routeAt(t, sL, t.pts[k]);
-            dirAt(t, sL, v);
-            side.copy(v).cross(Math.abs(v.z) < 0.7 ? Z : Y).normalize();
-            nrm.copy(side).cross(v).normalize();
-            const env = smooth(0, 0.12, sL) * clamp01(Lk / 0.2);
-            p.addScaledVector(side, amp * env * Math.sin(ph - sL * 18));
-            p.addScaledVector(side, yk(tc) * (1 - mix) * u * u * env);
-            const curl = (t.curlK ? t.curlK(tc) : 0.3) * (1 - mix), ang = t.seed + 1.3 * M.glance(tc, t.seed + 1, { every: 0.6 });
-            const hook = curl * Math.max(0, (u - 0.45) / 0.55) ** 2 * 0.24 * clamp01(Lk / 0.3);
-            p.addScaledVector(side, hook * Math.cos(ang)).addScaledVector(nrm, hook * Math.sin(ang)).addScaledVector(v, -hook * 0.6);
-            if (tap && k > NP - 4) p.z += 0.025 * tap * Math.abs(Math.sin(ct * 12 + t.j)) * ((k - NP + 4) / 3);
-            // the static, short and curled, and the blend to it
-            if (mix > 0) {
-              const sp = routeAt(still, still.len * u, w);
-              if (t.side !== 'hole') { const sh = 0.035 * u * u; sp.addScaledVector(Y, sh * Math.sin(t.seed + u * 4)).addScaledVector(X, sh * Math.cos(t.seed + u * 3)); }
-              p.lerp(sp, mix);
+        // turned: upright and on the angle it rested at in the room; out in front it tips its top towards
+        // the viewer so the crown opens at them, and wheels slowly
+        toCam.subVectors(stage.cam.pos, P).normalize();
+        upDir.set(0, 0.55, 0).addScaledVector(toCam, 0.85).normalize();
+        qUp.setFromUnitVectors(YA, upDir);
+        const turn = spinOff + 0.6 * sm(fly) + 0.12 * breath * wave(ct, 3.4, 0.3);
+        qYaw.setFromAxisAngle(YA, turn);
+        qT.copy(qUp).multiply(qYaw);
+        Q.setFromAxisAngle(YA, spinOff).slerp(qT, sm(fly));
+        if (Wk) Q.premultiply(qa.setFromEuler(eul.set(-0.3 * Wk.pitch, 0.7 * Wk.yaw, 0, 'YXZ')));
+        bb.position.copy(P); bb.quaternion.copy(Q); bb.scale.setScalar(sc);
+        spinAt.value.copy(P);
+
+        // ---- the net, step by step
+        net.lid = script.get('lid', ct) * live;
+        for (let i = 0; i < 4; i++) {
+          const c = crownK;
+          net.w[i] = lerp(script.get(`w${i}`, ct), 1, c) * live;
+          net.p2[i] = script.get(`a${i}`, ct) * live;
+          net.p3[i] = script.get(`b${i}`, ct) * live;
+        }
+        poseNet(net, breath * wave(ct, 1.1, 0) * crownK);
+        boxRig.update(0);
+        bb.updateMatrix(); Mb.copy(bb.matrix);
+        for (let i = 0; i < 4; i++) {
+          const W = walls[i];
+          Mp.copy(Mb).multiply(W.w.matrix).multiply(W.p2.matrix).multiply(W.p3.matrix);
+          tipW[i].set(0, 0.72 * A, 0).applyMatrix4(Mp);
+        }
+        const open = clamp01(net.lid);
+        glow.visible = open > 0.01;
+        if (glow.visible) { glow.position.copy(P); glow.scale.setScalar(sc * (0.6 + 0.6 * crownK + 0.08 * breath * wave(ct, 0.9, 0.3)) * open); }
+
+        // ---- the cord: from deep in the hole to the middle of the base, sagging, on springs
+        cordKnot[0].set(HOLE.x, HOLE.y - 0.02, -D - 0.25);
+        cordKnot[1].set(HOLE.x, HOLE.y - 0.03, -D + 0.04);
+        cordKnot[4].set(0, -H - TH, 0).applyMatrix4(Mb);
+        cordKnot[3].set(0, -H - TH - 0.12, -0.02).applyMatrix4(Mb);
+        // once the present is out, the cord leaves the room low through the mouth of the opening
+        v1.lerpVectors(cordKnot[1], cordKnot[3], 0.5); v1.y -= 0.08;
+        v2.set(Math.max(-W2 + 0.3, Math.min(W2 - 0.3, cordKnot[3].x * 0.4)), Math.max(FLOOR + 0.12, Math.min(-0.15, cordKnot[3].y)), -0.1);
+        cordKnot[2].copy(v1).lerp(v2, clamp01((cordKnot[4].z + 0.1) / 0.5));
+        cordKnot[2].x += 0.03 * breath * wave(ct, 2.4, 0.4); cordKnot[2].y += 0.02 * breath * wave(ct, 1.7, 0.1);
+        for (let i = 0; i < NCD; i++) cordCurve.getPoint(i / (NCD - 1), cordGoal[i]);
+        const cordFn = (tt, gg) => { for (let i = 0; i < NCD; i++) { gg[i * 3] = cordGoal[i].x; gg[i * 3 + 1] = cordGoal[i].y; gg[i * 3 + 2] = cordGoal[i].z; } };
+        const xs = staticPose || woke ? cordSp.rest(ct, cordFn) : cordSp.advance(ct, cordFn);
+        for (let i = 0; i < NCD; i++) cordPts[i].set(xs[i * 3], xs[i * 3 + 1], xs[i * 3 + 2]);
+        cordPts[0].copy(cordGoal[0]); cordPts[1].copy(cordGoal[1]); cordPts[NCD - 1].copy(cordGoal[NCD - 1]);
+        followLeader(cordPts, (i) => cordGoal[i].distanceTo(cordGoal[i - 1]) * 1.08 + 1e-4, NCD - 1);
+        kit.keepOutChain(cordPts, cordRad, NCD - 1, { from: 2, press: presenting ? 0.4 * live : 0 });
+        for (let i = 2; i < NCD - 1; i++) {
+          v1.set(xs[i * 3], xs[i * 3 + 1], xs[i * 3 + 2]);
+          if (v1.distanceToSquared(cordPts[i]) > 1e-12) {
+            cordSp.x[i * 3] = cordPts[i].x; cordSp.x[i * 3 + 1] = cordPts[i].y; cordSp.x[i * 3 + 2] = cordPts[i].z;
+            cordSp.v[i * 3] = cordSp.v[i * 3 + 1] = cordSp.v[i * 3 + 2] = 0;
+          }
+        }
+        cordRod.set(cordPts);
+
+        // ---- the ribbon: tied round the box, or slid off and hanging in a loose loop round the cord
+        const tie = staticPose ? 1 : lerp(script.get('tie', ct), 1, K);
+        const C = cordPts[NCD - 3], Tc = v3.subVectors(cordPts[NCD - 2], cordPts[NCD - 4]).normalize();
+        const e1 = v1.crossVectors(Tc, YA); if (e1.lengthSq() < 1e-6) e1.set(1, 0, 0); e1.normalize();
+        const e2 = v2.crossVectors(e1, Tc).normalize();
+        for (const bd of bands) {
+          const ax = g.copy(bd.across).applyQuaternion(Q);
+          for (let j = 0; j < 9; j++) {
+            const st = bd.st[j];
+            st.copy(bd.local[j]).applyMatrix4(Mb);
+            const k = sm(clamp01(((1 - tie) * 1.4) - 0.4 * Math.abs(Math.sin(Math.PI * j / 8))));
+            if (k > 0) {
+              const phi = (j / 8) * Math.PI * 2 + bd.ph, R = 0.1 * sc;
+              u3.copy(C).addScaledVector(e1, Math.cos(phi) * R).addScaledVector(e2, Math.sin(phi) * R);
+              u3.y -= R * (0.7 + 0.5 * Math.sin(phi + 0.4)) + 0.02 * live * wave(ct, 1.6, bd.ph + j * 0.05);
+              // sliding off, it lifts away from the box rather than through it
+              st.lerp(u3, k).addScaledVector(g.subVectors(st, P).normalize(), 0.06 * sc * Math.sin(Math.PI * k));
+              g.copy(bd.across).applyQuaternion(Q);
             }
-            if (t.side === 'hole' && p.z < -D + 0.1) continue;   // going into the hole: the wall is open there
-            // the tip carries its eye; between points the tube cuts corners, more so mid-settle
-            const rk = (k >= NP - 2 && t.side !== 'hole' ? Math.max(radAt(u), 0.024 * t.g) : radAt(u)) + (t.j === 0 ? 0.011 : 0.006) + 0.02 * Math.min(mix, 1 - mix) * 2;
-            kit.keepOut(p, rk, !staticPose && settle < 1 && t.j === 0 ? 0.8 : 0, openList);
+            if (j < 8) bd.acr[j].copy(ax).lerp(Tc, k).normalize();
           }
-          t.mesh.setPoints(t.pts);
-          t.g = t.side === 'hole' ? 1 : clamp01(Math.max(L, still.len * mix) / 0.12);
-          t.shown = t.g > 0.02;
-          t.mesh.visible = t.shown;
-          const g = Math.max(0.05, t.g);
-          t.mesh.setRadius((x) => radAt(x) * g);
-          // the tip's eye looks along the tendril, and at the viewer once they all do
-          const h = EYES.at(t.eye);
-          if (t.shown && t.side !== 'hole') {
-            const fr = t.mesh.frameAt(1);
-            socket(fr.t, qe, Z);
-            tipP.copy(fr.p).addScaledVector(fr.t, 0.012 * t.g);
-            kit.keepOut(tipP, 0.022 * t.g + 0.002, 0, openList);
-            h.place(tipP, qe, 0.022 * t.g);
-            h.setLids(Math.min(1, lerp(M.steps((ct - t.from - 0.2) / 0.15, 3), 0.5, toStatic) + (wk ? 0.3 * wk.wake : 0)));
-            gazeAt(h, tipP, qe, wk ? wakeAt : VIEW, free * 0.5 * M.glance(ct, t.seed + 9, { every: 0.4 }), 0, 1 - free * 0.6);
-          } else h.hide();
-          // contact and sound
-          if (!staticPose && settle < 1 && kit.interior?.touch && t.side === 'wall' && L > 0.3) kit.interior.touch(t.pts[NP - 1], 0.4, radAt(1));
-          if (cue && tap) {
-            const hit = Math.abs(Math.sin(ct * 12 + t.j)) < 0.15 ? 1 : 0;
-            if (hit && !tapped[t.j] && Math.abs(ct - wetAt) > 0.2) cue('tick', { p: t.pts[NP - 1], strength: 0.25, bulk: 0.05 });
-            tapped[t.j] = hit;
-          }
-          // a jump of the tip is heard once, as it starts
-          const tipNow = t.pts[NP - 1], step = t.was && s.dt ? tipNow.distanceTo(t.was) / (s.dt * 60) : 0;
-          (t.was ||= new THREE.Vector3()).copy(tipNow);
-          if (cue && settle === 0 && t.side !== 'hole' && pct >= 0 && L > 0.12) {
-            // a jolt: the tip's step jumps well past the last one (a yank arriving, the hook turning, a lurch)
-            const jolt = step > 0.045 && step > 4 * (t.step0 ?? 1);
-            if (jolt && Math.abs(ct - (yankAt[t.j] ?? -9)) > 0.12) { yankAt[t.j] = wetAt = ct; cue('wet', { p: t.pts[NP - 1], strength: 0.25, bulk: 0.1 }); }
-          }
-          t.step0 = step;
+          bd.bl.set(bd.st, bd.acr, () => sc);
         }
-        if (cue && settle > 0 && s.dt && Math.round(back6 * 6) % 2 === 1 && back6 !== M.steps(clamp01((settle - s.dt / 1.6) / 0.6), 6)) cue('wet', { p: C, strength: 0.2, bulk: 0.2 });
+        // the knot rides the top of the first band; the loops are cut and tied back; the tails hang from it
+        const kTop = sm(clamp01((1 - tie) * 1.4));
+        knotB.position.set(0, TOP + 0.012, 0).applyMatrix4(Mb).lerp(bands[0].st[0], kTop);
+        knotB.quaternion.copy(Q); knotB.scale.setScalar(sc);
+        const lift = Wk ? 0.5 * Wk.wake : 0;
+        for (const L of loops) {
+          const on = (L.sd < 0 ? script.get('l0', ct) : script.get('l1', ct)) * (1 - kTop);
+          const shown = staticPose ? 1 : lerp(on, 1, K);
+          L.b.position.copy(knotB.position);
+          L.b.quaternion.copy(Q).multiply(qa.setFromAxisAngle(ZA, L.sd * (0.45 + lift) + 0.05 * breath * wave(ct, 0.8, L.sd)));
+          L.b.scale.setScalar(sc * Math.max(1e-4, shown));
+        }
+        for (const tl of tails) {
+          for (let j = 0; j < 4; j++) {
+            const st = tl.st[j];
+            st.copy(tl.local[j]).applyMatrix4(Mb);
+            if (kTop > 0) {
+              u3.copy(knotB.position); u3.x += tl.sd * 0.018 * j * sc; u3.y -= 0.055 * j * sc;
+              u3.z += 0.02 * j * sc * live * wave(ct, 1.3, tl.sd * 0.2 + j * 0.1);
+              st.lerp(u3, kTop);
+            }
+            if (j < 3) tl.acr[j].copy(XA).applyQuaternion(Q);
+          }
+          tl.bl.set(tl.st, tl.acr, () => sc);
+        }
+        ribRig.update(0);
 
-        for (const x of [outer, inner, pins, chunks]) x.instanceMatrix.needsUpdate = true;
+        // ---- the eyes: grown as the box opens, opening in a cascade, glancing about, then all on the viewer
+        const eyeK = staticPose ? 0 : clamp01(open * 1.5) * live;
+        if (eyeK > 0.002) {
+          eyesShown = true;
+          const lock = sm(clamp01((ct - LOCK) / 0.06));
+          const shutK = sm(clamp01((ct - FOLD + 0.08) / 0.12));
+          const RB = lerp(0.05, 0.095, crownK), yc = lerp(-0.02, 0.05, crownK);
+          for (let i = 0; i < NE; i++) {
+            const es = eyeSpec[i], h = eyes.at(i);
+            let grow;
+            if (es.ball) {
+              grow = eyeK * (0.55 + 0.45 * crownK);
+              v1.copy(es.dir).multiplyScalar(RB); v1.y += yc;
+              v1.applyMatrix4(Mb);
+              qb.copy(Q).multiply(es.q);
+            } else {
+              const W = walls[es.wall];
+              grow = clamp01(net.p2[es.wall] * 1.2 - 0.2) * live;
+              Mp.copy(Mb).multiply(W.w.matrix).multiply(W.p2.matrix);
+              v1.copy(es.at).applyMatrix4(Mp);
+              Mp.decompose(v2, qb, u3); qb.multiply(es.q);
+            }
+            if (grow < 0.01) { h.hide(); continue; }
+            h.place(v1, qb, es.size * sc * grow);
+            const lidK = sm(clamp01((ct - es.open) / 0.12)) * (1 - shutK);
+            h.setLids(lidK * (0.85 + 0.1 * breath * wave(ct, 2.2, i * 0.13)));
+            h.setPupil(lerp(0.5, 0.1, lock));
+            if (lock > 0) {
+              h.aim(camWorld, ct, { micro: 1 });
+            } else {
+              const kk = Math.floor(ct / 0.23 + M.hash(i, 61)), f = M.ease.lunge((ct / 0.23 + M.hash(i, 61) - kk) / 0.25);
+              h.setGaze(lerp(0.9 * (M.hash(kk - 1, i) - 0.5), 0.9 * (M.hash(kk, i) - 0.5), f), lerp(0.6 * (M.hash(kk - 1, i + 40) - 0.5), 0.6 * (M.hash(kk, i + 40) - 0.5), f));
+            }
+          }
+        } else if (eyesShown) {
+          for (let i = 0; i < NE; i++) eyes.at(i).hide();
+          eyesShown = false;
+        }
+
+        // ---- the feelers: slapped out in three volleys from round the base, each tip leading, sticking where
+        // it lands; they flex as it breathes, one taps, then all let go and whip back in steps
+        let anyShown = false;
+        const through = [];
+        for (const n of kit.neighbours()) if (n.open) through.push(n);
+        for (let f = 0; f < NF; f++) {
+          const fe = feelers[f];
+          let e = 0;
+          if (!staticPose && !woke) {
+            const tt = ct - fe.at;
+            if (tt > 0) e = tt < 0.07 ? 1.06 * M.ease.lunge(tt / 0.07) : tt < 0.25 ? lerp(1.06, 1, (tt - 0.07) / 0.18) : 1;
+            const tr = ct - fe.rel;
+            if (tr > 0) e = tr < 0.04 ? lerp(1, 0.82, M.ease.lunge(tr / 0.04)) : 0.82 * (1 - M.ease.step6(clamp01((tr - 0.04) / 0.26)));
+            e *= live;
+          }
+          fe.e = e;
+          const show = e > 0.01;
+          fe.girth = show ? Math.min(1, e * 3) : 0;
+          if (!show) {
+            if (fe.shown) { for (const p of fe.pts) p.set(0, -H - TH, 0).applyMatrix4(Mb); fe.rod.set(fe.pts, { girth: () => 0 }); fe.hook.scale.setScalar(1e-4); fe.shown = false; }
+            continue;
+          }
+          anyShown = true;
+          if (!fe.shown || ct < fe.at + 0.02) aimFeeler(fe);
+          // the root on the base's rim, on the side its target lies
+          v1.subVectors(fe.T, P).applyQuaternion(qa.copy(Q).invert());
+          const ang = Math.atan2(v1.z, v1.x);
+          const B = fe.B;
+          B[0].set(Math.cos(ang) * 0.8 * H, -H - TH, Math.sin(ang) * 0.8 * H).applyMatrix4(Mb);
+          B[3].copy(fe.T);
+          // the corner: out from the box and back towards the face; flexing while it holds
+          const hold = sm(clamp01((ct - fe.at - 0.25) / 0.3)) * live;
+          B[1].subVectors(B[0], P).normalize().multiplyScalar(0.45 * sc).add(B[0]); B[1].z -= 0.25 * sc;
+          B[1].x += 0.1 * hold * wave(ct, fe.per, fe.ph); B[1].y += 0.1 * hold * wave(ct, fe.per * 1.3, fe.ph2);
+          B[2].copy(fe.T); B[2].z = Math.max(fe.T.z, 0) + 0.45 + 0.06 * hold * wave(ct, fe.per * 0.7, fe.ph2);
+          if (fe.inside) {
+            const cx = fe.n ? fe.n.x : 0, cy = fe.n ? fe.n.y : 0, hw = (fe.n ? fe.n.w / 2 : W2) - 0.15, hh = (fe.n ? fe.n.h / 2 : H2) - 0.15;
+            B[2].x = Math.max(cx - hw, Math.min(cx + hw, B[2].x)); B[2].y = Math.max(cy - hh, Math.min(cy + hh, B[2].y));
+          }
+          // the tap: the sill's feeler lifts off and slaps down again
+          let tap = 0;
+          if (f === 3) tap = (ct < TAP + 0.15 ? sm(clamp01((ct - TAP) / 0.15)) : 1 - M.ease.strike(clamp01((ct - TAP - 0.15) / 0.05))) * live;
+          for (let i = 0; i < FN; i++) {
+            const u = (i / (FN - 1)) * e, k1 = 1 - u;
+            fe.goal[i].set(0, 0, 0)
+              .addScaledVector(B[0], k1 * k1 * k1).addScaledVector(B[1], 3 * k1 * k1 * u)
+              .addScaledVector(B[2], 3 * k1 * u * u).addScaledVector(B[3], u * u * u);
+            if (tap > 0) fe.goal[i].z += 0.14 * tap * Math.pow(i / (FN - 1), 2);
+          }
+          const fn = (tt, gg) => { for (let i = 0; i < FN; i++) { gg[i * 3] = fe.goal[i].x; gg[i * 3 + 1] = fe.goal[i].y; gg[i * 3 + 2] = fe.goal[i].z; } };
+          const fx = !fe.shown ? fe.sp.rest(ct, fn) : fe.sp.advance(ct, fn);
+          for (let i = 0; i < FN; i++) fe.pts[i].set(fx[i * 3], fx[i * 3 + 1], fx[i * 3 + 2]);
+          fe.pts[0].copy(fe.goal[0]);
+          if (e >= 0.999 && ct < fe.rel && tap === 0) fe.pts[FN - 1].copy(fe.goal[FN - 1]);
+          kit.keepOutChain(fe.pts, fRad, FN, { from: 1, passes: 2, press: presenting && fe.tg.side === 'boards' ? 0.6 : 0, through: through.length ? through : null });
+          for (let i = 1; i < FN; i++) {
+            v1.set(fx[i * 3], fx[i * 3 + 1], fx[i * 3 + 2]);
+            if (v1.distanceToSquared(fe.pts[i]) > 1e-12) { fe.sp.x[i * 3] = fe.pts[i].x; fe.sp.x[i * 3 + 1] = fe.pts[i].y; fe.sp.x[i * 3 + 2] = fe.pts[i].z; fe.sp.v[i * 3] = fe.sp.v[i * 3 + 1] = fe.sp.v[i * 3 + 2] = 0; }
+          }
+          const gth = fe.girth;
+          fe.rod.set(fe.pts, { girth: () => gth });
+          // the hook on the tip, along the last link
+          fe.hook.position.copy(fe.pts[FN - 1]);
+          fe.hook.quaternion.setFromUnitVectors(YA, v1.subVectors(fe.pts[FN - 1], fe.pts[FN - 2]).normalize());
+          fe.hook.scale.setScalar(Math.max(1e-4, gth * Math.min(1.6, 0.8 + 0.25 * sc)));
+          fe.shown = true;
+        }
+        fleshRig.update(0);
+
+        // the props in the room answer to the present going past and the cord dragging
+        if (!staticPose && !woke && kit.interior && s.dt > 0) {
+          const fast = (a, b, rr) => { const sp = prevT >= 0 ? a.distanceTo(b) / s.dt : 0; b.copy(a); return sp > 0.25 ? clamp01(sp / 1.2) * rr : 0; };
+          for (let i = 2; i < NCD - 1; i++) { const k = fast(cordPts[i], prevCord[i], 0.5 * live); if (k > 0 && cordPts[i].z < 0) kit.interior.touch(cordPts[i], k, 0.08); }
+          const kb = fast(P, prevBox, 0.6 * live);
+          if (kb > 0 && P.z < 0) kit.interior.touch(P, kb, 0.15 * sc);
+        }
+
+        // ---- sound
+        if (sounding && pct >= 0) script.cues(pct, ct, say);
         if (!staticPose && !woke) prevT = t;
-        if (!woke) probe = { ct: +ct.toFixed(3), body: body.toArray().map((x) => +x.toFixed(3)), shift: shift.toArray().map((x) => +x.toFixed(3)),
-          toStatic: +toStatic.toFixed(2), len: tendrils.map((t) => +t.len.toFixed(2)), open: openList.map((n) => n.day) };
+        if (!woke) probe = { ct: +ct.toFixed(3), P: [+P.x.toFixed(2), +P.y.toFixed(2), +P.z.toFixed(2)], sc: +sc.toFixed(2), SF: +SF.toFixed(2), CR: +CR.toFixed(3), fit: +fitMax.toFixed(2), crown: +crownK.toFixed(2), tie: +tie.toFixed(2), feel: anyShown, live: +live.toFixed(2), fs, cam: +stage.cam.pos.length().toFixed(2) };
       },
 
+      // The static form re-posed with the pointer's pull: it leans and turns a little towards the pointer
       look(s) {
-        w.copy(s.pointer).sub(C).normalize();
-        const a = aim.update(Math.max(-0.7, Math.min(0.7, Math.atan2(w.x, w.z))), Math.max(-0.5, Math.min(0.5, Math.asin(Math.max(-1, Math.min(1, w.y))))), s);
+        g.copy(s.pointer).sub(HOV).normalize();
+        const a = aimF.update(Math.max(-0.6, Math.min(0.6, Math.atan2(g.x, g.z))), Math.max(-0.4, Math.min(0.4, Math.asin(Math.max(-1, Math.min(1, g.y))))), s);
         woke = { wake: s.wake, yaw: a.yaw, pitch: a.pitch };
-        lastLook = { ...woke };
-        try { this.update({ phase: 'static', settle: 1, t: 0, dt: s.dt }); } finally { woke = null; }
+        try { this.update({ phase: 'static', settle: 1, t: 0, dt: s.dt }); } finally { lastWoke = { ...woke }; woke = null; }
       },
     };
   },
