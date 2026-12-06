@@ -38,23 +38,27 @@ section describes that alternative. Code: `public/js/horrors/day08-reach.js` (th
   tower stands whole again. The aurora is the light on everything there: the fog's top, the tentacles' top edges,
   the tower's flank. No eyes anywhere. D50 gives the space day 8's own lag, turn and layer depth.
 - **The entity.** Three tentacles rooted behind the back wall (the wall is open round each root,
-  `root.userData.through`), one rig rod each (12 bones), near-black skin with rows of print, the aurora's green
-  as a faint emissive and a lighter underside, and rows of pale suckers along the underside (instanced). The
-  green on the skin is the aurora spilling into the room; no light is added at run time.
+  `root.userData.through`), one rig rod each (18 bones, 14 sides), each with its own outline: the big one a
+  stalk that ends in a club, the right one a heavy arm, the thin one a whip (D75). The skin is wet, pale and
+  cold grey with dark indigo saddles, a bone-pale underside and a green rim where the aurora catches its upper
+  edge (D74), with two staggered rows of pale suckers along the underside (instanced). The green on the skin
+  is the aurora spilling into the room; no light is added at run time. The look pass below has the detail and
+  what each alt brings back.
 - **Static.** All three lie coiled on the floor of the box, tips curled; grey.
 - **Presentation (5 s).** The thin one creeps forward along the left wall from 0.15 s and its tip feels at the
-  folded door, then strikes it (a tick). The big one rises from 0.3 s, out of the window in a question-mark
-  arc towards the viewer, then whips up and over the top of the frame (jhk into the dead stop: everything stops
-  for 0.4 s at 2.05 s), and snaps its hook down onto the face (2.48 s). The right one creeps out round the right
-  edge of the opening and grips the face. The thin one knocks the door again (snap, 3.28 s). The big one lets go
+  folded door, then strikes it (a tick). The big one rises from 0.3 s, out of the window, and rears up over the
+  top of the calendar, seen from the side (D76; jhk into the dead stop: everything stops for 0.4 s at 2.05 s),
+  then snaps down hooked over the top of the frame with its club flat on the face (2.48 s). The right one
+  creeps out round the right edge of the opening, goes along the face over door 19 and grips it. The thin one knocks the door again (snap, 3.28 s). The big one lets go
   at 3.0 s and slides back in; the right one slips down the face and lunges back in at 4.15 s; all three creep
   back to their coils. Tips writhe all the way and now and then yank (a tick on each).
 - **Wake.** The tips lift and turn a little towards the pointer.
 - **Sound.** wet as it starts and as the hook lets go, creaks as the big one and the thin one strain, the thud
   at the end of the whip, the snap of the hook, ticks on the door and on each yank, the right one's snap as it
   lunges back. 16 cues.
-- **Contact.** Every point from the third bone on is kept out of the face, lip and folded boards (kit.keepOut),
-  pressing at the tips; the thin tip's knocks touch the folded door and the room.
+- **Contact.** Every point past the root is kept out of the face, lip and folded boards (kit.keepOut),
+  pressing at the tips, at its own swollen radius plus a margin in front of the face; the root's points are
+  held off the floor of the box (D75). The thin tip's knocks touch the folded door and the room.
 
 ## What must exist
 
