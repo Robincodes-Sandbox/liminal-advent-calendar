@@ -1,15 +1,27 @@
-/* Day 11: the shell. A coiled shell knocks against the boards inside the door, then against the
- * back wall, and spins out, growing as it comes; red ribs flick up along its whorls from the centre
- * outwards and spines pop out along the keel. The thing that lives in it looks out: seven soft arms
- * unroll from the glowing aperture one after another (never two neighbours together), each with its
- * own job (reaching, flapping, sweeping, coiling), and a slit-pupil eye peeks, opens and follows the
- * pointer. It lurches at the viewer, ducks shyly half into its shell and peeks back out, taps the air
- * at you twice with its reaching arm, preens a wave up its ribs, then snatches its arms back in (every other one whipping into a
- * coil) and is yanked home, rocking to rest. Static form: a small, tight shell standing on its edge
- * on the tray floor, spines short, the aperture closed. Replay blends from the held pose. */
+/* Day 11: the shell. docs/entities/day11.md.
+ *
+ * A coiled, shimmering, translucent shell knocks against the boards inside the door, then the back wall,
+ * and spins out, growing as it comes; red ribs flick up from the centre outwards and spines pop along the
+ * keel. The soft thing living in it looks out: its lid flips open, seven arms unroll from the glowing
+ * aperture one after another (never two neighbours together), fanned so they never cross, each with its own
+ * job (reaching, flapping, sweeping, coiling), and a slit-pupil eye peeks, opens and finds the pointer. It
+ * lurches at the viewer and stops dead, ducks shyly half into its shell (the arms drawn in a stagger), peeks
+ * back out, taps the air at you twice with its reaching arm, preens a wave up its ribs, then snatches its
+ * arms in (every other one whipping into a coil) and is yanked home, rocking to rest on its edge.
+ *
+ * On the entity system (docs/ENTITY-SYSTEM.md): one beat script drives the shell and fires every cue; the
+ * arms are strands, each row of each arm on its own critically damped spring in the horror's space, so the
+ * tip trails the root through every lurch and spin (the travelling lag the old arms lacked), held to its
+ * length by followLeader and kept off the calendar by keepOutChain. The shell is rigid: one transform. The
+ * eye is the shared one (makeEyes). No light at run time: the aperture's glow and the nacre are emissive.
+ * Static: a small, tight shell on its edge on the tray floor, spines short, the lid shut. */
 
 import { color, mix, vec3, float, uv, sin, cos, smoothstep, luminance, normalView, positionLocal, mx_noise_float, viewportSharedTexture, screenUV,
   normalViewGeometry, faceDirection, positionView, cross, dot, abs, sign } from 'three/tsl';
+import { makeEyes } from './eye.js';
+import { makeBeats } from '../entities/beats.js';
+import { makeSprings, followLeader } from '../entities/spring.js';
+import { makeStrands } from '../entities/strands.js';
 
 const TWO_PI = Math.PI * 2;
 const EXPAND = 2.0;                  // each whorl is this much bigger than the one inside it
@@ -21,60 +33,16 @@ const RIBS_PER_WHORL = 14;
 const RIB_WHORLS = 2.6;
 const ARMS = 7, A_ROWS = 22;
 const FLAT = 0.8;                    // the tube's cross-section is squashed side to side
-
-/* Several tubes in one geometry, one draw call (same helper as days 9 and 10). */
-function tubes(kit, material, { count, segments, radial }) {
-  const { THREE } = kit;
-  const rows = segments + 1, cols = radial + 1, per = rows * cols;
-  const pos = new Float32Array(count * per * 3), nor = new Float32Array(count * per * 3), uvs = new Float32Array(count * per * 2);
-  const index = [];
-  for (let c = 0; c < count; c++) for (let i = 0; i < rows; i++) for (let j = 0; j < cols; j++) {
-    const v = c * per + i * cols + j;
-    uvs[v * 2] = j / radial; uvs[v * 2 + 1] = i / segments;
-    if (i < segments && j < radial) { const a = v, b = a + cols; index.push(a, b, a + 1, b, b + 1, a + 1); }
-  }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.BufferAttribute(pos, 3).setUsage(THREE.DynamicDrawUsage));
-  g.setAttribute('normal', new THREE.BufferAttribute(nor, 3).setUsage(THREE.DynamicDrawUsage));
-  g.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
-  g.setIndex(index);
-  const m = kit.mesh(g, material);
-  m.frustumCulled = false;
-  const T = [], N = [], B = [], q = new THREE.Quaternion();
-  for (let i = 0; i < rows; i++) { T.push(new THREE.Vector3()); N.push(new THREE.Vector3()); B.push(new THREE.Vector3()); }
-  const cs = [], sn = [];
-  for (let j = 0; j < cols; j++) { cs.push(Math.cos((j / radial) * Math.PI * 2)); sn.push(Math.sin((j / radial) * Math.PI * 2)); }
-  m.set = (c, P, R, up) => {
-    for (let i = 0; i < rows; i++) {
-      const a = P[Math.max(0, i - 1)], b = P[Math.min(segments, i + 1)];
-      T[i].subVectors(b, a); if (T[i].lengthSq() < 1e-14) T[i].set(0, 1, 0); T[i].normalize();
-    }
-    N[0].copy(up).addScaledVector(T[0], -up.dot(T[0]));
-    if (N[0].lengthSq() < 1e-8) N[0].set(1, 0, 0).addScaledVector(T[0], -T[0].x);
-    N[0].normalize(); B[0].crossVectors(T[0], N[0]);
-    for (let i = 1; i < rows; i++) {
-      q.setFromUnitVectors(T[i - 1], T[i]);
-      N[i].copy(N[i - 1]).applyQuaternion(q).addScaledVector(T[i], -N[i].dot(T[i])).normalize();
-      B[i].crossVectors(T[i], N[i]);
-    }
-    for (let i = 0; i < rows; i++) for (let j = 0; j < cols; j++) {
-      const k = (c * per + i * cols + j) * 3, cc = cs[j], s = sn[j];
-      const nx = N[i].x * cc + B[i].x * s, ny = N[i].y * cc + B[i].y * s, nz = N[i].z * cc + B[i].z * s;
-      pos[k] = P[i].x + nx * R[i]; pos[k + 1] = P[i].y + ny * R[i]; pos[k + 2] = P[i].z + nz * R[i];
-      nor[k] = nx; nor[k + 1] = ny; nor[k + 2] = nz;
-    }
-  };
-  m.done = () => { g.attributes.position.needsUpdate = true; g.attributes.normal.needsUpdate = true; };
-  return m;
-}
+const PRESENT = 7.4;
 
 export default {
   name: 'The shell',
-  presentFor: 7.4,
+  presentFor: PRESENT,
   replayFrom: 0.46,
 
   build(kit) {
-    const { THREE, PALETTE, ease, smooth, clamp01, lerp, cavity } = kit;
+    const { THREE, PALETTE, smooth, clamp01, lerp, cavity } = kit;
+    const M = kit.motion;
     const V = (x, y, z) => new THREE.Vector3(x, y, z);
     const r = kit.rng(1111);
     const root = new THREE.Group();
@@ -120,10 +88,8 @@ export default {
     const glowMat = kit.mat(PALETTE.amber, { rough: 0.4, emissive: 0.9 });
     const armMat = kit.mat(kit.tint(PALETTE.amber, 0.22), { rough: 0.6 });
     const bodyMat = kit.mat(kit.tint(PALETTE.amber, 0.22), { rough: 0.6, print: 'dots', printScale: 10 });
-    const scleraMat = kit.mat(PALETTE.bone, { rough: 0.35 });
-    const irisMat = kit.mat(PALETTE.amber, { rough: 0.4, emissive: 0.7 });
-    const pupilMat = kit.mat(PALETTE.ink, { rough: 0.3 });
-    const lidMat = kit.mat(kit.tint(PALETTE.red, 0.2), { rough: 0.6, side: 'double' });
+    // the lid a whelk shuts its door with (the operculum): horny, brown, ringed
+    const lidMat = kit.mat(kit.blend(PALETTE.redDark, '#6B4A2E', 0.6), { rough: 0.45, side: 'double' });
 
     // Shell space: the spiral lies in the xy plane, the aperture at theta 0 (radius 1, pointing +y).
     const spiral = (th, p) => { const e = Math.exp(B_RATE * th); return p.set(e * Math.cos(th), e * Math.sin(th), 0); };
@@ -176,90 +142,156 @@ export default {
     const ribTh = [];
     for (let i = 0; i < NRIB; i++) ribTh.push(-((i + 0.6) / RIBS_PER_WHORL) * Math.PI * 2);   // i = 0 nearest the aperture
 
-    // The aperture: a flared lip, an amber glow inside, and the animal.
-    const C0 = spiral(0, V(0, 0, 0)), T0 = V(0, 0, 0), N0 = V(0, 0, 0);
+    // The aperture: a flared lip, an amber glow inside, the soft body, and the lid that shuts it.
+    const C0 = spiral(0, V(0, 0, 0)), T0 = V(0, 0, 0), N0 = V(0, 0, 0), Z = V(0, 0, 1);
     frame(0, T0, N0);
+    const mN0 = N0.clone().negate(), mouthBasis = new THREE.Matrix4().makeBasis(mN0, Z, T0), qMouth = new THREE.Quaternion().setFromRotationMatrix(mouthBasis);
     const lip = kit.mesh(new THREE.TorusGeometry(K_TUBE * 1.02, 0.03, 8, 36), ribMat);
     const glow = kit.mesh(new THREE.CircleGeometry(K_TUBE * 0.92, 32), glowMat);
-    {
-      const m = new THREE.Matrix4().makeBasis(N0, V(0, 0, 1), T0);
-      lip.quaternion.setFromRotationMatrix(m); lip.position.copy(C0); lip.scale.set(1, FLAT, 1);
-      glow.quaternion.setFromRotationMatrix(m); glow.position.copy(C0).addScaledVector(T0, -0.05); glow.scale.set(1, FLAT, 1);
-    }
-    shell.add(lip, glow);
-
-    const arms = tubes(kit, armMat, { count: ARMS, segments: A_ROWS - 1, radial: 8 });
-    shell.add(arms);
+    lip.quaternion.copy(qMouth); lip.position.copy(C0); lip.scale.set(1, FLAT, 1);
+    glow.quaternion.copy(qMouth); glow.position.copy(C0).addScaledVector(T0, -0.05); glow.scale.set(1, FLAT, 1);
     const soft = kit.mesh(new THREE.SphereGeometry(1, 28, 18), bodyMat);
-    shell.add(soft);
-    const AP = Array.from({ length: A_ROWS }, () => V(0, 0, 0)), AR = new Float32Array(A_ROWS);
+    // the lid hangs on a hinge along the back of the mouth (-z) and swings back, away from the viewer
+    const hinge = new THREE.Group(), lidDisc = kit.mesh(new THREE.CircleGeometry(K_TUBE * 0.98, 32), lidMat);
+    lidDisc.position.set(0, K_TUBE * FLAT * 0.98, 0); lidDisc.scale.set(1, FLAT, 1);
+    hinge.add(lidDisc);
+    const hingeBase = new THREE.Quaternion().copy(qMouth), qh = new THREE.Quaternion(), HINGE_AT = V(0, 0, 0).copy(C0).addScaledVector(T0, 0.01).add(V(0, 0, -K_TUBE * FLAT * 0.98));
+    hinge.position.copy(HINGE_AT);
+    shell.add(lip, glow, soft, hinge);
+    const setLid = (open) => {
+      // closed: the disc lies across the mouth; open: swung back about the mouth's N0 axis
+      qh.setFromAxisAngle(V(1, 0, 0), 2.1 * open);
+      hinge.quaternion.copy(hingeBase).multiply(qh);
+      glow.visible = open > 0.02;
+    };
+
+    // The eye: the shared one, a goat's slit, on the near flank of the body just out of the mouth.
+    const eyes = makeEyes(kit, 1, { pupil: 'slit', seed: 1111, palette: { skin: kit.tint(PALETTE.amber, 0.22) } });
+    eyes.group.traverse((o) => { o.frustumCulled = false; });
+    shell.add(eyes.group);
+    const eye = eyes.at(0);
+    const EYE_AT = V(0, 0, 0).copy(C0).addScaledVector(T0, 0.1).addScaledVector(N0, -0.02);
+    EYE_AT.z = K_TUBE * FLAT * 0.7;
+    const EYE_HIDE = V(0, 0, 0).copy(C0).addScaledVector(T0, -0.12);
+    const qEye = new THREE.Quaternion();
+
+    // The arms: seven strands, posed in the horror's space (each row on its own spring).
+    const arms = makeStrands(kit, armMat, { count: ARMS, rows: A_ROWS, radial: 8 });
+    root.add(arms.mesh);
+    // Round the rim of the mouth like the petals of a flower (the old file's layout, which kept them apart
+    // on screen), each splayed out from its own place on the rim and curling outwards, away from the
+    // others, so neighbours never cross. One job each, neighbours never the same (Robin's personality
+    // beats). The front of the creature is the rim nearest the viewer (+z in the shell).
+    const JOBS = ['coil', 'flap', 'reach', 'sweep', 'coil', 'flap', 'sweep'];
+    const TAPPER = 2;
+    // the order they unroll and are snatched in: the front first, never two neighbours one after the other
+    const ORDER = [2, 0, 3, 5, 1, 6, 4];
     const armInfo = [];
     for (let a = 0; a < ARMS; a++) {
       const ang = (a / ARMS) * Math.PI * 2 + 0.2;
-      armInfo.push({ ang, len: r.range(0.65, 0.9), curl: r.range(2.6, 3.6) * (Math.cos(ang) > 0 ? 1 : -1), ph: r.range(0, 6.28), sp: r.range(2.2, 3.4) });
+      armInfo.push({
+        ang, job: JOBS[a], rank: ORDER.indexOf(a),
+        front: 0.5 + 0.5 * Math.sin(ang),
+        len: (a === TAPPER ? 0.9 : 0.78) * r.range(0.92, 1.06),
+        ph: r.range(0, TWO_PI),
+        per: [1.1, 1.37, 1.61, 0.83, 1.23, 0.97, 1.49][a],   // every arm on its own period
+      });
     }
-
-    // The eye sits on the near flank of the body, just out of the aperture.
-    const eye = new THREE.Group();
-    const look = new THREE.Group();
-    const sclera = kit.mesh(new THREE.SphereGeometry(0.1, 28, 20), scleraMat);
-    const iris = kit.mesh(new THREE.CircleGeometry(0.062, 28), irisMat); iris.position.z = 0.0995;
-    const pupil = kit.mesh(new THREE.CircleGeometry(0.05, 24), pupilMat); pupil.position.z = 0.1002; pupil.scale.set(1, 0.22, 1);
-    look.add(sclera, iris, pupil);
-    const lidGeo = new THREE.SphereGeometry(0.108, 28, 10, 0, Math.PI * 2, 0, Math.PI / 2);
-    const lidTop = kit.mesh(lidGeo, lidMat), lidBot = kit.mesh(lidGeo, lidMat);
-    lidBot.rotation.x = Math.PI;
-    eye.add(look, lidTop, lidBot);
-    shell.add(eye);
-    const EYE_AT = V(0, 0, 0).copy(C0).addScaledVector(T0, 0.1).addScaledVector(N0, -0.02);
-    EYE_AT.z = K_TUBE * FLAT * 0.7;
-
+    const UNROLL0 = 1.4, UNROLL_GAP = 0.15, UNROLL_DUR = 0.34;
+    const SNATCH = 6.0, SNATCH_GAP = 0.045;
+    const shyAt = (A) => 3.2 + A.rank * 0.05;
+    // how far arm A is out at t (0 in, 1 out), and how wound it is (0 open, 1 the tight coil it unrolls from)
+    const outOf = (A, t) => {
+      const u = M.ease.lunge((t - (UNROLL0 + A.rank * UNROLL_GAP)) / UNROLL_DUR);
+      const back = M.ease.strike((t - (SNATCH + A.rank * SNATCH_GAP)) / 0.12);
+      return u * (1 - back);
+    };
 
     // Poses.
-    const M = kit.motion;
     const LIVE_POS = V(0.05, 0.12, 1.25), L_SCALE = 0.66;
     const S_POS = V(0.06, floorY + 0.302, -cavity.d * 0.55), S_SCALE = 0.25;
-    const S_ROT = new THREE.Euler(0.08, 0.32, 0.55);
-    const qS = new THREE.Quaternion().setFromEuler(S_ROT), qL = new THREE.Quaternion(), eu = new THREE.Euler();
+    const S_ROT = [0.08, 0.32, 0.55];
+    const qS = new THREE.Quaternion().setFromEuler(new THREE.Euler(S_ROT[0], S_ROT[1], S_ROT[2]));
     const VIEW = V(0, 0.3, 8);
     const TAU = Math.PI * 2;
+    const addV = (a, b) => a.map((v, i) => v + b[i]);
+    const SP = [S_POS.x, S_POS.y, S_POS.z], LP = [LIVE_POS.x, LIVE_POS.y, LIVE_POS.z], MID = [0.06, 0.04, 0.85];
+    const LURCH = 2.6, STOP = 2.74, HOLD = 0.3, YANK = 6.38, HOME = 6.98;
 
-    // Inside first, while the boards fold across: it rolls left into the folded boards, recoils, rolls back
-    // into the back wall, recoils, then lunges out, growing as it comes, the spin it carries stopped in one cut.
-    // It hangs out front, alive (heave, sway and roll on their own periods) and lurches at you once. The
-    // arms are snatched in, it is yanked back and lands home, rocking, on its edge.
-    const KNOCK_L = 0.16, KNOCK_J = 0.36, SPIN_CUT = 0.72, LURCH = 2.4, SNATCH = 6.2, YANK = 6.38, HOME = 6.98;
-    const MID = V(0.06, 0.04, 0.85);
-    const PX = M.track([[0, S_POS.x], [KNOCK_L, S_POS.x - 0.1, 'strike'], [0.26, S_POS.x - 0.06, 'smooth'], [KNOCK_J, S_POS.x + 0.08, 'strike'],
-      [0.46, S_POS.x + 0.04, 'smooth'], [0.86, LIVE_POS.x, 'lunge'], [YANK, LIVE_POS.x], [YANK + 0.14, MID.x, 'lunge'], [HOME, S_POS.x, 'smooth']]);
-    const PY = M.track([[0, S_POS.y], [KNOCK_L, S_POS.y + 0.03, 'strike'], [0.46, S_POS.y + 0.02, 'smooth'], [0.86, LIVE_POS.y, 'lunge'], [YANK, LIVE_POS.y],
-      [YANK + 0.14, MID.y, 'lunge'], [HOME, S_POS.y + 0.03, 'smooth'], [7.12, S_POS.y, 'smooth'], [7.26, S_POS.y + 0.008, 'smooth'], [7.4, S_POS.y, 'smooth']]);
-    const PZ = M.track([[0, S_POS.z], [KNOCK_L, S_POS.z + 0.42, 'strike'], [0.26, S_POS.z + 0.18, 'smooth'], [KNOCK_J, S_POS.z - 0.24, 'strike'],
-      [0.46, S_POS.z - 0.16, 'smooth'], [0.86, LIVE_POS.z, 'lunge'], [YANK, LIVE_POS.z], [YANK + 0.14, MID.z, 'lunge'], [HOME, S_POS.z + 0.12, 'smooth'], [7.16, S_POS.z, 'smooth']]);
-    const SZ = M.track([[0, S_SCALE], [0.46, S_SCALE], [0.86, L_SCALE, 'lunge'], [YANK, L_SCALE], [YANK + 0.14, 0.56, 'lunge'],
-      [6.72, 0.31, 'smooth'], [HOME, 0.3, 'smooth'], [7.2, S_SCALE, 'smooth']]);
-    const SPIN = M.track([[0, S_ROT.z], [KNOCK_L, S_ROT.z + 1.0, 'strike'], [0.26, S_ROT.z + 0.8, 'smooth'], [KNOCK_J, S_ROT.z + 1.9, 'strike'],
-      [0.46, S_ROT.z + 1.6, 'smooth'], [SPIN_CUT, -1.0, 'lunge'], [SPIN_CUT + 0.05, -0.55, 'snap'], [0.98, -0.3, 'smooth'], [YANK, -0.3],
-      [YANK + 0.14, 0.4, 'lunge'], [HOME, S_ROT.z + TAU + 0.25, 'smooth'], [7.12, S_ROT.z + TAU - 0.12, 'smooth'], [7.26, S_ROT.z + TAU + 0.05, 'smooth'], [7.4, S_ROT.z + TAU, 'smooth']]);
-    const YAW = M.track([[0, S_ROT.y], [0.46, S_ROT.y], [0.86, -0.38, 'lunge'], [YANK, -0.38], [HOME, S_ROT.y, 'smooth']]);
-    const PITCH = M.track([[0, S_ROT.x], [0.46, S_ROT.x], [0.86, 0.06, 'lunge'], [YANK, 0.06], [HOME, S_ROT.x, 'smooth']]);
-    // how much it is hanging out front, alive: the sway, heave and roll ride on this
-    const HANG = M.track([[0.8, 0], [1.1, 1, 'smooth'], [SNATCH, 1], [YANK, 0, 'smooth']]);
-    const LUNGE_AT = M.track([[LURCH, 0], [LURCH + 0.12, 1, 'lunge'], [LURCH + 0.6, 0, 'smooth']]);
-    // the animal: out of the aperture from 1.0, snatched in at SNATCH; each arm a little after the last
-    const BODY = M.track([[0.98, 0], [1.62, 1, 'smooth'], [SNATCH, 1], [SNATCH + 0.14, 0, 'strike']]);
-    const EYE = M.track([[1.42, 0], [1.5, 0.4, 'lunge'], [1.58, 0.4], [1.72, 1, 'lunge'], [6.1, 1], [6.18, 0, 'strike']]);
-    const BLINKS = [2.05, 2.78, 4.3, 4.48, 5.85];
-    // Three more seconds of it out front, with a little character (Robin, 2026-12-05: "give it a few more
-    // little personality things"). Shy: after the lurch it ducks half into its shell and turns away, the eye
-    // narrowed, then peeks back out and blinks twice. Then the reaching arm stretches out at you and taps
-    // the air twice, as though at glass. Then it preens: a wave runs up the ribs from the centre out, and it
-    // rolls a little on the swell before it is snatched in.
-    const SHY = M.track([[3.0, 0], [3.2, 1, 'lunge'], [3.72, 1], [4.12, 0, 'smooth']]);
-    const TAPK = M.track([[4.55, 0], [4.85, 1, 'smooth'], [5.3, 1], [5.6, 0, 'smooth']]);
-    const JAB = M.track([[4.86, 0], [4.94, 1, 'strike'], [5.03, 0, 'smooth'], [5.1, 1, 'strike'], [5.22, 0, 'smooth']]);
-    const PREEN = M.track([[5.35, 0], [5.72, 1, 'smooth'], [6.05, 0.3, 'smooth']]);
-    const WAVE0 = 5.4, WAVE_SPAN = 0.45;
+    // The script: Robin's beats, in the spec's order, and every cue on its beat.
+    const script = makeBeats({
+      init: { pos: SP, tilt: [S_ROT[0], S_ROT[1]], roll: S_ROT[2], scale: S_SCALE, hang: 0, body: 0, eye: 0, lid: 0, lurch: 0, shy: 0, tap: 0, jab: 0, preen: 0 },
+      beats: [
+        // knocks against the folded boards, then the back wall
+        { at: 0, dur: 0.16, how: 'strike', set: { pos: addV(SP, [-0.1, 0.03, 0.42]), roll: S_ROT[2] + 1.0 } },
+        { at: 0.13, cue: ['thud', { strength: 0.4, bulk: 0.25 }] },
+        { at: 0.16, dur: 0.1, how: 'smooth', set: { pos: addV(SP, [-0.06, 0.02, 0.18]), roll: S_ROT[2] + 0.8 } },
+        { at: 0.26, dur: 0.1, how: 'strike', set: { pos: addV(SP, [0.08, 0.02, -0.24]), roll: S_ROT[2] + 1.9 } },
+        { at: 0.33, cue: ['thud', { strength: 0.5, bulk: 0.3, jars: true }] },
+        { at: 0.36, dur: 0.1, how: 'smooth', set: { pos: addV(SP, [0.04, 0.02, -0.16]), roll: S_ROT[2] + 1.6 } },
+        // spins out, growing as it comes; the ribs creak up from the centre out
+        { at: 0.46, dur: 0.4, how: 'lunge', set: { pos: LP, scale: L_SCALE }, cue: ['scrape', { strength: 0.4, bulk: 0.4 }] },
+        { at: 0.47, cue: ['push', { strength: 0.45, bulk: 0.4 }] },
+        { at: 0.46, dur: 0.26, how: 'lunge', set: { roll: -1.0 } },
+        { at: 0.46, dur: 0.4, how: 'lunge', set: { tilt: [0.06, -0.38] } },
+        { at: 0.72, dur: 0.05, how: 'snap', set: { roll: -0.55 } },
+        { at: 0.77, dur: 0.21, how: 'smooth', set: { roll: -0.3 } },
+        { at: 0.7, cue: ['creak', { strength: 0.45, bulk: 0.35 }] },
+        // the spin carries past and rolls back as the ribs flick up, and it drifts in at the viewer
+        { at: 1.02, dur: 0.2, how: 'smooth', set: { tilt: [0.12, -0.3], roll: -0.5 } },
+        { at: 1.22, dur: 0.3, how: 'smooth', set: { tilt: [0.06, -0.38], roll: -0.3 } },
+        { at: 0.88, dur: 0.6, how: 'smooth', set: { pos: addV(LP, [0, 0.04, 0.08]) } },
+        { at: 0.86, dur: 0.3, how: 'smooth', set: { hang: 1 } },
+        // the lid flips open, the body swells into the mouth; the arms unroll (wet), the eye peeks and opens
+        { at: 1.12, dur: 0.16, how: 'lunge', set: { lid: 1 }, cue: ['tick', { strength: 0.35, bulk: 0.2 }] },
+        { at: 1.2, dur: 0.3, how: 'smooth', set: { body: 1 } },
+        { at: UNROLL0, cue: ['wet', { strength: 0.55, bulk: 0.4 }] },
+        { at: 1.55, dur: 0.08, how: 'lunge', set: { eye: 0.4 } },
+        { at: 1.72, dur: 0.12, how: 'lunge', set: { eye: 1 }, cue: ['wet', { strength: 0.35, bulk: 0.25 }] },
+        // lurches at the viewer, and stops dead
+        { at: LURCH, dur: STOP - LURCH, how: 'lunge', set: { lurch: 1 }, cue: ['lurch', { strength: 0.75, bulk: 0.7 }] },
+        { at: STOP, hold: HOLD },
+        { at: STOP + HOLD, dur: 0.3, how: 'smooth', set: { lurch: 0 } },
+        // ducks shyly half in, then peeks back out
+        { at: 3.2, dur: 0.2, how: 'lunge', set: { shy: 1 }, cue: ['wet', { strength: 0.5, bulk: 0.35 }] },
+        { at: 3.52, cue: ['wet', { strength: 0.3, bulk: 0.2 }] },
+        { at: 3.72, dur: 0.45, how: 'smooth', set: { shy: 0 } },
+        // taps the air at the viewer twice with its reaching arm
+        { at: 4.25, dur: 0.3, how: 'smooth', set: { tap: 1 } },
+        { at: 4.62, dur: 0.08, how: 'strike', set: { jab: 1 }, cue: ['tick', { strength: 0.55, bulk: 0.15 }] },
+        { at: 4.7, dur: 0.1, how: 'smooth', set: { jab: 0 } },
+        { at: 4.86, dur: 0.08, how: 'strike', set: { jab: 1 }, cue: ['tick', { strength: 0.6, bulk: 0.15 }] },
+        { at: 4.94, dur: 0.14, how: 'smooth', set: { jab: 0 } },
+        { at: 4.95, dur: 0.3, how: 'smooth', set: { tap: 0 } },
+        // preens a wave up its ribs
+        { at: 5.25, dur: 0.37, how: 'smooth', set: { preen: 1 }, cue: ['creak', { strength: 0.3, bulk: 0.2 }] },
+        { at: 5.62, dur: 0.33, how: 'smooth', set: { preen: 0.3 } },
+        { at: 5.95, dur: 0.3, how: 'smooth', set: { preen: 0 } },
+        // snatches its arms in, the eye shut, the body gone, the lid slammed; yanked home, rocking to rest
+        { at: 5.96, dur: 0.08, how: 'strike', set: { eye: 0 } },
+        { at: SNATCH + 0.1, cue: ['snap', { strength: 0.7, bulk: 0.5 }] },
+        { at: 6.04, dur: 0.16, how: 'strike', set: { body: 0 }, cue: ['suck', { strength: 0.5, bulk: 0.35 }] },
+        { at: 6.2, dur: 0.18, how: 'smooth', set: { hang: 0 } },
+        { at: 6.22, dur: 0.1, how: 'strike', set: { lid: 0 }, cue: ['tick', { strength: 0.4, bulk: 0.2 }] },
+        { at: YANK, dur: 0.14, how: 'lunge', set: { pos: MID, scale: 0.56, roll: 0.4 } },
+        { at: YANK - 0.05, cue: ['jerk', { strength: 0.75, bulk: 0.6 }] },
+        { at: 6.6, cue: ['knock', { strength: 0.3, bulk: 0.25 }] },
+        { at: YANK + 0.14, dur: HOME - YANK - 0.14, how: 'smooth', set: { pos: addV(SP, [0, 0.03, 0.12]), tilt: [S_ROT[0], S_ROT[1]], roll: S_ROT[2] + TAU + 0.25 } },
+        // it shrinks first, so it is small before it passes the lip and the folded boards
+        { at: YANK + 0.14, dur: 6.72 - YANK - 0.14, how: 'smooth', set: { scale: 0.31 } },
+        { at: 6.72, dur: HOME - 6.72, how: 'smooth', set: { scale: 0.3 } },
+        { at: HOME - 0.02, cue: ['thud', { strength: 0.55, bulk: 0.4 }] },
+        { at: HOME, dur: 0.18, how: 'smooth', set: { pos: SP, scale: S_SCALE } },
+        { at: HOME, dur: 0.13, how: 'smooth', set: { roll: S_ROT[2] + TAU - 0.3 } },
+        { at: 7.11, dur: 0.12, how: 'smooth', set: { roll: S_ROT[2] + TAU + 0.18 }, cue: ['tick', { strength: 0.25, bulk: 0.15 }] },
+        { at: 7.23, dur: 0.09, how: 'smooth', set: { roll: S_ROT[2] + TAU - 0.07 } },
+        { at: 7.32, dur: 0.08, how: 'smooth', set: { roll: S_ROT[2] + TAU } },
+      ],
+    });
+    // the dead stop holds everything that moves on its own (sway, the arms' jobs, the springs)
+    const still = M.freeze(script.holds.map(([at, dur]) => [at, dur, 0]));
+    const unstill = (tc) => { let x = tc; for (const [at, dur] of script.holds) if (x > at) x += dur; return x; };
+
     // ribs flick up from the centre outwards, overshoot a little and settle; spines pop after them
     const RIB = [], SPN = [];
     for (let i = 0; i < NRIB; i++) {
@@ -269,19 +301,33 @@ export default {
       const sa = 1.0 + o * 0.6;
       SPN.push(M.track([[0, 0.45], [sa, 0.45], [sa + 0.07, 1.08, 'lunge'], [sa + 0.18, 1, 'smooth'], [6.4, 1], [6.75, 0.45, 'smooth']]));
     }
-    // what each arm does while it is out, one job each, neighbours never the same
-    const JOBS = ['reach', 'flap', 'sweep', 'coil', 'reach', 'sweep', 'flap'];
-    // the order they come out and are snatched back in: never two neighbours together
-    const ORDER = [0, 4, 1, 5, 2, 6, 3];
+    const WAVE0 = 5.3, WAVE_SPAN = 0.45;
 
-    // The body's outline in shell space, sampled on the rim of the tube and the spine tips, so the whole
+    /* ---- The shell at a moment: the script's pose plus its own heave, sway and roll while it hangs ---- */
+    const pv = [0, 0, 0], rv = [0, 0, 0], eu = new THREE.Euler();
+    function perform(t, pos, quat) {
+      const tc = still(t);
+      script.get('pos', t, pv); script.get('tilt', t, rv); rv[2] = script.get('roll', t);
+      const hang = script.get('hang', t), lz = script.get('lurch', t), shy = script.get('shy', t), tap = script.get('tap', t), preen = script.get('preen', t);
+      pos.set(pv[0] + 0.03 * Math.sin(TAU * tc / 1.7) * hang + 0.05 * shy,
+        pv[1] + 0.035 * Math.sin(TAU * tc / 1.15 + 1) * hang + 0.06 * lz - 0.04 * shy + 0.03 * preen,
+        pv[2] + 0.26 * lz - 0.14 * shy + 0.06 * tap);
+      eu.set(rv[0] + 0.06 * Math.sin(TAU * tc / 1.3) * hang - 0.18 * lz + 0.12 * shy,
+        rv[1] + 0.12 * Math.sin(TAU * tc / 2.1 + 0.5) * hang + 0.5 * shy,
+        rv[2] + 0.08 * Math.sin(TAU * tc / 0.95 + 2) * hang - 0.2 * shy + 0.35 * preen * Math.sin(TAU * (t - 5.25) / 0.8));
+      quat.setFromEuler(eu);
+      return script.get('scale', t) * (1 + 0.1 * lz);
+    }
+
+    // The shell's outline in shell space, sampled on the rim of the tube and the spine tips, so the whole
     // shell (not just its centre) is kept off the boards, the lip and the walls.
-    const OUTLINE = [];
+    // Each ring of it carries its own centre and reach, so a ring well clear of the calendar is skipped whole.
+    const OUTLINE = [], RINGS = [];
     for (let th = -WHORLS * Math.PI * 2 + 2.5; th <= 0.001; th += 0.2) {
       const c = spiral(th, V(0, 0, 0)), t1 = V(0, 0, 0), n1 = V(0, 0, 0);
       frame(th, t1, n1);
       const rr = K_TUBE * Math.exp(B_RATE * th);
-      // the ribs' collar all the way round (their torus reaches 1.17 of the tube), and the spine tips
+      RINGS.push({ c, r: rr * 2.12, from: OUTLINE.length, to: OUTLINE.length + 9 });
       for (let a = 0; a < 8; a++) {
         const ca = Math.cos(a * Math.PI / 4), sa = Math.sin(a * Math.PI / 4);
         OUTLINE.push(c.clone().addScaledVector(n1, rr * 1.2 * ca).add(V(0, 0, rr * 1.2 * FLAT * sa)));
@@ -289,15 +335,21 @@ export default {
       OUTLINE.push(c.clone().addScaledVector(n1, rr * 2.12));
     }
     const ow = V(0, 0, 0), op = V(0, 0, 0), mS = new THREE.Matrix4();
+    // the outline's reach from the shell's origin, for kit.clear
+    const OUT_R = OUTLINE.reduce((m, o) => Math.max(m, o.length()), 0);
     const keepShell = (press) => {
       for (let pass = 0; pass < 5; pass++) {
         mS.compose(shell.position, shell.quaternion, shell.scale);
+        if (kit.clear(shell.position, OUT_R * shell.scale.x + 0.016)) break;
         let best = 0; op.set(0, 0, 0);
-        for (const o of OUTLINE) {
-          ow.copy(o).applyMatrix4(mS); const x = ow.x, y = ow.y, z = ow.z;
-          kit.keepOut(ow, 0.016, pass === 0 ? press : 0);
-          const d2 = (ow.x - x) ** 2 + (ow.y - y) ** 2 + (ow.z - z) ** 2;
-          if (d2 > best) { best = d2; op.set(ow.x - x, ow.y - y, ow.z - z); }
+        for (const R of RINGS) {
+          if (kit.clear(ow.copy(R.c).applyMatrix4(mS), R.r * shell.scale.x + 0.016)) continue;
+          for (let k = R.from; k < R.to; k++) {
+            ow.copy(OUTLINE[k]).applyMatrix4(mS); const x = ow.x, y = ow.y, z = ow.z;
+            kit.keepOut(ow, 0.016, pass === 0 ? press : 0);
+            const d2 = (ow.x - x) ** 2 + (ow.y - y) ** 2 + (ow.z - z) ** 2;
+            if (d2 > best) { best = d2; op.set(ow.x - x, ow.y - y, ow.z - z); }
+          }
         }
         if (best < 1e-10) break;
         shell.position.add(op);
@@ -305,107 +357,153 @@ export default {
       mS.compose(shell.position, shell.quaternion, shell.scale);
     };
 
-    // The eye watches you while it plays (s.pointerNow, day 1's way): it fixes where the pointer is, holds,
-    // and re-aims in a three-frame cut once the pointer has moved far enough and the hold is up.
-    const eyeRoot = V(0, 0, 0);
-    const pAim = { y0: 0, p0: 0, y1: 0, p1: 0, at: -1e9, hold: 0, t: -1e9, n: 0, w0: 0, w1: 0 };
-    const cutK = (t) => Math.min(1, Math.floor(Math.max(0, t - pAim.at) * 60 + 1e-6) / 3);
-    function pointerAim(s, t, ownY, ownP) {
-      if (t < pAim.t || s.phase === 'static') { pAim.y0 = pAim.y1 = ownY; pAim.p0 = pAim.p1 = ownP; pAim.w0 = pAim.w1 = 0; pAim.at = -1e9; }
-      pAim.t = t;
-      const p = s.pointerNow;
-      let wy = ownY, wp = ownP, ww = 0;
-      if (p) {
-        wy = Math.max(-0.7, Math.min(0.7, Math.atan2(p.x - eyeRoot.x, p.z - eyeRoot.z)));
-        wp = Math.max(-0.5, Math.min(0.5, Math.atan2(p.y - eyeRoot.y, Math.hypot(p.x - eyeRoot.x, p.z - eyeRoot.z))));
-        ww = 1;
+    /* ---- An arm at a moment, in shell space ---- */
+    const bmin = V(0, 0, 0), bmax = V(0, 0, 0), bc = V(0, 0, 0);
+    const dir = V(0, 0, 0), toV = V(0, 0, 1), side = V(0, 0, 0), rad = V(0, 0, 0), tmp = V(0, 0, 0), tmp2 = V(0, 0, 0);
+    /** Arm A's points at t (shell space) into out[]; returns how far it is out. tc: the stopped clock.
+     *  toward: the viewer, in shell space (for the taps). woke: the pose at rest, this far out. */
+    // how far a job's wave has travelled from root to tip (radians over the arm)
+    const WK = 0.5;
+    function armAt(A, a, t, tc, out, toward, woke) {
+      const o = woke ? woke : outOf(A, t);
+      const shy = woke ? 0 : script.get('shy', t - A.rank * 0.05);
+      const tap = woke || a !== TAPPER ? 0 : script.get('tap', t), jab = woke || a !== TAPPER ? 0 : script.get('jab', t);
+      const coy = a % 2;
+      // shy: the even arms drawn half in, the odd ones left out but wound into coils
+      const body = o * (1 - (coy ? 0.15 : 0.6) * shy);
+      // snatched: every other arm whips into a coil as it goes
+      const whip = !woke && t > SNATCH && coy ? 1 + 1.8 * (1 - o) : 1;
+      const unwound = woke ? 0.15 : M.ease.smooth(Math.min(1, o));
+      const job = A.job, w = A.per, ph = A.ph;
+      let ang = A.ang;
+      if (job === 'sweep') ang += 0.2 * Math.sin(TAU * tc / w + ph) * body;
+      const ca = Math.cos(ang), sa = Math.sin(ang);
+      // out from the axis of the mouth (rad), and round the rim (side)
+      rad.copy(N0).multiplyScalar(ca).add(tmp2.set(0, 0, sa));
+      side.copy(N0).multiplyScalar(-sa).add(tmp2.set(0, 0, ca));
+      const curl = lerp(3.6, 0.9, unwound) * whip * (1 + (coy ? 0.9 : 0.15) * shy) * (1 - 0.75 * tap);
+      const len = A.len * Math.max(0.02, body) * (1 + 0.45 * tap + 0.25 * jab * tap);
+      const seg = len / (A_ROWS - 1);
+      out[0].copy(C0).addScaledVector(N0, ca * K_TUBE * 0.45).add(tmp2.set(0, 0, sa * K_TUBE * 0.45 * FLAT)).addScaledVector(T0, -0.04);
+      for (let i = 1; i < A_ROWS; i++) {
+        const f = i / (A_ROWS - 1);
+        // a slow wave travelling down every arm, the tip behind the root, and the arm's job on top
+        const ta = TAU * tc / (w * 1.6) + ph - f * 1.5;
+        let c = curl * f * f * (0.78 + 0.22 * Math.sin(ta)), flap = 0.12 * f * Math.sin(ta);
+        if (job === 'coil') c *= 1 + 0.5 * Math.sin(TAU * tc / w + ph - f * 1.4 * WK);
+        else if (job === 'flap') flap = 0.75 * f * f * Math.sin(TAU * tc / (w * 0.6) + ph - f * 1.3 * WK) * body;
+        else if (job === 'sweep') flap = -0.25 * f * f * Math.sin(TAU * tc / w + ph - f * 0.9 * WK) * body;
+        const sg = job === 'reach' ? seg * (1 + 0.3 * Math.sin(TAU * tc / (w * 0.6) + ph - f * 1.0 * WK) * body) : seg;
+        const cc = c * Math.min(1, body + 0.3);
+        dir.copy(T0).multiplyScalar(Math.cos(cc)).addScaledVector(rad, Math.sin(cc) + 0.7).addScaledVector(side, flap);
+        if (tap > 0) dir.normalize().lerp(toward, tap * Math.min(1, f * 1.6) * 0.85);
+        out[i].copy(out[i - 1]).addScaledVector(dir.normalize(), sg);
       }
-      const far = Math.abs(wy - pAim.y1) + Math.abs(wp - pAim.p1) + Math.abs(ww - pAim.w1);
-      if (far > 0.05 && (t - pAim.at > pAim.hold || ww !== pAim.w1)) {
-        const k = cutK(t);
-        pAim.y0 = lerp(pAim.y0, pAim.y1, k); pAim.p0 = lerp(pAim.p0, pAim.p1, k); pAim.w0 = lerp(pAim.w0, pAim.w1, k);
-        pAim.y1 = wy; pAim.p1 = wp; pAim.w1 = ww; pAim.at = t; pAim.n++;
-        pAim.hold = 0.28 + 0.3 * M.hash(pAim.n, 47);
-      }
-      const k = cutK(t);
-      return [lerp(pAim.y0, pAim.y1, k), lerp(pAim.p0, pAim.p1, k), lerp(pAim.w0, pAim.w1, k)];
+      return body;
     }
+    const armRad = (f, body) => (0.085 * (1 - 0.8 * f) + 0.008) * (0.4 + 0.6 * Math.min(1, body));
 
-    // The form a replay starts from (s.fromStatic): whatever was last on screen at rest, the static form or
-    // the woken one look() posed, kept as drawn, so the replay blends out of it without a jump.
-    const held = { pos: S_POS.clone(), quat: qS.clone(), scale: S_SCALE, eo: 0, lookQ: new THREE.Quaternion(), lidA: 0 };
-    const hold = (lidA) => {
-      held.pos.copy(shell.position); held.quat.copy(shell.quaternion); held.scale = shell.scale.x;
-      held.eo = eyeState.eo; held.lookQ.copy(look.quaternion); held.lidA = lidA;
+    /* ---- The springs: every arm row, in shell space, behind its kinematic place ----
+     * The shell carries its arms; down each arm the rows answer the arm's own motion later and later, the
+     * front arms a little sooner (one spring per arm, its mass graded root to tip). */
+    const DIMS = ARMS * A_ROWS * 3;
+    const omega = new Array(DIMS);
+    for (let a = 0; a < ARMS; a++) for (let i = 0; i < A_ROWS; i++) {
+      const f = i / (A_ROWS - 1);
+      const w = i === 0 ? 400 : lerp(26, 6.5, Math.sqrt(f)) * lerp(0.85, 1.2, armInfo[a].front);
+      for (let d = 0; d < 3; d++) omega[(a * A_ROWS + i) * 3 + d] = w;
+    }
+    const springs = makeSprings(DIMS, { omega, step: 1 / 60, warm: 0.8 });
+    // and the arms' mass against the shell's own moves: the same arms on springs in the horror's space, whose
+    // lag behind their place (not the place itself) is added, part strength, to the arms above
+    const carried = makeSprings(DIMS, { omega, step: 1 / 60, warm: 0.8 });
+    const CARRY = 0.5;
+    const gp = V(0, 0, 0), gq = new THREE.Quaternion(), gqi = new THREE.Quaternion(), gs = V(1, 1, 1), gm = new THREE.Matrix4();
+    const AP = Array.from({ length: A_ROWS }, () => V(0, 0, 0));
+    const goalLen = new Float64Array(ARMS * A_ROWS);
+    // both goals are the same arms at the same moment (the springs step together), so the arms are posed once
+    // a step, in shell space, and the carried goal moves that pose out with the shell
+    const goalCache = new Float64Array(DIMS);
+    let cacheT = NaN;
+    const goalAt = (tc) => {
+      if (tc === cacheT) return;
+      cacheT = tc;
+      const t = unstill(tc);
+      gs.setScalar(perform(t, gp, gq)); gm.compose(gp, gq, gs);
+      toV.copy(VIEW).sub(gp).applyQuaternion(gqi.copy(gq).invert()).normalize();
+      for (let a = 0; a < ARMS; a++) {
+        armAt(armInfo[a], a, t, tc, AP, toV, 0);
+        for (let i = 0; i < A_ROWS; i++) {
+          const o = (a * A_ROWS + i) * 3;
+          goalCache[o] = AP[i].x; goalCache[o + 1] = AP[i].y; goalCache[o + 2] = AP[i].z;
+          if (i) goalLen[a * A_ROWS + i] = Math.hypot(goalCache[o] - goalCache[o - 3], goalCache[o + 1] - goalCache[o - 2], goalCache[o + 2] - goalCache[o - 1]);
+        }
+      }
     };
-    const eyeState = { eo: 0 };
-
-    // Sound: snaps and contacts, at most seven cues in any second (five of them minor).
-    const heard = { t: -1, log: [] };
-    const say = (t, name, o, minor = false) => {
-      while (heard.log.length && heard.log[0].t <= t - 1) heard.log.shift();
-      if (heard.log.length >= 7 || (minor && heard.log.filter((x) => x.minor).length >= 5)) return;
-      heard.log.push({ t, minor });
-      kit.cue(name, o);
+    const springGoal = (tc, g) => { goalAt(tc); g.set(goalCache); };
+    // the carried goal: the arms as the shell holds them, out in the horror's space
+    const cv = V(0, 0, 0);
+    const carriedGoal = (tc, g) => {
+      goalAt(tc);
+      for (let o = 0; o < DIMS; o += 3) { cv.set(goalCache[o], goalCache[o + 1], goalCache[o + 2]).applyMatrix4(gm); g[o] = cv.x; g[o + 1] = cv.y; g[o + 2] = cv.z; }
     };
 
-    const m4 = new THREE.Matrix4(), sc = V(1, 1, 1), C = V(0, 0, 0), T = V(0, 0, 0), N = V(0, 0, 0), Bz = V(0, 0, 1);
-    const tmp = V(0, 0, 0), tmp2 = V(0, 0, 0), dir = V(0, 0, 0), side = V(0, 0, 0), q = new THREE.Quaternion(), qa = new THREE.Quaternion(), invS = new THREE.Matrix4();
-    const HIDE = V(0, 0, 0).copy(C0).addScaledVector(T0, -0.12);
-    const woke = { on: false, wake: 0, yaw: 0, pitch: 0 };
+    /* ---- The eye's aim, and the held form a replay starts from ---- */
+    const want = V(0, 0, 0), aimW = V(0, 0, 0);
+    const held = { pos: S_POS.clone(), quat: qS.clone(), scale: S_SCALE, eo: 0, lid: 0 };
+    const woke = { on: false, wake: 0, at: V(0, 0, 0) };
     const eyeAim = kit.follow({ hold: 0.3, cut: 0.8, rate: 1.4 });
-    const toV = V(0, 0, 1), qi = new THREE.Quaternion();
 
     // Parts for the motion lab and the clip check, in root space: the shell, each arm, the eye.
     const SHELL_PTS = [C0.clone(), V(0, 0, 0), spiral(-Math.PI, V(0, 0, 0))];
-    const armProbe = Array.from({ length: ARMS }, () => []);
     const PICK = [0, 4, 8, 12, 16, A_ROWS - 1];
-    const probeOf = (p, r) => { tmp.copy(p).applyMatrix4(mS); return [tmp.x, tmp.y, tmp.z, r]; };
+    const armProbe = Array.from({ length: ARMS }, () => PICK.map(() => [0, 0, 0, 0]));
+    const probeOf = (p, rr) => { tmp.copy(p).applyMatrix4(mS); return [tmp.x, tmp.y, tmp.z, rr]; };
     root.userData.parts = [
-      { name: 'shell', objects: [tubeMesh, ribs, spines, lip, glow, soft], probe: () => SHELL_PTS.map((p, k) => probeOf(p, (k === 1 ? 0.25 : 0.35) * shell.scale.x)) },
-      ...armInfo.map((A, a) => ({ name: `arm ${a + 1}`, objects: a === 0 ? [arms] : [], probe: () => armProbe[a] })),
-      { name: 'eye', group: 'shell', objects: [eye], probe: () => [probeOf(eye.position, 0.1 * eye.scale.x * shell.scale.x)] },
+      { name: 'shell', objects: [tubeMesh, ribs, spines, lip, glow, soft, lidDisc], probe: () => SHELL_PTS.map((p, k) => probeOf(p, (k === 1 ? 0.25 : 0.35) * shell.scale.x)) },
+      ...armInfo.map((A, a) => ({ name: `arm ${a + 1}`, objects: a === 0 ? [arms.mesh] : [], probe: () => armProbe[a] })),
+      ...eye.parts(root, 'eye'),
     ];
+
+    const P = Array.from({ length: A_ROWS }, () => V(0, 0, 0)), Q = Array.from({ length: A_ROWS }, () => V(0, 0, 0));
+    const RB = new Float32Array(A_ROWS), RK = new Float32Array(A_ROWS);
+    const mSi = new THREE.Matrix4(), m4 = new THREE.Matrix4(), sc = V(1, 1, 1), C = V(0, 0, 0), T = V(0, 0, 0), N = V(0, 0, 0), qa = new THREE.Quaternion();
+    let prevT = -1, lastFrame = -1, linkOff = 0;
+    const linkMax = (i) => goalLen[linkOff + i] * 1.08 + 1e-4;
 
     const self = {
       root,
       update(s) {
-        const staticPose = s.phase === 'static';
-        const t = staticPose ? 0 : s.t;
-        const live = staticPose ? 0 : 1 - M.ease.smooth(s.settle), k = 1 - live;
-        const fs = staticPose ? 0 : (s.fromStatic || 0);
-        if (t < heard.t) heard.log.length = 0;
-        const crossed = (at) => heard.t < at && t >= at;
+        const isStatic = s.phase === 'static' || s.settle >= 1;
+        const t = isStatic ? 0 : s.t;
+        const live = isStatic ? 0 : 1 - M.ease.smooth(s.settle || 0), k = 1 - live;
+        const fs = isStatic ? 0 : (s.fromStatic || 0);
+        const tc = isStatic ? 0 : still(t);
+        const newFrame = s.t !== lastFrame; lastFrame = s.t;
 
-        // the shell: designed curves, and while it hangs out front its own heave, sway and roll
-        const hang = HANG(t), lz = LUNGE_AT(t), shy = SHY(t), tap = TAPK(t), preen = PREEN(t);
-        tmp.set(PX(t) + 0.03 * Math.sin(TAU * t / 1.7) * hang + 0.05 * shy,
-          PY(t) + 0.035 * Math.sin(TAU * t / 1.15 + 1) * hang + 0.06 * lz - 0.04 * shy + 0.03 * preen,
-          PZ(t) + 0.26 * lz - 0.14 * shy + 0.06 * tap);
-        eu.set(PITCH(t) + 0.06 * Math.sin(TAU * t / 1.3) * hang - 0.18 * lz + 0.12 * shy,
-          YAW(t) + 0.12 * Math.sin(TAU * t / 2.1 + 0.5) * hang + 0.5 * shy,
-          SPIN(t) + 0.08 * Math.sin(TAU * t / 0.95 + 2) * hang - 0.2 * shy + 0.35 * preen * Math.sin(TAU * (t - 5.35) / 0.8));
-        qL.setFromEuler(eu);
-        shell.position.copy(tmp).lerp(S_POS, k).lerp(held.pos, fs);
-        shell.quaternion.copy(qL).slerp(qS, k).slerp(held.quat, fs);
-        shell.scale.setScalar(lerp(lerp(S_SCALE, SZ(t) * (1 + 0.1 * lz), live), held.scale, fs));
+        // the shell: the script's pose, blended to the static form as it settles and from the held one on a replay
+        const scl = perform(t, gp, gq);
+        shell.position.copy(gp).lerp(S_POS, k).lerp(held.pos, fs);
+        shell.quaternion.copy(gq).slerp(qS, k).slerp(held.quat, fs);
+        shell.scale.setScalar(lerp(lerp(scl, S_SCALE, k), held.scale, fs));
         // it shoves the folded boards on its way about, inside and on the way out
-        keepShell(!staticPose && t < 1.0 ? 0.8 : 0);
+        keepShell(!isStatic && t < 1.0 ? 0.8 : 0);
 
+        // ribs and spines
         for (let i = 0; i < NRIB; i++) {
           const th = ribTh[i];
           spiral(th, C); frame(th, T, N);
           const e = Math.exp(B_RATE * th), rr = K_TUBE * e;
           const wv = clamp01(1 - Math.abs((t - WAVE0 - ((NRIB - 1 - i) / NRIB) * WAVE_SPAN) / 0.1));
-          const g = lerp(lerp(1, RIB[i](t) + 0.24 * wv * wv * (3 - 2 * wv), live), 1, fs);
-          m4.makeBasis(N, Bz, T);
+          const g = lerp(lerp(RIB[i](t) + 0.24 * wv * wv * (3 - 2 * wv), 1, k), 1, fs);
+          m4.makeBasis(N, Z, T);
           m4.scale(sc.set(rr * g, rr * FLAT * g, rr));
           m4.setPosition(C);
           ribs.setMatrixAt(i, m4);
           if (i % 2 === 0) {
-            const sg = lerp(lerp(0.45, SPN[i](t), live), 0.45, fs);
+            const sg = lerp(lerp(SPN[i](t), 0.45, k), 0.45, fs);
             tmp.copy(C).addScaledVector(N, rr * 0.92);
-            m4.makeBasis(T, N, Bz);
+            m4.makeBasis(T, N, Z);
             m4.scale(sc.set(rr * 0.9, rr * 1.1 * sg, rr * 0.9));
             m4.setPosition(tmp);
             spines.setMatrixAt(i / 2, m4);
@@ -413,132 +511,113 @@ export default {
         }
         ribs.instanceMatrix.needsUpdate = true; spines.instanceMatrix.needsUpdate = true;
 
-        // the arms: unroll from a tight coil, then each does its own job, the tip trailing the root
-        const shyIn = 1 - 0.55 * shy;
-        const bodyAll = live * (1 - fs) * BODY(t) * shyIn;
-        // which way the viewer is, in shell space, for the reaching arm's taps
-        toV.copy(VIEW).sub(shell.position).applyQuaternion(qi.copy(shell.quaternion).invert()).normalize();
-        const jab = JAB(t);
-        for (let a = 0; a < ARMS; a++) {
-          const A = armInfo[a], job = JOBS[a];
-          const out = BODY(t - ORDER[a] * (t < 2.5 ? 0.06 : 0.03));
-          // shy: the arms go in one after another in their own order, the even ones drawn half in,
-          // the odd ones mostly left out but wound up into coils
-          const shyA = SHY(t - ORDER[a] * 0.07), coy = a % 2;
-          const body = live * (1 - fs) * M.ease.smooth(Math.min(out, 1)) * (1 - (coy ? 0.2 : 0.6) * shyA);
-          const tp = a === 0 ? tap : 0;
-          // snatched in, every other arm whips into a coil as it goes; the rest pull straight in
-          const whip = t > SNATCH && a % 2 ? 1 + 1.6 * (1 - out) : 1;
-          if (body <= 0.001) {
-            for (let i = 0; i < A_ROWS; i++) AP[i].copy(C0).addScaledVector(T0, -0.08 - i * 1e-3);
-            AR.fill(1e-4);
-            arms.set(a, AP, AR, Bz);
-            armProbe[a] = PICK.map((i) => probeOf(AP[i], 1e-4));
-            continue;
-          }
-          const ph = A.ph, w = (x) => Math.sin(x);
-          let ang0 = A.ang, len = A.len * (1 + 0.45 * tp + 0.22 * jab * tp), curl = A.curl * (2.2 - 1.2 * body) * whip * (1 - 0.75 * tp) * (1 + (coy ? 0.9 : 0.1) * shyA), flap = 0;
-          if (job === 'sweep') ang0 += 0.22 * w(TAU * t / 1.3 + ph) * body;
-                    const ca = Math.cos(ang0), sa = Math.sin(ang0);
-          side.copy(N0).multiplyScalar(-sa).addScaledVector(Bz, ca);
-          tmp.copy(C0).addScaledVector(N0, ca * K_TUBE * 0.45).add(tmp2.set(0, 0, sa * K_TUBE * 0.45 * FLAT)).addScaledVector(T0, -0.04);
-          const seg0 = (len * body) / (A_ROWS - 1);
-          for (let i = 0; i < A_ROWS; i++) {
-            const f = i / (A_ROWS - 1);
-            if (i > 0) {
-              // a slow wave down every arm (the tip a beat behind the root), and the arm's own job on top
-              // (phase lags here put the tip about four frames behind the thick of the arm)
-              const wp = 4.5 / A.sp, ta = TAU * t / wp + ph - f * 0.42 * 1.6 / wp;
-              let c = curl * f * f * (0.75 + 0.25 * w(ta));
-              if (job === 'coil') c *= 1 + 0.45 * w(TAU * t / 1.1 + ph - f * 0.62);
-              if (job === 'flap') flap = 0.8 * f * f * w(TAU * t * 1.6 + ph - f * 1.08) * body;
-              else if (job === 'sweep') flap = -0.25 * f * f * w(TAU * t / 1.3 + ph - f * 0.55) * body;
-              else flap = 0.1 * f * w(ta);
-              const seg = job === 'reach' ? seg0 * (1 + 0.3 * w(TAU * t / 0.9 + ph - f * 0.75)) : seg0;
-              const ang = c * body;
-              dir.copy(T0).multiplyScalar(Math.cos(ang)).addScaledVector(N0, ca * Math.sin(ang)).add(tmp2.set(0, 0, sa * Math.sin(ang)));
-              dir.addScaledVector(N0, ca * 0.7).add(tmp2.set(0, 0, sa * 0.7)).addScaledVector(side, flap).normalize();
-              if (tp > 0) dir.lerp(toV, tp * Math.min(1, f * 1.6) * 0.85).normalize();
-              tmp.addScaledVector(dir, seg);
-            }
-            AP[i].copy(tmp);
-            AR[i] = (0.1 * (1 - 0.8 * f) + 0.008) * (0.4 + 0.6 * body);
-          }
-          arms.set(a, AP, AR, Bz);
-          armProbe[a] = PICK.map((i) => probeOf(AP[i], AR[i] * shell.scale.x));
-        }
-        arms.done();
+        // the lid and the body in the mouth
+        const lidOpen = woke.on ? 0.22 * woke.wake : lerp(script.get('lid', t) * live, held.lid, fs);
+        setLid(lidOpen);
+        const shyNow = isStatic ? 0 : script.get('shy', t);
+        const bodyAll = isStatic ? 0.25 * (woke.on ? woke.wake : 0) : live * (1 - fs) * script.get('body', t) * (1 - 0.55 * shyNow);
         if (bodyAll > 0.001) {
-          m4.makeBasis(N0, Bz, T0); m4.scale(sc.set(K_TUBE * 0.85, K_TUBE * FLAT * 0.85, K_TUBE * (0.4 + 0.5 * bodyAll)));
+          m4.makeBasis(mN0, Z, T0); m4.scale(sc.set(K_TUBE * 0.85, K_TUBE * FLAT * 0.85, K_TUBE * (0.4 + 0.5 * bodyAll)));
           m4.setPosition(tmp.copy(C0).addScaledVector(T0, -0.06 + 0.05 * bodyAll));
-          soft.matrix.copy(m4); soft.matrix.decompose(soft.position, soft.quaternion, soft.scale);
+          m4.decompose(soft.position, soft.quaternion, soft.scale);
         } else { soft.position.copy(C0).addScaledVector(T0, -0.15); soft.scale.setScalar(1e-4); }
 
-        // the eye: opens once the arms are out, watches the viewer, and the pointer when there is one
-        let eo = woke.on ? 0.6 * woke.wake : live * EYE(t) * (1 - 0.5 * shy);
-        eo = lerp(eo, held.eo, fs);
-        eyeState.eo = eo;
-        eye.position.copy(HIDE).lerp(EYE_AT, M.ease.smooth(eo / 0.15));
-        eye.scale.setScalar(lerp(0.3, 1.5, eo));
-        let blink = 0;
-        for (const b of BLINKS) blink = Math.max(blink, Math.sin(Math.PI * clamp01((t - b) / 0.16)));
-        const open = eo * (1 - blink * live);
-        eyeRoot.copy(eye.position).applyMatrix4(mS);
-        if (woke.on) tmp.set(Math.sin(woke.yaw) * Math.cos(woke.pitch), Math.sin(woke.pitch), Math.cos(woke.yaw) * Math.cos(woke.pitch)).multiplyScalar(8).add(eyeRoot);
-        else {
-          tmp.copy(VIEW); tmp.x += M.fixate(t, 8) * 0.25; tmp.y += M.fixate(t, 9) * 0.2;
-          const oy = Math.atan2(tmp.x - eyeRoot.x, tmp.z - eyeRoot.z), op2 = Math.atan2(tmp.y - eyeRoot.y, Math.hypot(tmp.x - eyeRoot.x, tmp.z - eyeRoot.z));
-          const [py, pp, pw] = pointerAim(s, t, oy, op2);
-          const ww = pw * live * 0.85, gy = lerp(oy, py, ww), gp = lerp(op2, pp, ww);
-          tmp.set(Math.sin(gy) * Math.cos(gp), Math.sin(gp), Math.cos(gy) * Math.cos(gp)).multiplyScalar(8).add(eyeRoot);
-        }
-        invS.copy(mS).invert();
-        tmp.applyMatrix4(invS).sub(eye.position).normalize();
-        q.setFromUnitVectors(Bz, tmp);
-        look.quaternion.identity().slerp(q, eo).slerp(held.lookQ, fs);
-        const lidA = lerp(lerp(0, 1.25, open), held.lidA, fs);
-        lidTop.quaternion.copy(look.quaternion).multiply(qa.setFromEuler(eu.set(-lidA, 0, 0)));
-        lidBot.quaternion.copy(look.quaternion).multiply(qa.setFromEuler(eu.set(Math.PI + lidA, 0, 0)));
-
-        if (staticPose) { hold(lidA); heard.t = -1; return; }
-        if (!woke.on && t > heard.t && fs < 0.9) cues(t);
-        heard.t = t;
-
-        function cues(t) {
-          const at = shell.position, big = shell.scale.x / L_SCALE;
-          if (crossed(KNOCK_L - 0.03)) say(t, 'thud', { p: at, strength: 0.4, bulk: 0.25 });
-          if (crossed(KNOCK_J - 0.03)) {
-            say(t, 'thud', { p: at, strength: 0.5, bulk: 0.3 });
-            if (kit.interior) { const j = kit.interior.prop?.('jars'); kit.interior.touch(j ? j.p : at, 0.9, 0.1); }
+        // the arms: on their springs while it plays, posed outright at rest; one tip shows when woken.
+        // The springs live in shell space; the walls in the horror's, so each arm goes out to be kept off
+        // the calendar and what the walls moved comes back to its springs.
+        if (newFrame) arms.begin();
+        let x = null;
+        let y = null;
+        if (!isStatic && live > 0.001) { x = springs.advance(tc, springGoal); if (CARRY > 0) y = carried.advance(tc, carriedGoal); }
+        toV.copy(VIEW).sub(shell.position).applyQuaternion(qa.copy(shell.quaternion).invert()).normalize();
+        mSi.copy(mS).invert();
+        for (let a = 0; a < ARMS; a++) {
+          const A = armInfo[a];
+          const wk = isStatic && woke.on && a === TAPPER ? 0.16 * woke.wake : 0;
+          const body = isStatic ? wk : armAt(A, a, t, tc, AP, toV, 0) * live * (1 - fs);
+          if (isStatic) armAt(A, a, 0, 0, AP, toV, Math.max(1e-3, wk));
+          for (let i = 0; i < A_ROWS; i++) {
+            const o = (a * A_ROWS + i) * 3;
+            P[i].copy(AP[i]);
+            // the springs only while it plays fully; blended to the kinematic pose as it settles or replays
+            if (x && i > 0) P[i].lerp(tmp.set(x[o], x[o + 1], x[o + 2]), live * (1 - fs));
           }
-          if (crossed(0.46)) say(t, 'scrape', { p: at, strength: 0.4, bulk: 0.4 });
-          if (crossed(0.5)) say(t, 'tick', { p: at, strength: 0.35, bulk: 0.2 }, true);
-          if (crossed(SPIN_CUT)) say(t, 'snap', { p: at, strength: 0.6, bulk: 0.6 });
-          for (let i = 0; i < NRIB; i += 12) if (crossed(0.62 + ((NRIB - 1 - i) / NRIB) * 0.7 + 0.04)) say(t, 'tick', { p: at, strength: 0.3, bulk: 0.15 }, true);
-          if (crossed(1.0)) say(t, 'wet', { p: at, strength: 0.45, bulk: 0.4 });
-          if (crossed(1.42)) say(t, 'wet', { p: at, strength: 0.7, bulk: 0.35 });
-          if (crossed(6.16)) say(t, 'tick', { p: at, strength: 0.4, bulk: 0.2 });
-          if (crossed(LURCH)) { say(t, 'snap', { p: at, strength: 0.75, bulk: 0.7 }); say(t, 'wet', { p: at, strength: 0.85, bulk: 0.6 }); }
-          if (crossed(3.03)) say(t, 'wet', { p: at, strength: 0.5, bulk: 0.35 });
-          if (crossed(3.9)) say(t, 'wet', { p: at, strength: 0.35, bulk: 0.25 }, true);
-          if (crossed(4.94)) say(t, 'tick', { p: at, strength: 0.55, bulk: 0.15 });
-          if (crossed(5.1)) say(t, 'tick', { p: at, strength: 0.6, bulk: 0.15 });
-          if (crossed(WAVE0 + 0.05)) say(t, 'tick', { p: at, strength: 0.3, bulk: 0.2 }, true);
-          if (crossed(WAVE0 + WAVE_SPAN)) say(t, 'tick', { p: at, strength: 0.35, bulk: 0.25 }, true);
-          if (crossed(SNATCH + 0.11)) say(t, 'wet', { p: at, strength: 0.6, bulk: 0.4 });
-          if (crossed(6.49)) say(t, 'wet', { p: at, strength: 0.5, bulk: 0.3 }, true);
-          if (crossed(6.57)) say(t, 'scrape', { p: at, strength: 0.45, bulk: 0.4 });
-          if (crossed(YANK)) say(t, 'snap', { p: at, strength: 0.75, bulk: 0.6 * big });
-          if (crossed(HOME - 0.02)) say(t, 'thud', { p: at, strength: 0.55, bulk: 0.4 });
-          if (crossed(7.12)) say(t, 'tick', { p: at, strength: 0.3, bulk: 0.2 }, true);
-          if (crossed(7.26)) say(t, 'tick', { p: at, strength: 0.2, bulk: 0.15 }, true);
+          if (y) {
+            // the carried lag, turned into shell space, on top
+            const kk = CARRY * live * (1 - fs) / shell.scale.x;
+            for (let i = 1, o = a * A_ROWS * 3 + 3; i < A_ROWS; i++, o += 3) {
+              tmp.set(y[o] - carried.g[o], y[o + 1] - carried.g[o + 1], y[o + 2] - carried.g[o + 2]).applyQuaternion(qa.copy(shell.quaternion).invert());
+              P[i].addScaledVector(tmp, kk);
+            }
+          }
+          if (x) { linkOff = a * A_ROWS; followLeader(P, linkMax, A_ROWS); }
+          for (let i = 0; i < A_ROWS; i++) {
+            const f = i / (A_ROWS - 1);
+            RB[i] = body > 0.002 ? armRad(f, body) * shell.scale.x : 1e-4;
+            RK[i] = RB[i] + 0.006;
+            P[i].applyMatrix4(mS); Q[i].copy(P[i]);
+          }
+          if (body > 0.002) {
+            // the arm's box, as a ball for kit.clear: most frames it is nowhere near the calendar
+            bmin.copy(P[0]); bmax.copy(P[0]); let rk = 0;
+            for (let i = 0; i < A_ROWS; i++) { bmin.min(P[i]); bmax.max(P[i]); rk = Math.max(rk, RK[i]); }
+            bc.addVectors(bmin, bmax).multiplyScalar(0.5);
+            if (!kit.clear(bc, bmin.distanceTo(bmax) / 2 + rk)) kit.keepOutChain(P, RK, A_ROWS);
+          }
+          if (x) for (let i = 1, o = a * A_ROWS * 3 + 3; i < A_ROWS; i++, o += 3) {
+            if (P[i].equals(Q[i])) continue;
+            tmp.copy(P[i]).applyMatrix4(mSi);
+            springs.x[o] = tmp.x; springs.x[o + 1] = tmp.y; springs.x[o + 2] = tmp.z;
+            springs.v[o] = springs.v[o + 1] = springs.v[o + 2] = 0;
+          }
+          arms.set(a, P, RB);
+          const pr = armProbe[a];
+          for (let j = 0; j < PICK.length; j++) { const p = P[PICK[j]]; pr[j][0] = p.x; pr[j][1] = p.y; pr[j][2] = p.z; pr[j][3] = RB[PICK[j]]; }
         }
+        arms.done();
+
+        // the eye: peeks once the arms are coming, watches the viewer, and the pointer when there is one
+        let eo = woke.on ? 0.6 * woke.wake : live * script.get('eye', t) * (1 - 0.5 * shyNow);
+        eo = lerp(eo, held.eo, fs);
+        if (eo < 0.01) eye.hide();
+        else {
+          tmp.copy(EYE_HIDE).lerp(EYE_AT, M.ease.smooth(eo / 0.15));
+          eye.place(tmp, qEye, 0.1 * lerp(0.3, 1.5, eo));
+          if (woke.on) want.copy(woke.at);
+          else if (s.pointerNow) want.subVectors(s.pointerNow, VIEW).multiplyScalar(4 / Math.max(0.5, VIEW.z - s.pointerNow.z)).add(VIEW);
+          else want.copy(VIEW);
+          root.updateMatrixWorld();
+          root.localToWorld(aimW.copy(want));
+          const g = eye.aim(aimW, isStatic ? 0 : tc, { micro: isStatic ? 0 : 1 });
+          eye.setGaze(g.yaw, g.pitch);
+          // blinks at written moments, and narrowed while it ducks
+          let blink = 0;
+          if (!isStatic) for (const b of [2.05, 3.5, 4.3, 5.85]) blink = Math.max(blink, Math.sin(Math.PI * clamp01((t - b) / 0.16)));
+          eye.setLids(Math.min(1, eo) * (1 - blink) * (1 - 0.45 * shyNow));
+          eye.setPupil(0.3);
+        }
+
+        if (isStatic) {
+          held.pos.copy(shell.position); held.quat.copy(shell.quaternion); held.scale = shell.scale.x;
+          held.eo = eo; held.lid = lidOpen;
+          prevT = -1;
+          return;
+        }
+
+        // sound: the script's cues; the second knock rattles the jars
+        if (fs < 0.9 && prevT >= 0) script.cues(prevT, s.t, (name, o) => {
+          const p = shell.position;
+          kit.cue(name, { p, strength: o.strength, bulk: o.bulk });
+          if (o.jars && kit.interior) { const j = kit.interior.prop?.('jars'); kit.interior.touch(j ? j.p : p, 0.9, 0.1); }
+        });
+        prevT = s.t;
       },
+
+      // Woken: the lid opens a crack, the eye looks out at the pointer, one arm tip shows.
       look(s) {
-        // at the pointer, from where the eye sits in the static shell (the last pose drawn)
-        const p = s.pointer, dx = p.x - eyeRoot.x, dy = p.y - eyeRoot.y, dz = Math.max(0.3, p.z + 0.6 - eyeRoot.z);
-        const g = eyeAim.update(Math.max(-0.8, Math.min(0.8, Math.atan2(dx, dz))), Math.max(-0.6, Math.min(0.6, Math.atan2(dy, Math.hypot(dx, dz)))), s);
-        woke.on = true; woke.wake = s.wake; woke.yaw = g.yaw; woke.pitch = g.pitch;
+        const g = eyeAim.update(Math.max(-0.8, Math.min(0.8, s.pointer.x * 0.8)), Math.max(-0.6, Math.min(0.6, s.pointer.y * 0.8)), s);
+        woke.on = true; woke.wake = s.wake;
+        woke.at.set(S_POS.x + Math.sin(g.yaw) * 4, S_POS.y + Math.sin(g.pitch) * 4 + 0.3, S_POS.z + Math.cos(g.yaw) * 4);
         try { self.update({ phase: 'static', settle: 1, t: 0 }); } finally { woke.on = false; }
       },
     };
