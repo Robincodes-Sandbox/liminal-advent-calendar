@@ -45,7 +45,7 @@ import { makeSprings, followLeader } from '../entities/spring.js';
 import { makeStage } from '../entities/stage.js';
 import { chosen } from '../entities/decisions.js';
 import { Fn, uniform, positionLocal, positionPrevious, normalLocal, cos, sin, vec3, float, color, mix, dot, smoothstep,
-  positionGeometry, normalView, positionView, instanceIndex, hash, varying, mx_noise_float, attribute, luminance } from 'three/tsl';
+  positionGeometry, normalView, positionView, instanceIndex, hash, varying, mx_noise_float, attribute, luminance, fract, exp } from 'three/tsl';
 
 export default {
   name: 'The present',
@@ -310,7 +310,21 @@ export default {
       // a glint: a facet catches a light that wanders, so it flashes as the crystal grows and turns
       const gd = vec3(sin(crystT.mul(0.7).add(ph)).mul(0.6), cos(crystT.mul(0.53).add(ph.mul(1.7))).mul(0.5).add(0.35), 0.7).normalize();
       const glint = dot(normalView, gd).clamp(0, 1).pow(28).mul(1.6);
-      cm.emissiveNode = core.add(color(HOT).mul(glint)).mul(float(1).sub(kit.uniforms.grey));
+      // D29: something moving inside each one, slow enough to follow from the door: a bright core of light
+      // rising up the prism every three to five seconds, a dark inclusion sinking down through it the other
+      // way, and a glow of its own under both so it holds in the dark of the box (all on the performance's
+      // clock, so the rest pose is as before)
+      let lit = core;
+      if (chosen('D29')) {
+        const look = facing.pow(2).mul(0.65).add(0.35), hV = varying(hI);
+        const rise = fract(crystT.mul(hV.mul(0.12).add(0.2)).add(hV.mul(3.7))).mul(1.4).sub(0.2);
+        const band = exp(yG.sub(rise).div(0.14).pow(2).negate());
+        const fall = float(1.15).sub(fract(crystT.mul(0.13).add(ph.mul(0.31))).mul(1.3));
+        const sink = exp(yG.sub(fall).div(0.09).pow(2).negate());
+        const inner = mix(tintI, color(HOT), 0.55).mul(band).mul(look).mul(2.4);
+        lit = core.mul(float(1).sub(sink.mul(0.7))).add(inner).add(tintI.mul(0.3).mul(smoothstep(0.0, 0.3, yG)));
+      }
+      cm.emissiveNode = lit.add(color(HOT).mul(glint)).mul(float(1).sub(kit.uniforms.grey));
       const cr = kit.rng(4041);
       // a cluster: n crystals round (cx, cz), the biggest in the middle, the rest leaning out from it
       const cluster = (cx, cz, n, rad, hMax, rMax, lean, t0) => {
