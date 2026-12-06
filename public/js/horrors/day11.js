@@ -20,7 +20,7 @@
  *    bending, not on the shell's travel that all seven ride.
  *  - Decision D18: the arms take half the shell's lurches as lag (CARRY 0.5), smooth, and S15 reads 73%. */
 
-import { color, mix, vec3, float, uv, sin, cos, smoothstep, luminance, normalView, positionLocal, mx_noise_float, viewportSharedTexture, screenUV,
+import { color, mix, vec3, vec2, float, uv, sin, cos, fract, length, attribute, smoothstep, luminance, normalView, positionLocal, mx_noise_float, viewportSharedTexture, screenUV,
   normalViewGeometry, faceDirection, positionView, cross, dot, abs, sign } from 'three/tsl';
 import { makeEyes } from './eye.js';
 import { makeBeats } from '../entities/beats.js';
@@ -53,6 +53,7 @@ export default {
     const root = new THREE.Group();
     const floorY = -cavity.h / 2;
 
+    const greyOf = (c) => { const l = luminance(c); return mix(c, vec3(l.mul(0.42).add(0.36), l.mul(0.42).add(0.37), l.mul(0.42).add(0.39)), kit.uniforms.grey); };
     const shellMat = kit.mat(kit.shade(PALETTE.bone, 0.3), { rough: 0.3, side: 'double' });
     {
       // A nacre shell (Robin, 2026-12-05: "more shell textured ... a proper shimmering translucent kind of
@@ -60,7 +61,6 @@ export default {
       // faint spiral cords round it; a mother-of-pearl film over that whose hue turns with the angle you
       // see it from and drifts slowly, brightest towards the rim; and the room behind seen through it,
       // bent a little (day 2's cheap way: the frame drawn so far, read off where the normal points).
-      const greyOf = (c) => { const l = luminance(c); return mix(c, vec3(l.mul(0.42).add(0.36), l.mul(0.42).add(0.37), l.mul(0.42).add(0.39)), kit.uniforms.grey); };
       const v = uv().y, w = uv().x, P = positionLocal, tm = kit.uniforms.time;
       const fine = sin(v.mul(700)).mul(0.5).add(0.5).pow(8);
       const band = sin(v.mul(130)).mul(0.5).add(0.5).pow(12);
@@ -91,10 +91,64 @@ export default {
     const ribMat = kit.mat(PALETTE.red, { rough: 0.6 });
     const spineMat = kit.mat(PALETTE.redDark, { rough: 0.6 });
     const glowMat = kit.mat(PALETTE.amber, { rough: 0.4, emissive: 0.9 });
-    const armMat = kit.mat(kit.tint(PALETTE.amber, 0.22), { rough: 0.6 });
-    const bodyMat = kit.mat(kit.tint(PALETTE.amber, 0.22), { rough: 0.6, print: 'dots', printScale: 10 });
+    // D77 (the close-ups of 2026-12-06, after Robin's "focus entirely on getting the appearance of the entities
+    // for 1-13 finalised"): the shell was finished and the animal in it was plain tan clay, the colour of the
+    // wall behind it, with a flat brown disc for a lid. Now wet mollusc flesh, in the shell's own way of
+    // building a surface (a colour node, greyed by the door): a rose skin that stands off the room, dark
+    // freckles that swell and shrink slowly as a cuttlefish's do, a wet rim; on the arms a pale underside
+    // with two rows of suckers and a darker tip. Nothing here moves a vertex.
+    const FLESH = chosen('D77');
+    const SKIN = FLESH ? '#A4544C' : kit.tint(PALETTE.amber, 0.22);
+    const armMat = kit.mat(SKIN, { rough: FLESH ? 0.3 : 0.6 });
+    const bodyMat = FLESH ? kit.mat(SKIN, { rough: 0.3 }) : kit.mat(SKIN, { rough: 0.6, print: 'dots', printScale: 10 });
     // the lid a whelk shuts its door with (the operculum): horny, brown, ringed
-    const lidMat = kit.mat(kit.blend(PALETTE.redDark, '#6B4A2E', 0.6), { rough: 0.45, side: 'double' });
+    const lidMat = kit.mat(kit.blend(PALETTE.redDark, '#6B4A2E', 0.6), { rough: FLESH ? 0.36 : 0.45, side: 'double' });
+    if (FLESH) {
+      const tm = kit.uniforms.time, grey = kit.uniforms.grey;
+      const rimOf = (pw, k) => normalView.z.abs().oneMinus().pow(pw).mul(k).add(1);
+      // the skin at a point q of some pattern space: freckles on a slow breath, fine pale flecks between them
+      const skinAt = (q) => {
+        const breath = sin(tm.mul(0.8).add(q.y.mul(1.7)).add(q.x)).mul(0.07);
+        const spot = smoothstep(float(0.16).sub(breath), float(0.36).sub(breath), mx_noise_float(q.mul(6.5)));
+        const fleck = smoothstep(0.42, 0.6, mx_noise_float(q.mul(23)));
+        const c = mix(mix(color(SKIN), color('#C98670'), fleck.mul(0.5)), color('#5E2530'), spot.mul(0.7));
+        return { c, spot };
+      };
+      {
+        const { c, spot } = skinAt(positionLocal);
+        // paler where it goes back into the shell (the sphere's -z is down the mouth), as a snail's mantle is
+        const belly = smoothstep(0.35, -0.5, positionLocal.z);
+        bodyMat.colorNode = greyOf(mix(c, color('#E2C2AC'), belly.mul(0.55)).mul(rimOf(3, 0.55)));
+        bodyMat.roughnessNode = float(0.24).add(spot.mul(0.12)).add(grey.mul(0.4));
+      }
+      {
+        // strands' uv: x round the arm, y root to tip. The pattern is laid in a space that closes round the arm.
+        const a = uv().x.mul(TWO_PI), v = uv().y, arm = attribute('strand', 'vec3').x;
+        const { c, spot } = skinAt(vec3(cos(a).mul(0.42), sin(a).mul(0.42), v.mul(2.6).add(arm.mul(3.7))));
+        // the underside, a pale stripe a third of the way round from the side the viewer sees at the root
+        const ax = fract(uv().x.add(0.32)).sub(0.5);
+        const under = smoothstep(0.25, 0.15, ax.abs());
+        const cell = vec2(ax.abs().sub(0.07).div(0.052), fract(v.mul(13)).sub(0.5).div(0.38));
+        const d = length(cell), cup = smoothstep(1.0, 0.82, d), pit = smoothstep(0.55, 0.3, d);
+        let col = mix(c, color('#E9CFB9'), under.mul(0.9));
+        col = mix(col, color('#F4E4D2'), cup.mul(under).mul(0.8));
+        col = mix(col, color('#8A3F3E'), pit.mul(under).mul(0.85));
+        col = mix(col, color('#7C2E34'), smoothstep(0.6, 1.0, v).mul(0.4).mul(under.oneMinus()));
+        armMat.colorNode = greyOf(col.mul(rimOf(3, 0.6)));
+        armMat.roughnessNode = float(0.24).add(spot.mul(0.12)).add(cup.mul(under).mul(0.2)).add(grey.mul(0.4));
+      }
+      {
+        // the lid: horn, in growth rings from its middle, streaked along the radius; uv.y runs middle to rim
+        const v = uv().y, w = uv().x;
+        const ring = sin(v.mul(v).mul(TWO_PI * 5).add(mx_noise_float(vec3(cos(w.mul(TWO_PI)).mul(1.6), sin(w.mul(TWO_PI)).mul(1.6), v.mul(3))).mul(2.4))).mul(0.5).add(0.5);
+        const streak = mx_noise_float(vec3(cos(w.mul(TWO_PI)).mul(9), sin(w.mul(TWO_PI)).mul(9), v.mul(1.5))).mul(0.5).add(0.5);
+        let c = mix(color('#4A2E1E'), color('#7E5230'), ring.mul(0.5).add(streak.mul(0.5)));
+        c = mix(c, color('#B07E4C'), smoothstep(0.8, 1.0, ring).mul(streak).mul(0.4));
+        c = mix(c, color('#2A1810'), smoothstep(0.86, 1.0, v).mul(0.6));
+        lidMat.colorNode = greyOf(c.mul(rimOf(2.5, 0.5)));
+        lidMat.roughnessNode = float(0.3).add(ring.mul(0.25)).add(grey.mul(0.35));
+      }
+    }
 
     // Shell space: the spiral lies in the xy plane, the aperture at theta 0 (radius 1, pointing +y).
     const spiral = (th, p) => { const e = Math.exp(B_RATE * th); return p.set(e * Math.cos(th), e * Math.sin(th), 0); };
@@ -157,8 +211,22 @@ export default {
     glow.quaternion.copy(qMouth); glow.position.copy(C0).addScaledVector(T0, -0.05); glow.scale.set(1, FLAT, 1);
     const soft = kit.mesh(new THREE.SphereGeometry(1, 28, 18), bodyMat);
     // the lid hangs on a hinge along the back of the mouth (-z) and swings back, away from the viewer
-    const hinge = new THREE.Group(), lidDisc = kit.mesh(new THREE.CircleGeometry(K_TUBE * 0.98, 32), lidMat);
+    // D77: the lid is a shallow dome in ridged rings with a thick rim, bulging out of the mouth when shut
+    // (the disc's +z); before, a flat disc.
+    const lidGeo = () => {
+      if (!FLESH) return new THREE.CircleGeometry(K_TUBE * 0.98, 32);
+      const R = K_TUBE * 0.98, pts = [];
+      for (let i = 0; i <= 28; i++) {
+        const u = i / 28;
+        pts.push(new THREE.Vector2(R * u, R * (0.17 * (1 - u * u) + 0.011 * u * Math.cos(u * u * Math.PI * 10))));
+      }
+      const g = new THREE.LatheGeometry(pts, 40);
+      g.rotateX(Math.PI / 2);
+      return g;
+    };
+    const hinge = new THREE.Group(), lidDisc = kit.mesh(lidGeo(), lidMat);
     lidDisc.position.set(0, K_TUBE * FLAT * 0.98, 0); lidDisc.scale.set(1, FLAT, 1);
+    if (FLESH) lidDisc.add(kit.mesh(new THREE.TorusGeometry(K_TUBE * 0.98, 0.016, 8, 40), spineMat));
     hinge.add(lidDisc);
     const hingeBase = new THREE.Quaternion().copy(qMouth), qh = new THREE.Quaternion(), HINGE_AT = V(0, 0, 0).copy(C0).addScaledVector(T0, 0.01).add(V(0, 0, -K_TUBE * FLAT * 0.98));
     hinge.position.copy(HINGE_AT);
@@ -171,7 +239,7 @@ export default {
     };
 
     // The eye: the shared one, a goat's slit, on the near flank of the body just out of the mouth.
-    const eyes = makeEyes(kit, 1, { pupil: 'slit', seed: 1111, palette: { skin: kit.tint(PALETTE.amber, 0.22) } });
+    const eyes = makeEyes(kit, 1, { pupil: 'slit', seed: 1111, palette: { skin: FLESH ? kit.blend(SKIN, '#55202B', 0.25) : kit.tint(PALETTE.amber, 0.22) } });
     eyes.group.traverse((o) => { o.frustumCulled = false; });
     shell.add(eyes.group);
     const eye = eyes.at(0);
@@ -429,7 +497,8 @@ export default {
       }
       return body;
     }
-    const armRad = (f, body) => (0.085 * (1 - 0.8 * f) + 0.008) * (0.4 + 0.6 * Math.min(1, body));
+    // D77: the same thickness at the root, drawn out to a fine tip (before, a straight cone); never thicker than it was
+    const armRad = (f, body) => (0.085 * (1 - 0.8 * f) + 0.008) * (FLESH ? 1 - 0.5 * Math.min(1, Math.max(0, (f - 0.66) / 0.34)) ** 2 : 1) * (0.4 + 0.6 * Math.min(1, body));
 
     /* ---- The springs: every arm row, in shell space, behind its kinematic place ----
      * The shell carries its arms; down each arm the rows answer the arm's own motion later and later, the
