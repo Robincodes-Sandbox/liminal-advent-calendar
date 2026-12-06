@@ -35,6 +35,7 @@ import { makeBeats } from '../entities/beats.js';
 import { makeMaterials } from '../entities/materials.js';
 import { makeSprings } from '../entities/spring.js';
 import { makeStage } from '../entities/stage.js';
+import { chosen } from '../entities/decisions.js';
 
 const TAU = Math.PI * 2, HALF_PI = Math.PI / 2;
 // The bands, in wheel units: radius of the centre line, radial thickness, width along the axis. Their
@@ -75,7 +76,7 @@ export default {
     const wave = (t, per, ph) => Math.sin(TAU * (t / per + ph));
     const root = new THREE.Group();
     const floorY = -cavity.h / 2;
-    const D61 = true, D62 = true, D10 = true;
+    const D61 = chosen('D61'), D62 = true, D10 = true;
     const stage = makeStage(kit);
     const MAT = makeMaterials(kit);
     // burnished bronze, engraved (the print darkens a groove round each band's rim and a ring of degree

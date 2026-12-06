@@ -94,6 +94,9 @@ export const DECISIONS = {
   D60: { day: 13, value: 'chosen',
     chosen: 'Robin, 2026-12-06 (note 162956): "13, I think we rework 13. The concept\'s good". The armillary: four heavy bronze bands in a gimbal, toothed steel razors and a spinning rotor, built on the entity system, out of the door on the stage',
     alt: 'the gimbal of five thin rims lined with eyes, as it stood on 5 Dec (day13-gimbal.js, untouched)' },
+  D61: { day: 13, value: 'chosen',
+    chosen: 'Robin, 2026-12-06 (note 162956): "I think there\'s just too many eyeballs in all of this". One eye, in the hub, shut and reading as a boss until the dead stop, when it opens on the viewer. 113 eyes down to 1',
+    alt: 'no eye at all: a bronze cap on the hub' },
 };
 
 const override = (() => {
