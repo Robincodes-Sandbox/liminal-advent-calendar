@@ -122,10 +122,13 @@ export default {
       // The inner skin shows wherever planking is stove in. At one flat strength of the pale glow a breach read
       // as a white card laid on the hull. Now it is the hold seen through the breach: dark frames every second
       // station with the light in the bays between them, strongest down in the bilge, uneven, and a deeper green.
+      // (At half strength of a paler green the patch at the stern still came out as one flat mint band between
+      // the ribs, so it is under a third now, in the dark green, and the ceiling planks' seams cross it.)
       const f = absN(fract(texUV().x.mul(20)).sub(0.5)).mul(2);   // 0 in the middle of a bay, 1 on a frame
       const bay = smoothstep(1.0, 0.5, f), bilge = smoothstep(0.1, -0.09, attribute('wl', 'float'));
-      const n = mx_noise_float(vec3(texUV().x.mul(34), texUV().y.mul(11), 2.7)).mul(0.5).add(0.5);
-      innerMat.emissiveNode = color(kit.blend(PALETTE.green, PALETTE.paper, 0.12)).mul(bay.mul(bilge.mul(0.5).add(0.2)).mul(n.mul(0.6).add(0.55)).add(0.02)).mul(lit);
+      const n = mx_noise_float(vec3(texUV().x.mul(90), texUV().y.mul(40), 2.7)).mul(0.5).add(0.5);
+      const seam = smoothstep(1.0, 0.72, absN(fract(texUV().y.mul(32)).sub(0.5)).mul(2));   // 1 on a plank, 0 in the seam
+      innerMat.emissiveNode = color(kit.blend(PALETTE.greenDark, PALETTE.green, 0.6)).mul(bay.mul(bilge.mul(0.26).add(0.07)).mul(n.mul(0.9).add(0.3)).mul(seam.mul(0.7).add(0.3)).add(0.012)).mul(lit);
     }
     const frameMat = D73 ? kit.mat('#3A3128', { rough: 0.85 }) : null, ironMat = D73 ? kit.mat('#1B1B1E', { rough: 0.55, metal: 0.5 }) : null;
     const ropeMat = kit.mat(kit.blend(PALETTE.ink, PALETTE.grey, 0.35), { rough: 0.95 });
