@@ -188,13 +188,13 @@ export default {
     skinMat.emissiveNode = color('#B99CEB').mul(rimOf(2.4).mul(dimU.mul(0.9).add(0.12))).mul(lit);
     skinMat.positionNode = domeNode();
     // the gas: dark, churning purple, seen from inside each shell
-    const gasMat = kit.mat('#1B1029', { rough: 0.95, opacity: 0.5 });
+    const gasMat = kit.mat('#140A22', { rough: 0.95, opacity: 0.78 });
     gasMat.side = THREE.BackSide;
     {
       const T = kit.uniforms.time;
       const churn = mx_noise_float(positionLocal.mul(7).add(vec3(0, T.mul(0.35), T.mul(-0.2)))).mul(0.5).add(0.5);
       const swirl = mx_noise_float(positionLocal.mul(3.1).add(vec3(T.mul(0.17), 0, 0))).mul(0.5).add(0.5);
-      gasMat.emissiveNode = color('#7B3FD6').mul(churn.mul(swirl).pow(1.6).mul(2.2).add(0.08)).mul(gasU).mul(lit);
+      gasMat.emissiveNode = color('#7B3FD6').mul(churn.mul(swirl).pow(1.4).mul(3.4).add(0.18)).mul(gasU).mul(lit);
     }
     gasMat.positionNode = domeNode();
     // the rings: blade-bright at both edges of a thin band (Robin: "look sharp ... might damage you")
@@ -325,8 +325,8 @@ export default {
     /** The bell's shape at t: it fills in held frames, fast then slower, and grows once more as it rises. */
     function shapeAt(t, sh) {
       const fill = script.get('fill', t < 0.8 ? Math.floor(t * 12) / 12 : t), grow = script.get('grow', t);
-      sh.R = 0.2 + 0.13 * fill + 0.15 * grow;
-      sh.H = 0.05 + 0.23 * fill + 0.11 * grow;
+      sh.R = 0.2 + 0.13 * fill + 0.24 * grow;
+      sh.H = 0.05 + 0.23 * fill + 0.17 * grow;
       sh.c = script.get('c', t);
       sh.wr = 0;
       return sh;
@@ -566,12 +566,15 @@ export default {
             const yk = rope.yank ? M.yank(tc, 300 + n, { every: 1.2, chance: 0.6, hit: 0.034, hold: 0.25, back: 0.6, from: 2.4 }) * 0.18 : 0;
             for (let i = 0; i < rowsN; i++) {
               const f = i / (rowsN - 1);
-              const lag = M.lead(1 - f, 0.25, 'tip', n) + f * (0.14 + 0.08 * (1 - rope.front));
+              const lag = M.lead(1 - f, 0.25, 'tip', n) + f * (0.12 + 0.16 * (1 - rope.front));
               posFast(Math.max(0, tc - lag), lagP);
               P[i].copy(Rt).add(dv.copy(lagP).sub(bp).multiplyScalar(f * 0.8 * (1 - sK)));
               P[i].y -= Lh * f;
-              P[i].x += (Math.sin(tc * 1.7 + rope.ph + f * 2) * 0.05 + yk) * f;
-              P[i].z += Math.cos(tc * 1.3 + rope.ph + f * 1.6) * 0.03 * f;
+              // splayed like a skirt, each frond out from where it leaves the margin, so they fan rather than cross,
+              // and each sways at its own rate, so neighbours do not move as one
+              const sw = 0.75 + 0.5 * ((rope.ph * 0.159) % 1);
+              P[i].x += (Rt.x - bp.x) * 0.5 * f * (1 - sK) + (Math.sin(tc * 1.7 * sw + rope.ph + f * 2) * 0.05 + yk) * f;
+              P[i].z += Math.cos(tc * 1.3 / sw + rope.ph + f * 1.6) * 0.03 * f;
             }
             // below the sill or beside the opening it hangs in front of the calendar, never back through it
             // (the trail behind a bell coming out of the room would otherwise point the tip into the floor)
@@ -679,7 +682,7 @@ export default {
         gasU.value = (0.35 + 0.65 * dim) * Math.max(fade, 0.25 * wk) * (1 + 0.3 * sh.c);
         ringU.value = ringsOn;
         lightAt.value.set(bp.x, bp.y + sh.H * 0.4, Math.max(0, bp.z));
-        lightK.value = 1.25 * outK * (0.35 + 0.65 * dim) * (1 + 0.25 * sh.c);
+        lightK.value = 0.85 * outK * (0.35 + 0.65 * dim) * (1 + 0.25 * sh.c);
         shadeK.value = 0.5 * outK * dim;
         shadeAt.value.set(bp.x + 0.04, bp.y - sh.H - 0.18 - 0.25 * Math.max(0, bp.z));
         wash.visible = fakeLight && lightK.value > 1e-3;
