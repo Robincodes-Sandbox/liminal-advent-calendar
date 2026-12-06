@@ -38,7 +38,47 @@ the tide below, as landed (its own D1 alt still works under it). Code: `public/j
   `motif-drowning`, faint cries over a rough sea, 6 dB under the reeds. In a 30 s tape two cries land in the
   presentation, the windows with them sit 1.5 dB over the bed, peak -9.3 dB, nothing clipped.
 
-### Checks (6 Dec)
+### Second pass (6 Dec, evening)
+
+Robin on the version above (voice note 2026-12-06-162956): *"I shouldn't see the background, I should just
+see the water ... from the angle we're looking down on the water, I should just see a choppy sea. If you try and
+make it bob a little more, do lots more splooshing noises ... it's not really bobbing properly, it looks very
+jerky ... how can you make that creepy?"*, and *"there's just too many eyeballs in all of this"*. The coordinator
+added that the ship was too small (about 60 px in a 235 px window) and the sea's front face read as a brown slab.
+
+- **Size:** the ship is the same size at rest (it already spans the cavity), then grows to 1.15 once it has
+  turned for the window, and everything in front of the face is warped larger as it comes out (x and y scaled
+  by up to 3.4 about the sill line by z 1.1; z unchanged, so nothing behind the face moves). At the lunge the
+  bow, bowsprit, sails and fore-rigging cover doors 6, 18, 11, 4 and 16, about 1.5 times the window.
+- **Sea:** the surface is raked up towards the back wall (forced perspective, as a raked stage: y rises by 0.82
+  times the square of the depth past z -0.45), so looking down into the window shows water to the top of the
+  opening and no back wall. Deep green-black with pale foam, and a cold glow off it (emissive 0.06 to 0.16).
+- **The jerky bob:** measured from the motion data, not the look. The bow keel sat below the cavity floor and
+  the rigid keep-out held the whole ship up by it; each time the lowest keel point crossed the face it stopped
+  counting and the hull dropped 7 to 10 mm in one frame (steps at 1.10, 1.18, 1.28 and 1.47 s; 30 frames where
+  the hull stood still). A soft lift now keeps the keel off the floor before the hard push is needed, fading
+  out as each point passes the face; the hard push acts only on the door fold (frames 0 to 8) and briefly on
+  the figurehead (frames 53 to 55). Height: largest second difference 6.4 mm per frame squared outside the
+  lunge (was 18.9), one still frame (was 30). The swell is larger (heave 0.03 + 0.012, pitch 0.075 + 0.025 rad).
+- **Creepier, no eyes:** no crew, sails in rags, a list, the green glow in the holes, a skeletal figurehead
+  at the stem (bone body, skull, one arm reaching forward), masts broken shorter, the white drops shrunk so
+  they no longer read as eyes. The drowning voices are 4 dB louder (-15 and -19 dB).
+- **Splashes:** a `hull-splash` (ElevenLabs, four takes, cached in `tools/audio/raw/`) each time the bow comes
+  down on a wave (the bottom of each pitch, at least 0.18 s apart, harder the faster it fell), as the wreck's
+  `wet` cue. 14 cues in the presentation.
+
+### Checks (6 Dec, second pass)
+
+- Motion (tools/motion/run.mjs 10): 23 of 25 (was 25). J1, J2, J3 pass (smooth); every snap cued (S22, 9 of
+  9). Two fail, both on the rigging: S15 counterpoint 35% against 75%, and S12 follow-through on 3 limbs of 7
+  against 5. The ship now bobs all through the performance, so the lines and rags ride and accent with it
+  outside the wake D31 declares. More bob was Robin's request; widening D31's wake to the whole presentation
+  would pass them but measure nothing, so they are left failing and reported.
+- Clip (tools/clip.mjs 10): 0 frames with hits; with `--wake` 0, static restored exactly.
+- Gate (tools/gate.mjs 10): desk, portrait and webgl pass, no errors; desk p50 16.4 ms, webgl p50 24.9 ms.
+- Shots: `docs/rounds/r7/shots/day10/gal-*`.
+
+### Checks (6 Dec, first pass)
 
 - Motion (tools/motion/run.mjs 10): 25 of 25 with D31. J1 0.29, J2 0.38, J3 0.7%; S15 81% with the declared
   wake (3.0 s); V2 19%, V3 0.1; every snap cued. `?decide=D31:alt`: 21 of 25 (S12, S15 59%, V1, V2 57%).
