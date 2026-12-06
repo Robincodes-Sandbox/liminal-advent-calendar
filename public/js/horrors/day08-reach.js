@@ -67,7 +67,8 @@ export default {
       // end-on from the window is a shape in the fog and not a pale bulb on the floor
       const inFog = smoothstep(0.04, 0.36, along);
       skin.colorNode = greyed(blendN(color('#232B33'), blendN(top, belly, und), inFog));
-      // (wet, but not a mirror: at 0.14 the room's lamp drew a white streak down it where it crossed the lip)
+      // (wet, but not a mirror: at 0.14 the room's lamp drew a white streak down it where it crossed the lip.
+      // A narrower warm one remains at any roughness, as on the old skin: the lamp is a hand's width away there)
       skin.roughnessNode = blendN(float(0.26), float(0.44), saddle.mul(float(1).sub(und)));
       // the aurora on its wet upper edge: a rim, strongest where the skin turns away and faces up. Emissive
       // only, no light added, and it goes with the grey so the static form never glows.
