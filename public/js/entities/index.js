@@ -3,6 +3,7 @@
  *   springs    critically damped secondary motion on a fixed step
  *   xpbd       particles and constraints (rods, ropes, flesh that keeps its volume)
  *   ik         FABRIK with hinge limits
+ *   chains     limbs that bend round each other instead of passing through (capsule against capsule)
  *   beats      the one written script that drives every channel and every sound cue
  *   materials  bone, skin, wet, chitin, glass, metal, petal, fur, feather
  *   stage      leaving the room: the route out, the camera-safe zone, the size limits
@@ -11,6 +12,7 @@ export { makeRig } from './rig.js';
 export { makeSprings } from './spring.js';
 export { makeXPBD } from './xpbd.js';
 export { makeIK } from './ik.js';
+export { makeChains } from './chains.js';
 export { makeBeats } from './beats.js';
 export { makeMaterials } from './materials.js';
 export { makeStage } from './stage.js';

@@ -27,6 +27,7 @@ The rules it keeps:
 | `materials.js` | `makeMaterials(kit).make(kind, hex, opts)`: kinds bone, skin, wet, chitin, glass, metal, petal, fur, feather, each with a rim; `refract(kit, m, { bend })` makes any of them see-through jelly | every surface |
 | `stage.js` | `makeStage(kit)`: `view`, `route`, `fitScale`, `maxScale`, `safe`, `fitView` | leaving the room |
 | `decisions.js` | `decide(key)`, `chosen(key)` | every choice Robin may want back |
+| `chains.js` | `makeChains(opts)`: `add({ pts, radius, give, head })`, `solve(t, collide)`, `heads()`, `clearance()`, `reset()` | limbs that must bend round each other instead of passing through: stalks, tentacles, fingers |
 | `strands.js` | `makeStrands(kit, material, { count, rows, radial })`: many thin tubes posed in the vertex shader from a float texture of points; `begin`, `set(c, points, radii)`, `done` once a frame | a crowd of fronds, hairs, roots or threads too many for a bone each |
 
 ### Rig
@@ -134,6 +135,64 @@ spring does not drag the point into the solid again on the next frame (day 9 doe
 link much longer than the corner it straddles; keep the goal itself out of the calendar. Measured by
 `tools/clip.mjs`, which tests every link (edge) of the tube, not only its points.
 
+### Chains against each other
+
+`makeChains` keeps limbs out of each other (Robin, 6 Dec 2026, day 3: "they kind of clip through each other
+... they can kind of be curving around each other"). A chain is the caller's own control points (the ones a
+`rig.rod` is drawn through) with a radius at each, so between two points it is a capsule. Each frame, pose the
+points as the script wants them, then `solve(t)` moves them in place until no capsule is inside another
+(plus `margin`).
+
+```js
+const set = makeChains({ margin: 0.008, iterations: 12, collar: { c: heart, c2: bud, r: 0.13 }, carry: 0.08 });
+const a = set.add({ pts: k.pts, radius: (c) => r(c), give: (c) => smooth(0, CP, c),
+  head: { radius: () => R, ahead: () => R * 0.72 } });          // an eye or fingertip pad on the tip
+set.add({ pts: stemPts, radius: stemR, give: () => 0 });          // give 0: an obstacle only
+// each frame, after posing: a.on = visible; set.solve(t, (ch, c, p) => kit.keepOut(p, r(c), 0)); set.heads();
+// hang the head's mesh on a.hp
+```
+
+- **It bends, it does not dent.** A push at a contact is spread along the whole chain: nothing at the root,
+  the full amount at the contact, easing off to `tip` of it beyond (a swell), so the chain curves round
+  whatever is in its way. `give(c)` (0 rooted, 1 free) splits each push between the two, so where two paths
+  meet the freer one bends round the other.
+- **It wraps, it does not pass through.** Nearest points alone cannot tell which side two crossing axes
+  belong on, so the solver remembers, per pair of segments that came near, the side each was on last frame
+  and keeps it there; a chain driven through another wraps round it and slides off its end. A pair meeting
+  for the first time takes the side of a neighbouring pair that already met.
+- **Heads** (`head: { radius, ahead, back = 3 }`) are spheres carried `ahead()` past the tip along the last
+  `back` points. They are placed from the points, so they keep out with the chain; `chain.hp` is where the
+  head ended up. Call `heads()` after anything else (`kit.keepOut`) has moved the points.
+- **The drawn curve, not the chords.** A Catmull-Rom tube bows out of each chord; the bow (at most 2/27 of
+  the second differences, capped at `maxBow`) is added to the radius, so the tube as drawn is kept clear.
+- **The collar** is where the chains leave one body together (a bud, a palm): a sphere `{ c, r }` or a capsule
+  `{ c, c2, r }`. Contacts with both nearest points inside it are left to the body, easing in over `ramp`
+  inside its edge. Heads are never exempt.
+- **Carry.** Where a chain was pushed to last frame carries on, fading over `carry` seconds, so a pose that
+  drives one chain deep into another starts from where they were kept apart, not from inside.
+- **Depends only on t.** A call at the same t is the same frame posed again and lands where the first did. A
+  pose held exactly (a dead stop) holds where it was put, so two pressed limbs do not rock between two
+  answers. When t goes backward or jumps more than `gap` (a seek, a replay) the memory is cleared. A static
+  form calls `reset()` before solving, so it is the same form however it was reached; a woken form runs on
+  its own clock (day 3 uses `1e4 + wake.t`) so the waking is continuous and the sleep restores it.
+- **Cost.** `iterations` is per sixtieth of a second, scaled up for a longer frame (up to 3x), and up to three
+  times as many again while a contact is still deeper than half the margin; segment pairs are rejected by
+  bounding spheres first. Day 3's eleven stalks and stem: 2.2 ms a frame at desktop speed, 9.3 ms at 4x
+  throttle, against 1.2 and 4.3 without.
+
+To measure it, the horror exposes `root.userData.chains()`: each chain as drawn (`pts: [[x, y, z, r], ...]`, an
+optional `head: [x, y, z, r]` and `collar: [cx, cy, cz, c2x, c2y, c2z, r]`). `node tools/chains.mjs N` steps the
+director through the performance, a waking under the pointer and a replay, and prints the least clearance per
+phase; below zero is one limb inside another. The tool's collar rule is stricter than the solver's: a contact is
+the body's only when the two skins meet inside the collar and one axis is inside there, and the parts of the
+two segments outside the collar are then measured instead.
+
+What it cannot do: if the script drives several limbs into the same space at once, the chains are pushed a long
+way off their poses and the knot can come undone in one frame (a visible pop). The solver keeps them apart; the
+script has to keep them from piling up. On day 3 the wrap also reads as crossing on screen to the analyser's S17
+(it sees two limbs over each other in the picture, which is what curving round looks like) and adds snaps the
+script did not cue (S22), which is why it waits behind decision D13.
+
 ### Shader-posed meshes
 
 A mesh placed in its vertex shader (strands, day 9's bell) has a position attribute of zeros, so a checker
@@ -166,7 +225,7 @@ out:
 
 ## Decisions
 
-`docs/entities/DECISIONS.md` lists the questions Robin settled on 6 Dec 2026 (D1 to D12). Each one is a key in
+`docs/entities/DECISIONS.md` lists the questions Robin settled on 6 Dec 2026 (D1 to D12), and the keys added since. Each one is a key in
 `public/js/entities/decisions.js` with both options built:
 
 ```js
@@ -252,4 +311,6 @@ Data first, screenshots for the look only:
   `--url http://127.0.0.1:PORT/` for `clip.mjs`. `MOTION_QUERY=decide=D11:alt` adds URL parameters.
 - Frame cost: time `pose(i)` plus `updateMatrixWorld` in the motion lab (`window.__lab.pose`, `.root`), at
   desktop speed and at 4x CPU throttle.
+- `node tools/chains.mjs N [--dt s]`: no limb inside another ("Chains against each other"). Run it at 1/20, 1/30,
+  1/60 and 1/120 s; a solver that holds at one step can fail at another.
 - Desktop and `?portrait`, WebGPU and `?webgl`, no console errors.
