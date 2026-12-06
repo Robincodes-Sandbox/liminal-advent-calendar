@@ -48,3 +48,10 @@ Robin's sandbox: work to completion without checking in.
 - Robin, 6 Dec 11:22 (note 2026-12-06-112246): "one, two, and three are really good now ... I am super happy ... just
   fix up three and basically continue on. let's go all the way up to 12". Days 1-3 on the system are the bar now.
   Scope of this round: days 3 (stalk fix) to 12.
+- Robin, 6 Dec: "keep plodding on up to day 12. ensure all are tested and work well and pass validation/aesthetics
+  tests". Before a day lands: (a) validation as above, all green, plus replay, hover and Open all on that day;
+  (b) aesthetics: record the presentation (tools/motion video or frames at each beat), look at it yourself against
+  days 1-3 on the system and against Robin's words and frames in the spec: same material language, clear silhouette,
+  readable at desktop and portrait size, nothing flickering, popping, smeared or z-fighting, the beats legible.
+  Save those frames under docs/rounds/r7/shots/dayNN/ (small JPEGs) and name them in your report. A coordinator review
+  of days 1-12 together follows the landing.
