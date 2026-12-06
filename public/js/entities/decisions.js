@@ -99,6 +99,9 @@ export const DECISIONS = {
   D53: { day: 11, value: 'chosen',
     chosen: 'Robin, 2026-12-06 (note 162956): "11 glitches a lot. I think it\'s not moving very smoothly". The ribs sit about 15 degrees apart and the fastest rolls stepped 17 to 51 degrees in a frame, so the ribs strobed. Every roll eases in and out, the knocks roll less than half as far, the spin out takes 0.44 s, the shy duck eases over 0.26 s, and it rolls home the short way, arriving a tenth to the right of where it rests and settling across: no frame turns more than 7 degrees (was up to 51), 24 of 25 as before (S15 69%, was 73%)',
     alt: 'the knocks roll up to 1.9 rad in a tenth of a second, the spin out snaps back in 0.05 s, and the duck is a 0.2 s lunge, and it turns once and a quarter on the way home in 0.46 s' },
+  D54: { day: 1, value: 'chosen',
+    chosen: 'Robin, 2026-12-06 (note 162956): "that\'s still clipping the wall, so just bring it forward a bit so that it doesn\'t clip the wall". Nothing crossed the wall, but the eye\'s lids sat 0.04 off it and the arms\' roots lay on it: the eye and the ring the arms root on stand 0.1 further out into the room. The boards sweep the front of the room as they fold, so it waits at its old place until they are stacked and comes forward over the next 0.6 s',
+    alt: 'the eye floats 0.2 in front of the back wall and the arms root 0.045 from it, as landed on 5 Dec' },
 };
 
 const override = (() => {

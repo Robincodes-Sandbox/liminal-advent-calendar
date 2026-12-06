@@ -11,6 +11,7 @@
  * Woken by the pointer: the eye turns to it and opens a little further, and the stubs lean after it. */
 import { makeEye } from './eye.js';
 import { makeRig } from '../entities/rig.js';
+import { chosen } from '../entities/decisions.js';
 import { Fn, attribute, positionLocal, positionPrevious } from 'three/tsl';
 
 const COUNT = 7;
@@ -49,7 +50,11 @@ export default {
     // the tentacles come out from behind the eyeball"); the arms are rooted on a ring behind it, wide enough
     // that no arm touches the eye or its lids ("the tentacles are clipping the eye", same day): EYE_R is the
     // eye with its lids at scale 1 (eye.js, measured: the lids reach 0.19 from its centre)
-    const wallZ = -cavity.d, eyeZ = wallZ + 0.2, ROOT = 0.13, ROOT_Z = wallZ + 0.045, EYE_R = 0.19, EYE_GAP = 0.012;
+    // D54 (Robin, 2026-12-06, note 162956: "that's still clipping the wall, so just bring it forward a bit so that it
+    // doesn't clip the wall"): nothing crossed the wall, but the eye's lids sat 0.04 off it and the arms' roots lay
+    // on it, so the whole creature stands FWD further out into the room
+    const FWD = chosen('D54') ? 0.1 : 0;
+    const wallZ = -cavity.d, eyeZ = wallZ + 0.2 + FWD, ROOT = 0.13, ROOT_Z = wallZ + 0.045 + FWD, EYE_R = 0.19, EYE_GAP = 0.012;
     // water held behind glass across the front (interiors.js, waterTank): nothing inside crosses its frame
     const tank = kit.interior?.tank ?? null;
     // two flat colours: dark on top, paler beneath where the suckers are (the rod's `under`)
@@ -585,6 +590,11 @@ export default {
           arm.pts[k].z -= slam * w * w;
         }
         separate(uncurl);
+        // D54: the boards sweep the front of the room as they fold, and at any distance forward they caught the eye and
+        // the arm in front of it. So it waits where it used to rest until they are stacked (t = 0), then comes
+        // forward over the next 0.6 s. A replay starts at 1.1 s and the still form is forward already
+        const fk = s.phase === 'static' ? 1 : Math.max(0, Math.min(1, t / 0.6));
+        const recede = FWD * (1 - fk * fk * (3 - 2 * fk));
         // a replay: out of the form it was clicked in, into the live pose
         if (fs > 0) for (const arm of arms) {
           for (let k = 0; k < POINTS; k++) arm.pts[k].lerp(arm.held[k], fs);
@@ -601,6 +611,7 @@ export default {
             clearEye(arm.pts[k], radAt(arm, k), arm);
           }
         }
+        if (recede > 0) for (const arm of arms) for (let k = 0; k < POINTS; k++) arm.pts[k].z -= recede;
         for (const arm of arms) setArm(arm, uncurl * (1 - fs), mts0(t, uncurl, mt));
         setWebs(s.phase === 'static' ? 0 : uncurl * (1 - fs));
         // The eye cracks open before anything else moves, and stares straight out, never quite still:
@@ -621,6 +632,7 @@ export default {
         // the eye rides the body's heave, on smooth time
         const mb = motionTime(t - LAG), hv = M.heave(mb, 3, 1.9) - 0.5, hv2 = M.heave(mb, 4, 2.7) - 0.5;
         eye.position.set(0.014 * hv2 * live, 0.018 * hv * live, eyeZ + 0.02 * hv * live - slam).lerp(held.pos, fs);
+        eye.position.z -= recede;
         // at rest: this is the form a replay will start from
         if (s.phase === 'static' || live === 0) hold(0, 0, 0.5, 0.22);
         const a0 = arms.find((a) => a.hinge && a.sn < 0), a3 = arms[3];
