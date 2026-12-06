@@ -134,6 +134,17 @@ spring does not drag the point into the solid again on the next frame (day 9 doe
 link much longer than the corner it straddles; keep the goal itself out of the calendar. Measured by
 `tools/clip.mjs`, which tests every link (edge) of the tube, not only its points.
 
+### Skipping the test when nothing is near
+
+`keepOut` on every point of every part, every frame, is most of a horror's CPU time once it has many parts
+(day 11's shell outline is several hundred points, its seven arms 22 each). `kit.clear(c, R)` is the broad
+test in front of it: true when nothing in a ball of radius R round c can touch a solid, so keepOut would
+leave every point of radius r in it where it is (pass R = the part's reach + r). The ball must be wholly in
+front of the face or wholly inside the opening's prism, and clear of the folded boards' box. It is
+conservative: false means "test properly", not "touching". Day 11 tests the whole shell first, then each
+ring of its outline, then each arm's bounding box as a ball, and runs keepOut and keepOutChain only on what
+fails; the poses are the same as without it, and the horror's frame cost fell from 0.081 to 0.058 ms.
+
 ### Shader-posed meshes
 
 A mesh placed in its vertex shader (strands, day 9's bell) has a position attribute of zeros, so a checker

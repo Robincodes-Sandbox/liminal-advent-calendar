@@ -299,6 +299,20 @@ export function makeKit({ day, cavity, fold = null, touch = null, cue = null, ne
     return v;
   }
 
+  /* True when nothing inside a ball (centre c, radius R) can touch a solid: keepOut would leave every point
+   * of radius r in it where it is, provided R covers the point's own r as well (R = reach + r). Wholly in
+   * front of the face, or wholly inside the opening's prism; and clear of the folded boards either way. A
+   * broad test only, conservative: false does not mean anything touches. It lets a caller skip keepOut and
+   * keepOutChain for a frame in which the part is well away from the calendar. */
+  function clear(c, R) {
+    const w2 = cavity.w / 2, h2 = cavity.h / 2;
+    const front = c.z - R >= 0;
+    if (!front && !(Math.abs(c.x) + R <= w2 && Math.abs(c.y) + R <= h2 && c.z - R >= -cavity.d)) return false;
+    if (!fold || Math.abs(c.y) - R > h2) return true;
+    const dx = Math.max(fold.x0 - c.x, 0, c.x - fold.x1), dz = Math.max(fold.z0 - c.z, 0, c.z - fold.z1);
+    return dx * dx + dz * dz >= R * R;
+  }
+
   /* keepOut for a chain of points (a strand, a rope's rows): each point, then the middle of each link, so a
    * chain whose points are all clear still cannot cut the sill's corner between two of them. A link whose
    * middle is inside a solid moves both its ends by the middle's push (twice it when one end is pinned) and
@@ -382,7 +396,7 @@ export function makeKit({ day, cavity, fold = null, touch = null, cue = null, ne
    * kit.touch(...) at the time, not destructured at build, so a handler set later is used. */
   const kitApi = {
     THREE, PALETTE, tint, shade, blend, ease, smooth, clamp01, lerp, rng, noise1, motion,
-    day, cavity, fold, uniforms: u, mat, mesh, instanced, tube, keepOut, keepOutChain, follow, dispose,
+    day, cavity, fold, uniforms: u, mat, mesh, instanced, tube, keepOut, keepOutChain, clear, follow, dispose,
     /* The doors round this one (docs/HORROR-CONTRACT.md, "Neighbours"): [{day, x, y, w, h, d, open, fold}],
      * the opening's centre and size and the cavity's depth in this door's horror units, whether it stands
      * open now, and its folded boards' box (or null). Empty outside the calendar (the motion lab). */
