@@ -36,6 +36,7 @@ import { makeBeats } from '../entities/beats.js';
 import { makeMaterials } from '../entities/materials.js';
 import { makeStage } from '../entities/stage.js';
 import { makeEyes } from './eye.js';
+import { chosen } from '../entities/decisions.js';
 import { float, color, uv, sin, dot, normalView, positionView } from 'three/tsl';
 
 const N = 48;               // bones down the body; N + 1 body points, head (0) to tail tip (N)
@@ -258,12 +259,23 @@ export default {
     const G = new Float32Array(N + 1).fill(1);
     const LIMBS = [['neck', 2], ['fore', 11], ['mid', 20], ['hind', 29], ['tail', 44]];
     const headProbe = [[0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0]];
+    // Decision D20: each stretch gives the frame of the track it rides (its first point on the unwaved path: x to
+    // the side, y on towards the tail, z its back), so the motion checks judge its own bending, not the bends
+    // of the path the whole body slides along
+    const D20 = chosen('D20');
+    const fq = new THREE.Quaternion(), fm = new THREE.Matrix4(), fy = V(0, 0, 0);
+    const frameAt = (a) => {
+      fy.copy(T[a]).negate();
+      fm.makeBasis(LAT[a], fy, UPS[a]);
+      fq.setFromRotationMatrix(fm);
+      return [fq.x, fq.y, fq.z, fq.w];
+    };
     let probe = {};
     const PROBE = {};
     root.userData.probe = () => probe;
     root.userData.parts = [
       { name: 'head', group: 'eel', objects: [skull, jaw, eyes.globes, eyes.lids], probe: () => headProbe },
-      ...LIMBS.map(([name, a]) => ({ name, group: 'eel', objects: [skin], probe: () => [0, 1, 2, 3, 4].map((j) => { const p = P[a + j]; return [p.x, p.y, p.z, rAt(a + j) * G[a + j]]; }) })),
+      ...LIMBS.map(([name, a]) => ({ name, group: 'eel', ...(D20 ? { frame: () => frameAt(a) } : {}), objects: [skin], probe: () => [0, 1, 2, 3, 4].map((j) => { const p = P[a + j]; return [p.x, p.y, p.z, rAt(a + j) * G[a + j]]; }) })),
     ];
 
     // ---- Sound: the script's cues, one budget, so it never chatters (as day 3)
