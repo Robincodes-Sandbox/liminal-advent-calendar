@@ -720,8 +720,9 @@ export default {
     // bell's own probes measure), as days 4 and 17 measure their limbs from past the root
     const TR = [2, 8, 14, 20, 25, 29], AR = [2, 7, 12, 17, 21];
     // the rim eyes ride the bell's margin: one organ with it, as day 4's paper eyes are with the present and
-    // day 5's eye with the head
-    const armGroup = 'arms';
+    // day 5's eye with the head. Decision D16: the oral arms hang inside the curtain of fronds and are
+    // measured with it as one hanging mass ('alt': measured as limbs of their own)
+    const armGroup = chosen('D16') ? 'tendrils' : 'arms';
     root.userData.parts = [
       { name: 'bell', group: 'bell', objects: [skin, gas, rings], probe: () => [0, 1, 2].map((i) => [bellStore[i * 4], bellStore[i * 4 + 1], bellStore[i * 4 + 2], bellStore[i * 4 + 3]]) },
       ...[0, 3, 6].flatMap((e) => eyes.at(e).parts(root, `eye ${e + 1}`).map((pt) => ({ ...pt, group: 'bell' }))),

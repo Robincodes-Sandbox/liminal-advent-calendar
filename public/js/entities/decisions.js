@@ -39,6 +39,9 @@ export const DECISIONS = {
   D13: { day: 3, value: 'chosen',
     chosen: 'day 3 as Robin approved it on 6 Dec: where two stalks\' paths meet they pass through each other',
     alt: "his 112246 ask: the stalks never pass through each other, they curve round (makeChains); it fails S17, S18 and S22 on day 3's script, so it waits for him to look" },
+  D16: { day: 9, value: 'chosen',
+    chosen: "the jellyfish's four oral arms hang inside its curtain of fronds and are measured with it as one hanging mass (motion group 'tendrils')",
+    alt: 'the oral arms measured as limbs of their own (group \'arms\'): seen from the front they cross the fronds hanging in front of them' },
 };
 
 const override = (() => {
