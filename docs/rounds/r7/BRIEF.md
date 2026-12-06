@@ -38,3 +38,5 @@ Robin's sandbox: work to completion without checking in.
 - Packages: ~/.npmrc has min-release-age=14 and ignore-scripts; leave it. Prefer a small, well-kept library over
   hand-rolling where one fits; name any install before running it; pin it.
 - Never invent facts. Cite what you read for each technique.
+- Push your branch to origin after every commit (git push -u origin <name>), so nothing lives only on this Mac.
+  Robin asked 6 Dec that all work is committed and pushed.
