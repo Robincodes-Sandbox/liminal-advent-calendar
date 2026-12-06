@@ -9,6 +9,8 @@
  * after the pointer) while every cap leans towards it. Five of the stems are routed by
  * hand (BEND) so they clear the boards and the walls before they come out of the opening.
  * Replay starts from the clicked cluster: everything blends out of the held static pose. */
+import { makeChains } from '../entities/chains.js';
+import { chosen } from '../entities/decisions.js';
 
 const N = 9;              // mushrooms
 const S_ROWS = 65;
@@ -107,6 +109,10 @@ export default {
       [0.02, -0.88, 0.0, 1.2, 0.32, 0.18],
       [0.06, -0.41, 0.1, -0.28, 1.48, 0.13],
     ];
+    // D24: with the stems kept apart as chains, stem 4's foot stands a little right of and forward of where it
+    // was, clear of stems 2's and 9's (a root does not give, so two bulbs grown into each other stay so)
+    const CHAINS = chosen('D24');
+    if (CHAINS) { SPEC[3][0] = -0.09; SPEC[3][1] = -0.36; }
     const M = SPEC.map(([bx, bz, lx, ly, lz, R], c) => {
       const B = V(bx, floorY, bz * D / 1.288), L = V(lx, ly, lz);
       // fanned the same way round as the feet, so no two cross; the ones reaching far out or high come straight
@@ -352,13 +358,27 @@ export default {
     const say = (t, name, o, minor = false) => {
       while (heard.length && (heard[0].t > t || heard[0].t < t - 1)) heard.shift();
       // the accents always get through (up to 7); the small sounds only fill a quiet second
-      if (heard.length >= 7 || (minor && (heard.length >= 4 || heard.filter((h) => h.minor).length >= 2))) return;
+      if (heard.length >= 7 || (minor && (heard.length >= (CHAINS ? 3 : 4) || heard.filter((h) => h.minor).length >= 2))) return;
       heard.push({ t, minor }); kit.cue(name, o);
     };
 
     // What the motion lab measures: each mushroom as a limb (foot to cap), and the thread tips.
     const PROBE_ROWS = [0, 24, 36, 46, 56, S_ROWS - 1];
     const stemProbe = M.map(() => PROBE_ROWS.map(() => [0, 0, 0, 0]));
+    // the stems as drawn, every fourth row, and each cap as a head, for tools/chains.mjs
+    const CH_ROWS = Array.from({ length: (S_ROWS - 1) / 4 + 1 }, (_, k) => k * 4);
+    const chainPts = M.map(() => CH_ROWS.map(() => [0, 0, 0, 0]));
+    root.userData.chains = () => M.map((m, c) => ({ name: `stem ${c + 1}`, pts: chainPts[c],
+      head: CHAINS ? headProbe[c] : stemProbe[c][PROBE_ROWS.length - 1] }));
+    const headProbe = M.map(() => [0, 0, 0, 0]);
+    // D24: the stems as chains through every fourth row, each cap a head on its tip (ENTITY-SYSTEM.md, "Chains
+    // against each other")
+    const chainSet = makeChains({ margin: 0.006, iterations: 12 });
+    const ctl = M.map(() => CH_ROWS.map(() => V(0, 0, 0))), ctl0 = M.map(() => CH_ROWS.map(() => V(0, 0, 0)));
+    const rowsC = M.map(() => Array.from({ length: S_ROWS }, () => V(0, 0, 0))), radC = M.map(() => new Float32Array(S_ROWS));
+    const ST = M.map(() => ({ g: 0, open: 0, br: 0, R: 0, scraped: false, sa: V(0, 0, 0) }));
+    const chs = M.map((m, c) => chainSet.add({ pts: ctl[c], radius: (j) => radC[c][CH_ROWS[j]],
+      head: { radius: () => ST[c].R * 0.75, ahead: () => ST[c].R * 0.2 } }));
     const threadProbe = [0, 5, 10].map(() => [0, 0, 0, 0]);
     root.userData.parts = [
       ...M.map((m, c) => ({ name: `mushroom ${c + 1}`, objects: c === 0 ? [stems, capTop, capUnder, warts, rings] : [], probe: () => stemProbe[c] })),
@@ -427,7 +447,8 @@ export default {
         threads.done();
 
         // stems and caps
-        for (let c = 0; c < N; c++) {
+        // one stem posed: its rows into SP and SR, the tangent at its tip into T, what the cap needs into st
+        const poseStem = (c, st) => {
           const m = M[c];
           const g = liveSide ? growAt(m, t) * (1 - kr) : ks;
           const pulse = m.job === 'pulse' && liveSide ? PULSE(t - m.jo) * JOB(t - m.jo) : 0;
@@ -469,9 +490,46 @@ export default {
             sq.copy(SP[i]);
             kit.keepOut(SP[i], SR[i] * (Math.abs(i - RING_ROW) <= 2 ? 1.8 : 1) + 0.012, liveSide && fs < 0.5 ? 0.6 : 0);
             // dragged along the board stack on the way out
-            if (!scraped && sq.x < -0.2 && sq.z > -0.4 && sq.z < 0.05 && sq.distanceToSquared(SP[i]) > 1e-6) { scraped = true; scrapeAt.copy(SP[i]); }
+            if (!scraped && sq.x < -0.2 && sq.z > -0.4 && sq.z < 0.05 && sq.distanceToSquared(SP[i]) > 1e-6) { scraped = true; st.sa.copy(SP[i]); }
           }
+          st.g = g; st.open = open; st.br = br; st.R = R; st.scraped = scraped;
+        };
+        // D24: all nine stems are posed first, then kept out of each other, caps included, as chains (the feet
+        // stay where they grew, the tips give most); each row then follows the control points either side of
+        // it. Alt: each stem is posed and drawn in turn, and may pass through another.
+        if (CHAINS) {
+          for (let c = 0; c < N; c++) {
+            const st = ST[c];
+            poseStem(c, st);
+            const rows = rowsC[c];
+            for (let i = 0; i < S_ROWS; i++) { rows[i].copy(SP[i]); radC[c][i] = SR[i]; }
+            for (let j = 0; j < CH_ROWS.length; j++) { ctl[c][j].copy(SP[CH_ROWS[j]]); ctl0[c][j].copy(SP[CH_ROWS[j]]); }
+          }
+          // (the static form unwoken is solved from nothing, so it is the same however it was reached; a
+          // waking runs on its own clock)
+          if (isStatic && !woke.on) chainSet.reset();
+          chainSet.solve(isStatic ? (woke.on ? 1e4 + woke.t : 0) : t, (ch, j, p) => kit.keepOut(p, (j < CH_ROWS.length ? radC[ch.id][CH_ROWS[j]] : ST[ch.id].R * 0.75) + 0.012, 0));
+          chainSet.heads();
+        }
+        for (let c = 0; c < N; c++) {
+          const m = M[c], st = ST[c];
+          if (CHAINS) {
+            const rows = rowsC[c];
+            for (let i = 0; i < S_ROWS; i++) {
+              const j = Math.min(CH_ROWS.length - 2, i >> 2), f = (i - CH_ROWS[j]) / 4;
+              const a = ctl[c][j], a0 = ctl0[c][j], b = ctl[c][j + 1], b0 = ctl0[c][j + 1];
+              SP[i].set(rows[i].x + lerp(a.x - a0.x, b.x - b0.x, f), rows[i].y + lerp(a.y - a0.y, b.y - b0.y, f), rows[i].z + lerp(a.z - a0.z, b.z - b0.z, f));
+              SR[i] = radC[c][i];
+              // (a row between two control points the solver moved is held off the boards and the floor again)
+              kit.keepOut(SP[i], SR[i] * (Math.abs(i - RING_ROW) <= 2 ? 1.8 : 1) + 0.012, liveSide && fs < 0.5 ? 0.6 : 0);
+            }
+            T.subVectors(SP[S_ROWS - 1], SP[S_ROWS - 3]); if (T.lengthSq() < 1e-12) T.set(0, 1, 0); T.normalize();
+          } else poseStem(c, st);
+          const { g, open, br, R, scraped } = st;
+          if (scraped) scrapeAt.copy(st.sa);
+          if (CHAINS) { const h = chs[c].hp, e = headProbe[c]; e[0] = h.x; e[1] = h.y; e[2] = h.z; e[3] = R * 0.75; }
           stems.set(c, SP, SR, FWD);
+          for (let k = 0; k < CH_ROWS.length; k++) { const P = SP[CH_ROWS[k]], e = chainPts[c][k]; e[0] = P.x; e[1] = P.y; e[2] = P.z; e[3] = SR[CH_ROWS[k]]; }
           for (let q2 = 0; q2 < PROBE_ROWS.length; q2++) {
             const i = PROBE_ROWS[q2], e = stemProbe[c][q2], P = SP[i];
             e[0] = P.x; e[1] = P.y; e[2] = P.z; e[3] = SR[i];
