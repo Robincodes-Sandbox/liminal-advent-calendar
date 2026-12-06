@@ -525,7 +525,7 @@ export default {
     const net = { lid: 0, w: [0, 0, 0, 0], p2: [0, 0, 0, 0], p3: [0, 0, 0, 0] };
     const ZM = new THREE.Matrix4().makeScale(0, 0, 0), eul = new THREE.Euler(), qe = new THREE.Quaternion(), u3 = new THREE.Vector3();
     const camWorld = new THREE.Vector3(0, 0, 10);
-    glow.onBeforeRender = (renderer, scene, camera) => { if (camera.isPerspectiveCamera) camera.getWorldPosition(camWorld); };
+    glow.onBeforeRender = (renderer, scene, camera) => { if (camera.isPerspectiveCamera && kit.isView(camera)) camera.getWorldPosition(camWorld); };
     boxSkin.onBeforeRender = glow.onBeforeRender;
     const prevBox = new THREE.Vector3(), prevCord = cordPts.map(() => new THREE.Vector3());
     let eyesShown = false, crownK = 0, sNow = 1, outK = 0;
