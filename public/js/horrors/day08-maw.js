@@ -483,10 +483,10 @@ export default {
         for (let r = 0; r < NRUN; r++) {
           if (r < 3) rot(0.97 * AL * Math.cos((0.36 + 0.14 * r) * Math.PI), 0, 0.97 * CL * Math.sin((0.36 + 0.14 * r) * Math.PI), -thL, a1); else a1.copy(TG[NTG]);
           for (let i = 0; i < PER; i++, n++) {
-            const ph = (tt * 1.15 + i / PER + r * 0.31) % 1, age = ph * 0.9, rr = 0.03 * (1 - 0.6 * ph) * drool * (r < 3 ? 1 : tongue);
+            const ph = (tt * 1.3 + i / PER + r * 0.31) % 1, age = ph * 0.62, rr = 0.026 * (1 - 0.55 * ph) * drool * (r < 3 ? 1 : tongue);
             a2.set(a1.x, a1.y - 3.5 * age * age - 0.03, a1.z + 0.03 + 0.2 * age);
             if (rr < 1e-4 || !free(a2, rr * 4)) { spit.setMatrixAt(n, ZERO); continue; }
-            spit.setMatrixAt(n, m4.compose(a2, q1.identity(), sc.set(rr, rr * (1.5 + 5 * age), rr)));
+            spit.setMatrixAt(n, m4.compose(a2, q1.identity(), sc.set(rr, rr * (2.2 + 3 * age), rr)));
           }
         }
         for (let i = 0; i < NSEA; i++, n++) {
