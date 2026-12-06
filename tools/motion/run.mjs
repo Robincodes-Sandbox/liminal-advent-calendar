@@ -19,6 +19,7 @@ const day = +args[0], name = args[1];
 if (!(day >= 1 && day <= 24) || !name) { console.error('usage: node tools/motion/run.mjs DAY NAME [--no-video] [--no-scene]'); process.exit(2); }
 const video = !args.includes('--no-video'), sceneToo = video && !args.includes('--no-scene');
 const base = process.env.MOTION_BASE || 'https://liminal-advent-calendar.projects.localhost/';   // MOTION_BASE: another server, e.g. a worktree
+const extra = process.env.MOTION_QUERY ? `&${process.env.MOTION_QUERY}` : '';   // MOTION_QUERY: more URL parameters, e.g. decide=D11:alt
 const here = path.dirname(new URL(import.meta.url).pathname);
 const dayDir = path.join(here, 'out', `day${String(day).padStart(2, '0')}`), dir = path.join(dayDir, name);
 fs.mkdirSync(dir, { recursive: true });
@@ -31,7 +32,7 @@ const watch = (p) => { p.on('pageerror', (e) => errors.push(e.message)); p.on('c
 /* ---- the lab: data, and the isolated video ---- */
 const lab = await browser.newPage({ viewport: { width: 1400, height: 1000 } });
 watch(lab);
-await lab.goto(`${base}lab/motion.html?day=${day}`, { waitUntil: 'load' });
+await lab.goto(`${base}lab/motion.html?day=${day}${extra}`, { waitUntil: 'load' });
 await lab.waitForFunction(() => document.body.classList.contains('ready'), null, { timeout: 60000 });
 const data = await lab.evaluate(() => window.__lab.data);
 fs.writeFileSync(path.join(dir, 'data.json'), JSON.stringify(data));
@@ -61,7 +62,7 @@ await lab.close();
 if (sceneToo) {
   const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
   watch(page);
-  await page.goto(`${base}?reset&all&still`, { waitUntil: 'load' });
+  await page.goto(`${base}?reset&all&still${extra}`, { waitUntil: 'load' });
   await page.waitForFunction(() => document.body.classList.contains('ready'), null, { timeout: 60000 });
   await page.evaluate(async (day) => {
     const A = window.__advent, d = A.director, step = d.update;

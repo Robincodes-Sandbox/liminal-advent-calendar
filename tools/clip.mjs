@@ -25,7 +25,7 @@ const page = await browser.newPage({ viewport: { width: 1000, height: 700 } });
 const errors = [];
 page.on('pageerror', (e) => errors.push('pageerror: ' + e.message));
 page.on('console', (m) => { if (m.type() === 'error' && /day \d+/.test(m.text())) errors.push(m.text().slice(0, 300)); });
-await page.goto(`${base}?reset&all&still`, { waitUntil: 'load' });
+await page.goto(`${base}?reset&all&still${process.env.MOTION_QUERY ? '&' + process.env.MOTION_QUERY : ''}`, { waitUntil: 'load' });
 await page.waitForFunction(() => document.body.classList.contains('ready'), null, { timeout: 30000 });
 
 const out = await page.evaluate(async ({ day, dt, wake, surface }) => {
