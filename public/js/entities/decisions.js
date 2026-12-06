@@ -93,6 +93,9 @@ export const DECISIONS = {
   D53: { day: 11, value: 'chosen',
     chosen: 'Robin, 2026-12-06 (note 162956): "11 glitches a lot. I think it\'s not moving very smoothly". The ribs sit about 15 degrees apart and the fastest rolls stepped 17 to 51 degrees in a frame, so the ribs strobed. Every roll eases in and out, the knocks roll less than half as far, the spin out takes 0.44 s, the shy duck eases over 0.26 s, and it rolls home the short way, arriving a tenth to the right of where it rests and settling across: no frame turns more than 7 degrees (was up to 51), 24 of 25 as before (S15 69%, was 73%)',
     alt: 'the knocks roll up to 1.9 rad in a tenth of a second, the spin out snaps back in 0.05 s, and the duck is a 0.2 s lunge, and it turns once and a quarter on the way home in 0.46 s' },
+  D67: { day: 6, value: 'chosen',
+    chosen: 'Robin, voice note 2026-12-06-190128, on the figure in day 6: "not so thin", "It looks a little bit too thin there", "He doesn\'t look like he\'s connected upright right now. It\'s like the gaps between some of these things": one body with volume, a torso with a chest, a waist and hips, a round head over the neck, arms and legs thick at the root and rounded at the ends, each part rooted inside the one it hangs from so no pose opens a gap',
+    alt: 'the thin figure as landed on 6 Dec (D23): jointed rods 0.004 to 0.02 thick, the arms and legs starting beside the spine rather than inside it, flat-ended where they meet' },
 };
 
 const override = (() => {

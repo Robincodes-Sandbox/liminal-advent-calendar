@@ -226,6 +226,11 @@ export default {
     // moths come back in and close over it, wing over wing. Its light is faked: an emissive rim and an
     // additive halo, both fading with grey; no light.
     const FIG = chosen('D23');
+    // Robin, voice note 2026-12-06-190128, on the figure: "it needs to look more just like a sort of straight and
+    // not so thin", "It looks a little bit too thin there", "He doesn't look like he's connected upright right
+    // now. It's like the gaps between some of these things."
+    //   D67 its body: one body with volume, each part rooted inside the one it hangs from (alt: thin jointed rods)
+    const THICK = FIG && chosen('D67');
     const HOLD = FIG ? [[2.85, 0.4, 0]] : [];
     const clock = M.freeze(HOLD);
     const LIFT = 2.45, STOP = 2.85, REL = 2.86, RET_F = 3.0, HEAD_AT = 1.32;
@@ -255,16 +260,38 @@ export default {
     }
 
     let figParts = null;
+    // (D67) the figure's side in the root, which the torso is widest across, and its scale for the girth
+    const LAT = new THREE.Vector3(1, 0, 0);
+    let gR = 1;
+    const girthR = () => gR;
     if (FIG) {
-      const rig = makeRig(kit, { radial: 10 });
+      const rig = makeRig(kit, { radial: THICK ? 12 : 10 });
       const prof = (pts) => (u) => {
         for (let i = 1; i < pts.length; i++) if (u <= pts[i][0]) return lerp(pts[i - 1][1], pts[i][1], (u - pts[i - 1][0]) / (pts[i][0] - pts[i - 1][0]));
         return pts[pts.length - 1][1];
       };
-      const spine = rig.rod(4, { radius: prof([[0, 0.004], [0.06, 0.019], [0.3, 0.014], [0.6, 0.021], [0.8, 0.008], [1, 0.0065]]), rings: 3, cap: 'point', capLen: 0.2, jointed: true });
-      const arm = [0, 1].map(() => rig.rod(3, { radius: prof([[0, 0.006], [0.3, 0.0085], [0.66, 0.0062], [1, 0.0042]]), rings: 3, cap: 'point', capLen: 0.3, jointed: true }));
-      const fing = [0, 1].map(() => [0, 1, 2].map(() => rig.rod(2, { radius: prof([[0, 0.0038], [0.5, 0.0026], [1, 0.0014]]), rings: 2, side: 6, cap: 'point', capLen: 0.4, jointed: true })));
-      const leg = [0, 1].map(() => rig.rod(3, { radius: prof([[0, 0.0095], [0.33, 0.0066], [0.66, 0.0046], [1, 0.0024]]), rings: 3, cap: 'point', capLen: 0.3, jointed: true }));
+      let spine, arm, fing, leg, across = null;
+      if (THICK) {
+        // D67: one body with volume (radii in figure units, scaled with it by the girth). The torso runs on a
+        // curve from inside the head down to the crotch, so its flat end is hidden in the head, and is wider
+        // than deep (across, turned to the figure's side): shoulders, a chest, a waist, hips. Each arm starts
+        // inside the chest and runs through shoulder, elbow and wrist into the hand; each leg starts inside
+        // the pelvis and runs through hip, knee and ankle to the toe; each finger starts inside the palm. On a
+        // curve, a bend is spread over several bones, so no joint thins and no pose opens a gap.
+        spine = rig.rod(12, { radius: prof([[0, 0.013], [1 / 6, 0.0135], [2 / 6, 0.031], [0.5, 0.034], [4 / 6, 0.026], [5 / 6, 0.031], [1, 0.02]]),
+          rings: 2, cap: 'round', toward: (T, u, out) => out.copy(LAT) });
+        across = prof([[0, 1], [1 / 6, 1.05], [2 / 6, 1.55], [0.5, 1.35], [4 / 6, 1.22], [5 / 6, 1.35], [1, 1.2]]);
+        arm = [0, 1].map(() => rig.rod(8, { radius: prof([[0, 0.016], [0.25, 0.0175], [0.4, 0.0142], [0.5, 0.0118], [0.6, 0.0124], [0.75, 0.0088], [0.88, 0.0102], [1, 0.0086]]),
+          rings: 2, cap: 'point', capLen: 2.5 }));
+        fing = [0, 1].map(() => [0, 1, 2].map(() => rig.rod(2, { radius: prof([[0, 0.0058], [0.5, 0.0045], [1, 0.0032]]), rings: 2, side: 6, cap: 'point', capLen: 0.5, jointed: true })));
+        leg = [0, 1].map(() => rig.rod(8, { radius: prof([[0, 0.022], [0.25, 0.022], [0.42, 0.0162], [0.5, 0.0134], [0.6, 0.0142], [0.75, 0.0086], [0.86, 0.0094], [1, 0.0076]]),
+          rings: 2, cap: 'point', capLen: 2 }));
+      } else {
+        spine = rig.rod(4, { radius: prof([[0, 0.004], [0.06, 0.019], [0.3, 0.014], [0.6, 0.021], [0.8, 0.008], [1, 0.0065]]), rings: 3, cap: 'point', capLen: 0.2, jointed: true });
+        arm = [0, 1].map(() => rig.rod(3, { radius: prof([[0, 0.006], [0.3, 0.0085], [0.66, 0.0062], [1, 0.0042]]), rings: 3, cap: 'point', capLen: 0.3, jointed: true }));
+        fing = [0, 1].map(() => [0, 1, 2].map(() => rig.rod(2, { radius: prof([[0, 0.0038], [0.5, 0.0026], [1, 0.0014]]), rings: 2, side: 6, cap: 'point', capLen: 0.4, jointed: true })));
+        leg = [0, 1].map(() => rig.rod(3, { radius: prof([[0, 0.0095], [0.33, 0.0066], [0.66, 0.0046], [1, 0.0024]]), rings: 3, cap: 'point', capLen: 0.3, jointed: true }));
+      }
       const glowU = uniform(0), haloU = uniform(0);
       const figMat = kit.mat('#E9E7EE', { rough: 0.55 });
       {
@@ -290,16 +317,19 @@ export default {
       halo.castShadow = false; halo.receiveShadow = false; halo.frustumCulled = false; halo.renderOrder = 2;
       halo.raycast = () => {};
       root.add(halo);
-      figParts = { rig, spine, arm, fing, leg, glowU, haloU, skin, head, halo };
+      figParts = { rig, spine, arm, fing, leg, across, glowU, haloU, skin, head, halo };
     }
 
     // Posing it. Figure space: the pelvis at the origin, y up, facing +z; FM takes it to the root.
     const SH = 0.205, SHX = 0.062, HIPX = 0.028;
     const L_UP = 0.15, L_FORE = 0.15, L_HAND = 0.045, L_FING = 0.06, L_THIGH = 0.17, L_SHIN = 0.17, L_FOOT = 0.055;
+    const L_PALM = 0.03, L_FING_T = 0.042;                  // (D67) the palm, and the shorter fingers out of it
     const FM = new THREE.Matrix4(), FMi = new THREE.Matrix4(), fe = new THREE.Euler(), fsv = new THREE.Vector3();
     const fv = () => new THREE.Vector3();
     const SP = Array.from({ length: 5 }, fv), AP = [0, 1].map(() => Array.from({ length: 4 }, fv));
     const FP = [0, 1].map(() => [0, 1, 2].map(() => Array.from({ length: 3 }, fv))), LP = [0, 1].map(() => Array.from({ length: 4 }, fv));
+    // (D67) the curves the thick body is drawn on: the torso head to crotch, each arm chest to hand, each leg pelvis to toe
+    const TP = Array.from({ length: 7 }, fv), AR = [0, 1].map(() => Array.from({ length: 5 }, fv)), LR = [0, 1].map(() => Array.from({ length: 5 }, fv));
     const hc = fv(), hq = new THREE.Quaternion(), he = new THREE.Euler(0, 0, 0, 'YXZ');
     const ud = fv(), pd = fv(), fd = fv(), sv = fv(), td = fv(), tgt = fv(), dk = fv();
     // a direction d bent towards `toward` by angle b (perpendicular part of toward, in the plane of the two)
@@ -316,12 +346,15 @@ export default {
       fig.q.setFromEuler(fe);
       FM.compose(o.pos, fig.q, fsv.setScalar(FS * o.grow));
       FMi.copy(FM).invert();
+      LAT.set(1, 0, 0).applyQuaternion(fig.q);
       const h = o.hunch;
       SP[0].set(0, 0, 0); SP[1].set(0, 0.07, -0.004); SP[2].set(0, 0.15, 0.004 + 0.012 * h);
       SP[3].set(0, SH + 0.008 - 0.008 * h, 0.022 * h); SP[4].set(0, SH + 0.042 - 0.014 * h, 0.006 + 0.04 * h);
       for (let s = 0; s < 2; s++) {
         const sg = s ? -1 : 1, [ab, fw, bend, splay, curl, inw] = o.arms[s], A = AP[s];
-        A[0].set(sg * 0.016, SH - 0.004, 0.012 * h); A[1].set(sg * SHX, SH - 0.01, 0.008 * h);
+        // (D67: the arm's root inside the chest, the shoulder inside the torso's width)
+        if (THICK) { A[0].set(sg * 0.014, SH - 0.026, 0.004 + 0.01 * h); A[1].set(sg * 0.056, SH - 0.014, 0.008 * h); }
+        else { A[0].set(sg * 0.016, SH - 0.004, 0.012 * h); A[1].set(sg * SHX, SH - 0.01, 0.008 * h); }
         ud.set(sg * Math.sin(ab), -Math.cos(ab) * Math.cos(fw), Math.cos(ab) * Math.sin(fw));
         A[2].copy(A[1]).addScaledVector(ud, L_UP);
         tgt.set(-sg * lerp(0.25, 0.9, inw), lerp(0.15, 0.5, inw), lerp(1, 0.35, inw));
@@ -330,18 +363,27 @@ export default {
         // the hand: three long fingers fanned from the wrist, curled the way the forearm bends
         bendDir(td, fd, tgt, 0.25 * curl);
         sv.crossVectors(td, pd).normalize();
+        // (D67: a palm, and shorter, thicker fingers rooted inside it)
+        if (THICK) AR[s][4].copy(A[3]).addScaledVector(td, L_PALM);
         for (let k = 0; k < 3; k++) {
           const F = FP[s][k];
-          F[0].copy(A[3]);
           dk.copy(td).addScaledVector(sv, splay * (k - 1)).normalize();
-          F[1].copy(A[3]).addScaledVector(dk, L_HAND);
+          if (THICK) {
+            F[0].copy(A[3]).addScaledVector(td, 0.4 * L_PALM);
+            F[1].copy(A[3]).addScaledVector(dk, 1.2 * L_PALM);
+          } else {
+            F[0].copy(A[3]);
+            F[1].copy(A[3]).addScaledVector(dk, L_HAND);
+          }
           bendDir(dk, dk, tgt, curl);
-          F[2].copy(F[1]).addScaledVector(dk, L_FING * (k === 1 ? 1.15 : 1));
+          F[2].copy(F[1]).addScaledVector(dk, (THICK ? L_FING_T : L_FING) * (k === 1 ? 1.15 : 1));
         }
       }
       for (let s = 0; s < 2; s++) {
         const sg = s ? -1 : 1, [sp, fw, bend] = o.legs[s], L = LP[s];
-        L[0].set(sg * HIPX, -0.008, 0);
+        // (D67: the leg's root inside the pelvis)
+        if (THICK) { LR[s][0].set(sg * 0.012, 0.016, 0); L[0].set(sg * 0.026, -0.02, 0); }
+        else L[0].set(sg * HIPX, -0.008, 0);
         ud.set(sg * Math.sin(sp), -Math.cos(sp) * Math.cos(fw), Math.cos(sp) * Math.sin(fw));
         L[1].copy(L[0]).addScaledVector(ud, L_THIGH);
         tgt.set(0, 0, -1);
@@ -351,21 +393,36 @@ export default {
         tgt.set(0, 0, 1); bendDir(td, fd, tgt, 0.3);
         L[3].copy(L[2]).addScaledVector(td, L_FOOT);
       }
-      // to the root, each joint kept out of the calendar's solids
-      const R = FS * o.grow;
-      const out = (p, r) => { p.applyMatrix4(FM); kit.keepOut(p, r * R + 0.01, 0); return p; };
-      SP.forEach((p, i) => out(p, i < 3 ? 0.022 : 0.01));
-      for (let s = 0; s < 2; s++) {
-        AP[s].forEach((p) => out(p, 0.009));
-        for (const F of FP[s]) { F[0].copy(AP[s][3]); out(F[1], 0.004); out(F[2], 0.003); }
-        LP[s].forEach((p) => out(p, 0.0095));
-      }
       // the head on the neck, turned in figure space and carried by the body
       hc.set(0, SH + 0.042 - 0.014 * h, 0.006 + 0.04 * h);
       he.set(o.head[1], o.head[0], 0);
       hq.setFromEuler(he);
+      // (D67: the torso's top end, inside the head)
+      if (THICK) TP[0].set(0, 0.016, 0.004).applyQuaternion(hq).add(hc);
+      // to the root, each joint kept out of the calendar's solids
+      const R = FS * o.grow;
+      const out = (p, r) => { p.applyMatrix4(FM); kit.keepOut(p, r * R + 0.01, 0); return p; };
+      if (THICK) {
+        SP.forEach((p, i) => out(p, i < 3 ? 0.036 : 0.02));
+        out(TP[0], 0.03); TP[6].set(0, -0.03, 0); out(TP[6], 0.02);
+        for (let i = 0; i < 5; i++) TP[5 - i].copy(SP[i]);
+        for (let s = 0; s < 2; s++) {
+          AP[s].forEach((p, i) => { out(p, i < 2 ? 0.018 : 0.013); AR[s][i].copy(p); });
+          out(AR[s][4], 0.009);
+          for (const F of FP[s]) { out(F[0], 0.006); out(F[1], 0.0055); out(F[2], 0.0035); }
+          out(LR[s][0], 0.022);
+          LP[s].forEach((p, i) => { out(p, i < 2 ? 0.022 : 0.01); LR[s][i + 1].copy(p); });
+        }
+      } else {
+        SP.forEach((p, i) => out(p, i < 3 ? 0.022 : 0.01));
+        for (let s = 0; s < 2; s++) {
+          AP[s].forEach((p) => out(p, 0.009));
+          for (const F of FP[s]) { F[0].copy(AP[s][3]); out(F[1], 0.004); out(F[2], 0.003); }
+          LP[s].forEach((p) => out(p, 0.0095));
+        }
+      }
       fig.head.q.copy(fig.q).multiply(hq);
-      fig.head.p.set(0, 0.036, 0.004).applyQuaternion(hq).add(hc).applyMatrix4(FM);
+      fig.head.p.set(0, THICK ? 0.034 : 0.036, THICK ? 0.006 : 0.004).applyQuaternion(hq).add(hc).applyMatrix4(FM);
       kit.keepOut(fig.head.p, 0.045 * R + 0.01, 0);
       fig.centre.set(0, 0.04, 0.012).applyMatrix4(FM);
       fig.grow = o.grow;
@@ -374,12 +431,19 @@ export default {
     // what the posture puts on the screen
     function drawFigure() {
       if (!figParts) return;
-      const { spine, arm, fing, leg, rig, skin, head, halo, glowU, haloU } = figParts;
-      spine.set(SP);
-      for (let s = 0; s < 2; s++) { arm[s].set(AP[s]); for (let k = 0; k < 3; k++) fing[s][k].set(FP[s][k]); leg[s].set(LP[s]); }
-      rig.update();
+      const { spine, arm, fing, leg, across, rig, skin, head, halo, glowU, haloU } = figParts;
       const R = FS * fig.grow;
-      head.position.copy(fig.head.p); head.quaternion.copy(fig.head.q); head.scale.set(0.026 * R, 0.043 * R, 0.03 * R);
+      if (THICK) {
+        gR = R;
+        spine.set(TP, { girth: girthR, across });
+        for (let s = 0; s < 2; s++) { arm[s].set(AR[s], { girth: girthR }); for (let k = 0; k < 3; k++) fing[s][k].set(FP[s][k], { girth: girthR }); leg[s].set(LR[s], { girth: girthR }); }
+      } else {
+        spine.set(SP);
+        for (let s = 0; s < 2; s++) { arm[s].set(AP[s]); for (let k = 0; k < 3; k++) fing[s][k].set(FP[s][k]); leg[s].set(LP[s]); }
+      }
+      rig.update();
+      head.position.copy(fig.head.p); head.quaternion.copy(fig.head.q);
+      if (THICK) head.scale.set(0.031 * R, 0.04 * R, 0.035 * R); else head.scale.set(0.026 * R, 0.043 * R, 0.03 * R);
       halo.position.copy(fig.centre).lerp(SP[3], 0.5);
       halo.scale.setScalar(0.62 * R);
       if (halo.parent) { halo.updateMatrixWorld(); halo.lookAt(camWorld); }
