@@ -172,7 +172,7 @@ export default {
 
     // the camera, in root space, for the eyes and for which way the backs face
     const camWorld = new THREE.Vector3(0, 0, 10), cam = new THREE.Vector3();
-    body.onBeforeRender = (renderer, scene, camera) => { if (camera.isPerspectiveCamera) camera.getWorldPosition(camWorld); };
+    body.onBeforeRender = (renderer, scene, camera) => { if (camera.isPerspectiveCamera && kit.isView(camera)) camera.getWorldPosition(camWorld); };
 
     // ---- The others: each its own size, and the size sets its pace. They come up through the open floor,
     // circle wide round the door, come back in and swirl inside the box.
