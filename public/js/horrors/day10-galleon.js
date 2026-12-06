@@ -108,7 +108,16 @@ export default {
     const innerMat = kit.mat(kit.blend(PALETTE.ink, PALETTE.green, 0.25), { emissive: 0.55, glow: GLOW, rough: 0.9, side: 'double' });
     const ribMat = kit.mat(kit.blend(PALETTE.ink, PALETTE.bone, 0.18), { rough: 0.85 });
     const sparMat = kit.mat(kit.blend(PALETTE.ink, PALETTE.slate, 0.35), { print: 'rows', printScale: 6, rough: 0.85 });
-    const portMat = kit.mat(GLOW, { emissive: 1.4, glow: GLOW, rough: 0.5 });
+    const D73 = chosen('D73');
+    // D73: the glow sits in a dark pane and is graded across it (uv), brightest low in the middle, so a port
+    // reads as an opening with light inside and not as a bright card
+    const portMat = D73 ? kit.mat(kit.blend(PALETTE.ink, PALETTE.green, 0.3), { emissive: 1, glow: GLOW, rough: 0.6 }) : kit.mat(GLOW, { emissive: 1.4, glow: GLOW, rough: 0.5 });
+    if (D73) {
+      const dx = absN(fract(texUV().x).sub(0.5)).mul(2), y = texUV().y;   // (the lantern's panes are one whole number of uv.x each)
+      const grade = smoothstep(1.0, 0.15, dx).mul(smoothstep(1.0, 0.25, y)).mul(smoothstep(-0.25, 0.3, y));
+      portMat.emissiveNode = color(GLOW).mul(grade.mul(1.5).add(0.04)).mul(lit);
+    }
+    const frameMat = D73 ? kit.mat('#3A3128', { rough: 0.85 }) : null, ironMat = D73 ? kit.mat('#1B1B1E', { rough: 0.55, metal: 0.5 }) : null;
     const ropeMat = kit.mat(kit.blend(PALETTE.ink, PALETTE.grey, 0.35), { rough: 0.95 });
     const sailMat = kit.mat(kit.blend(PALETTE.grey, PALETTE.greenDark, 0.25), { print: 'hatch', printScale: 9, rough: 0.95, side: 'double' });
     // deep green-black water; the foam is a pale emissive on the crests and where it spills at the sill
@@ -321,21 +330,58 @@ export default {
     // the gunports and the stern lantern, glowing from inside
     const PORTS = [];
     for (const side of [-1, 1]) for (let k = 0; k < 6; k++) { const u = 0.2 + 0.1 * k; if (k === 2 && side === 1) continue; PORTS.push([u, side * 0.84]); }
-    const portMesh = kit.instanced(new THREE.BoxGeometry(0.03, 0.022, 0.012), portMat, PORTS.length + 1);
+    // Before D73 the ports and the lantern are instances of one box, grown about their centres. Under D73
+    // panes, frames, lids and lantern are part of the body, so they grow with the planking vertex by vertex.
+    const portMesh = D73 ? null : kit.instanced(new THREE.BoxGeometry(0.03, 0.022, 0.012), portMat, PORTS.length + 1);
     {
       const m = new THREE.Matrix4(), q = new THREE.Quaternion(), p = V(0, 0, 0), n = V(0, 0, 0), e = V(0, 0, 0);
+      const FR = [], PANE = [];   // D73: frames and lids, and the glowing panes, in the ship's frame
+      const box = (w, h, d, x, y, z, rx = 0) => { const g = new THREE.BoxGeometry(w, h, d); if (rx) { g.translate(0, -h / 2, 0); g.rotateX(rx); g.translate(0, h / 2, 0); } g.translate(x, y, z); return g; };
       PORTS.forEach(([u, v], k) => {
         hullPt(u, v, p); hullPt(u, v + 0.02 * Math.sign(v), n); hullPt(u + 0.01, v, e);
         const out = V(Math.sign(v), 0, 0);
         q.setFromUnitVectors(V(0, 0, 1), out);
-        m.compose(p.addScaledVector(out, 0.002), q, V(1, 1, 1));
-        portMesh.setMatrixAt(k, m);
+        if (D73) {
+          // local: x along the hull, y up, z outboard. The pane sits back in the planking; the frame stands proud
+          m.compose(p, q, V(1, 1, 1));
+          const parts = [box(0.042, 0.005, 0.02, 0, 0.0135, 0), box(0.042, 0.006, 0.022, 0, -0.014, 0.001), box(0.005, 0.022, 0.02, -0.0175, 0, 0), box(0.005, 0.022, 0.02, 0.0175, 0, 0)];
+          // the lid: a plank door hinged on the frame's head, lifted to its own angle (0 hangs shut); two straps
+          const lift = [1.75, 1.15, 0.28, 2.05, -1, 1.5, 1.9, 0.9, 1.6, -1, 2.1][k % 11];
+          if (lift >= 0) {
+            const lid = mergeGeometries([box(0.034, 0.026, 0.004, 0, -0.013, 0), box(0.004, 0.027, 0.0055, -0.009, -0.0135, 0), box(0.004, 0.027, 0.0055, 0.009, -0.0135, 0)]);
+            lid.rotateX(-lift); lid.rotateZ(0.12 * Math.sin(k * 5.3)); lid.translate(0, 0.016, 0.011);
+            parts.push(lid);
+          }
+          for (const g of parts) FR.push(g.applyMatrix4(m));
+          PANE.push(new THREE.PlaneGeometry(0.031, 0.023).applyMatrix4(m.compose(p.addScaledVector(out, 0.005), q, V(1, 1, 1))));
+        } else {
+          m.compose(p.addScaledVector(out, 0.002), q, V(1, 1, 1));
+          portMesh.setMatrixAt(k, m);
+        }
       });
-      m.compose(V(0, sheer(0) + 0.06, Z0 - 0.02), q.identity(), V(1.1, 1.8, 2.4));
-      portMesh.setMatrixAt(PORTS.length, m);
-      portMesh.instanceMatrix.needsUpdate = true;
+      if (D73) {
+        ship.add(kit.mesh(mergeGeometries(FR), frameMat));
+        // the stern lantern on its post: six tapered panes with the ports' glow, in an iron cage
+        const L = V(0, sheer(0) + 0.062, Z0 - 0.02), at = (g, y) => g.translate(L.x, L.y + y, L.z);
+        const glass = new THREE.CylinderGeometry(0.0125, 0.0165, 0.036, 6, 1, true);
+        for (let k = 0, U = glass.attributes.uv; k < U.count; k++) U.setX(k, U.getX(k) * 6);
+        PANE.push(at(glass, 0));
+        ship.add(kit.mesh(mergeGeometries(PANE), portMat));
+        const iron = [at(new THREE.CylinderGeometry(0.0185, 0.0185, 0.004, 6), -0.02), at(new THREE.CylinderGeometry(0.006, 0.014, 0.007, 6), -0.0255),
+          at(new THREE.CylinderGeometry(0.0145, 0.0145, 0.003, 6), 0.0195), at(new THREE.ConeGeometry(0.019, 0.02, 6), 0.031), at(new THREE.SphereGeometry(0.004, 6, 4), 0.043)];
+        for (let c = 0; c < 6; c++) {   // the cage's bars, on the corners between the panes
+          const a = (c / 6) * 2 * Math.PI, bar = new THREE.CylinderGeometry(0.0012, 0.0012, 0.037, 4);
+          bar.rotateX(-0.11); bar.translate(0, 0, 0.0148); bar.rotateY(a);
+          iron.push(at(bar, 0));
+        }
+        ship.add(kit.mesh(mergeGeometries(iron), ironMat));
+      } else {
+        m.compose(V(0, sheer(0) + 0.06, Z0 - 0.02), q.identity(), V(1.1, 1.8, 2.4));
+        portMesh.setMatrixAt(PORTS.length, m);
+        portMesh.instanceMatrix.needsUpdate = true;
+      }
     }
-    ship.add(portMesh);
+    if (portMesh) ship.add(portMesh);
     spar(V(0, sheer(0), Z0 - 0.02), V(0, sheer(0) + 0.05, Z0 - 0.02), 0.004, 0.004);   // the lantern's post
     ship.add(kit.mesh(mergeGeometries(SPARS), sparMat));
     // the figurehead under the bowsprit: a bone-pale figure leaning out off the stem head, its face gone.
@@ -410,8 +456,8 @@ export default {
       m.frustumCulled = false;
       BODY.push({ m, P, N, p0: P.array.slice(), n0: N.array.slice(), renorm: [hullMat, innerMat, deckMat].includes(m.material) });
     }
-    const PORT0 = Array.from({ length: PORTS.length + 1 }, (_, k) => { const m = new THREE.Matrix4(); portMesh.getMatrixAt(k, m); return m; });
-    portMesh.frustumCulled = false;
+    const PORT0 = portMesh ? Array.from({ length: PORTS.length + 1 }, (_, k) => { const m = new THREE.Matrix4(); portMesh.getMatrixAt(k, m); return m; }) : [];
+    if (portMesh) portMesh.frustumCulled = false;
     const NM = new THREE.Matrix3(), wq = V(0, 0, 0), wm = new THREE.Matrix4();
     function writeBody(Mx) {
       NM.getNormalMatrix(Mx);
@@ -441,7 +487,7 @@ export default {
         E[12] = wq.x; E[13] = wq.y; E[14] = wq.z;
         portMesh.setMatrixAt(k, wm);
       });
-      portMesh.instanceMatrix.needsUpdate = true;
+      if (portMesh) portMesh.instanceMatrix.needsUpdate = true;
     }
 
     // ---- The ship's place at ct, as a matrix (ship frame to root). Every pose is lerp(static, live, live) per
