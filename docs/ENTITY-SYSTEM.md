@@ -19,12 +19,12 @@ The rules it keeps:
 
 | File | What it gives | Use it for |
 |---|---|---|
-| `rig.js` | `makeRig(kit)`: `bone`, `limb` (tube round a chain, half-angle helpers at each joint), `sheet` (palm, web, fin), `rod` (a jointless limb stood on a curve each frame), `build(material)` returns one `SkinnedMesh` | anything with a skeleton or a soft limb |
+| `rig.js` | `makeRig(kit)`: `bone`, `limb` (tube round a chain, half-angle helpers at each joint), `sheet` (palm, web, fin), `rod` (a jointless limb stood on a curve each frame), `blade` (a thin sheet on a chain of free bones), `build(material)` returns one `SkinnedMesh` | anything with a skeleton, a soft limb, a petal or a fin |
 | `spring.js` | `makeSprings(n, { omega })`: critically damped springs on a fixed 1/120 s step, `advance(t, goalFn)` | lag, mass, follow-through without overshoot |
 | `xpbd.js` | `makeXPBD(n)`: distance, bend, volume and pin constraints, small steps | ropes, flesh that keeps volume, hanging things |
 | `ik.js` | `makeIK(THREE).solve(chain, goal)`: FABRIK with hinge limits | fingers, legs, a reach to a point |
 | `beats.js` | `makeBeats({ init, beats })`: `get(channel, t)`, `cues(tPrev, t, emit)`, `holds` | the performance, written down |
-| `materials.js` | `makeMaterials(kit).make(kind, hex, opts)`: kinds bone, skin, wet, chitin, glass, metal, petal, fur, feather, each with a rim | every surface |
+| `materials.js` | `makeMaterials(kit).make(kind, hex, opts)`: kinds bone, skin, wet, chitin, glass, metal, petal, fur, feather, each with a rim; `refract(kit, m, { bend })` makes any of them see-through jelly | every surface |
 | `stage.js` | `makeStage(kit)`: `view`, `route`, `fitScale`, `maxScale`, `safe`, `fitView` | leaving the room |
 | `decisions.js` | `decide(key)`, `chosen(key)` | every choice Robin may want back |
 
@@ -43,6 +43,20 @@ follows the curve on the GPU and the velocity pass gets last frame's bones from 
 vertex rewrite and no `prevPos` attribute. `toward(T, u, out)` turns each bone's local x towards a
 direction, which is how a pale underside (`under`) stays facing where the caller wants. `rod.frameAt(u)`
 gives the point, tangent, side and radius for hanging suckers or eyes.
+
+The rig winds its triangles outwards, front faces out, with outward normals. `kit.tube` wound them inwards,
+so a day that was approved on `kit.tube` and should keep that look reverses its index after `build` (day 1
+does: three lines, commented where it happens).
+
+`blade(n, { length, width(u), shape(u, v), rows, across })` is a sheet along n free bones: a petal, a leaf, a
+fin. Each frame `set(stations, across, scale)` stands bone k on station k, aims it at the next and turns its
+x to `across[k]`. Each vertex blends the two nearest bones, so the sheet bends through any curve the stations
+make. Its front faces +z; give the material `side: 'double'` where both faces show. Day 3's fourteen petals
+are blades.
+
+A turn applied in the material (day 3's resting rosette, so the static form is posed once and never again)
+goes in `positionNode`, which runs after skinning. Skinning has already written last frame's skinned position
+into `positionPrevious`, so apply last frame's turn to that as well, or TRAA sees no motion and smears.
 
 ### Beats
 
@@ -94,6 +108,18 @@ if (chosen('D8')) scale *= stage.fitView(p, radius);
 - A key lands with its implementation in its own commit, message `Decision Dn: ...`, so `git revert` works on
   one decision alone.
 
+A per-day decision reads the same way. D11 freezes day 2 as the bar; the alternative is his 233423 requests,
+built and waiting:
+
+```js
+const FROZEN = chosen('D11');
+const look = makeBeats({ init, beats: FROZEN ? [] : [ /* the written look script */ ] });
+// per eye, each frame: the script's look when reverted, the approved drift when frozen
+if (!FROZEN) look.get(`e${i}`, mt, lookAt);
+```
+
+Measure both sides: `MOTION_QUERY=decide=D11:alt` for the motion run, `?decide=D11:alt` in the browser.
+
 ## Worked example: day 1's tentacles on a rod
 
 Day 1 was the quality bar and kept its pose code verbatim. Only the skin changed, from `kit.tube` (a CPU
@@ -120,6 +146,26 @@ const fr = rod.frameAt(u);                    // suckers hang from fr.p, fr.t, f
 The control points, and so the probes the motion lab reads, are identical; what changes is cost and
 skin detail (the tube's crease bunching on the inside of a bend is not reproduced; see the day 1 report).
 
+## Worked example: day 3's flower, rebuilt
+
+Day 3 was rebuilt from Robin's notes rather than ported. How the parts carry it:
+
+- **One script.** `makeBeats` writes the look about the room (to the hinge side, across, up, back to the
+  viewer), the heads following a beat late, the head's jerks left and right, the yanks and the dead stop
+  (`{ at: HOLD_AT, hold: HOLD }`, fed to `M.freeze` as the performance's clock). The same script fires every cue.
+- **Written actions, not noise.** Each stalk runs a keyed sequence (reach, curl, flap, hold, uncurl, sweep,
+  withdraw, fetch), Catmull-Rom between keys. Neighbours round the bouquet are five apart in the order, so
+  they never do the same thing at once, and the sweeps alternate direction by slot.
+- **Weight.** The bud lags the performance's clock by 0.08 s, each stalk's thick end lags its tip by 0.1 s,
+  and the head's jerk drags the sheaf round after it, softened over a tenth of a second.
+- **Petals are blades.** Each checks its clearance from the folded boards every third of a bone and across
+  the blade (edges, midline and halfway), and opens only as far as the boards let it.
+- **Stalks that would touch on screen are eased apart** by bending them from the bud: the touching point moves
+  the whole way, the root not at all, the tip a third as far, so the heads barely swing. The bend goes
+  through one spring per stalk (`makeSprings(STALKS * 4, { omega: 22 })`) advanced on the performance's clock,
+  so the dead stop holds the springs too. Run on wall time, they kept moving through the stop and the
+  analyser lost it.
+
 ## Checking an entity
 
 Data first, screenshots for the look only:
@@ -127,6 +173,9 @@ Data first, screenshots for the look only:
 - `node tools/motion/run.mjs N NAME`: the motion standards on the probes.
 - `node tools/clip.mjs N` and `--wake`: nothing through the calendar, and the static form restored. It poses
   skinned meshes on the CPU the way the GPU does (`applyBoneTransform`).
+- The tools measure master (`https://liminal-advent-calendar.projects.localhost/`) unless told otherwise. For a
+  branch served elsewhere: `MOTION_BASE=http://127.0.0.1:PORT/` for `run.mjs` and `measure.mjs`,
+  `--url http://127.0.0.1:PORT/` for `clip.mjs`. `MOTION_QUERY=decide=D11:alt` adds URL parameters.
 - Frame cost: time `pose(i)` plus `updateMatrixWorld` in the motion lab (`window.__lab.pose`, `.root`), at
   desktop speed and at 4x CPU throttle.
 - Desktop and `?portrait`, WebGPU and `?webgl`, no console errors.
