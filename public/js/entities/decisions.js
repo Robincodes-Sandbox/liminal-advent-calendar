@@ -108,6 +108,15 @@ export const DECISIONS = {
   D56: { day: 'all', value: 'chosen',
     chosen: 'Robin, 2026-12-06 (note 181946): "have quality options as well, high, medium, low, and automatically detect. and you can have ultra as well". A Quality button beside Open all and Reset steps through auto, low, medium, high and ultra, and the choice is kept in the browser. Auto follows the frame time between low, medium and high as before; ultra is by choice only: full retina resolution, more light samples and more steps in the air and the relief',
     alt: 'no control on the page: quality follows the frame time, or ?tier= fixes it' },
+  D57: { day: 'all', value: 'chosen',
+    chosen: 'Robin, 2026-12-06 (note 162956): "work on the lighting, because that looks very dim. That desert looks really dim. That should be like a really bright light shining out. Same for all of them." The spaces beyond days 6, 8, 10, 11 and 12 are drawn brighter than their own colours: the desert nearly twice, the others by a sixth to a third, so the brightest parts bloom',
+    alt: 'each space beyond at its own colours, as before' },
+  D58: { day: 'all', value: 'chosen',
+    chosen: 'Robin, 2026-12-06 (note 162956): "The internal world should have light. It should illuminate slightly." The spaces beyond days 6, 8, 10 and 11 throw a little of their colour on the bars and boards round their opening, as a soft rim that stays inside the bar between two openings (0.15 of a door pitch of 1.2), so it never lies over the room next door. Day 12 already has its shafts (D22)',
+    alt: 'no light out of an opening except day 12 and the lamp of the door being presented' },
+  D59: { day: 'all', value: 'chosen',
+    chosen: 'Robin, 2026-12-06 (note 162956): "Same for all of them. The internal world should have light." A room whose door has been open a while keeps 45% of its lamp',
+    alt: 'a room at rest keeps 20% of its lamp, as before' },
 };
 
 const override = (() => {

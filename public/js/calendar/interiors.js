@@ -582,6 +582,49 @@ const LEAN = chosen('D50') ? {
 } : {};
 const STRAIGHT = new THREE.Vector3(0, 0, -1);
 
+/* D57 (Robin, 2026-12-06, note 162956: "work on the lighting, because that looks very dim. That desert looks really
+ * dim. That should be like a really bright light shining out. Same for all of them."): how much brighter each space
+ * beyond is drawn than its own colours say. Over 1 it runs into the picture's shoulder and blooms, which is the point.
+ * D58 ("The internal world should have light. It should illuminate slightly"): the colour and strength of the light
+ * it throws on the bars and boards round its opening. The spaces past day 13 are dark on purpose and have no entry. */
+const SHINE = {
+  6: { gain: 1.3, spill: ['#BCD0E4', 0.34] },     // the sky
+  8: { gain: 1.35, spill: ['#74DDB4', 0.32] },   // the aurora
+  10: { gain: 1.3, spill: ['#A9BECB', 0.3] },   // the sea
+  11: { gain: 1.9, spill: ['#FFE0AE', 0.7] },   // the desert
+  12: { gain: 1.15 },                            // the wood: its shafts are its light out (D22)
+};
+
+/* The light out of an opening (D58): one flat sheet just in front of the calendar's face, a little larger than the
+ * opening, adding the space's colour to whatever is behind it and fading within a third of the opening's size. Nothing
+ * inside the opening itself. Light only: no depth written, no shadow, nothing in the passes the post effects read. */
+function spillSheet(ctx, [hex, k]) {
+  const { holeW, holeH } = ctx;
+  // no further than the bar between two openings (layout GAP, 0.16): any wider and it lay over the room next door as a haze
+  const reach = 0.15;
+  const m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false });
+  m.blending = THREE.CustomBlending;
+  m.blendEquation = THREE.AddEquation; m.blendSrc = THREE.OneFactor; m.blendDst = THREE.OneFactor;
+  m.blendSrcAlpha = THREE.ZeroFactor; m.blendDstAlpha = THREE.OneFactor;
+  m.fog = false;
+  m.mrtNode = mrt({ diffuseColor: vec4(0), normal: vec4(0), velocity: vec4(0) });
+  const P = positionLocal;
+  const out = vec2(abs(P.x).sub(holeW / 2), abs(P.y).sub(holeH / 2));
+  const d = length(max(out, 0));
+  const outside = step(0.0005, max(out.x, out.y));
+  const fall = exp(d.div(reach * 0.5).negate()).mul(smoothstep(reach, reach * 0.55, d));
+  // as the space itself dims a little once its door has been open a while, so does what it throws out
+  const on = smoothstep(0, 0.15, ctx.lamp).mul(ctx.lamp.mul(0.25).add(0.75));
+  m.outputNode = vec4(color(hex).mul(fall).mul(outside).mul(on).mul(k), 1);
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(holeW + 2 * reach, holeH + 2 * reach), m);
+  mesh.name = 'spill';
+  mesh.position.z = 0.02;   // the face is at 0; zf is the back of the panel
+  mesh.castShadow = false; mesh.receiveShadow = false; mesh.frustumCulled = false; mesh.renderOrder = 2;
+  mesh.raycast = () => {};
+  ctx.w.add(mesh);
+  return mesh;
+}
+
 function portalCard(ctx, shade, { card: withCard = true, faces = null, keep = null } = {}) {
   const { W, H, zb, holeW, holeH } = ctx;
   const { lag = 6, turn = 1, depth = 1 } = LEAN[ctx.day] ?? {};
@@ -619,7 +662,9 @@ function portalCard(ctx, shade, { card: withCard = true, faces = null, keep = nu
   if (keep) m.maskNode = m.maskNode.and(keep(Pp));
   // depth: the layers' slide is C - C0 in every space, so the eye's lagged place is moved to scale it
   const { col, far } = shade({ C, D, R: D.normalize(), F, C0: depth === 1 ? C0 : C.sub(C.sub(C0).mul(depth)) });
-  m.colorNode = vec4(col, 1);
+  const shine = SHINE[ctx.day];
+  m.colorNode = vec4(shine && chosen('D57') ? col.mul(shine.gain) : col, 1);
+  if (shine?.spill && chosen('D58')) spillSheet(ctx, shine.spill);
   // pressed into the slice just behind the tray back: s is how far along the ray the back plane lies
   // The liner's walls keep their own depth, so they cover the neighbouring trays as the iron did.
   const back = Pp.z.lessThan(zb - 0.01);

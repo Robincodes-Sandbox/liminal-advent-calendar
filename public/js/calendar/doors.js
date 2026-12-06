@@ -9,6 +9,7 @@ import { ease as motion } from '../horrors/motion.js';
 import { BEAT, SIGNATURES, LOCKED, makeFx, clearFx, play, emits, onsets, lengthOf, makeDust } from './knocks.js';
 import { LAMP_HEX, FACE_R } from './box.js';
 import { BOX_W, BOX_H, DEPTH } from './layout.js';
+import { chosen } from '../entities/decisions.js';
 
 /* The swing. A press starts the door's own click at once (knocks.js), which holds the boards shut and
  * worked on from inside while the horror loads. The fold starts once the horror and its room are built
@@ -45,7 +46,9 @@ const REPLAY_FOLD = 0.12, REPLAY_EASE = 6;
 export const SETTLE_TIME = 1.6;   // seconds from present to static
 const STORE = 'liminal-advent:opened';
 // Lamp levels inside an open door: bright while its horror performs, dim once it is static.
-export const LAMP_ACTIVE = 1, LAMP_OLD = 0.2;
+// D59 (Robin, 2026-12-06, note 162956: "The internal world should have light"): a room whose door has been open a
+// while keeps nearly half its lamp, where it kept a fifth and read as a dark box
+export const LAMP_ACTIVE = 1, LAMP_OLD = chosen('D59') ? 0.45 : 0.2;
 // Waking a static horror under the pointer (Robin, 2026-12-04: "when hovering over an inactive entity it
 // should come to life slightly"): seconds to wake and to fall back asleep, and how much colour returns.
 export const WAKE_IN = 0.35, WAKE_OUT = 1.2, WAKE_COLOUR = 0.25;
