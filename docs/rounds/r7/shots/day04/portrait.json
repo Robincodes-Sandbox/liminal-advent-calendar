@@ -1,0 +1,43 @@
+{
+ "day": 4,
+ "mode": "portrait",
+ "fails": [],
+ "backend": "webgpu",
+ "presented": 18,
+ "after": {
+  "day": 4,
+  "phase": "static",
+  "t": 10.608,
+  "door": 1,
+  "lamp": 0.431,
+  "name": "The present",
+  "frozen": true,
+  "wake": 0,
+  "grey": 1,
+  "ready": true,
+  "foldAt": 0.5001999999999999,
+  "readyMs": 495,
+  "click": null,
+  "fx": {
+   "m": 0,
+   "a": 0,
+   "z": 0,
+   "lamp": 0
+  },
+  "contact": 0
+ },
+ "longFrames": [
+  "179ms opening@0.1"
+ ],
+ "wake": 1,
+ "replay": "present",
+ "openall": [],
+ "frameTimes": {
+  "n": 593,
+  "p50": 16.4,
+  "p95": 25.1,
+  "max": 50
+ },
+ "errors": [],
+ "sheets": 2
+}
