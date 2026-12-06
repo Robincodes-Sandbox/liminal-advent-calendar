@@ -14,6 +14,7 @@
  *   const sp = makeSprings(6, { omega: [14, 14, 9, 9, 6, 6] });
  *   sp.advance(t, (tt, g) => { g[0] = ...; ... });   // the goal at time tt, written into g
  *   sp.x[0] ...                                     // the lagged values
+ *   sp.g[0] ...                                     // the goal at the last step
  */
 export function makeSprings(n, { omega = 10, step = 1 / 120, warm = 0.6, gap = 0.25 } = {}) {
   const W = new Float64Array(n);
@@ -43,5 +44,20 @@ export function makeSprings(n, { omega = 10, step = 1 / 120, warm = 0.6, gap = 0
     for (let i = 0; i < n; i++) { x[i] = g[i]; v[i] = 0; }
     return x;
   }
-  return { x, v, advance, rest, get clock() { return clock; } };
+  return { x, v, g, advance, rest, get clock() { return clock; } };
+}
+
+/* A chain of points each on its own spring (a frond's rows) does not know it is a chain: when the goal moves
+ * fast, the slow tip lags and the links between rows stretch without limit. followLeader shortens every
+ * link longer than its limit, from the root out, moving each point straight back towards the one before it:
+ * the follow-the-leader projection of Müller, Kim and Chentanez, "Fast Simulation of Inextensible Hair and
+ * Fur" (VRIPHYS 2012). Links only ever shorten; a chain may still bunch. Points before `from`
+ * are pinned. P: Vector3s, moved in place. max(i): the longest link i-1..i may be (a number or a function). */
+export function followLeader(P, max, n = P.length, from = 1) {
+  const lim = typeof max === 'function' ? max : () => max;
+  for (let i = Math.max(1, from); i < n; i++) {
+    const a = P[i - 1], b = P[i], dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z, d = Math.hypot(dx, dy, dz), m = lim(i);
+    if (d > m && d > 1e-12) { const k = m / d; b.set(a.x + dx * k, a.y + dy * k, a.z + dz * k); }
+  }
+  return P;
 }

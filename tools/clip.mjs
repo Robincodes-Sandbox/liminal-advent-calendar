@@ -150,6 +150,7 @@ const out = await page.evaluate(async ({ day, dt, wake, surface }) => {
     for (let i = 0; i < nv; i++) {
       v.fromBufferAttribute(pos, i);
       if (o.isSkinnedMesh) o.applyBoneTransform(i, v);   // skinned on the GPU: pose it here the same way
+      else if (o.userData.vertexAt) o.userData.vertexAt(i, v);   // posed in its vertex shader: asks the mesh (ENTITY-SYSTEM.md, "Shader-posed meshes")
       v.applyMatrix4(mw);
       world[i * 3] = v.x; world[i * 3 + 1] = v.y; world[i * 3 + 2] = v.z;
       v.applyMatrix4(toH); hz[i * 3] = v.x; hz[i * 3 + 1] = v.y; hz[i * 3 + 2] = v.z;

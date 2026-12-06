@@ -299,6 +299,33 @@ export function makeKit({ day, cavity, fold = null, touch = null, cue = null, ne
     return v;
   }
 
+  /* keepOut for a chain of points (a strand, a rope's rows): each point, then the middle of each link, so a
+   * chain whose points are all clear still cannot cut the sill's corner between two of them. A link whose
+   * middle is inside a solid moves both its ends by the middle's push (twice it when one end is pinned) and
+   * keeps them out again; a few passes settle links that are short against the corner. Points before
+   * `from` are pinned (a root on the body) and never moved. r: a number, an array, or a function of i.
+   * Moves P in place and returns it; compare against your own copy to write what moved back into springs. */
+  const chainMid = new THREE.Vector3(), chainWas = new THREE.Vector3();
+  function keepOutChain(P, r = 0, n = P.length, { from = 1, passes = 3, press = 0 } = {}) {
+    const rad = typeof r === 'function' ? r : Array.isArray(r) || ArrayBuffer.isView(r) ? (i) => r[i] : () => r;
+    for (let i = from; i < n; i++) keepOut(P[i], rad(i), press);
+    for (let pass = 0; pass < passes; pass++) {
+      let moved = false;
+      for (let i = Math.max(1, from); i < n; i++) {
+        chainMid.addVectors(P[i - 1], P[i]).multiplyScalar(0.5);
+        chainWas.copy(chainMid);
+        keepOut(chainMid, (rad(i - 1) + rad(i)) / 2);
+        chainMid.sub(chainWas);
+        if (chainMid.lengthSq() < 1e-12) continue;
+        moved = true;
+        if (i - 1 >= from) keepOut(P[i - 1].add(chainMid), rad(i - 1)); else chainMid.multiplyScalar(2);
+        keepOut(P[i].add(chainMid), rad(i));
+      }
+      if (!moved) break;
+    }
+    return P;
+  }
+
   /** keepOut inside a neighbouring door's opening n: its walls and back, its folded boards. */
   function keepIn(v, r, n) {
     for (let pass = 0; pass < 2; pass++) {
@@ -355,7 +382,7 @@ export function makeKit({ day, cavity, fold = null, touch = null, cue = null, ne
    * kit.touch(...) at the time, not destructured at build, so a handler set later is used. */
   const kitApi = {
     THREE, PALETTE, tint, shade, blend, ease, smooth, clamp01, lerp, rng, noise1, motion,
-    day, cavity, fold, uniforms: u, mat, mesh, instanced, tube, keepOut, follow, dispose,
+    day, cavity, fold, uniforms: u, mat, mesh, instanced, tube, keepOut, keepOutChain, follow, dispose,
     /* The doors round this one (docs/HORROR-CONTRACT.md, "Neighbours"): [{day, x, y, w, h, d, open, fold}],
      * the opening's centre and size and the cavity's depth in this door's horror units, whether it stands
      * open now, and its folded boards' box (or null). Empty outside the calendar (the motion lab). */

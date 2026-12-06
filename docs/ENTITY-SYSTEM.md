@@ -109,6 +109,12 @@ shape where the body is soft. IK puts a tip on a goal. All three run on a fixed 
 and restart warm from the kinematic pose after a seek, so the result depends only on t and a replay matches
 a play-through.
 
+A chain of points on separate springs (a frond's rows) stretches when its goal moves faster than the slow tip
+can follow. `followLeader(P, max, n)` in spring.js shortens each link to its limit from the root out
+(Müller, Kim and Chentanez, "Fast Simulation of Inextensible Hair and Fur", VRIPHYS 2012). `springs.g` is the
+goal at the last step, so a limit can be the goal's own link length with a little give. Then
+`kit.keepOutChain`, then write what moved back into the springs (day 9).
+
 ### Stage
 
 The route out goes through the mouth of the opening, never through the face. While any part is behind or
@@ -116,6 +122,26 @@ level with the face it is no larger than `fitScale(radius)`. Out in front, `safe
 camera-safe zone and `maxScale(p, radius)` caps its size. `fitView(p, radius)` is decision D8: the scale that
 keeps the whole body in the viewport on a narrow screen (1 when D8 is reverted). The camera comes from
 `kit.camera()`, live, in the door's horror units.
+
+### Chains against the calendar
+
+`kit.keepOut` keeps a point clear; a strand or rope is points joined by straight links, and two clear points
+either side of the sill's corner join through it. `kit.keepOutChain(P, r, n, { from = 1, passes = 3 })`
+keeps each point out, then each link's middle; a link whose middle is inside moves both its ends by the
+middle's push (twice it next to a pinned root) and keeps them out again. Points before `from` are pinned.
+It moves P in place: a caller driving the points with springs writes back what moved, at rest, so the
+spring does not drag the point into the solid again on the next frame (day 9 does). It cannot rescue a
+link much longer than the corner it straddles; keep the goal itself out of the calendar. Measured by
+`tools/clip.mjs`, which tests every link (edge) of the tube, not only its points.
+
+### Shader-posed meshes
+
+A mesh placed in its vertex shader (strands, day 9's bell) has a position attribute of zeros, so a checker
+reading the geometry on the CPU would test nothing. Each one sets `mesh.userData.vertexAt(i, v)`, which
+writes vertex i as the shader places it this frame into v, in the mesh's own space; `tools/clip.mjs` asks it
+for every vertex, as it asks a skinned mesh's bones. `strands.js` sets it from the texture it uploads; a
+custom positionNode needs its own (day 9 evaluates the same surface function on the CPU). Keep the two in
+step: the CPU copy is what the clip check believes.
 
 ### The face
 
@@ -207,7 +233,8 @@ Data first, screenshots for the look only:
 
 - `node tools/motion/run.mjs N NAME`: the motion standards on the probes.
 - `node tools/clip.mjs N` and `--wake`: nothing through the calendar, and the static form restored. It poses
-  skinned meshes on the CPU the way the GPU does (`applyBoneTransform`).
+  skinned meshes on the CPU the way the GPU does (`applyBoneTransform`), and asks a shader-posed mesh for its
+  vertices (`userData.vertexAt`, "Shader-posed meshes"); without either it would see a zero array and pass.
 - The tools measure master (`https://liminal-advent-calendar.projects.localhost/`) unless told otherwise. For a
   branch served elsewhere: `MOTION_BASE=http://127.0.0.1:PORT/` for `run.mjs` and `measure.mjs`,
   `--url http://127.0.0.1:PORT/` for `clip.mjs`. `MOTION_QUERY=decide=D11:alt` adds URL parameters.

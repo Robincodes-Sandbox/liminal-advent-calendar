@@ -117,6 +117,8 @@ lifecycle calls `update` with the static state once more, so the form is exactly
   `kit.follow()` gives the house motion for attention: a held stare, one stepped re-aim, then a slow
   lag; `follow.update(yaw, pitch, s)` returns the angles to use, already faded with `wake`.
 - `kit.keepOut` still applies to everything you move.
+  For a chain of points (a strand, a rope), `kit.keepOutChain(P, r, n, {from})` keeps each point and the
+  middle of each link out, so two clear points cannot join through the sill's corner.
 - Without `look`, the whole root leans a few degrees towards the pointer about its own centre.
 
 ## Replay
