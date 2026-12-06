@@ -25,6 +25,7 @@ The rules it keeps:
 | `ik.js` | `makeIK(THREE).solve(chain, goal)`: FABRIK with hinge limits | fingers, legs, a reach to a point |
 | `beats.js` | `makeBeats({ init, beats })`: `get(channel, t)`, `cues(tPrev, t, emit)`, `holds` | the performance, written down |
 | `materials.js` | `makeMaterials(kit).make(kind, hex, opts)`: kinds bone, skin, wet, chitin, glass, metal, petal, fur, feather, each with a rim; `refract(kit, m, { bend })` makes any of them see-through jelly | every surface |
+| `surface.js` | `makeSurface(kit, material, { cols, rows })`: a grid whose every vertex the caller writes each frame, normals by central differences; `gerstner(waves)`, a sharp-crested ocean wave sum | water, a pouring sheet, a membrane: a surface that is a field, not a body |
 | `stage.js` | `makeStage(kit)`: `view`, `route`, `fitScale`, `maxScale`, `safe`, `fitView` | leaving the room |
 | `decisions.js` | `decide(key)`, `chosen(key)` | every choice Robin may want back |
 
@@ -82,6 +83,21 @@ One per part. A spring lags a part behind its beat-driven goal (the heavy end ar
 shape where the body is soft. IK puts a tip on a goal. All three run on a fixed step from their own clock
 and restart warm from the kinematic pose after a seek, so the result depends only on t and a replay matches
 a play-through.
+
+### Surfaces
+
+`makeSurface(kit, material, { cols, rows })` is for a surface whose shape is a field rather than a body:
+water, a pouring sheet, a membrane. Each frame `write((i, j, u, v, out) => out.set(x, y, z))` places every
+vertex (`u` runs across the grid, `v` along it), then `done()` works out normals by central differences and
+flags the upload. The grid and its index are built once at build time. `at(i, j, out)` reads a written point
+back, for probes or for something riding the surface. Use it sparingly: every vertex is a CPU write per frame,
+so a 40 x 72 grid (about 3,000 vertices) is the scale to aim for. A body that bends is a rig, not a surface.
+
+`gerstner(waves)` returns `sample(x, z, t, out, gain)`, a sum of Gerstner (trochoidal) waves: each moves points
+in a circle, forward on the crest and back in the trough, so crests pinch sharp and troughs flatten, which is
+what reads as a sea rather than a sine sheet (Tessendorf, "Simulating Ocean Water", 2001, section 3; Finch,
+GPU Gems 1, ch. 1, 2004, eq. 9). A wave is `{ dir: [dx, dz], len, amp, speed, steep, phase }`; steepness is
+Finch's Q spread across the waves as `Q_i = steep / (k_i A_i N)`, so 1 is a cusp and the sum never loops.
 
 ### Stage
 
