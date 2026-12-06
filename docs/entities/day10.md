@@ -123,6 +123,27 @@ added that the ship was too small (about 60 px in a 235 px window) and the sea's
 - The keep-out: the bow first swept round the left and met the folded boards (pushed 0.175 at 0.6 s); the
   turn now goes round the right and is pushed on none of the 550 frames.
 
+### D84 to D86: ship-shaped, weight, clear of the door (6 Dec, late)
+
+Robin, voice note 2026-12-06-214832: "It's a bit kind of jerky and it kind of clips the door." "we need to make
+the ship a bit more ship-shaped."
+
+- **D84, shape:** stepped sheer (poop, quarterdeck, waist, forecastle), narrow tall stern, bluff bow, lower masts
+  to above their tops, tops, a main yard with a furled course, a lateen yard, shroud panels with ratlines, stays
+  and backstays. All rigid; the seven simulated and measured lines and rags are unchanged.
+- **D85, motion:** every move eased; the surge takes 0.8 s; she comes home on the script through the settle.
+  Frame-by-frame trace of the calendar (530 frames): frames with a jerk 24 before, 4 after; largest change of
+  velocity 172.9 thousandths of a unit per frame before, 11.4 after.
+- **D86, the door:** rest pose 0.10 deeper and 0.02 left, fore yard braced round. Frames on which the keep-out
+  moved the ship: 94 of 530 before (up to 0.109), 3 after (0.917 to 0.95 s, up to 0.0041, the figurehead's lower
+  point over the sill). The last commit lifts her a further 0.010 there; that commit has NOT been traced.
+- Checks on the commit before the last: clip 0 frames with hits, `--wake` 0 and static restored exactly; motion
+  23 of 25 on both sides (S12 and S15 fail as before, S15 39% against 35% on the alt); desk p50 8.4 ms and p95
+  17.4 (alt 8.4 and 16.9). The desk, portrait and webgl gates FAILED on one console warning (the stays used the
+  rope material, which reads a `strand` attribute they lack); the last commit gives the stays their own material
+  and has NOT been gated. Not landed on master until those are re-run.
+- Frames: `docs/rounds/r7/shots/day10/ship-before-*` and `ship-after-*`.
+
 ## Before D30: the tide
 
 ## Robin's words
