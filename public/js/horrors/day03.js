@@ -36,6 +36,8 @@ import { makeRig } from '../entities/rig.js';
 import { makeBeats } from '../entities/beats.js';
 import { makeMaterials } from '../entities/materials.js';
 import { makeSprings } from '../entities/spring.js';
+import { makeChains } from '../entities/chains.js';
+import { chosen } from '../entities/decisions.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { Fn, uniform, positionLocal, positionPrevious, normalLocal, cos, sin, vec3, float, uv, color, dot, normalView, positionView, normalize, abs } from 'three/tsl';
 
@@ -702,6 +704,38 @@ export default {
         for (let q = 1; q < CP; q++) { const w = easeW(at, q); k.pts[q].x += x[o] * w; k.pts[q].y += x[o + 1] * w; k.pts[q].z += x[o + 2] * w; }
       }
     }
+    // The stalks in three dimensions (Robin, voice note 2026-12-06-112246: "the stalks overlap ... they kind of
+    // clip through each other ... they can kind of be curving around each other"): each stalk is a chain of its
+    // control points and its eye (a sphere on the tip), the stem an obstacle, and makeChains bends whichever is
+    // freer at the contact round the other. They leave the bud's heart together, so contacts within the heart
+    // are left to it: a capsule from the roots' middle to the bud, 0.13 round (the first eye, R 0.088, sits in
+    // it, with room for a root) and never narrower than the roots are spread. The margin, the iterations and
+    // the carry are what tools/chains.mjs needed to read no stalk inside another at any frame.
+    // (Decision D13: in force only as the alternative, ?decide=D13:alt, until Robin has looked; as approved,
+    // the stalks pass through each other where their paths meet)
+    const WRAP = !chosen('D13');
+    const budHeart = new THREE.Vector3(), HEART = 0.13, budCollar = { c: budHeart, c2: bud, r: HEART };
+    const chainSet = makeChains({ margin: 0.008, iterations: 12, tip: 0.5, collar: budCollar, ramp: 0.04, carry: 0.08 });
+    for (const k of stalks) {
+      k.chain = chainSet.add({ pts: k.pts, radius: (c) => rStalk(k, c), give: (c) => smooth(0, CP, c),
+        head: { radius: () => k.R * k.grow, ahead: () => k.R * k.grow * 0.72 } });
+      k.chain.k = k;
+    }
+    chainSet.add({ pts: stemPts, radius: (c) => stemR(c / (stemPts.length - 1)), give: () => 0 });
+    const dsE = new THREE.Vector3(), dsQ = new THREE.Vector3();
+    const distSeg = (p, a, b) => { dsE.subVectors(b, a); const L = dsE.lengthSq(), u = L > 1e-12 ? clamp01(dsQ.subVectors(p, a).dot(dsE) / L) : 0; return dsQ.copy(a).addScaledVector(dsE, u).distanceTo(p); };
+    function untangle(t) {
+      // (the heart is where the stalks' roots are: behind the bud while it lunges, as they lag it)
+      let nOn = 0;
+      budHeart.set(0, 0, 0);
+      for (const k of stalks) if (!k.hid) { budHeart.add(k.pts[0]); nOn++; }
+      if (nOn) budHeart.divideScalar(nOn); else budHeart.copy(bud);
+      // (and as wide as they are spread: a root is never outside it)
+      budCollar.r = HEART;
+      for (const k of stalks) if (!k.hid) budCollar.r = Math.max(budCollar.r, distSeg(k.pts[0], budHeart, bud) + rStalk(k, 0) + 0.02);
+      for (const k of stalks) k.chain.on = !k.hid;
+      chainSet.solve(t, (ch, c, p) => { if (ch.k) kit.keepOut(p, rStalk(ch.k, c) + 0.03, 0); });
+    }
     function easeApart(live) {
       const H = CP / 3 | 0;   // (from a third of the way out: past where the stalks leave the bud bunched)
       for (let pass = 0; pass < 3; pass++) for (let i = 0; i < STALKS; i++) for (let j = -1; j < STALKS; j++) {
@@ -793,6 +827,15 @@ export default {
     let probe = {};
     const PROBE = {};
     root.userData.probe = () => probe;
+    // the stalks as chains, for tools/chains.mjs: each rod as drawn (its chords' ends and radii) and its eye
+    // (the heart, where they leave the bud together, is the solver's collar)
+    root.userData.chains = () => [
+      ...stalks.filter((k) => !k.hid).map((k) => ({
+        name: `stalk ${stalks.indexOf(k) + 1}`, collar: [budHeart.x, budHeart.y, budHeart.z, bud.x, bud.y, bud.z, budCollar.r],
+        pts: k.rod.points.map((p, c) => [p.x, p.y, p.z, k.rod.frameAt(c / SB).r]),
+        head: [k.pos.x, k.pos.y, k.pos.z, k.R * k.grow] })),
+      { name: 'stem', collar: [budHeart.x, budHeart.y, budHeart.z, bud.x, bud.y, bud.z, budCollar.r], pts: stemRod.points.map((p, c) => [p.x, p.y, p.z, stemR(c / (stemRod.points.length - 1))]) },
+    ];
     const eyeParts = (i) => (i === 0 ? budEye.parts(root, 'eye 1') : crowd.at(i - 1).parts(root, `eye ${i + 1}`));
     // the parts, for the motion lab and tools/motion/: the stem, each petal as its base and tip, each stalk from
     // the bud to the eye (thick to thin), and each eye, one organ with its stalk
@@ -922,8 +965,13 @@ export default {
           k.grow = i === 0 ? lerp(0.8, 1, live) : live * (1 - Math.pow(1 - x, 3) + 0.15 * Math.sin(Math.PI * x));
           k.hid = !staticPose && live >= 1 && i > 0 && ct < k.start;
         }
+        if (live > 0) apart(ct, live);   // (on the performance's clock, so the freeze holds the springs too)
+        // (the chains' own clock: the performance's, or the waking's while woken, so each runs on from its last
+        // frame; the static form unwoken is always solved from nothing, so it is the same form however it was
+        // reached, a reload, the end of the settle or the end of a waking)
+        if (WRAP && staticPose && !woke) chainSet.reset();
+        if (WRAP) untangle(woke ? 1e4 + woke.t : ct);
         if (live > 0) {
-          apart(ct, live);   // (on the performance's clock, so the freeze holds the springs too)
           // (the easing round the fan can turn a stalk back into the boards: they win; and a chord round a
           // board's edge cuts the corner, so the midpoints are kept off too)
           for (let i = 0; i < STALKS; i++) {
@@ -939,6 +987,7 @@ export default {
             for (let c = 1; c < CP; c++) kit.keepOut(k.pts[c], rStalk(k, c) + 0.03, 0);
           }
         }
+        if (WRAP) chainSet.heads();
         poseStalks(ct, live, staticPose);
 
         for (let i = 0; i < STALKS; i++) {
@@ -947,7 +996,8 @@ export default {
           // (the head faces along the last quarter of the stalk, not its last step, which on a short or pressed
           // stalk is too small to give a steady direction)
           k.dir.copy(k.pts[CP - 1]).sub(k.pts[CP - 4]).addScaledVector(fr.t, 0.03).normalize();
-          k.pos.copy(fr.p).addScaledVector(k.dir, R * 0.72);
+          // (the eye where the chains put it, keeping out of its neighbours: R * 0.72 on along the last quarter)
+          if (k.hid || !WRAP) k.pos.copy(fr.p).addScaledVector(k.dir, R * 0.72); else k.pos.copy(k.chain.hp);
           kit.keepOut(k.pos, R * 1.25, staticPose ? 0 : 0.6 * live);
           if (!staticPose && kit.interior && R > 1e-3) kit.interior.touch(k.pos, 0.6 * live, R);
           const shown = !k.hid && R > 1e-4;
@@ -1038,7 +1088,7 @@ export default {
         // the head rolls to the performance's wrong angle in the same cut that re-aims it
         const amp = clamp01(s.wake / 0.35);
         const rolled = Math.min(1, Math.floor(clamp01((s.t - 0.6) / 0.1) * 3 + 1e-6) / 3);
-        woke = { wake: s.wake, lean: smooth(0.15, 1, s.wake), at: lagged, yaw: a.yaw, pitch: a.pitch, roll: 0.5 * rolled * amp, w: 1 };
+        woke = { wake: s.wake, lean: smooth(0.15, 1, s.wake), at: lagged, yaw: a.yaw, pitch: a.pitch, roll: 0.5 * rolled * amp, w: 1, t: s.t };
         try { this.update({ phase: 'static', settle: 1, t: 0, dt: s.dt }); } finally { lastPull = woke; lastPull.at = lagged.clone(); woke = null; }
       },
     };

@@ -27,6 +27,9 @@ export const DECISIONS = {
   D11: { day: 2, value: 'chosen',
     chosen: 'day 2 frozen as the bar, as Robin approved it on 6 Dec',
     alt: "his 233423 asks: a written look script for the eyes (more looking around, less random) and the jelly glowing from within (more luminous)" },
+  D13: { day: 3, value: 'chosen',
+    chosen: 'day 3 as Robin approved it on 6 Dec: where two stalks\' paths meet they pass through each other',
+    alt: "his 112246 ask: the stalks never pass through each other, they curve round (makeChains); it fails S17, S18 and S22 on day 3's script, so it waits for him to look" },
 };
 
 const override = (() => {

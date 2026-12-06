@@ -24,3 +24,4 @@ The open questions in README.md were decided by the coordinator on that basis.
 | D10 | 13 | Whirling rings vs motion checks | Rings spin as rigid parts declared exempt from the jerk checks, still measured for clipping | Rings spun in the shader |
 | D11 | 2 | Patch the 233423 asks (look around more, more luminous) or keep frozen | Frozen as the bar; Robin, 6 Dec: "the slime blob are good" | The 233423 asks applied |
 | D12 | 3, 5, 8, 10, 12 | Room requests (green fog, background, hazy clouds, ocean to the horizon, fungus forest) | Deferred: "keep all rooms, sound etc same for now" | Not a flag: these come back when rooms reopen |
+| D13 | 3 | "the stalks overlap ... they kind of clip through each other ... they can kind of be curving around each other" (112246) | Held at day 3 as approved until Robin has looked: the wrap fails S17, S18, S22 and V2 on day 3's script | The stalks wrap round each other (makeChains): no stalk or eye inside another at any frame |
