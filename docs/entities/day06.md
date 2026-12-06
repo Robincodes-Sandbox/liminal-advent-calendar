@@ -20,6 +20,15 @@ e267c22. Material panel, presentFor 4.8, replayFrom REPLAY_AT (0.12).
   menacing as if they draw their power from the butterflies. on returning into the box they are still surrounded
   but coccooned"*.
 
+- 2026-12-06-190128, on the figure: *"Little butterfly, good, looks alright, but it needs to look more just like a
+  sort of straight and not so thin."*; *"It looks a little bit too thin there."*; *"Still, it's kind of slightly
+  just perfect, but more like a little guy just sort of hanging there, just sort of limply hanging in."*; *"You
+  know, again, it's a library, so it's almost like a sort of, I don't know, really kind of a little figure of
+  height, sort of suspended in space, really going quite bright, like a huge jar."*; *"A bit bigger as well, it
+  can be a bit bigger than two kind of zones out in space"*; *"moving a bit more realistically like that."*;
+  *"There he looks a bit straight."*; *"He doesn't look like he's connected upright right now."*; *"It's like the
+  gaps between some of these things."*
+
 ## The figure (D23, 6 Dec)
 
 Behind its own key, D23; `?decide=D23:alt` is the swarm with no figure, as landed on 5 Dec, and everything
@@ -53,6 +62,36 @@ below about the swirl and the hung swarm describes that alternative.
 - **Replay.** Out of the cocoon: the figure unfolds and drifts out, the moths lift off it to their rings.
 - **Sound** (existing cues only): creak as the head comes round, a tick as each moth reaches the chest, snap as
   the arms go up, thud at the dead stop, tick at the release; the rest as before.
+
+## The figure reworked (D67 to D70, 6 Dec evening)
+
+From note 190128. The coordinator's reading, not Robin's words: the moths stay as they are; the figure gets body
+and volume and stays small and pale; it hangs limp, suspended, with secondary motion; "a little figure of height
+... going quite bright" is heard as a figure of light, glowing; a bit bigger, and it may come out in front of the
+room but never through the calendar; no gaps between its parts in any pose. "it's a library", "like a huge jar"
+and "more just like a sort of straight" are left as transcribed, with nothing built on them.
+
+Each is its own key, and `alt` is the D23 figure above for that aspect:
+
+- **D67, body.** One rod on a curve for the torso, from inside the head to the crotch, wider than deep (shoulders,
+  chest, waist, hips); each arm from inside the chest through shoulder, elbow and wrist into a palm; each leg from
+  inside the pelvis to a pointed toe; each finger from inside the palm. Every rod starts inside the one it grows
+  from, so no pose opens a gap.
+- **D68, the hang.** It hangs from a point at the back of its neck, as if on a line. Its body swings from there the
+  way it is carried (a pendulum's lean from the path's acceleration) and drifts; the head, arms and legs swing on
+  their own critically damped springs (`entities/spring.js`) and lag, the far ends later. From the front: the head
+  lolls to one side, the body lists a little while the legs hang plumb, one knee bends more than the other, the
+  shins slant in and the toes turn in, the hands dangle from the wrists. The feeding and the lift are kept,
+  played limp: at the lift it is jerked up on its line and its arms drawn up by the wrists, elbows sagging; at the
+  release it drops. No yanks.
+- **D69, size.** About 1.45 times as big once out (0.35 to 1.15 s), hanging 0.72 in front of the face (was 0.56);
+  back to its old size as it goes in, so the cocoon and the static form are unchanged.
+- **D70, light.** A whiter body glowing all over, strongest at the rim (was the rim only), brighter while it is
+  out, the glow capped so the lift keeps its outline; a stronger halo at its old size (a wider one clipped the
+  calendar). No light added.
+
+Revert any one: https://liminal-advent-calendar.projects.localhost/?reset&day=6&decide=D67:alt (or D68, D69, D70;
+several as `decide=D67:alt,D68:alt`).
 
 ## Status
 
