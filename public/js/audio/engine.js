@@ -7,6 +7,7 @@
  * Levels: the bed sits near -27 LUFS, effects a few dB above it, through a limiter at -3 dBFS.
  */
 
+import { chosen } from '../entities/decisions.js';
 export const dB = (d) => 10 ** (d / 20);
 const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
 
@@ -116,6 +117,15 @@ export const MATERIALS = {
     creak: [['creak', -12, 0.65, 0.8, { ...S, len: 0.5, fadeOut: 0.2, lp: 1800 }]],
     scrape: 'scratch',
   },
+  // day 10's galleon under Decision D30: old timber cracking and groaning, the hull slamming down, water shedding
+  wreck: {
+    tick: [['tick', -10, 0.6, 0.8, { lp: 2500 }]],
+    snap: [['knock', -7, 0.7, 0.9, { lp: 2000 }], ['creak', -14, 0.6, 0.75, { ...S, len: 0.35, lp: 1800 }]],
+    thud: [['thud', -4, 0.7, 0.85, { lp: 1100 }], ['bubble', -12, 0.5, 0.65, { ...S, len: 0.5, lp: 1500 }]],
+    wet: [['bubble', -9, 0.6, 0.85, { ...S, len: 0.4, lp: 2000 }], ['drip', -14, 0.8, 1.0]],
+    creak: [['creak', -10, 0.55, 0.7, { ...S, len: 0.8, fadeOut: 0.3, lp: 1500 }]],
+    scrape: 'scratch',
+  },
   // iron: latches, rusty hinges, corroded plate
   metal: {
     tick: [['latch', -12, 1.0, 1.25, { lp: 3500 }]],
@@ -137,11 +147,14 @@ export const VOICES = {
   stalk: { on: ['snap', 'wet', 'tick'], min: 0.35, rest: [1.2, 3], say: [['eye-pop', -7, 0.85, 1.15], ['eye-pop', -8, 0.7, 0.9], ['shriek', -17, 0.9, 1.05]] },
   panel: { on: ['snap', 'creak'], min: 0.35, rest: [5, 10], say: [['chitter', -11, 0.7, 0.9], ['shriek', -15, 0.75, 0.9]] },
   bone: { on: ['thud', 'snap'], min: 0.45, rest: [6, 12], say: [['wail', -9, 0.55, 0.72], ['gurgle', -12, 0.55, 0.7]] },
+  // the galleon (D30): its crew, far off in the water, crying out as they go under (Robin, 6 Dec: "light screaming and
+  // drowning sounds"), quiet under the timber, never more than one at a time
+  wreck: { on: ['snap', 'thud', 'creak'], min: 0.3, rest: [2.5, 5], say: [['drown', -19, 0.92, 1.04], ['drown', -22, 0.78, 0.9]] },
   metal: { on: ['snap', 'thud'], min: 0.5, rest: [7, 14], say: [['shriek', -14, 0.45, 0.6], ['wail', -13, 0.75, 0.9]] },
 };
 // Days 1 to 5 were chosen from the horror files and the lab; the rest by their line in docs/HORRORS.md.
 export const DAY_MATERIAL = {
-  1: 'flesh', 2: 'ooze', 3: 'stalk', 4: 'panel', 5: 'bone', 6: 'panel', 7: 'bone', 8: 'flesh', 9: 'ooze', 10: 'ooze',
+  1: 'flesh', 2: 'ooze', 3: 'stalk', 4: 'panel', 5: 'bone', 6: 'panel', 7: 'bone', 8: 'flesh', 9: 'ooze', 10: chosen('D30') ? 'wreck' : 'ooze',
   11: 'bone', 12: 'stalk', 13: 'metal', 14: 'flesh', 15: 'stalk', 16: 'bone', 17: 'metal', 18: 'bone', 19: 'ooze', 20: 'bone',
   21: 'metal', 22: 'panel', 23: 'flesh', 24: 'flesh',
 };
@@ -156,7 +169,7 @@ export const MOTIFS = {
   4: [['motif-piano', 0, 0.89]],                               // the present: a prepared piano struck now and then
   5: [['motif-metal', 0, 0.84]],                               // the maw: bowed metal
   6: [['motif-musicbox', -2, 0.5]], 7: [['motif-piano', 0, 0.75]], 8: [['motif-strings', 0, 0.84]], 9: [['motif-glass', 0, 0.89]],
-  10: [['motif-reeds', 0, 1]], 11: [['motif-metal', 0, 0.94]], 12: [['motif-organ', 0, 0.84]], 13: [['motif-metal', 0, 0.75]],
+  10: chosen('D30') ? [['motif-reeds', 0, 1], ['motif-drowning', -6, 1]] : [['motif-reeds', 0, 1]],   // D30: far cries over the reeds 11: [['motif-metal', 0, 0.94]], 12: [['motif-organ', 0, 0.84]], 13: [['motif-metal', 0, 0.75]],
   14: [['motif-strings', 0, 0.75]], 15: [['motif-musicbox', -2, 0.42]], 16: [['motif-glass', 0, 0.79]], 17: [['motif-reeds', 0, 0.84]],
   18: [['motif-piano', 0, 1]], 19: [['motif-organ', 0, 0.79]], 20: [['motif-musicbox', -2, 0.56]], 21: [['motif-reeds', 0, 0.94]],
   22: [['motif-piano', 0, 0.84]], 23: [['motif-glass', 0, 0.94]], 24: [['motif-strings', 0, 0.89], ['motif-reeds', -4, 0.84]],

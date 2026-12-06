@@ -1618,6 +1618,88 @@
           }
         }
       ]
+    },
+    "drown": {
+      "prompt": "far away across open water at night, a man cries out and chokes as he goes under the waves, a gargled scream cut off by splashing, distant and faint, wind and sea, no music",
+      "use": "day 10's voice under Decision D30: a sailor going under, far off across the water (Robin, 6 Dec: \"light screaming and drowning sounds\")",
+      "loop": false,
+      "lazy": false,
+      "request": {
+        "duration_seconds": 4,
+        "prompt_influence": 0.55,
+        "loop": false,
+        "model_id": "eleven_text_to_sound_v2"
+      },
+      "generated": 4,
+      "pick": "1, 2 and 3: a voiced cry (harmonics to 4 kHz) broken up by sea noise; 4 is a steady chant, then 0.9 s of silence",
+      "variants": [
+        {
+          "i": 1,
+          "file": "drown-1",
+          "raw": "tools/audio/raw/drown-1.mp3",
+          "rawSha256": "ced2baec5ee98adae126d2638abeb7ea5d65359788c1eb7707909e78960c8c0f",
+          "bytes": {
+            "webm": 21234,
+            "mp3": 28569
+          }
+        },
+        {
+          "i": 2,
+          "file": "drown-2",
+          "raw": "tools/audio/raw/drown-2.mp3",
+          "rawSha256": "3cd478ea4cec9cd09fa0c4c2c73eb8b35b48574b38d90e6cf3f459c0d815a3ef",
+          "bytes": {
+            "webm": 20567,
+            "mp3": 28387
+          }
+        },
+        {
+          "i": 3,
+          "file": "drown-3",
+          "raw": "tools/audio/raw/drown-3.mp3",
+          "rawSha256": "4d1e1a20b84b62b3b4e4ad19c856522091441cdc23c2d6b3640ba28e882f4d18",
+          "bytes": {
+            "webm": 21335,
+            "mp3": 28569
+          }
+        }
+      ]
+    },
+    "motif-drowning": {
+      "prompt": "very distant faint screams and cries of drowning sailors carried on the wind across a rough sea at night, waves breaking, splashing, the voices far off and intermittent, no music",
+      "use": "day 10's motif under Decision D30: faint screaming across a stormy sea, far back",
+      "loop": true,
+      "lazy": true,
+      "request": {
+        "duration_seconds": 20,
+        "prompt_influence": 0.5,
+        "loop": true,
+        "model_id": "eleven_text_to_sound_v2"
+      },
+      "generated": 2,
+      "pick": "1 is swell with one far voice at 7 s, 2 has five short far cries over it; both under -24 dB RMS",
+      "variants": [
+        {
+          "i": 1,
+          "file": "motif-drowning-1",
+          "raw": "tools/audio/raw/motif-drowning-1.mp3",
+          "rawSha256": "05bc91e56c39dbb39fe3ac9a5d9fb6c43f069446a9f365bd5d752c8bb011acc4",
+          "bytes": {
+            "webm": 41719,
+            "mp3": 100406
+          }
+        },
+        {
+          "i": 2,
+          "file": "motif-drowning-2",
+          "raw": "tools/audio/raw/motif-drowning-2.mp3",
+          "rawSha256": "673840980ac440e15c58167f2f266cf3f4ffb15c4947ed7aec4eeca136e7d566",
+          "bytes": {
+            "webm": 40506,
+            "mp3": 100406
+          }
+        }
+      ]
     }
   }
 }

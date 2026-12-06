@@ -6,7 +6,7 @@
  */
 
 const ORDER = ['knock', 'door-strain', 'hinge-creak', 'door-thud', 'thud', 'tick', 'press', 'creak', 'latch', 'wet-click',
-  'sucker', 'flesh-slap', 'bubble', 'squelch', 'stalk', 'stem-snap', 'panel-clack', 'bone-click', 'slither', 'gurgle', 'eye-pop', 'shriek', 'wail', 'chitter', 'rust-scrape', 'scratch',
+  'sucker', 'flesh-slap', 'bubble', 'squelch', 'stalk', 'stem-snap', 'panel-clack', 'bone-click', 'slither', 'gurgle', 'eye-pop', 'shriek', 'wail', 'chitter', 'drown', 'rust-scrape', 'scratch',
   'grit', 'drip', 'hull-groan', 'thunder', 'sub-rumble', 'sea-hull', 'drone-hold', 'drone-music', 'far-rumble', 'roar'];
 
 /** Where the separate hits start in a buffer of several (a wet click, a creak's stick-slips), in seconds. */

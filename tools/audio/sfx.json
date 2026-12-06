@@ -516,5 +516,34 @@
       2
     ],
     "pick": "rattling clicks under 6 kHz; 3 is thin (centroid 7.5 kHz)"
+  },
+  {
+    "name": "drown",
+    "variants": 4,
+    "use": "day 10's voice under Decision D30: a sailor going under, far off across the water (Robin, 6 Dec: \"light screaming and drowning sounds\")",
+    "duration": 4,
+    "influence": 0.55,
+    "text": "far away across open water at night, a man cries out and chokes as he goes under the waves, a gargled scream cut off by splashing, distant and faint, wind and sea, no music",
+    "ship": [
+      1,
+      2,
+      3
+    ],
+    "pick": "1, 2 and 3: a voiced cry (harmonics to 4 kHz) broken up by sea noise; 4 is a steady chant, then 0.9 s of silence"
+  },
+  {
+    "name": "motif-drowning",
+    "variants": 2,
+    "loop": true,
+    "lazy": true,
+    "use": "day 10's motif under Decision D30: faint screaming across a stormy sea, far back",
+    "duration": 20,
+    "influence": 0.5,
+    "text": "very distant faint screams and cries of drowning sailors carried on the wind across a rough sea at night, waves breaking, splashing, the voices far off and intermittent, no music",
+    "ship": [
+      1,
+      2
+    ],
+    "pick": "1 is swell with one far voice at 7 s, 2 has five short far cries over it; both under -24 dB RMS"
   }
 ]
