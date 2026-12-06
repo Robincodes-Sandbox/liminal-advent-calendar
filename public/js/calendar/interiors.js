@@ -901,6 +901,123 @@ const BEYOND = {
     });
   },
 
+  /** Day 8 under D20 (Robin, 6 Dec, note 162956: "Change the background as well into an aurora borealis
+   * ... have something in the distance ... loads of tentacles, kind of emerging from a ... foggy bank ...
+   * have a sort of building emerging from the fog and this is kind of reaching at the fog and smashing it
+   * to pieces"). A night sky with an aurora over a fog bank that flows slowly sideways. Out of the fog stands
+   * a tall dark building, a few windows lit. On a 36 s cycle vast tentacles, far off, rise out of the fog,
+   * hook round it and squeeze; its top shears off in blocks that fall back into the fog, the tentacles
+   * sink, the fog surges over the stump and the building stands up out of it whole again. The aurora is
+   * the light: it greens the fog's top, the tentacles' near edges and the building's flank. No eyes.
+   * Window coordinates round the line of sight, as the cavern; each layer shifted by its own depth. */
+  aurora(ctx) {
+    return portalCard(ctx, ({ C, R, F, C0 }) => {
+      const Rt = normalize(cross(F, vec3(0, 1, 0))), Up = cross(Rt, F);
+      const zf = dot(R, F).max(0.05);
+      const X = dot(R, Rt).div(zf).div(0.02), Y = dot(R, Up).div(zf).div(0.02);
+      const px = fwidth(X).add(fwidth(Y)).max(0.004);
+      const dC = C.sub(C0), sh = vec2(dot(dC, Rt), dot(dC, Up));
+      const at = (k) => vec2(X, Y).add(sh.mul(k));
+      const HZ = -0.12, S = 0.55;                               // HZ: the fog bank's mean top; S: the far things drawn 1/S larger round it
+      const big = (k) => at(k).sub(vec2(0, HZ)).mul(S).add(vec2(0, HZ)), pxS = px.mul(S);
+      const NIGHT = color('#03060D'), HIGH = color('#0B1630'), GRN = color('#4DFFA6'), VIO = color('#9C5BFF');
+      const FOGC = color('#6C7E86'), INK = color('#0A0D12'), WARM = color('#E8B060'), TEAL = color('#1E6A6A');
+      // the aurora: three curtains, each a wavy hem with rays hanging up from it, drifting slowly
+      const q = at(0.0);
+      let col = mix(NIGHT, HIGH, smoothstep(-0.2, 0.9, q.y));
+      const sc = floor(q.mul(90)), sf = fract(q.mul(90)).sub(0.5);
+      col = col.add(vec3(0.8).mul(smoothstep(0.08, 0.0, length(sf))).mul(hash2(sc, 3).greaterThan(0.985).select(1, 0)).mul(sin(time.mul(1.7).add(hash2(sc, 5).mul(40))).mul(0.3).add(0.7)));
+      // the sky over the fog holds the aurora's light, so what stands against it reads as a silhouette
+      col = col.add(TEAL.mul(exp(q.y.sub(HZ).max(0).div(0.45).negate())).mul(0.6)).add(GRN.mul(exp(q.y.sub(HZ).max(0).div(0.07).negate())).mul(0.12));
+      let glow = float(0);
+      for (let i = 0; i < 3; i++) {
+        const a = at(0.004 * (i + 1));
+        const hem = float(0.02 + 0.2 * i).add(sin(a.x.mul(1.6 + 0.5 * i).add(time.mul(0.07 + 0.03 * i)).add(i * 2.1)).mul(0.09))
+          .add(noise(vec3(a.x.mul(1.3), time.mul(0.05), i * 3.7)).mul(0.08));
+        const above = a.y.sub(hem);
+        const rays = noise(vec3(a.x.mul(26 + 9 * i).add(time.mul(0.12)), above.mul(1.5), i * 5.1 + 0.4)).mul(0.5).add(0.5);
+        const body = smoothstep(-0.015, 0.012, above).mul(exp(above.max(0).div(0.42 + 0.12 * i).negate()));
+        const k = body.mul(rays.mul(rays).mul(1.6).add(0.15)).mul(0.62 - 0.14 * i).mul(sin(time.mul(0.21).add(i * 1.9)).mul(0.25).add(0.75));
+        col = col.add(mix(GRN, VIO, smoothstep(0.05, 0.6, above)).mul(k));
+        glow = glow.add(k);
+      }
+      // the light the aurora puts on everything below it: green, slowly breathing
+      const lit = glow.mul(0.2).add(sin(time.mul(0.21)).mul(0.06).add(0.34));
+      // the cycle: rise 0-0.22, hook 0.22-0.4, squeeze 0.4-0.5, break 0.5, fall 0.5-0.72, sink 0.66-0.86, fog over 0.84-1
+      const ph = fract(time.div(36).add(0.2));
+      const rise = smoothstep(0.02, 0.22, ph).mul(smoothstep(0.86, 0.66, ph));
+      const hook = smoothstep(0.22, 0.4, ph).mul(smoothstep(0.7, 0.55, ph));
+      const squeeze = smoothstep(0.4, 0.5, ph).mul(smoothstep(0.62, 0.5, ph));
+      const broken = step(0.5, ph);
+      const fall = ph.sub(0.5).max(0);
+      // the building: a tall block with a stepped crown, lit windows, the aurora on its right flank
+      const b = big(0.03), BX = 0.12, BW = 0.1, TOP = 0.36, CUT = 0.07;
+      const shake = squeeze.mul(sin(time.mul(53)).mul(0.004));
+      const bx = b.x.sub(BX).sub(shake);
+      const crown = float(TOP).add(step(abs(bx), BW * 0.45).mul(0.05)).add(step(abs(bx), BW * 0.15).mul(0.07));
+      const roof = mix(crown, float(CUT).add(bx.mul(0.6)), broken);
+      const inB = smoothstep(pxS, pxS.negate(), abs(bx).sub(BW)).mul(smoothstep(pxS.negate(), pxS, roof.sub(b.y)));
+      const win = step(0.55, hash2(floor(vec2(bx.div(0.018), b.y.div(0.026))), 7)).mul(step(abs(fract(bx.div(0.018)).sub(0.5)), 0.22)).mul(step(abs(fract(b.y.div(0.026)).sub(0.5)), 0.2));
+      const flank = smoothstep(BW * 0.55, BW, bx).mul(lit).mul(1.6).add(smoothstep(-BW * 0.2, BW, bx).mul(lit).mul(0.3));
+      const bcol = INK.add(TEAL.mul(lit).mul(0.12)).add(GRN.mul(flank).mul(0.5)).add(WARM.mul(win).mul(0.5).mul(squeeze.mul(sin(time.mul(31)).mul(0.5)).add(1)));
+      col = mix(col, bcol, inB);
+      // the pieces: eight blocks of the crown, thrown out a little and falling into the fog, turning
+      for (let i = 0; i < 8; i++) {
+        const sx = (i % 4 - 1.5) * BW * 0.5, sy = CUT + 0.04 + Math.floor(i / 4) * 0.08 + 0.02 * Math.sin(i * 7.1);
+        const vx = Math.sin(i * 3.3) * 0.05, g = 1.5 + 0.4 * Math.cos(i * 1.7);
+        const pc = vec2(BX + sx, sy).add(vec2(fall.mul(vx), fall.mul(fall).mul(-g)));
+        const ang = fall.mul(4 * Math.sin(i * 2.9 + 1));
+        const d = b.sub(pc), ca = cos(ang), sa = sin(ang);
+        const r = vec2(d.x.mul(ca).add(d.y.mul(sa)), d.y.mul(ca).sub(d.x.mul(sa)));
+        const s = 0.012 + 0.008 * ((i * 5) % 3);
+        const inP = smoothstep(pxS, pxS.negate(), max(abs(r.x), abs(r.y)).sub(s)).mul(broken).mul(smoothstep(0.75, 0.6, ph));
+        col = mix(col, INK.add(GRN.mul(lit).mul(0.12)), inP);
+      }
+      // the tentacles: five, vast and far, each a tapering chain rising from the fog and curling in to the
+      // building, the hook tightening as it squeezes; a darker underside, the aurora on the top edge
+      const t = big(0.02);
+      let tm = float(0), tl = float(0);
+      const roots = [-0.95, -0.5, 0.65, 1.05, -0.25], heights = [0.66, 0.5, 0.62, 0.46, 0.34], sides = [1, 1, -1, -1, 1];
+      for (let i = 0; i < 5; i++) {
+        const sway = sin(time.mul(0.35 + 0.07 * i).add(i * 1.3)).mul(0.03);
+        const r0 = vec2(roots[i], HZ - 0.08);
+        const top = vec2(mix(float(roots[i] * 0.7), float(BX - sides[i] * 0.02), hook.mul(0.8)).add(sway), float(HZ - 0.1).add(rise.mul(heights[i] + 0.12)));
+        let prev = r0, dmin = float(9), wAt = float(0);
+        const N = 7;
+        for (let j = 1; j <= N; j++) {
+          const u = j / N;
+          // a bow out, then the hook curling over at the tip (in towards the building, closing with the squeeze)
+          const bow = vec2(sides[i] * -0.18 * Math.sin(Math.PI * u), 0).mul(rise);
+          const curl = hook.mul(squeeze.mul(0.6).add(1)).mul(u > 0.6 ? (u - 0.6) * 2.5 : 0);
+          const p = mix(r0, top, u).add(bow).add(vec2(curl.mul(sides[i] * 0.07), curl.mul(-0.1)));
+          const pa = t.sub(prev), ba = p.sub(prev);
+          const h = clamp(dot(pa, ba).div(dot(ba, ba).max(1e-6)), 0, 1);
+          const dd = length(pa.sub(ba.mul(h)));
+          const w = float(1).sub(float(u).sub(float(1).sub(h).div(N)).mul(0.85)).mul(0.075 - 0.008 * i);
+          const sd = dd.sub(w);
+          wAt = select(sd.lessThan(dmin), pa.sub(ba.mul(h)).y.div(w), wAt);
+          dmin = min(dmin, sd);
+          prev = p;
+        }
+        const inT = smoothstep(pxS, pxS.negate(), dmin).mul(rise.greaterThan(0.01).select(1, 0));
+        tm = max(tm, inT);
+        tl = max(tl, inT.mul(smoothstep(0.1, 0.9, wAt)));
+      }
+      col = mix(col, INK.mul(1.6).add(TEAL.mul(lit).mul(0.15)).add(GRN.mul(tl).mul(lit).mul(1.4)), tm);
+      // the fog bank: flowing sideways in two layers, its top lit green from above, thickening at the surge
+      const surge = smoothstep(0.84, 0.92, ph).mul(smoothstep(1.0, 0.95, ph)).mul(0.14);
+      for (let i = 0; i < 2; i++) {
+        const f = at(0.04 + 0.05 * i);
+        const ft = float(HZ + 0.05 * i - 0.04).add(noise(vec3(f.x.mul(2.2).sub(time.mul(0.03 + 0.02 * i)), 0.3, i * 4.0)).mul(0.07)).add(surge);
+        const dens = smoothstep(0.03, -0.08, f.y.sub(ft));
+        const fl = noise(vec3(f.x.mul(5).sub(time.mul(0.06 + 0.03 * i)), f.y.mul(9), time.mul(0.03).add(i))).mul(0.5).add(0.5);
+        const fc = FOGC.mul(fl.mul(0.6).add(0.45)).mul(smoothstep(-0.35, 0.0, f.y.sub(ft)).mul(0.6).add(0.4)).add(GRN.mul(lit).mul(smoothstep(-0.1, 0.02, f.y.sub(ft))).mul(0.5));
+        col = mix(col, fc, dens.mul(0.85 - 0.2 * i));
+      }
+      return { col: col.mul(ctx.lamp.mul(0.2).add(0.8)), far: float(1) };
+    });
+  },
+
   /** Day 10, the tide's sea: open water at night from just above it, the horizon low, cloud over all
    * of it. Swells roll in towards the window on held frames; far out, lightning goes off inside the
    * cloud and now and then a bolt comes down to the water, and the sea answers it with a long glint.
@@ -1511,7 +1628,7 @@ export const INTERIORS = {
   5: { kind: 'dressed', surface: ['paint', { lowHex: '#24443A', highHex: '#B3A684', stripeHex: '#7A2620', dado: 0.42, seed: 5 }], props: [['bulb', { x: -0.12, z: 0.4, cord: 0.42 }], ['picture', { x: -0.24, y: 0.17, w: 0.2, h: 0.24, tilt: 0.07 }], ['jars', { x: 0.27, y: 0.1, count: 4, width: 0.3 }], ['chair', { x: -0.3, z: 0.86, size: 0.3, turn: 0.65 }]] },
   6: { kind: 'beyond', space: ['sky', {}] },
   7: { kind: 'dressed', surface: ['paint', { lowHex: '#2C2723', highHex: '#5E584C', stripeHex: '#3B2420', seed: 7 }], props: [['chair', { x: 0.03, z: 0.6, size: 0.4, turn: -0.12 }], ['picture', { x: -0.22, y: 0.12, tilt: -0.09 }]] },
-  8: { kind: 'beyond', space: ['cavern', {}] },
+  8: { kind: 'beyond', space: chosen('D20') ? ['aurora', {}] : ['cavern', {}] },
   9: { kind: 'dressed', surface: ['planks', { woodHex: '#3F3830', seed: 9, board: 0.14 }], props: [['ring', { x: -0.2, z: 0.9 }]] },
   10: { kind: 'beyond', space: ['sea', { choppy: chosen('D30') }] },
   11: { kind: 'beyond', space: ['desert', {}] },
