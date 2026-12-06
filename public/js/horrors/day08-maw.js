@@ -417,6 +417,8 @@ export default {
         // ready while nothing is moving and not on the frame it arrives
         head.visible = h > 0.002 || (!still && live > 0.5 && t < 6.7);
         head.position.set(HXC, 0, hz);
+        const shown = h > 0.002 ? 1 : 0.001;         // until it comes it is a speck behind the room
+        head.scale.setScalar(shown);
         upper.rotation.x = -thU; lower.rotation.x = thL;
         uOut.value = sstep(-1.2, -0.3, hz);
         rot(0, 0, CU, thU, jawTip);
@@ -431,7 +433,7 @@ export default {
           a2.subVectors(tgt, e.position).normalize().addScaledVector(a1, 0.7).normalize();
           a1.lerp(a2, look).normalize();
           e.quaternion.setFromUnitVectors(Z, a1);
-          e.scale.setScalar(ER);
+          e.scale.setScalar(ER * shown);
         }
 
         // ---- the tongue: along the floor of the mouth, over the front teeth, and hanging
@@ -447,7 +449,7 @@ export default {
           }
           tongueRod.set(TG, { across: () => 2.3 });
           rigG.update();
-          tongueSkin.visible = head.visible;
+          tongueSkin.visible = h > 0.002;
         }
 
         // ---- the arms
