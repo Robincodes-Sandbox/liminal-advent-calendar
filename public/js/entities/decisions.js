@@ -51,6 +51,9 @@ export const DECISIONS = {
   D18: { day: 11, value: 'chosen',
     chosen: 'the arms take half the lag of the shell\'s lurches (CARRY 0.5): smooth, and counterpoint (S15) reads 73% against 75%, the arms and eye accenting with the shell that carries them',
     alt: 'the arms take three quarters (CARRY 0.75): S15 passes at 76%, but the arms whip, roughness J1 0.38, crossing S17 4.3%, V3 0.23, and snaps go uncued (S22)' },
+  D19: { day: 3, value: 'chosen',
+    chosen: "while the stalks wrap round each other (D13), the eleven stalks and their eyes are scored as one organ for overlap, crossing and kissing (group 'stalks', as day 7's fingers are 'fingers'): a stalk that curves round another lies across it on screen; the stem is still scored against every stalk, and tools/chains.mjs still checks that no stalk or eye passes through another in 3D. Each stalk gives the bud's turn (part.frame), so its follow-through and variety (S12, V2, V3) are judged on its own bending, not on the head's jerks that all eleven ride. Two stalks pressed together push each other, so the contact is declared (root.userData.contact, band = the solver's margin) and a variety (V2) sample where the two are touching is not scored",
+    alt: 'every pair of stalks scored on screen as separate limbs, and their follow-through and variety judged in world space' },
 };
 
 const override = (() => {
