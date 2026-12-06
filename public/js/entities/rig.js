@@ -242,7 +242,7 @@ export function makeRig(kit, { radial = 10 } = {}) {
    * frameAt(u) gives {p, t, x, r} on the posed rod, for hanging suckers, eyes or buds on it.
    */
   let rods = 0;
-  function rod(n, { radius, rings = 2, side = radial, cap = 'point', capLen = 0.4, under = null, toward = null } = {}) {
+  function rod(n, { radius, rings = 2, side = radial, cap = 'point', capLen = 0.4, under = null, toward = null, jointed = false } = {}) {
     const id = rods++, l = 1 / n, chain = [];
     for (let k = 0; k < n; k++) chain.push(bone(`rod${id}.${k}`, null, [0, k * l, 0], { len: l }));
     limb(chain, { radius: (u) => radius(u), rings, side, cap, capLen, helpers: false, under });
@@ -252,8 +252,10 @@ export function makeRig(kit, { radial = 10 } = {}) {
     const len = new Float32Array(n), G = new Float32Array(n).fill(1);
     const Zt = new THREE.Vector3(), M = new THREE.Matrix4(), q = new THREE.Quaternion();
     function set(points, { girth = null } = {}) {
-      curve.points = points;
-      for (let i = 0; i <= n; i++) curve.getPoint(i / n, S[i]);
+      // (jointed: the n + 1 points are the joints themselves, a bone straight between each two, as a skeleton's
+      // are; otherwise a curve through them)
+      if (jointed) for (let i = 0; i <= n; i++) S[i].copy(points[i]);
+      else { curve.points = points; for (let i = 0; i <= n; i++) curve.getPoint(i / n, S[i]); }
       for (let k = 0; k < n; k++) {
         T[k].subVectors(S[k + 1], S[k]); len[k] = T[k].length();
         if (len[k] < 1e-7) { if (k) T[k].copy(T[k - 1]); else T[k].set(0, 1, 0); } else T[k].divideScalar(len[k]);
