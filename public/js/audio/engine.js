@@ -188,8 +188,9 @@ export function makeEngine(ctx, { seed = 7, bank = {}, mix = {} } = {}) {
   if (M.stem === 'score') M.fx = -200;
   if (M.stem === 'fx') { M.score = -200; M.motif = -200; }
   const rand = rng(seed);
-  // D90 the timed motifs, D93 the heavy doors
-  const SCORE = chosen('D90'), HEAVY = chosen('D93');
+  // D90 the timed motifs, D94 a cut entity's sound out in 0.2 s, D93 the heavy doors; cur: the day bus a cue plays into
+  const SCORE = chosen('D90'), CUTS = chosen('D94'), HEAVY = chosen('D93');
+  let cur = null;
   const pickR = (a, b) => a + rand() * (b - a);
 
   // master: bed and effects into a limiter, then the on/off gain
@@ -486,6 +487,8 @@ export function makeEngine(ctx, { seed = 7, bank = {}, mix = {} } = {}) {
 
   function out(node, pan, send) {
     const p = ctx.createStereoPanner(); p.pan.value = clamp(pan, -1, 1);
+    // inside a cue (D94): through the day's bus, which carries the echo send itself
+    if (cur) { node.connect(p).connect(cur); return; }
     node.connect(p).connect(fxBus);
     if (send > 0) { const g = ctx.createGain(); g.gain.value = send; p.connect(g).connect(verb); }
   }
@@ -623,9 +626,14 @@ export function makeEngine(ctx, { seed = 7, bank = {}, mix = {} } = {}) {
     voiceAt.set(day, at + pickR(v.rest[0], v.rest[1]));
   }
   function cue(at, name, o = {}) {
-    cue0(at, name, o);
-    const d = o.day || Math.floor((o.key || 0) / 100), P = SCORE && perf.get(d);
-    if (P && P.score?.cue && !P.hushed) { P.pan = o.pan || 0; P.score.cue(P, name, clamp(o.strength ?? 0.5, 0, 1.5), Math.max(at, ctx.currentTime), kit); }
+    const d = o.day || Math.floor((o.key || 0) / 100);
+    // the entity's own sounds go through its day's bus, so a cut (D94) stops what is still ringing
+    const B = CUTS && d ? busFor(d) : null;
+    if (B?.cut && at > B.cutAt + 0.25) { lift(B.fx, at); B.cut = false; } // a sound after the cut: it has woken
+    cur = B ? B.fx : null;
+    try { cue0(at, name, o); } finally { cur = null; }
+    const P = SCORE && perf.get(d);
+    if (P && P.score?.cue && !B?.cut && !P.hushed) { P.pan = o.pan || 0; P.score.cue(P, name, clamp(o.strength ?? 0.5, 0, 1.5), Math.max(at, ctx.currentTime), kit); }
   }
   function cue0(at, name, { strength = 0.5, bulk = 0.3, pan = 0, depth = 0, key = 0, day = 0 } = {}) {
     const s = clamp(strength, 0, 1.5), big = clamp(bulk);
@@ -661,7 +669,7 @@ export function makeEngine(ctx, { seed = 7, bank = {}, mix = {} } = {}) {
           const gn = ctx.createGain(); gn.gain.value = 0;
           src.connect(f).connect(gn); out(gn, pan, 0.15);
           src.start(at, rand() * b.buffer.duration);
-          v = { src, gn, until: at }; scrapes.set(key, v);
+          v = { src, gn, until: at, day: Math.floor(key / 100) }; scrapes.set(key, v);
         }
         v.gn.gain.setTargetAtTime(g(-14), at, 0.03);
         v.until = at + 0.12;
@@ -774,7 +782,7 @@ export function makeEngine(ctx, { seed = 7, bank = {}, mix = {} } = {}) {
     play('creak', at + STOP + dr(0.25, 0.45), { gain: dB(-24) * k, pan, rate: dr(0.55, 0.7), from: 'slice', len: 0.5, fadeOut: 0.3, lp: 1400 });
   }
 
-  /* ---- The timed motifs (D90, score.js) ---- */
+  /* ---- The timed motifs (D90, score.js) and the cut (D94) ---- */
   const buses = new Map(), perf = new Map();
   const notes = []; // every note scheduled, for the checks (tools/audio/motifs.py): day, name, at, fadeIn, stopped
   let roomBuf = null;
@@ -854,11 +862,17 @@ export function makeEngine(ctx, { seed = 7, bank = {}, mix = {} } = {}) {
     if (!P.ended && phase === 'settle') { P.ended = true; P.score.end?.(P, Math.max(at - (t - presentFor), ctx.currentTime), kit); }
     P.phase = phase;
   }
-  /** The entity stops, cut by another door or settled by itself: the motif lets its notes ring and fades. */
+  /** The entity stops: cut by another door (fast: everything of the day's out in 0.2 s, D94), or settled by
+   *  itself (the motif lets its notes ring and fades). */
   function hush(at, day, fast) {
     const B = buses.get(day), P = perf.get(day);
     if (P) P.hushed = true;
-    if (B && SCORE) { drop(B.mo, at + 0.5, 0.8); drop(B.tail, at + 0.5, 0.8); B.hushed = true; }
+    if (fast && CUTS) {
+      if (B) { drop(B.fx, at, 0.03); drop(B.mo, at, 0.03); drop(B.tail, at, 0.03); B.cut = true; B.cutAt = at; }
+      if (P) { for (const n of P.notes) { const e = n.at <= at ? at + 0.2 : at; n.s.stop(e); n.log.stopped = e; } P.notes = []; }
+      for (const v of scrapes.values()) if (v.day === day) v.src.stop(at + 0.2);
+      if (motifNow.day === day && motifNow.g) { drop(motifNow.g, at, 0.03); motifNow = { day: 0, g: null, drifts: [] }; }
+    } else if (B && SCORE) { drop(B.mo, at + 0.5, 0.8); drop(B.tail, at + 0.5, 0.8); B.hushed = true; }
   }
 
   /** D93: a heavier door. The bolt drawn on the jolt, a long low groan under the swing (the recorded oak door
