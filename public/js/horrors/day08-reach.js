@@ -1,0 +1,214 @@
+/* Day 8, D20: the reach. Beyond the door is a night sky with an aurora over a fog bank, and far off in it
+ * something vast, all tentacles, hooks a tower and breaks it (interiors.js, 'aurora'). Three of its
+ * tentacles have come through the back of the box out of that fog and lie curled on the floor. The thin one
+ * on the left feels forward to the folded door and presses on it. The big one gathers, slowly and then all
+ * at once, and reaches straight out of the window at the viewer, and stops dead; then it is suddenly hooked
+ * over the top of the frame, the way the far ones hook the tower, and squeezes. The one on the right has
+ * crept out along the right wall and wraps the edge of the opening, slipping on along the face. Then all
+ * three are drawn back into the box, the right one all at once. No eyes (Robin: "too many eyeballs").
+ * Static form: the three curled on the floor of the box, their roots running back into the fog. */
+
+import { makeRig } from '../entities/rig.js';
+
+// The performance, in seconds of the clock that stops for the dead stop (docs/MOTION.md):
+const A_AT = 0.3;          // the big one starts to gather
+const STOP = 2.05;         // ...strikes out of the window and stops dead here
+const HOLD = 0.4;          // the dead stop (24 frames): nothing moves
+const HOOK = 2.12;         // then, in three frames, it is hooked over the top of the frame
+const LET = 3.0;           // it lets go and is drawn back
+const END = 4.9;           // most of the way in again; the settle takes the rest
+const B_LET = 4.15;        // the right one lets go of the face
+const C_KNOCK = 2.95;      // the thin one's second knock on the door
+
+const N = 12;              // bones down each tentacle
+
+export default {
+  name: 'The reach',
+  presentFor: 5,
+  replayFrom: 0,
+
+  build(kit) {
+    const { THREE, clamp01, lerp, cavity, motion: M } = kit;
+    const root = new THREE.Group();
+    const W2 = cavity.w / 2, D = cavity.d;
+    const ZR = -D - 0.1;   // the roots, behind the back of the box, in the space beyond it
+    const P = (a) => a.map(([x, y, z]) => new THREE.Vector3(x, y, z === 'R' ? ZR : z));
+
+    // Dark and wet, lit green along the top by the aurora, pale underneath where the suckers are.
+    const skin = kit.mat('#0D1318', { rough: 0.28, metal: 0.3, print: 'rows', printScale: 34, emissive: 0.05, glow: '#4DFFA6', under: '#6E7E76' });
+    const suckMat = kit.mat('#B9C6B2', { rough: 0.45, emissive: 0.12, glow: '#4DFFA6' });
+
+    // Each tentacle: its poses (K points each, root first), its radius, which way its suckers face.
+    const T = [
+      { name: 'big tentacle', r0: 0.14, r1: 0.01, sucks: 18, under: new THREE.Vector3(0.4, -1, -0.3).normalize(), poses: [
+        // rest: along the floor from the back in an S, the tip curled up
+        P([[-0.35, -0.36, 'R'], [-0.36, -0.4, -1.12], [-0.25, -0.41, -0.92], [-0.05, -0.42, -0.86], [0.15, -0.43, -0.92], [0.3, -0.44, -1.02], [0.38, -0.45, -0.9], [0.32, -0.42, -0.78], [0.22, -0.34, -0.8]]),
+        // out: up out of the window in a long arc that comes over at the viewer
+        P([[-0.35, -0.36, 'R'], [-0.38, -0.3, -1.05], [-0.42, -0.12, -0.72], [-0.36, 0.12, -0.38], [-0.22, 0.28, -0.02], [0.0, 0.44, 0.34], [0.26, 0.46, 0.6], [0.44, 0.28, 0.78], [0.38, 0.08, 0.9]]),
+        // hooked: up through the top of the opening, over the frame, the tip curled down onto the face
+        P([[-0.35, -0.36, 'R'], [-0.38, -0.3, -1.05], [-0.4, -0.1, -0.7], [-0.33, 0.16, -0.36], [-0.24, 0.34, 0.0], [-0.14, 0.52, 0.22], [0.0, 0.64, 0.2], [0.13, 0.69, 0.09], [0.2, 0.61, 0.04]]),
+      ] },
+      { name: 'right tentacle', r0: 0.095, r1: 0.008, sucks: 15, under: new THREE.Vector3(-1, -0.4, 0).normalize(), poses: [
+        P([[0.62, -0.36, 'R'], [0.64, -0.41, -1.12], [0.76, -0.43, -0.98], [0.92, -0.44, -0.94], [0.98, -0.45, -0.8], [0.9, -0.45, -0.68], [0.8, -0.44, -0.72], [0.78, -0.4, -0.8]]),
+        // out along the right wall and out of the opening
+        P([[0.62, -0.36, 'R'], [0.7, -0.34, -1.0], [0.82, -0.28, -0.66], [0.9, -0.2, -0.3], [0.92, -0.14, 0.02], [0.95, -0.1, 0.18], [1.02, -0.1, 0.3], [1.1, -0.14, 0.34]]),
+        // round the edge of the opening and onto the face
+        P([[0.62, -0.36, 'R'], [0.7, -0.34, -1.0], [0.84, -0.28, -0.66], [0.95, -0.2, -0.3], [1.0, -0.12, 0.05], [1.08, -0.04, 0.16], [1.2, 0.0, 0.06], [1.27, -0.08, 0.03]]),
+        // slipping down the face
+        P([[0.62, -0.36, 'R'], [0.7, -0.34, -1.0], [0.84, -0.3, -0.64], [0.95, -0.24, -0.28], [1.0, -0.2, 0.06], [1.1, -0.18, 0.14], [1.22, -0.25, 0.05], [1.26, -0.38, 0.03]]),
+      ] },
+      { name: 'thin tentacle', r0: 0.06, r1: 0.006, sucks: 12, under: new THREE.Vector3(1, -0.3, 0).normalize(), poses: [
+        P([[-0.8, -0.22, 'R'], [-0.82, -0.3, -1.15], [-0.78, -0.42, -1.02], [-0.66, -0.45, -0.92], [-0.52, -0.45, -0.95], [-0.46, -0.44, -1.08], [-0.54, -0.4, -1.14]]),
+        // forward along the left wall to the folded door, the tip pressing on it
+        P([[-0.8, -0.22, 'R'], [-0.82, -0.18, -1.0], [-0.82, -0.12, -0.78], [-0.8, -0.08, -0.6], [-0.8, -0.06, -0.46], [-0.82, -0.04, -0.34], [-0.86, -0.02, -0.26]]),
+      ] },
+    ];
+
+    // The clock: one dead stop as the big one lands, then a cut onwards (motion.freeze)
+    const clock = M.freeze([[STOP, HOLD, 0]]);
+    // where each one is between its poses (0 rest, 1 out, 2 hooked or slipped on), by time
+    const reachA = M.track([[A_AT, 0], [STOP, 1, 'jhk'], [HOOK, 2, 'snap'], [LET, 2.06, 'creep'], [LET + 0.6, 1, 'creep'], [END, 0.3, 'creep']]);
+    // the right one wraps the edge and slips down the face, then lets go and is pulled back in one go
+    const reachB = M.track([[0.7, 0], [1.6, 1, 'creep'], [STOP, 2, 'creep'], [B_LET, 3, 'creep'], [B_LET + 0.45, 0.6, 'lunge'], [END, 0.45, 'creep']]);
+    // the thin one feels its way to the door and knocks on it, drawing back a little between knocks
+    const reachC = M.track([[0.15, 0], [1.5, 1, 'creep'], [1.9, 0.78, 'creep'], [STOP, 1.1, 'strike'], [2.75, 0.8, 'creep'], [C_KNOCK, 1.12, 'snap'], [3.6, 0.9, 'creep'], [END, 0.3, 'creep']]);
+    const reach = [reachA, reachB, reachC];
+    // the tip goes first and the rest follows it, as if it were pulled (motion.lead)
+    const spread = [0.32, 0.28, 0.36];
+
+    const rig = makeRig(kit, { radial: 10 });
+    for (const t of T) {
+      t.rad = (u) => lerp(t.r0, t.r1, Math.pow(u, 0.85));
+      t.rod = rig.rod(N, { radius: t.rad, rings: 2, cap: 'point', capLen: 0.5,
+        toward: (_, __, out) => out.copy(t.under),
+        under: (u, d) => (d.x > 0.35 ? 1 : d.x > 0.1 ? (d.x - 0.1) / 0.25 : 0) });
+      t.K = t.poses[0].length;
+      t.ctl = Array.from({ length: t.K }, () => new THREE.Vector3());
+      t.pts = Array.from({ length: N + 1 }, () => new THREE.Vector3());
+      t.rest = Array.from({ length: N + 1 }, () => new THREE.Vector3());
+      t.curve = new THREE.CatmullRomCurve3(t.ctl, false, 'centripetal');
+      // (the last two have room for the point of the tip, which runs on past the last bone)
+      t.R = Array.from({ length: N + 1 }, (_, i) => t.rad(i / N) * 1.08 + 0.012 + (i >= N - 1 ? 0.02 : 0));
+    }
+    const body = rig.build(skin);
+    body.frustumCulled = false;
+    root.add(body);
+    const SUCKS = T.reduce((n, t) => n + t.sucks, 0);
+    const suckers = kit.instanced(new THREE.CylinderGeometry(1, 0.8, 0.45, 10), suckMat, SUCKS);
+    suckers.frustumCulled = false;
+    root.add(suckers);
+
+    // a pose, v of the way along the tentacle's poses, into out
+    const between = (poses, v, j, out) => {
+      const top = poses.length - 1, x = Math.max(0, Math.min(top, v)), i = Math.min(top - 1, Math.floor(x));
+      return out.lerpVectors(poses[i][j], poses[i + 1][j], x - i);
+    };
+    // the control points through a curve, down to N + 1 points
+    const resample = (t, out) => { t.curve.points = t.ctl; for (let i = 0; i <= N; i++) t.curve.getPoint(i / N, out[i]); };
+    // the static form, worked out once
+    for (const t of T) { for (let j = 0; j < t.K; j++) t.ctl[j].copy(t.poses[0][j]); resample(t, t.rest); for (let i = 3; i <= N; i++) kit.keepOut(t.rest[i], t.R[i]); }
+
+    const Y = new THREE.Vector3(0, 1, 0), q = new THREE.Quaternion(), m4 = new THREE.Matrix4(), sc = new THREE.Vector3(), sp = new THREE.Vector3();
+    const tw = new THREE.Vector3(), aim = new THREE.Vector3();
+    const draw = () => {
+      let k = 0;
+      for (const t of T) {
+        t.rod.set(t.pts);
+        for (let s = 0; s < t.sucks; s++) {
+          const u = 0.3 + (0.66 * s) / (t.sucks - 1), f = t.rod.frameAt(u), rs = f.r * 0.34;
+          sp.copy(f.p).addScaledVector(f.x, f.r * 0.9);
+          q.setFromUnitVectors(Y, f.x);
+          m4.compose(sp, q, sc.set(rs, rs, rs));
+          suckers.setMatrixAt(k++, m4);
+        }
+      }
+      suckers.instanceMatrix.needsUpdate = true;
+      rig.update();
+    };
+
+    // Kept from frame to frame for the cues (compared, never fed back into the pose).
+    let prevC = -1, prevY = [0, 0, 0], woke = null;
+    const say = (name, p, strength, bulk) => kit.cue(name, { p, strength, bulk });
+
+    // A live pose at time c (on the stopping clock) into t.pts, with whatever it brushes.
+    function livePose(t, i, c, amp, press) {
+      const tr = reach[i];
+      for (let j = 0; j < t.K; j++) {
+        const u = j / (t.K - 1);
+        between(t.poses, tr((c - M.lead(u, spread[i], 'tip'))), j, t.ctl[j]);
+      }
+      resample(t, t.pts);
+      // it is never quite still: a slow writhe down its length, and the tip yanked now and then
+      const y = M.yank(c, 31 + i * 7, { every: 1.2 + 0.3 * i, chance: 0.65, hold: 0.22, back: 0.5, from: 0.5 });
+      for (let n = 1; n <= N; n++) {
+        const u = n / N, w = u * u * amp, ph = c * (1.7 + 0.3 * i) - u * 4 + i * 2;
+        tw.set(Math.sin(ph), Math.cos(ph * 0.8 + 1), Math.sin(ph * 0.6 + 2) * 0.5).multiplyScalar(0.05 * w);
+        tw.addScaledVector(t.under, -0.05 * y * Math.max(0, (u - 0.6) / 0.4) * amp);
+        t.pts[n].add(tw);
+      }
+      for (let n = 3; n <= N; n++) kit.keepOut(t.pts[n], t.R[n], press * (n > N - 3 ? 1 : 0.4));
+      return y;
+    }
+
+    root.userData.through = () => T.map((t) => ({ x: t.poses[0][0].x, y: t.poses[0][0].y, r: 0.24 }));
+    root.userData.parts = T.map((t) => ({ name: t.name, objects: [body, suckers], probe: () =>
+      [0.35, 0.6, 0.8, 0.93, 1].map((u) => { const i = Math.round(u * N), p = t.pts[i]; return [p.x, p.y, p.z, Math.max(0.01, t.rad(u))]; }) }));
+
+    let probe = null;
+    root.userData.probe = () => probe;
+
+    return {
+      root,
+      update(s) {
+        if (s.phase === 'static') {
+          for (const t of T) for (let n = 0; n <= N; n++) t.pts[n].copy(t.rest[n]);
+          if (woke) {
+            // the coils stir and the tips lift off the floor and turn to the pointer, a little
+            for (const t of T) {
+              aim.copy(woke.p).sub(t.pts[N]); const l = aim.length() || 1;
+              for (let n = 2; n <= N; n++) { const w = ((n - 2) / (N - 2)) ** 2 * 0.13 * woke.wake; t.pts[n].addScaledVector(aim, w / l); t.pts[n].y += 0.04 * w / 0.13; }
+              for (let n = 3; n <= N; n++) kit.keepOut(t.pts[n], t.R[n]);
+            }
+          }
+          draw();
+          return;
+        }
+        const c = clock(s.t), fs = s.fromStatic || 0;
+        const amp = clamp01(s.t / 0.3) * (1 - fs);
+        const set = M.ease.creep(s.settle);
+        const press = s.phase === 'present' ? 1 : 0;
+        if (c < prevC) prevC = -1;
+        T.forEach((t, i) => {
+          const y = livePose(t, i, c, amp, press);
+          if (set > 0) for (let n = 0; n <= N; n++) t.pts[n].lerp(t.rest[n], set);
+          if (set > 0) for (let n = 3; n <= N; n++) kit.keepOut(t.pts[n], t.R[n]);
+          // a yank is heard as it lands
+          if (s.settle < 1 && prevC >= 0 && Math.abs(y) > 0.2 && Math.abs(prevY[i]) < 0.05) say('tick', t.pts[N], 0.25 + 0.1 * i, 0.15);
+          prevY[i] = y;
+        });
+        // the thin one feels the folded door, and the big one squeezes the frame it has hooked
+        if (press && c > 1.2 && c < 3.6) kit.interior?.touch?.(T[2].pts[N], 0.3, T[2].R[N]);
+        if (prevC >= 0 && s.settle < 1) {
+          const crossed = (at) => prevC < at && c >= at;
+          if (crossed(A_AT + 0.05)) say('wet', T[0].pts[N], 0.3, 0.2);
+          if (crossed(1.5)) say('creak', T[2].pts[N], 0.3, 0.2);
+          if (crossed(1.98)) say('thud', T[0].pts[N - 3], 0.8, 0.9);
+          if (crossed(STOP + 0.01)) say('snap', T[0].pts[N - 2], 1, 0.8);
+          if (crossed(2.5)) say('creak', T[0].pts[N], 0.5, 0.6);
+          if (crossed(LET + 0.05)) say('wet', T[0].pts[N], 0.45, 0.4);
+          if (crossed(2.02)) say('tick', T[2].pts[N], 0.35, 0.15);
+          if (crossed(C_KNOCK - 0.01)) say('tick', T[2].pts[N], 0.4, 0.15);
+          if (crossed(B_LET + 0.02)) say('snap', T[1].pts[N], 0.6, 0.5);
+        }
+        prevC = c;
+        draw();
+        probe = { t: s.t, c, a: +reachA((c)).toFixed(3), b: +reachB((c)).toFixed(3), cc: +reachC((c)).toFixed(3) };
+      },
+
+      look(s) {
+        woke = { wake: s.wake, p: s.pointer };
+        try { this.update({ phase: 'static', settle: 1, t: 0, dt: s.dt }); } finally { woke = null; }
+      },
+    };
+  },
+};
