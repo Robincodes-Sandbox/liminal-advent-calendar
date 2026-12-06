@@ -39,12 +39,13 @@ the helper widens to the mitre `1 / cos(theta/2)` and pushes out to the knuckle.
 posing.
 
 `rod(n, { radius, toward, under })` is for limbs with no joints of their own: tentacles, stalks, tails.
-Each frame `rod.set(points, { girth })` runs a centripetal Catmull-Rom curve through the control points,
+Each frame `rod.set(points, { girth, across })` runs a centripetal Catmull-Rom curve through the control points,
 stands one of the n bones on each chord, aims it down the chord and stretches it to length. The skin
 follows the curve on the GPU and the velocity pass gets last frame's bones from three, so there is no CPU
 vertex rewrite and no `prevPos` attribute. `toward(T, u, out)` turns each bone's local x towards a
 direction, which is how a pale underside (`under`) stays facing where the caller wants. `rod.frameAt(u)`
-gives the point, tangent, side and radius for hanging suckers or eyes.
+gives the point, tangent, side and radius for hanging suckers or eyes. `girth(u)` scales the rod's thickness all round; `across(u)` scales its
+local x alone, the side `toward` turns it to, which flattens it into a fish's flank or an eel's ribbon.
 
 The rig winds its triangles outwards, front faces out, with outward normals. `kit.tube` wound them inwards,
 so a day that was approved on `kit.tube` and should keep that look reverses its index after `build` (day 1
