@@ -24,6 +24,57 @@ presentFor 5, replayFrom 0.02.
   these massive tentacles kind of hooking in. Or have a sort of building emerging from the fog and this is kind of
   reaching at the fog and smashing it to pieces."*
 
+- 2026-12-06-214832 (voice note): *"You need to rebuild 8."* *"8 is nothing."* *"It's good effort, but it
+  doesn't..."* *"It's not the quality of our world."*
+
+- 2026-12-06-224600 (voice note, with the old day 8 open): *"I want 8 to be a real fuller moment. I want it to
+  be like just loads of tentacles slapping out almost like it's trying to escape, and you see this massive kind
+  of it's like it's too big to get out the window and you see its like jaws snap like snapping repeatedly like
+  three or four times or five times, and it's like all tongue and saliva pouring out, and it snaps snaps snaps
+  and then it disappears and splashes away into the ocean like its tentacles kind of slither back in"*
+
+## The maw (D87, 6 Dec, night)
+
+Behind its own key, D87; `?decide=D87:alt` is day 8 as it stood (the reach below, or the eel with D20 reverted
+as well). Code: `public/js/horrors/day08-maw.js`; `day08.js` picks. Name "The maw", presentFor 8.2, replayFrom 0.
+The room is the aurora, unchanged. It follows Robin's 22:46 words above, beat for beat.
+
+- **Arms.** Eight jointed rods in one rig (`entities/rig.js`), 22 bones each, 3.4 long. Each has its own curve
+  (centripetal Catmull-Rom through nine points): in through the back of the room, down a lane in a corner beside
+  the head, out of the opening, over the lip, and then either reared in the air or lying on the calendar's face.
+  The joints sit at fixed distances down that curve from the root, so an arm goes over the lip by its length and
+  never through anything; `kit.keepOut` is not used, so its single-frame jumps cannot happen. A slap moves only
+  the points beyond the lip, in about a tenth of a second. Six arms slap the face (left, down-left, down,
+  down-right, right); two lash in the air above, because door 8 is in the top row. Outside the door an arm swells
+  to twice its girth. Painted from its own uv: dark and blotched above, pale below with two rows of suckers.
+- **Head.** Two rigid shells (upper and lower jaw, a half dome each with the roof or floor of the mouth inside)
+  on one hinge, a bulk behind them that fills the window, needle teeth, an eye on each side of the snout. It
+  moves only along the room's axis. This door's folded boards stand inside the room at the left (x -1.08 to
+  -0.83), so the head is centred 0.14 to the right and is 1.56 wide in an opening of 2.15. The jaws are 1.3
+  long and the room is 1.29 deep: rammed in, the hinge is 0.42 inside and the jaws are out through the door,
+  which is the only place there is height for them to open. The rest of the animal is never seen.
+- **Tongue.** One flat rod on the floor of the mouth, out over the front teeth and hanging, with a sway.
+- **Spit and the splash.** One instanced mesh of 106 small spheres: six strings between upper and lower teeth
+  that thin and break as the jaws open, four runs of drops off the lip and the tongue, and sixty drops thrown
+  up from the back of the room when the head goes. A drop is hidden wherever it would not be in open space.
+- **Static.** No head. The eight tips hang in from the sea at the back and lie on the floor of the room; grey.
+- **Presentation (8.2 s), one script of beats** (`entities/beats.js`): the tips stir (0.38); four arms come out
+  and slap down (1.11), then the other four (1.56); they beat on the face again (2.05, 2.57); the head is rammed
+  into the window (2.2 to 2.6); the jaws open, tongue and spit (3.0); four snaps, quicker each time, each with a
+  shove forward (3.80, 4.25, 4.63, 4.95); it gapes while all eight arms rear and slap (5.55, 5.70); a fifth
+  snap (6.03); the head is pulled straight back out (6.2 to 6.62) and the sea goes up (6.52); the arms are
+  dragged in after it, writhing (6.5 to 7.97).
+- **Wake.** The snout slides in at the back of the room, jaws a little apart, eyes on the pointer; the tips
+  creep forward.
+- **Sound cues** (`kit.cue`): 'thud' on each slap and on the ram, 'snap' on each jaw snap, 'wet' on the arms
+  coming out, the tongue and the splash, 'creak' as the jaws open, 'scrape' as it is dragged back.
+
+### The herald (D88's alternative)
+
+The first rebuild that night, before the 22:46 note: an oarfish, one silver ribbon of 115 bones with a crimson
+fin, that pours out of the door and drops its jaw (`public/js/horrors/day08-herald.js`, `?decide=D88:alt`). Set
+aside when Robin described the maw. It was run and looked at but never measured with `clip.mjs`.
+
 ## The reach (D20, 6 Dec)
 
 Behind its own key, D20; `?decide=D20:alt` is the eel in the cavern as landed before, and everything below this
