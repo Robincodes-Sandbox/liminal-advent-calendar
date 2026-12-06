@@ -237,11 +237,14 @@ export default {
     //   D68 how it hangs: limp from a point at the back of its neck, head and shoulders dropped, swinging behind
     //   where it is carried, arms and legs lagging after the body (alt: held upright, yanked)
     const LIMP = FIG && chosen('D68');
+    // Robin, same note: "A bit bigger as well, it can be a bit bigger than two kind of zones out in space"
+    //   D69 its size out of the box: about 1.45 times as big once out, and further out in front (alt: as it was)
+    const BIG = FIG && chosen('D69');
     const HOLD = FIG ? [[2.85, 0.4, 0]] : [];
     const clock = M.freeze(HOLD);
     const LIFT = 2.45, STOP = 2.85, REL = 2.86, RET_F = 3.0, HEAD_AT = 1.32;
     const FS = 0.85;                                        // the figure's size, about 0.6 tall
-    const FO = new THREE.Vector3(0.04, -0.03, 0.56);        // out in front, in the middle of the ring
+    const FO = new THREE.Vector3(0.04, BIG ? 0.02 : -0.03, BIG ? 0.72 : 0.56);   // out in front, in the middle of the ring (D69: further out)
     const FB = new THREE.Vector3(0.06, -0.12, -0.62);       // where it rises from, low at the back
     const CC = new THREE.Vector3(0.04, -0.03, -0.62);       // the cocoon
     const fig = { on: FIG, glow: 0, grow: 1, fed: 0, pos: new THREE.Vector3(), centre: new THREE.Vector3(),
@@ -598,6 +601,8 @@ export default {
         if (rep) o.yaw = lerp(0.1, o.yaw, SM(t0, 0.8, tt));
         o.grow = (rep ? 1 : lerp(0.72, 1, SM(t0, 0.6, tt))) + 0.12 * SM(LIFT, LIFT + 0.4, tt) * (1 - SM(REL, REL + 0.35, tt));
         o.hunch = 0.4 + 0.6 * SM(REL, REL + 0.3, tt) * (1 - SM(RET_F + 0.3, RET_F + 1, tt));
+        // (D69) bigger once it is out, back to its size as it goes in
+        if (BIG) o.grow *= 1 + 0.45 * SM(0.35, 1.15, tt) * (1 - SM(RET_F, RET_F + 0.9, tt));
         // fed: each moth that reaches its chest steps the glow up, in two frames
         let fed = 0;
         for (const m of FEED) fed += M.snap(tt, fedAt(m), 0.034, 2);

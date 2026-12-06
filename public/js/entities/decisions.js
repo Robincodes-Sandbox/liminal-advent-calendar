@@ -99,6 +99,9 @@ export const DECISIONS = {
   D68: { day: 6, value: 'chosen',
     chosen: 'Robin, voice note 2026-12-06-190128: "more like a little guy just sort of hanging there, just sort of limply hanging in", "sort of suspended in space", "moving a bit more realistically", "There he looks a bit straight": the figure hangs from its upper back as if on a line, head dropped forward, shoulders slack, arms and legs hanging with soft bends; its body swings like a pendulum as it drifts and every limb and the head lag on their own springs, the far ends slower. The feeding and the lift are kept, played limp',
     alt: 'upright as landed on 6 Dec (D23): head up, arms held out from the body, straight legs, the arms moved by sharp yanks' },
+  D69: { day: 6, value: 'chosen',
+    chosen: 'Robin, voice note 2026-12-06-190128: "A bit bigger as well, it can be a bit bigger than two kind of zones out in space": once out of the box the figure grows to about 1.45 times its 6 Dec size and hangs further out in front, 0.72 from the face (was 0.56); it is back to its old size in the cocoon, so the static form is unchanged',
+    alt: 'the size and place as landed on 6 Dec (D23): about 0.6 tall, 0.56 in front of the face' },
 };
 
 const override = (() => {
