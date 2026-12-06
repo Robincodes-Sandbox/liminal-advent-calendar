@@ -37,8 +37,11 @@ From 2026-12-06-162956 (frames 163126 and 163127, door 7 open):
 - **The hole** (decision D66). Where the two bones stop there is a hole broken in the room's back wall,
   made as day 4's is (the room's `damage` in `calendar/interiors.js`: plaster edge, lath, the dark behind),
   0.1 door widths in radius with short cracks. It stands open from the first frame and nothing bursts. The
-  bones run back through it; the rest of the arm and all of its motion are as they were. `?decide=D66:alt`:
-  no hole, the forearm starting in the air a hand's width in front of the wall.
+  bones run back through it; the rest of the arm and all of its motion are as they were. The wall is
+  painted plaster, so it breaks in a ragged edge and no square pieces come off round it (day 4's papered
+  wall loses whole squares), and the room's picture hangs 0.13 higher so the hole shows whole beneath it.
+  `?decide=D66:alt`: no hole, the forearm starting in the air a hand's width in front of the wall, and the
+  picture where it hung.
 - **Carpus.** Eight small rounded bones in two rows at the wrist, fixed to each other.
 - **Metacarpals.** Five, fanning from the carpus, the thumb's set lower and turned.
 - **Phalanges.** Three per finger (two in the thumb), each shorter than the one before, with knobbed
