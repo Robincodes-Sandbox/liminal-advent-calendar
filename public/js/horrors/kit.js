@@ -320,22 +320,23 @@ export function makeKit({ day, cavity, fold = null, touch = null, cue = null, ne
    * middle is inside a solid moves both its ends by the middle's push (twice it when one end is pinned) and
    * keeps them out again; a few passes settle links that are short against the corner. Points before
    * `from` are pinned (a root on the body) and never moved. r: a number, an array, or a function of i.
-   * Moves P in place and returns it; compare against your own copy to write what moved back into springs. */
+   * Moves P in place and returns it; compare against your own copy to write what moved back into springs.
+   * `through`: open neighbours, passed on to keepOut, for a chain that reaches into another door's room. */
   const chainMid = new THREE.Vector3(), chainWas = new THREE.Vector3();
-  function keepOutChain(P, r = 0, n = P.length, { from = 1, passes = 3, press = 0 } = {}) {
+  function keepOutChain(P, r = 0, n = P.length, { from = 1, passes = 3, press = 0, through = null } = {}) {
     const rad = typeof r === 'function' ? r : Array.isArray(r) || ArrayBuffer.isView(r) ? (i) => r[i] : () => r;
-    for (let i = from; i < n; i++) keepOut(P[i], rad(i), press);
+    for (let i = from; i < n; i++) keepOut(P[i], rad(i), press, through);
     for (let pass = 0; pass < passes; pass++) {
       let moved = false;
       for (let i = Math.max(1, from); i < n; i++) {
         chainMid.addVectors(P[i - 1], P[i]).multiplyScalar(0.5);
         chainWas.copy(chainMid);
-        keepOut(chainMid, (rad(i - 1) + rad(i)) / 2);
+        keepOut(chainMid, (rad(i - 1) + rad(i)) / 2, 0, through);
         chainMid.sub(chainWas);
         if (chainMid.lengthSq() < 1e-12) continue;
         moved = true;
-        if (i - 1 >= from) keepOut(P[i - 1].add(chainMid), rad(i - 1)); else chainMid.multiplyScalar(2);
-        keepOut(P[i].add(chainMid), rad(i));
+        if (i - 1 >= from) keepOut(P[i - 1].add(chainMid), rad(i - 1), 0, through); else chainMid.multiplyScalar(2);
+        keepOut(P[i].add(chainMid), rad(i), 0, through);
       }
       if (!moved) break;
     }
