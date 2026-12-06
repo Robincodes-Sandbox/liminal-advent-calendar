@@ -1665,6 +1665,62 @@
         }
       ]
     },
+    "hull-splash": {
+      "prompt": "the bow of an old wooden sailing ship slamming down into a wave at sea, one heavy splash and sploosh of seawater against the hull, spray falling back, close, single hit, no voice, no music",
+      "use": "day 10's wet cue under Decision D30: the galleon's bow coming down into a wave (Robin, 6 Dec: \"lots more splooshing noises like a boat's splashing through the waves\")",
+      "loop": false,
+      "lazy": false,
+      "request": {
+        "duration_seconds": 1.5,
+        "prompt_influence": 0.6,
+        "loop": false,
+        "model_id": "eleven_text_to_sound_v2"
+      },
+      "generated": 4,
+      "pick": "all four: one splash each, 1.0 to 1.3 s before silence; 4 is quieter (mean -24 dB) and is levelled",
+      "variants": [
+        {
+          "i": 1,
+          "file": "hull-splash-1",
+          "raw": "tools/audio/raw/hull-splash-1.mp3",
+          "rawSha256": "7f8cec20cbfc621a1db5984583f93400a310db3028e16001a7e858419989ca3f",
+          "bytes": {
+            "webm": 6883,
+            "mp3": 9552
+          }
+        },
+        {
+          "i": 2,
+          "file": "hull-splash-2",
+          "raw": "tools/audio/raw/hull-splash-2.mp3",
+          "rawSha256": "bf47992ff622ffb55fce6aecdcd69fdbf5ff7c09a5c2c883c0c3108f6bbf3c7b",
+          "bytes": {
+            "webm": 7407,
+            "mp3": 10832
+          }
+        },
+        {
+          "i": 3,
+          "file": "hull-splash-3",
+          "raw": "tools/audio/raw/hull-splash-3.mp3",
+          "rawSha256": "a6365916e3e790dea4764b7fde0e0ab785454bd100965023b5fd8562a1523b58",
+          "bytes": {
+            "webm": 7703,
+            "mp3": 10832
+          }
+        },
+        {
+          "i": 4,
+          "file": "hull-splash-4",
+          "raw": "tools/audio/raw/hull-splash-4.mp3",
+          "rawSha256": "4cb2d2f3878cdb4bd70fd74afa888063744eba3f17fbd18114d74ed47bd860ed",
+          "bytes": {
+            "webm": 7665,
+            "mp3": 10832
+          }
+        }
+      ]
+    },
     "motif-drowning": {
       "prompt": "very distant faint screams and cries of drowning sailors carried on the wind across a rough sea at night, waves breaking, splashing, the voices far off and intermittent, no music",
       "use": "day 10's motif under Decision D30: faint screaming across a stormy sea, far back",

@@ -122,7 +122,8 @@ export const MATERIALS = {
     tick: [['tick', -10, 0.6, 0.8, { lp: 2500 }]],
     snap: [['knock', -7, 0.7, 0.9, { lp: 2000 }], ['creak', -14, 0.6, 0.75, { ...S, len: 0.35, lp: 1800 }]],
     thud: [['thud', -4, 0.7, 0.85, { lp: 1100 }], ['bubble', -12, 0.5, 0.65, { ...S, len: 0.5, lp: 1500 }]],
-    wet: [['bubble', -9, 0.6, 0.85, { ...S, len: 0.4, lp: 2000 }], ['drip', -14, 0.8, 1.0]],
+    // the bow coming down onto a wave: a heavy splash, water running off under it
+    wet: [['hull-splash', -5, 0.8, 1.05, { lp: 4500 }], ['bubble', -15, 0.6, 0.85, { ...S, len: 0.4, lp: 2000 }]],
     creak: [['creak', -10, 0.55, 0.7, { ...S, len: 0.8, fadeOut: 0.3, lp: 1500 }]],
     scrape: 'scratch',
   },
@@ -149,7 +150,7 @@ export const VOICES = {
   bone: { on: ['thud', 'snap'], min: 0.45, rest: [6, 12], say: [['wail', -9, 0.55, 0.72], ['gurgle', -12, 0.55, 0.7]] },
   // the galleon (D30): its crew, far off in the water, crying out as they go under (Robin, 6 Dec: "light screaming and
   // drowning sounds"), quiet under the timber, never more than one at a time
-  wreck: { on: ['snap', 'thud', 'creak'], min: 0.3, rest: [2.5, 5], say: [['drown', -19, 0.92, 1.04], ['drown', -22, 0.78, 0.9]] },
+  wreck: { on: ['snap', 'thud', 'creak'], min: 0.3, rest: [2.5, 5], say: [['drown', -15, 0.92, 1.04], ['drown', -19, 0.78, 0.9]] },
   metal: { on: ['snap', 'thud'], min: 0.5, rest: [7, 14], say: [['shriek', -14, 0.45, 0.6], ['wail', -13, 0.75, 0.9]] },
 };
 // Days 1 to 5 were chosen from the horror files and the lab; the rest by their line in docs/HORRORS.md.

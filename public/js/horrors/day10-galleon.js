@@ -43,6 +43,7 @@ import { makeStrands } from '../entities/strands.js';
 import { makeMaterials } from '../entities/materials.js';
 import { makeSurface, gerstner } from '../entities/surface.js';
 import { float, color, attribute } from 'three/tsl';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 export default {
   name: 'The galleon',
@@ -55,7 +56,19 @@ export default {
     const root = new THREE.Group();
     const r = kit.rng(1030);
     const V = (x, y, z) => new THREE.Vector3(x, y, z);
-    const SEA = -0.2;                              // the sea's mean level in the cavity
+    const SEA = -0.3;                              // the sea's mean level in the cavity, low: the window's foot is all water
+    const K = 1.15;                                // the ship's size (its table below is in its own units)
+    // Growth in front of the calendar: whatever comes out through the window swells as it comes (x and y about
+    // the window's middle at the water, s = 1 + GROW * smoothstep(0, GZ, z)). z is left alone and nothing
+    // behind the face (z <= 0) moves, so whatever keepOut cleared stays clear: the section in the window's
+    // plane is the ship's own size and fits the opening, and only what is already out grows.
+    const GROW = 2.4, GZ = 1.1, AY = SEA - 0.05;
+    const warp = (v) => {
+      if (v.z <= 0) return 1;
+      const g = 1 + GROW * smooth(0, GZ, v.z);
+      v.x *= g; v.y = AY + (v.y - AY) * g;
+      return g;
+    };
 
     // ---- The script, on the performance's clock (ct). The ship's place: x, y (its waterline), z (its middle),
     // yaw (0: bow to the viewer), roll (+ to starboard), pitch (+ bow up); sea: how much the swell moves it.
@@ -63,24 +76,23 @@ export default {
     const script = makeBeats({
       init: { ...S0, sea: 0, gain: 0.55 },
       beats: [
-        { at: 0.02, dur: 0.3, how: 'strike', set: { roll: 0.07 }, cue: ['snap', { at: 'mid', strength: 0.8 }] },
+        { at: 0.02, dur: 0.3, how: 'smooth', set: { roll: 0.07 }, cue: ['snap', { at: 'mid', strength: 0.8 }] },
         { at: 0.0, dur: 0.9, how: 'creep', set: { sea: 1, gain: 1 } },
         // the turn: the bow swings off the right wall and round to the window (round the right, where the
         // door's boards are not; they stack at the left of the opening)
-        { at: 0.32, dur: 1.25, how: 'smooth', set: { yaw: 0.3, z: -0.5, x: -0.02, roll: -0.07 }, cue: ['creak', { at: 'stern', strength: 0.7 }], cueAt: 0.2 },
-        { at: 1.25, dur: 0.2, how: 'strike', set: { pitch: -0.1, y: SEA - 0.03 }, cue: ['wet', { at: 'bow', strength: 0.9 }] },
-        { at: 1.6, dur: 0.85, how: 'creep', set: { z: -0.08, roll: -0.05 } },
-        { at: 1.45, dur: 0.5, how: 'smooth', set: { pitch: 0.03, y: SEA } },
-        { at: 2.45, dur: 0.48, how: 'lunge', set: { z: 0.3, x: -0.06, yaw: 0.16, y: SEA + 0.07, pitch: 0.12 }, cue: ['creak', { at: 'bow', strength: 1 }], cueAt: 0.1 },
-        { at: 2.93, dur: 0.12, how: 'strike', set: { pitch: 0.07, y: SEA + 0.035 }, cue: ['thud', { at: 'bow', strength: 1 }] },
-        { at: 3.05, hold: 0.45 },
-        { at: 3.05, dur: 0.85, how: 'smooth', set: { pitch: 0.1, y: SEA + 0.06 } },
+        { at: 0.32, dur: 1.25, how: 'smooth', set: { yaw: 0.3, z: -0.32, x: -0.02, roll: -0.07 }, cue: ['creak', { at: 'stern', strength: 0.7 }], cueAt: 0.2 },
+        { at: 1.2, dur: 0.45, how: 'smooth', set: { pitch: -0.1, y: SEA - 0.03 }, cue: ['wet', { at: 'bow', strength: 0.9 }], cueAt: 0.06 },
+        { at: 1.6, dur: 0.85, how: 'creep', set: { z: -0.02, roll: -0.05 } },
+        { at: 1.65, dur: 0.6, how: 'smooth', set: { pitch: 0.03, y: SEA } },
+        { at: 2.45, dur: 0.48, how: 'lunge', set: { z: 0.68, x: -0.12, yaw: 0.45, y: SEA + 0.07, pitch: 0.1 }, cue: ['creak', { at: 'bow', strength: 1 }], cueAt: 0.1 },
+        { at: 2.93, dur: 0.4, how: 'smooth', set: { pitch: 0.02, y: SEA + 0.02 }, cue: ['thud', { at: 'bow', strength: 1 }], cueAt: 0.33 },
+        { at: 3.33, dur: 0.85, how: 'smooth', set: { pitch: 0.1, y: SEA + 0.06 } },
         { at: 3.05, dur: 0.85, how: 'smooth', set: { roll: 0.02 } },
-        { at: 3.9, dur: 0.14, how: 'strike', set: { roll: -0.1 }, cue: ['snap', { at: 'mid', strength: 0.9 }] },
-        { at: 4.04, dur: 0.6, how: 'smooth', set: { roll: 0.03 } },
-        { at: 4.65, dur: 0.16, how: 'strike', set: { pitch: 0.04, y: SEA + 0.02 }, cue: ['wet', { at: 'bow', strength: 0.8 }] },
-        { at: 4.81, dur: 0.7, how: 'smooth', set: { pitch: 0.09, y: SEA + 0.05 } },
-        { at: 5.3, dur: 0.55, how: 'creep', set: { z: 0.22, x: -0.1 } },
+        { at: 3.9, dur: 0.5, how: 'smooth', set: { roll: -0.1 }, cue: ['snap', { at: 'mid', strength: 0.9 }], cueAt: 0.4 },
+        { at: 4.4, dur: 0.7, how: 'smooth', set: { roll: 0.03 } },
+        { at: 4.5, dur: 0.45, how: 'smooth', set: { pitch: 0.02, y: SEA + 0.015 }, cue: ['wet', { at: 'bow', strength: 0.8 }], cueAt: 0.14 },
+        { at: 4.95, dur: 0.7, how: 'smooth', set: { pitch: 0.09, y: SEA + 0.05 } },
+        { at: 5.3, dur: 0.55, how: 'creep', set: { z: 0.55, x: -0.16 } },
       ],
     });
     const clock = M.freeze(script.holds.map(([at, f]) => [at, f, 0]));
@@ -99,12 +111,10 @@ export default {
     const portMat = kit.mat(GLOW, { emissive: 1.4, glow: GLOW, rough: 0.5 });
     const ropeMat = kit.mat(kit.blend(PALETTE.ink, PALETTE.grey, 0.35), { rough: 0.95 });
     const sailMat = kit.mat(kit.blend(PALETTE.grey, PALETTE.greenDark, 0.25), { print: 'hatch', printScale: 9, rough: 0.95, side: 'double' });
-    const seaMat = MAT.make('wet', kit.blend(PALETTE.ink, PALETTE.slate, 0.2), { side: 'double', rough: 0.38, rim: 0.12, rimPow: 3 });
-    // the front the water is cut off at, under the window's lip: dark water seen through, not a lit face
-    const deep = attribute('deep', 'float');
-    seaMat.emissiveNode = color(PALETTE.paper).mul(attribute('under', 'float').mul(0.28)).mul(lit).mul(float(1).sub(deep));
-    seaMat.colorNode = seaMat.colorNode.mul(float(1).sub(deep.mul(0.85)));
-    seaMat.roughnessNode = float(0.38).add(deep.mul(0.6));
+    // deep green-black water; the foam is a pale emissive on the crests and where it spills at the sill
+    const seaMat = MAT.make('wet', kit.blend(PALETTE.ink, PALETTE.greenDark, 0.4), { side: 'double', rough: 0.32, rim: 0.14, rimPow: 3 });
+    seaMat.emissiveNode = color(PALETTE.paper).mul(attribute('under', 'float').mul(0.34)).mul(lit)
+      .add(color(kit.blend(PALETTE.greenDark, PALETTE.paper, 0.35)).mul(lit.mul(0.1).add(0.06)));
     const dropMat = kit.mat(PALETTE.paper, { emissive: 0.5, glow: PALETTE.paper, rough: 0.3 });
 
     // ---- The hull, in the ship's own frame (bow +z, up +y, waterline y 0). A table of offsets: per station u
@@ -112,7 +122,7 @@ export default {
     // tumblehome, the stem raked forward at its head.
     const LEN = 1.5, Z0 = -0.75;
     const half = (u) => 0.2 * (u < 0.5 ? 0.78 + 0.22 * Math.sin((u / 0.5) * Math.PI / 2) : Math.pow(Math.max(0, Math.cos(((u - 0.5) / 0.5) * Math.PI / 2)), 0.75));
-    const keel = (u) => -0.12 * (u < 0.1 ? 0.6 + 4 * u : u > 0.85 ? Math.max(0.05, (1 - u) / 0.15) : 1);
+    const keel = (u) => -0.1 * (u < 0.1 ? 0.6 + 4 * u : u > 0.85 ? Math.max(0.05, (1 - u) / 0.15) : 1);
     const sheer = (u) => 0.07 + 0.13 * smooth(0.18, 0.0, u) + 0.07 * smooth(0.78, 1.0, u);
     const NU = 40, NV = 16;
     const hullPt = (u, v, out, inset = 0) => {
@@ -190,7 +200,7 @@ export default {
         for (let j = 1; j < NV; j++) pts.push(hullPt(i / NU, (j / NV) * 2 - 1, V(0, 0, 0), 0.035));
         geos.push(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 16, 0.007, 4, false));
       }
-      for (const g of geos) ship.add(kit.mesh(g, ribMat));
+      ship.add(kit.mesh(mergeGeometries(geos), ribMat));
     }
     // masts snapped to stumps (each a jagged top), the broken bowsprit, the yard hanging off the main
     const spar = (a, b, r0, r1, jag = 0) => {
@@ -200,21 +210,20 @@ export default {
         for (let k = 0; k < P.count; k++) if (P.getY(k) > a.distanceTo(b) / 2 - 1e-6) P.setY(k, P.getY(k) + jag * (0.3 + Math.abs(Math.sin(k * 7.13)) * 1.2) * (k % 2 ? 1 : -0.6));
         g.computeVertexNormals();
       }
-      const m = kit.mesh(g, sparMat);
-      m.position.copy(a).add(b).multiplyScalar(0.5);
-      m.quaternion.setFromUnitVectors(V(0, 1, 0), b.clone().sub(a).normalize());
-      ship.add(m);
-      return m;
+      g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(V(0, 1, 0), b.clone().sub(a).normalize()));
+      g.translate((a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2);
+      SPARS.push(g);
     };
+    const SPARS = [];
     const MASTS = [
-      { base: V(0, 0.02, 0.42), top: V(0.012, 0.36, 0.44) },    // fore
-      { base: V(0, 0.02, -0.06), top: V(-0.01, 0.42, -0.08) },  // main
-      { base: V(0, 0.08, -0.55), top: V(0.008, 0.33, -0.56) },  // mizzen
+      { base: V(0, 0.02, 0.42), top: V(0.012, 0.3, 0.44) },     // fore
+      { base: V(0, 0.02, -0.06), top: V(-0.01, 0.33, -0.08) },  // main
+      { base: V(0, 0.08, -0.55), top: V(0.008, 0.28, -0.56) },  // mizzen
     ];
     for (const m of MASTS) spar(m.base, m.top, 0.024, 0.018, 0.03);
     const SPRIT = { a: V(0, sheer(1) - 0.01, LEN + Z0 + 0.06), b: V(0, sheer(1) + 0.15, LEN + Z0 + 0.36) };
     spar(SPRIT.a, SPRIT.b, 0.018, 0.012, 0.025);
-    const YARD = { a: V(-0.24, 0.27, -0.1), b: V(0.2, 0.37, -0.06) };   // fouled across the main stump
+    const YARD = { a: V(-0.42, 0.28, 0.4), b: V(0.4, 0.2, 0.46) };   // the fore yard, canted on the fore stump
     spar(YARD.a, YARD.b, 0.011, 0.009, 0.015);
     // the gunports and the stern lantern, glowing from inside
     const PORTS = [];
@@ -235,6 +244,66 @@ export default {
     }
     ship.add(portMesh);
     spar(V(0, sheer(0), Z0 - 0.02), V(0, sheer(0) + 0.05, Z0 - 0.02), 0.004, 0.004);   // the lantern's post
+    ship.add(kit.mesh(mergeGeometries(SPARS), sparMat));
+    // the figurehead under the bowsprit: a bone-pale figure leaning out off the stem head, its face gone
+    {
+      const st = hullPt(1, 0.0, V(0, 0, 0)), head = V(0, st.y - 0.02, st.z + 0.03);
+      const body = new THREE.CapsuleGeometry(0.022, 0.1, 3, 7);
+      body.rotateX(-1.05); body.translate(head.x, head.y - 0.05, head.z + 0.02);
+      const skull = new THREE.SphereGeometry(0.024, 8, 6);
+      skull.scale(1, 1.15, 1); skull.translate(head.x, head.y + 0.005, head.z + 0.07);
+      const arm = new THREE.CapsuleGeometry(0.008, 0.07, 2, 5);
+      arm.rotateX(-0.5); arm.rotateZ(0.5); arm.translate(head.x + 0.03, head.y - 0.03, head.z + 0.05);
+      ship.add(kit.mesh(mergeGeometries([body, skull, arm]), ribMat));
+    }
+
+    // The body is written into the root's frame on the CPU every frame (placed, then grown by warp), so what is
+    // drawn, what clip.mjs reads and what is kept out of the calendar are the same vertices. Each mesh's own
+    // place is baked into its geometry once; the ports keep their instance matrices and are grown at their centre.
+    ship.matrixAutoUpdate = false;
+    const BODY = [];
+    for (const m of ship.children) {
+      if (m.isInstancedMesh) continue;
+      m.updateMatrix(); m.geometry.applyMatrix4(m.matrix);
+      m.position.set(0, 0, 0); m.quaternion.identity(); m.scale.set(1, 1, 1); m.updateMatrix();
+      const P = m.geometry.attributes.position, N = m.geometry.attributes.normal;
+      P.setUsage(THREE.DynamicDrawUsage); N.setUsage(THREE.DynamicDrawUsage);
+      m.frustumCulled = false;
+      BODY.push({ m, P, N, p0: P.array.slice(), n0: N.array.slice(), renorm: [hullMat, innerMat, deckMat].includes(m.material) });
+    }
+    const PORT0 = Array.from({ length: PORTS.length + 1 }, (_, k) => { const m = new THREE.Matrix4(); portMesh.getMatrixAt(k, m); return m; });
+    portMesh.frustumCulled = false;
+    const NM = new THREE.Matrix3(), wq = V(0, 0, 0), wm = new THREE.Matrix4();
+    function writeBody(Mx) {
+      NM.getNormalMatrix(Mx);
+      const e = Mx.elements, n = NM.elements;
+      for (const b of BODY) {
+        const A = b.P.array, p0 = b.p0, NA = b.N.array, n0 = b.n0;
+        for (let k = 0; k < p0.length; k += 3) {
+          const x = p0[k], y = p0[k + 1], z = p0[k + 2];
+          wq.set(e[0] * x + e[4] * y + e[8] * z + e[12], e[1] * x + e[5] * y + e[9] * z + e[13], e[2] * x + e[6] * y + e[10] * z + e[14]);
+          warp(wq);
+          A[k] = wq.x; A[k + 1] = wq.y; A[k + 2] = wq.z;
+        }
+        if (b.renorm) b.m.geometry.computeVertexNormals();
+        else for (let k = 0; k < n0.length; k += 3) {
+          const x = n0[k], y = n0[k + 1], z = n0[k + 2];
+          const nx = n[0] * x + n[3] * y + n[6] * z, ny = n[1] * x + n[4] * y + n[7] * z, nz = n[2] * x + n[5] * y + n[8] * z, l = Math.hypot(nx, ny, nz) || 1;
+          NA[k] = nx / l; NA[k + 1] = ny / l; NA[k + 2] = nz / l;
+        }
+        b.P.needsUpdate = true; b.N.needsUpdate = true;
+      }
+      PORT0.forEach((m0, k) => {
+        wm.multiplyMatrices(Mx, m0);
+        const E = wm.elements;
+        wq.set(E[12], E[13], E[14]);
+        const g = warp(wq);
+        for (let c = 0; c < 11; c++) if (c % 4 !== 3) E[c] *= g;
+        E[12] = wq.x; E[13] = wq.y; E[14] = wq.z;
+        portMesh.setMatrixAt(k, wm);
+      });
+      portMesh.instanceMatrix.needsUpdate = true;
+    }
 
     // ---- The ship's place at ct, as a matrix (ship frame to root). Every pose is lerp(static, live, live) per
     // channel, plus the swell under it and the pointer's pull, then pushed whole out of anything solid.
@@ -242,16 +311,16 @@ export default {
     const SH = { x: 0, y: 0, z: 0, yaw: 0, roll: 0, pitch: 0 };
     const swell = (ct, out) => {
       const w = 2 * Math.PI;
-      out.heave = 0.014 * Math.sin(w * 0.52 * ct) + 0.006 * Math.sin(w * 1.27 * ct + 1.1);
-      out.pitch = 0.028 * Math.sin(w * 0.52 * ct + 0.9) + 0.01 * Math.sin(w * 0.93 * ct + 2.3);
-      out.roll = 0.032 * Math.sin(w * 0.41 * ct + 2.0) + 0.012 * Math.sin(w * 1.07 * ct + 0.4);
-      out.yaw = 0.015 * Math.sin(w * 0.27 * ct + 0.7);
+      out.heave = 0.03 * Math.sin(w * 0.55 * ct) + 0.012 * Math.sin(w * 1.1 * ct + 1.1);
+      out.pitch = 0.075 * Math.sin(w * 0.55 * ct + 0.9) + 0.025 * Math.sin(w * 1.1 * ct + 2.0);
+      out.roll = 0.055 * Math.sin(w * 0.38 * ct + 2.0) + 0.015 * Math.sin(w * 0.9 * ct + 0.4);
+      out.yaw = 0.02 * Math.sin(w * 0.27 * ct + 0.7);
       return out;
     };
     const SW = {};
     const qY = new THREE.Quaternion(), qP = new THREE.Quaternion(), qR = new THREE.Quaternion(), qq = new THREE.Quaternion();
     const tP = V(0, 0, 0), Ax = V(1, 0, 0), Ay = V(0, 1, 0), Az = V(0, 0, 1);
-    const tA = new THREE.Matrix4(), tB = new THREE.Matrix4();
+    const tA = new THREE.Matrix4(), tB = new THREE.Matrix4(), SK = new THREE.Matrix4().makeScale(K, K, K);
     function placeAt(ct, live, pull, out) {
       const g = (ch) => lerp(S0[ch], script.get(ch, ct), live);
       const sea = live * script.get('sea', ct);
@@ -271,7 +340,9 @@ export default {
       tB.makeTranslation(0, 0, PIV); tA.premultiply(tB);
       tB.makeRotationFromQuaternion(qY); tA.premultiply(tB);
       tB.makeTranslation(SH.x, SH.y, SH.z); tA.premultiply(tB);
-      return out.copy(tA);
+      // it fills the room at rest; it grows to K only once it has turned for the window, and shrinks back as it settles
+      const k = lerp(1, K, live * smooth(0.3, 1.4, ct));
+      return out.copy(tA).multiply(SK.makeScale(k, k, k));
     }
     // the hull's outline for keeping it out of the calendar: points on the sheer, the bilge and the keel,
     // the stumps' tops and the bowsprit's end, each with a radius
@@ -281,16 +352,25 @@ export default {
     for (const m of MASTS) along(m.base, m.top, 6, 0.035);
     along(SPRIT.a, SPRIT.b, 5, 0.025); along(YARD.a, YARD.b, 6, 0.016);
     KEEP.push([V(0, sheer(0) + 0.1, Z0 - 0.02), 0.03]);
+    { const st = hullPt(1, 0, V(0, 0, 0)); KEEP.push([V(0, st.y - 0.07, st.z + 0.06), 0.04], [V(0, st.y - 0.01, st.z + 0.1), 0.03]); }   // the figurehead
     const kp = V(0, 0, 0), kq = V(0, 0, 0);
     const MSH = new THREE.Matrix4();
+    // the keel and the cavity floor: the ship rides up off the floor smoothly before the hard keepOut has to act.
+    // The hard push alone stepped the hull (7 to 10 mm in a frame) whenever the lowest keel point crossed out of
+    // the window and stopped counting, which read as a jerky bob. Points out past the face fade from the test.
+    const KEELS = []; for (let i = 0; i <= 24; i++) KEELS.push(hullPt(i / 24, 0, V(0, 0, 0)));
+    const FLOOR = -H2 + 0.04, SOFT = 0.05;
     function place(ct, live, pull, MS) {
       placeAt(ct, live, pull, MS);
+      let d = -1;
+      for (const p of KEELS) { kp.copy(p).applyMatrix4(MS); d = Math.max(d, FLOOR - kp.y - 0.4 * smooth(0.0, 0.4, kp.z)); }
+      MS.elements[13] += 0.5 * (d + Math.sqrt(d * d + SOFT * SOFT));
       // a rigid keepOut: the whole ship moves by the largest push any of its points needs, twice over
       for (let pass = 0; pass < 2; pass++) {
         let x0 = 0, x1 = 0, y0 = 0, y1 = 0, z0 = 0, z1 = 0;
         for (const [p, rr] of KEEP) {
           kp.copy(p).applyMatrix4(MS); kq.copy(kp);
-          kit.keepOut(kq, rr + 0.012);
+          kit.keepOut(kq, rr * K + 0.012);
           const dx = kq.x - kp.x, dy = kq.y - kp.y, dz = kq.z - kp.z;
           x0 = Math.min(x0, dx); x1 = Math.max(x1, dx); y0 = Math.min(y0, dy); y1 = Math.max(y1, dy); z0 = Math.min(z0, dz); z1 = Math.max(z1, dz);
         }
@@ -308,21 +388,21 @@ export default {
     const foam = new Float32Array(C * (ROWS + 1));
     const foamAttr = new THREE.BufferAttribute(foam, 1).setUsage(THREE.DynamicDrawUsage);
     sea.mesh.geometry.setAttribute('under', foamAttr);
-    const deepA = new Float32Array(C * (ROWS + 1));
-    for (let j = 0; j <= COLS; j++) deepA[ROWS * C + j] = deepA[(ROWS - 1) * C + j] = 1;
-    sea.mesh.geometry.setAttribute('deep', new THREE.BufferAttribute(deepA, 1));
     sea.mesh.castShadow = false;
     root.add(sea.mesh);
     const WAVES = [
-      { dir: [0.25, 1], len: 0.42, amp: 0.022, speed: 0.75, steep: 0.8 },
-      { dir: [-0.9, 0.5], len: 0.23, amp: 0.013, speed: 0.6, steep: 0.75, phase: 1.3 },
-      { dir: [1, 0.3], len: 0.14, amp: 0.007, speed: 0.55, steep: 0.6, phase: 2.1 },
-      { dir: [-0.3, 1], len: 0.09, amp: 0.004, speed: 0.5, steep: 0.5, phase: 0.7 },
+      { dir: [0.25, 1], len: 0.42, amp: 0.026, speed: 0.75, steep: 0.8 },
+      { dir: [-0.9, 0.5], len: 0.23, amp: 0.016, speed: 0.6, steep: 0.75, phase: 1.3 },
+      { dir: [1, 0.3], len: 0.14, amp: 0.009, speed: 0.55, steep: 0.6, phase: 2.1 },
+      { dir: [-0.3, 1], len: 0.09, amp: 0.005, speed: 0.5, steep: 0.5, phase: 0.7 },
     ];
     const wave = gerstner(WAVES);
     const wv = { x: 0, y: 0, z: 0 };
     const MI = new THREE.Matrix4(), lp = V(0, 0, 0);
-    const XL = -W2 + 0.012, XR = W2 - 0.012, ZB = -D + 0.012, ZF = -0.012;
+    const XL = -W2 + 0.012, XR = W2 - 0.012, ZB = -D + 0.012, ZF = -0.012, LIP = 0.22;
+    // the far water banks up towards the back wall (a raked stage: the view looks down onto the sea, and the sea
+    // fills the opening to its top, so no wall or sky shows behind it)
+    const RAKE0 = -0.45, RISE = 0.82;
     // the folded boards stand at the left of the opening; the water keeps off them, as the tide's did
     const pinch = (z, f) => (f ? smooth(f.z0 - 0.17, f.z0 - 0.05, z) * (1 - smooth(f.z1 + 0.05, f.z1 + 0.12, z)) : 0);
     // Once folded the stack keeps settling by a millimetre or two (the touches on it relaxing), so the water's
@@ -335,29 +415,24 @@ export default {
       sea.write((i, j, u, v, out) => {
         // while the boards still stand across the whole opening the water's front waits behind them
         const f = kit.fold, zf = f ? lerp(ZF, Math.min(ZF, f.z0 - 0.015), smooth(XR - 0.12, XR - 0.06, f.x1)) : ZF;
-        const z = i === ROWS ? zf : lerp(ZB, zf, i / (ROWS - 1));
+        const z = lerp(ZB, zf, i / ROWS);
         const xm = xminAt(z, f), x = lerp(xm, XR, u);
-        if (i === ROWS) { out.set(x, -H2 + 0.012, zf); return; }
         wave(x, z, ct, wv, gain);
-        // the waves fade at the walls so the surface keeps inside them
-        const edge = smooth(0, 0.06, Math.min(x - xm, XR - x, z - ZB, zf - z));
-        out.set(x + wv.x * edge, SEA + wv.y, z + wv.z * edge);
+        // the waves fade at the walls so the surface keeps inside them; at the front the water runs down to
+        // the sill as more chop (no face: the last LIP of it slopes from the sea's level to the sill, waves
+        // and all, so from the room it reads as water spilling over the lip)
+        const edge = smooth(0, 0.06, Math.min(x - xm, XR - x, z - ZB));
+        const ramp = smooth(zf - LIP, zf, z), fz = i === ROWS ? 0 : 1 - ramp;
+        const r = smooth(RAKE0, ZB, z);
+        out.set(x + wv.x * edge, Math.min(H2 - 0.015, Math.max(-H2 + 0.012, lerp(SEA, -H2 + 0.02, ramp) + RISE * r * r + wv.y * (1 - 0.35 * ramp))), z + wv.z * edge * fz);
         // foam: on the crests, and round the hull at the waterline, more as it drives
         lp.set(out.x, 0, out.z).applyMatrix4(MI);
         const e = Math.hypot(lp.x / 0.24, (lp.z + 0.02) / 0.86);
         // (white only where a crest breaks: the tops of the steepest, highest waves, so troughs stay dark)
-        const crest = smooth(0.012, 0.03, wv.y);
-        foam[i * C + j] = clamp01(crest * gain * 0.85 + smooth(1.45, 0.95, e) * (0.35 + 0.65 * live));
+        const crest = smooth(0.012, 0.03, wv.y), spill = smooth(0.25, 1, ramp) * smooth(-0.01, 0.02, wv.y);
+        foam[i * C + j] = clamp01((crest * 0.85 + spill * 0.7) * gain + smooth(1.45, 0.95, e) * (0.35 + 0.65 * live));
       });
-      for (let j = 0; j <= COLS; j++) foam[ROWS * C + j] = 0;
       sea.done();
-      // the folded front reads as more of the same water from the window, not as a lit wall: its normals,
-      // and the last row's, are the row behind's
-      const N = sea.nor;
-      for (let j = 0; j <= COLS; j++) for (const i of [ROWS - 1, ROWS]) {
-        const a = 3 * (i * C + j), b = 3 * ((ROWS - 2) * C + j);
-        N[a] = N[b]; N[a + 1] = N[b + 1]; N[a + 2] = N[b + 2];
-      }
       foamAttr.needsUpdate = true;
     }
 
@@ -373,10 +448,12 @@ export default {
     ];
     function hullPtC(u, v) { return hullPt(u, v, V(0, 0, 0)); }
     const SAILS = [
-      { a: V(-0.2, 0.28, -0.1), len: 0.24, w: 0.1 },
-      { a: V(0.1, 0.35, -0.07), len: 0.3, w: 0.13 },
+      { a: V(-0.256, 0.264, 0.412), len: 0.26, w: 0.2 },
+      { a: V(0.154, 0.225, 0.441), len: 0.3, w: 0.24 },
     ];
     const SP = 6;
+    for (const s of RIG) { s.len *= K; s.rad *= K; }
+    for (const s of SAILS) { s.len *= K; s.w *= K; }
     const NP = RIG.length * RP + SAILS.length * SP;
     const sim = makeXPBD(NP, { step: 1 / 120, warm: 0.8, damping: 0.03, gravity: [0, -3.2, 0] });
     RIG.forEach((s, k) => {
@@ -467,6 +544,7 @@ export default {
     root.add(ropes.mesh);
     const RPTS = RIG.map(() => Array.from({ length: RP }, () => V(0, 0, 0)));
     const RRAD = RIG.map((s) => Array.from({ length: RP }, (_, i) => s.rad * (1 - 0.3 * (i / (RP - 1)) * (s.b ? 0 : 1))));
+    const GP = RIG.map(() => Array.from({ length: RP }, () => V(0, 0, 0))), GRAD = RIG.map(() => new Array(RP).fill(0));
     // the sails: a ribbon each, its width laid along the yard, its foot torn
     const sailGeo = new THREE.BufferGeometry();
     const sailPos = new Float32Array(SAILS.length * SP * 2 * 3), sailUV = [], sailIdx = [];
@@ -489,7 +567,7 @@ export default {
     root.add(dropMesh);
     const DROPS = Array.from({ length: ND }, (_, k) => ({
       tb: k < 22 ? 2.5 + 0.5 * (k / 22) + 0.02 * r() : k < 30 ? 2.93 + 0.12 * r() : 4.65 + 0.15 * r(),
-      u: 0.78 + 0.2 * r(), v: (r() < 0.5 ? -1 : 1) * (0.2 + 0.7 * r()), vy: 0.15 + 0.35 * r(), vs: 0.1 + 0.25 * r(), s: 0.004 + 0.005 * r(),
+      u: 0.78 + 0.2 * r(), v: (r() < 0.5 ? -1 : 1) * (0.2 + 0.7 * r()), vy: 0.15 + 0.35 * r(), vs: 0.1 + 0.25 * r(), s: K * (0.004 + 0.005 * r()),
     }));
     const MD = new THREE.Matrix4(), dp = V(0, 0, 0), dn = V(0, 0, 0), dmx = new THREE.Matrix4(), qI = new THREE.Quaternion(), dsc = V(0, 0, 0);
     const PARK = new THREE.Matrix4().compose(V(0, SEA - 0.1, -0.6), qI, V(0, 0, 0));
@@ -504,7 +582,8 @@ export default {
         const gone = (dp.z < 0.02 && dp.y < SEA) || (dp.z >= 0.02 && dp.y < -H2 - 0.05) || (dp.z < 0.12 && dp.y < -H2 + 0.02);
         if (gone) { dropMesh.setMatrixAt(k, PARK); continue; }
         kit.keepOut(dp, o.s);
-        dmx.compose(dp, qI, dsc.set(o.s, o.s * (1.4 + 2 * clamp01(age * 3)), o.s));
+        const g = o.s * (0.65 + 0.35 * warp(dp));
+        dmx.compose(dp, qI, dsc.set(g, g * (1.4 + 2 * clamp01(age * 3)), g));
         dropMesh.setMatrixAt(k, dmx);
       }
       dropMesh.instanceMatrix.needsUpdate = true;
@@ -516,7 +595,7 @@ export default {
     const PR = [], qShip = new THREE.Quaternion(), pShip = V(0, 0, 0), sShip = V(0, 0, 0);
     const shipQ = () => [qShip.x, qShip.y, qShip.z, qShip.w];
     const keelP = [hullPtC(0.02, 0), hullPtC(0.5, 0), hullPtC(0.98, 0.0)];
-    const hp = keelP.map(() => [0, 0, 0, 0.12]);
+    const hp = keelP.map(() => [0, 0, 0, 0.12 * K]);
     const sprP = [[0, 0, 0, 0.018], [0, 0, 0, 0.012]], mastP = MASTS.map(() => [0, 0, 0, 0.03]);
     const ropeP = RIG.map(() => Array.from({ length: RP }, () => [0, 0, 0, 0.005]));
     const sailP = SAILS.map((s) => Array.from({ length: SP }, () => [0, 0, 0, s.w / 2]));
@@ -553,6 +632,7 @@ export default {
     let woke = null, lastPull = null;
     const replayPull = { lift: 0, yaw: 0, pitch: 0, stir: 0 };
     const at = V(0, 0, 0), at2 = V(0, 0, 0);
+    const bob = { p: 0, v: 0, at: -1 };
 
     return {
       root,
@@ -571,10 +651,8 @@ export default {
         nowT = t;
 
         const Mx = place(ct, live, pull, MSH);
-        ship.matrixAutoUpdate = false;
-        ship.matrix.copy(Mx);
+        writeBody(Mx);
         Mx.decompose(pShip, qShip, sShip);
-        ship.matrixWorldNeedsUpdate = true;
         const gain = lerp(0.55, script.get('gain', ct), live);
         writeSea(staticPose ? 0 : ct, gain, Mx, live);
 
@@ -590,8 +668,9 @@ export default {
           const P = RPTS[k], o = RIG[k].o;
           for (let i = 0; i < RP; i++) { const q = 3 * (o + i); P[i].set(lerp(KIN[q], X[q], mix), lerp(KIN[q + 1], X[q + 1], mix), lerp(KIN[q + 2], X[q + 2], mix)); }
           kit.keepOutChain(P, RRAD[k][0] + 0.016, RP, { from: 1, passes: 4 });
-          ropes.set(k, P, RRAD[k]);
-          for (let i = 0; i < RP; i++) { const pp = ropeP[k][i]; pp[0] = P[i].x; pp[1] = P[i].y; pp[2] = P[i].z; }
+          const G = GP[k], GR = GRAD[k];
+          for (let i = 0; i < RP; i++) { GR[i] = RRAD[k][i] * warp(G[i].copy(P[i])); const pp = ropeP[k][i]; pp[0] = G[i].x; pp[1] = G[i].y; pp[2] = G[i].z; }
+          ropes.set(k, G, GR);
         }
         ropes.done();
         yardDir.copy(YARD.b).sub(YARD.a).transformDirection(Mx);
@@ -603,10 +682,12 @@ export default {
             for (const side of [0, 1]) {
               sv.copy(P[i]).addScaledVector(yardDir, (side ? 0.5 : -0.5) * w + (i === SP - 1 && side ? -0.02 : 0));
               kit.keepOut(sv, 0.004);
+              warp(sv);
               const q = ((k * SP + i) * 2 + side) * 3;
               sailPos[q] = sv.x; sailPos[q + 1] = sv.y; sailPos[q + 2] = sv.z;
             }
-            const pp = sailP[k][i]; pp[0] = P[i].x; pp[1] = P[i].y; pp[2] = P[i].z;
+            warp(at.copy(P[i]));
+            const pp = sailP[k][i]; pp[0] = at.x; pp[1] = at.y; pp[2] = at.z;
           }
         });
         sailGeo.attributes.position.needsUpdate = true;
@@ -614,10 +695,10 @@ export default {
         writeDrops(ct, live);
 
         // probes and the cue points
-        keelP.forEach((p, k) => { at.copy(p).applyMatrix4(Mx); hp[k][0] = at.x; hp[k][1] = at.y; hp[k][2] = at.z; });
-        at.copy(SPRIT.a).applyMatrix4(Mx); sprP[0][0] = at.x; sprP[0][1] = at.y; sprP[0][2] = at.z;
-        at.copy(SPRIT.b).applyMatrix4(Mx); sprP[1][0] = at.x; sprP[1][1] = at.y; sprP[1][2] = at.z;
-        MASTS.forEach((m, k) => { at.copy(m.top).applyMatrix4(Mx); mastP[k][0] = at.x; mastP[k][1] = at.y; mastP[k][2] = at.z; });
+        keelP.forEach((p, k) => { warp(at.copy(p).applyMatrix4(Mx)); hp[k][0] = at.x; hp[k][1] = at.y; hp[k][2] = at.z; });
+        warp(at.copy(SPRIT.a).applyMatrix4(Mx)); sprP[0][0] = at.x; sprP[0][1] = at.y; sprP[0][2] = at.z;
+        warp(at.copy(SPRIT.b).applyMatrix4(Mx)); sprP[1][0] = at.x; sprP[1][1] = at.y; sprP[1][2] = at.z;
+        MASTS.forEach((m, k) => { warp(at.copy(m.top).applyMatrix4(Mx)); mastP[k][0] = at.x; mastP[k][1] = at.y; mastP[k][2] = at.z; });
         cueAt.bow.copy(keelP[2]).applyMatrix4(Mx); cueAt.mid.copy(keelP[1]).applyMatrix4(Mx); cueAt.stern.copy(keelP[0]).applyMatrix4(Mx);
 
         // the seas it throws slop over the folded boards; the hull grinds on the room's water as it drives
@@ -629,6 +710,11 @@ export default {
 
         const sound = !woke && !staticPose && s.settle < 1 && s.dt > 0 && t > heard.t;
         if (sound && heard.t > -1e8) script.cues(heard.ct, ct, scriptCue);
+        // a splash each time the bow comes down onto a wave: at the bottom of each pitch, harder the faster it fell
+        const pv = s.dt > 0 ? (SH.pitch - bob.p) / s.dt : 0;
+        if (ct < bob.at) bob.at = -1;
+        if (sound && heard.t > -1e8 && bob.v < -0.02 && pv >= 0 && live > 0.3 && ct - bob.at > 0.18 && (bob.at = ct)) cue('wet', { p: cueAt.bow, strength: Math.min(1, 0.45 + 2.5 * -bob.v), bulk: 1 });
+        bob.p = SH.pitch; bob.v = pv;
         if (!woke) {
           if (t < heard.t || (heard.t <= -1e8 && !staticPose)) { heard.last = {}; heard.recent.length = 0; }
           heard.t = staticPose || s.settle >= 1 ? -1e9 : t;
