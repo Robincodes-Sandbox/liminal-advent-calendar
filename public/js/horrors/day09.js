@@ -731,6 +731,11 @@ export default {
       ...[0, 2].map((k) => ({ name: 'arm' + k, group: armGroup, objects: [arms.mesh], probe: ropeProbe(TENDRILS + k, AR) })),
     ];
     root.userData.dim = 0;
+    // Decision D15: the fronds and arms hang from the bell, so the lurches carry them and they stream back
+    // together until they settle. That wake is declared: from the first lurch to the yank, and from the release
+    // through the bell's 0.4 s let-go and three time constants of a frond tip's spring (omega 5, so 0.2 s each),
+    // 3.7 s of the 9 in all. Counterpoint and neighbour variety are measured over the rest ('alt': every frame)
+    if (chosen('D15')) root.userData.wake = { groups: ['tendrils', 'arms'], at: [[PU[0] - 0.05, YANK_AT], [YS + HOLD, YS + HOLD + 0.4 + 0.6]] };
 
     const self = {
       root,

@@ -42,6 +42,9 @@ export const DECISIONS = {
   D16: { day: 9, value: 'chosen',
     chosen: "the jellyfish's four oral arms hang inside its curtain of fronds and are measured with it as one hanging mass (motion group 'tendrils')",
     alt: 'the oral arms measured as limbs of their own (group \'arms\'): seen from the front they cross the fronds hanging in front of them' },
+  D15: { day: 9, value: 'chosen',
+    chosen: "the fronds and arms hang from the bell: each lurch carries them and they stream back together until they settle. That wake is declared, and counterpoint and neighbour variety are measured over the rest of the performance",
+    alt: 'every frame measured, the wake included: the fronds read as moving alike and in step with the bell, as their attachment makes them' },
 };
 
 const override = (() => {
