@@ -68,7 +68,8 @@ scene.add(beamLight, beamLight.target);
 
 // One real lamp, inside whichever door is performing: hidden behind the top lip of its opening,
 // warm, no shadow. The other open doors glow from their tray material alone (box.js).
-const lamp = new THREE.PointLight('#F3DC92', 0, 3.2, 1.6);
+const LAMP_COLOUR = new THREE.Color('#F3DC92');
+const lamp = new THREE.PointLight(LAMP_COLOUR, 0, 3.2, 1.6);
 lamp.castShadow = false;
 
 // Scene building hands the main thread back between its larger pieces; the loader draws in its own worker.
@@ -335,9 +336,17 @@ renderer.setAnimationLoop((ms) => {
   // a horror can darken the room round it (day 9's bell, whose own purple light then carries the scene)
   const dark = 1 - 0.75 * director.dim();
   hemi.intensity = 0.95 * DIM * dark; key.intensity = 2.9 * DIM * dark;
-  const lit = director.litDay();
-  if (lit) { lamp.position.copy(doors.get(lit.day).lampAt); lamp.intensity = 7 * Math.max(0, (lit.lamp - LAMP_OLD) / (1 - LAMP_OLD)) * doors.get(lit.day).scale; }
-  else lamp.intensity = 0;
+  const lit = director.litDay(), lent = director.glow();
+  if (lent) {
+    // a horror borrowing the lamp (root.userData.glow): moved and recoloured, never a new light
+    const g = lent.g, sc = doors.get(lent.day).scale;
+    lamp.position.copy(g.at); lent.root.localToWorld(lamp.position); calendar.worldToLocal(lamp.position);
+    lamp.color.set(g.colour); lamp.intensity = g.k * sc; lamp.distance = (g.distance ?? 3.2) * sc; lamp.decay = g.decay ?? 1.6;
+  } else {
+    lamp.color.set(LAMP_COLOUR); lamp.distance = 3.2; lamp.decay = 1.6;
+    if (lit) { lamp.position.copy(doors.get(lit.day).lampAt); lamp.intensity = 7 * Math.max(0, (lit.lamp - LAMP_OLD) / (1 - LAMP_OLD)) * doors.get(lit.day).scale; }
+    else lamp.intensity = 0;
+  }
 
   // The camera leans in towards an opening door: it starts in the door's held beat, before the
   // swing, comes in evenly over 1.6 s, holds while the horror performs and for a beat

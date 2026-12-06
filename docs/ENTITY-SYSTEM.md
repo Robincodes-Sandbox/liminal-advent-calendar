@@ -152,6 +152,18 @@ sky behind. Day 9's faked light is the first use: an additive quad a little in f
 falloff multiplied by a rounded-rectangle mask from `face()` and kept off the opening itself. Where `face()`
 is null, use a radial window that reaches zero inside the quad, so no quad edge ever shows.
 
+### Light
+
+No entity makes a light at run time (a shadow-casting PointLight added on day 9, b8c7da8, hung Chrome).
+Two hooks on the root reach the scene's own lights instead, and doors.js takes the strongest of the horrors
+out:
+
+- `root.userData.dim` (0 to 1) darkens the room's key and fill light, by up to three quarters at 1.
+- `root.userData.glow = { k, colour, at, distance, decay }` borrows the one lamp main.js makes at startup
+  (shadowless): `at` in the horror's own units, `k` its intensity and `distance` in them too, both scaled by
+  the door; `k` at 0 hands it back. While lent it does not light the performing door's tray. Only decisions
+  should reach for it (D3's alternative does); the default is to fake the light on the face, as above.
+
 ## Decisions
 
 `docs/entities/DECISIONS.md` lists the questions Robin settled on 6 Dec 2026 (D1 to D12). Each one is a key in
