@@ -43,7 +43,8 @@ import { makeMaterials } from '../entities/materials.js';
 import { makeSprings, followLeader } from '../entities/spring.js';
 import { makeStage } from '../entities/stage.js';
 import { chosen } from '../entities/decisions.js';
-import { Fn, uniform, positionLocal, positionPrevious, normalLocal, cos, sin, vec3 } from 'three/tsl';
+import { Fn, uniform, positionLocal, positionPrevious, normalLocal, cos, sin, vec3, float, color, mix, dot, smoothstep,
+  positionGeometry, normalView, positionView, instanceIndex, hash, varying, mx_noise_float, attribute } from 'three/tsl';
 
 export default {
   name: 'The present',
@@ -51,7 +52,7 @@ export default {
   replayFrom: 0.3,
 
   build(kit) {
-    const { THREE, PALETTE, clamp01, lerp, blend, tint, motion: M } = kit;
+    const { THREE, PALETTE, clamp01, lerp, blend, tint, shade, motion: M } = kit;
     const r = kit.rng(404);
     const root = new THREE.Group();
     const cav = kit.cavity, D = cav.d, W2 = cav.w / 2, H2 = cav.h / 2, FLOOR = -H2;
@@ -221,10 +222,11 @@ export default {
 
     // ---- The eyes: a ball of them inside, more on the second panels' faces (the side that faces into the
     // crown once it is open), different sizes; all hidden while the box is shut
+    // D26 (docs/entities/DECISIONS.md): crystal growths out of the base in place of the eyes (chosen), or the eyes
+    const CRYST = chosen('D26');
     const NBALL = 22, NPAN = 8, NE = NBALL + NPAN;
-    const eyes = makeEyes(kit, NE, { pupil: 'slit', seed: 4, palette: { skin: blend(PALETTE.redDark, PALETTE.purple, 0.45) } });
-    eyes.group.traverse((o) => { o.frustumCulled = false; });
-    root.add(eyes.group);
+    const eyes = CRYST ? null : makeEyes(kit, NE, { pupil: 'slit', seed: 4, palette: { skin: blend(PALETTE.redDark, PALETTE.purple, 0.45) } });
+    if (eyes) { eyes.group.traverse((o) => { o.frustumCulled = false; }); root.add(eyes.group); }
     const eyeSpec = [];
     for (let i = 0; i < NBALL; i++) {
       const y = 1 - ((i + 0.5) / NBALL) * 1.35, rr = Math.sqrt(Math.max(0, 1 - y * y)), ph = i * 2.39996;
@@ -247,6 +249,50 @@ export default {
         }
       }
       poseNet(net0, 0);
+    }
+
+    // ---- D26, the crystals: clusters grown up out of the floor of the box (Robin, 2026-12-06: "crystal growths
+    // coming out of the base of the present ... really neat and luminous ... stuff moving inside them"). One
+    // instanced six-sided point; a big clump in the middle and a small one by each wall's hinge, leaning out.
+    // The light in them is the material's own: a slow cloud and motes rising up each one, from the
+    // instance's index and the performance's clock, fading as the horror greys. No light, no mesh per crystal.
+    const crystT = uniform(0), crySpec = [];
+    let cryst = null, cryShown = false;
+    if (CRYST) {
+      const prof = [[0, 0], [0.6, 0.02], [0.7, 0.14], [0.64, 0.72], [0, 1]].map(([x, y]) => new THREE.Vector2(x, y));
+      const cg = new THREE.LatheGeometry(prof, 6);
+      const SICK = '#9DBE2C', SICK_DARK = '#3C5216', SICK_HI = '#E4F07A', BRUISE = '#4A2F63';
+      const cm = kit.mat(SICK_DARK, { rough: 0.18, flat: true });
+      const yG = positionGeometry.y, ph = varying(hash(instanceIndex).mul(6.283));
+      const facing = dot(normalView, positionView.normalize().negate()).clamp(0, 1);
+      const cloud = mx_noise_float(vec3(positionGeometry.x.mul(3.5), yG.mul(2.6).sub(crystT.mul(0.55)), positionGeometry.z.mul(3.5).add(ph))).mul(0.5).add(0.5);
+      const motes = sin(yG.mul(8.5).sub(crystT.mul(2.1)).add(ph)).mul(0.5).add(0.5).pow(7);
+      const lit = mix(color(BRUISE), color(SICK), smoothstep(0.0, 0.35, yG)).mul(cloud.mul(1.2).add(0.3))
+        .add(color(SICK_HI).mul(motes.mul(1.4)))
+        .mul(float(1).sub(facing).pow(1.4).mul(0.7).add(0.5)).mul(yG.mul(0.6).add(0.4));
+      cm.emissiveNode = lit.mul(float(1).sub(kit.uniforms.grey));
+      const cr = kit.rng(4041);
+      const add = (x, z, h, w, lean, at) => {
+        const out = new THREE.Vector3(x, 0, z), rr = out.length();
+        const dir = new THREE.Vector3(rr > 1e-4 ? (x / rr) * lean : 0, 1, rr > 1e-4 ? (z / rr) * lean : 0);
+        dir.x += cr.range(-0.18, 0.18); dir.z += cr.range(-0.18, 0.18); dir.normalize();
+        crySpec.push({ at: new THREE.Vector3(x, -H + 0.002, z), q: new THREE.Quaternion().setFromUnitVectors(YA, dir).multiply(qOf(YA, cr.range(0, 1.05))), h, w, t0: at });
+      };
+      for (let i = 0; i < 16; i++) {
+        const rr = 0.4 * H * Math.sqrt((i + 0.5) / 16), a = i * 2.39996;
+        add(Math.cos(a) * rr, Math.sin(a) * rr, lerp(0.3, 0.12, rr / (0.4 * H)) * cr.range(0.8, 1.1), cr.range(0.026, 0.04), 0.3 + 1.8 * rr / H, CASCADE - 0.3 + 0.25 * rr / (0.4 * H) + 0.06 * cr());
+      }
+      for (let k = 0; k < 4; k++) {
+        const cx = OUTS[k][0] * 0.7 * H, cz = OUTS[k][1] * 0.7 * H;
+        for (let i = 0; i < 5; i++) {
+          const a = i * 2.39996 + k, rr = 0.16 * H * Math.sqrt((i + 0.5) / 5);
+          add(cx + Math.cos(a) * rr, cz + Math.sin(a) * rr, lerp(0.17, 0.08, i / 4) * cr.range(0.85, 1.1), cr.range(0.018, 0.028), 1.1, CASCADE + 0.05 + 0.08 * k + 0.05 * i);
+        }
+      }
+      cryst = kit.instanced(cg, cm, crySpec.length);
+      cryst.frustumCulled = false;
+      for (let i = 0; i < crySpec.length; i++) cryst.setMatrixAt(i, new THREE.Matrix4().makeScale(0, 0, 0));
+      root.add(cryst);
     }
 
     // ---- The cord and the feelers: rods through points on springs, one flesh rig
@@ -534,14 +580,15 @@ export default {
     root.userData.probe = () => probe;
     const pv = (p, rr) => [p.x, p.y, p.z, rr];
     const tipW = walls.map(() => new THREE.Vector3());
+    const cryTip = [0, 5, 16].map(() => new THREE.Vector3());   // three: a rigid clump, not a limb (motion takes 4+ as one)
     root.userData.parts = [
       { name: 'box', group: 'present', objects: [boxSkin, glow], probe: () => [pv(P, RBOX * sNow * 0.6), ...tipW.map((p) => pv(p, 0.02 * sNow))] },
       { name: 'ribbon', group: 'present', objects: [ribSkin], probe: () => [pv(bands[0].st[0], 0.02 * sNow), pv(bands[0].st[4], 0.02 * sNow), pv(bands[1].st[2], 0.02 * sNow)] },
       { name: 'cord', group: 'present', objects: [fleshSkin], probe: () => cordPts.map((p, i) => pv(p, cordR(i / (NCD - 1)))) },
       ...feelers.map((fe, f) => ({ name: `feeler ${f + 1}`, group: 'present', objects: [fleshSkin],
         probe: () => [0, 3, 6, 9, 12, 14, 15].map((i) => pv(fe.pts[i], fe.shown ? fe.rl[i] : 0)) })),
-      ...eyes.at(0).parts(root, 'eye 1').map((x) => ({ ...x, group: 'present' })),
-      ...eyes.at(NBALL).parts(root, 'panel eye 1').map((x) => ({ ...x, group: 'present' })),
+      ...(eyes ? [...eyes.at(0).parts(root, 'eye 1'), ...eyes.at(NBALL).parts(root, 'panel eye 1')].map((x) => ({ ...x, group: 'present' })) : []),
+      ...(cryst ? [{ name: 'crystals', group: 'present', objects: [cryst], probe: () => cryTip.map((p) => pv(p, 0.02 * sNow)) }] : []),
     ];
 
     // the feelers as drawn, for tools/chains.mjs (pairs of them share a root and split from it as one flesh,
@@ -647,7 +694,7 @@ export default {
           tipW[i].set(0, 0.72 * A, 0).applyMatrix4(Mp);
         }
         const open = clamp01(net.lid);
-        glow.visible = open > 0.01;
+        glow.visible = open > 0.01 && !CRYST;
         if (glow.visible) { glow.position.copy(P); glow.scale.setScalar(sc * (0.6 + 0.6 * crownK + 0.08 * breath * wave(ct, 0.9, 0.3)) * open); }
 
         // ---- the cord: from deep in the hole to the middle of the base, sagging, on springs
@@ -727,7 +774,29 @@ export default {
         ribRig.update(0);
 
         // ---- the eyes: grown as the box opens, opening in a cascade, glancing about, then all on the viewer
-        const eyeK = staticPose ? 0 : clamp01(open * 1.5) * live;
+        if (CRYST) {
+          // the crystals: each grows up out of the floor in its turn as the box opens, a slow ease, and draws
+          // back down before the walls fold over it
+          crystT.value = ct;
+          const gK = staticPose ? 0 : clamp01(open * 1.5) * live * (1 - sm(clamp01((ct - FOLD + 0.12) / 0.3)));
+          if (gK > 0.002) {
+            cryShown = true;
+            for (let i = 0; i < crySpec.length; i++) {
+              const c = crySpec[i], g = gK * sm(clamp01((ct - c.t0) / 0.45));
+              if (g < 0.01) { cryst.setMatrixAt(i, ZM); continue; }
+              const wv = 1 + 0.04 * breath * wave(ct, 1.7, i * 0.11);
+              Mi.compose(c.at, c.q, u3.set(c.w * wv * (0.4 + 0.6 * g), c.h * g, c.w * wv * (0.4 + 0.6 * g)));
+              cryst.setMatrixAt(i, Mp.multiplyMatrices(Mb, Mi));
+            }
+            cryst.instanceMatrix.needsUpdate = true;
+          } else if (cryShown) {
+            for (let i = 0; i < crySpec.length; i++) cryst.setMatrixAt(i, ZM);
+            cryst.instanceMatrix.needsUpdate = true;
+            cryShown = false;
+          }
+          [0, 5, 16].forEach((i, k) => { const c = crySpec[i]; cryTip[k].set(0, c.h * gK * sm(clamp01((ct - c.t0) / 0.45)), 0).applyQuaternion(c.q).add(c.at).applyMatrix4(Mb); });
+        }
+        const eyeK = staticPose || CRYST ? 0 : clamp01(open * 1.5) * live;
         if (eyeK > 0.002) {
           eyesShown = true;
           const lock = sm(clamp01((ct - LOCK) / 0.06));
