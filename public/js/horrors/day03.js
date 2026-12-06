@@ -67,6 +67,31 @@ export default {
     const r = kit.rng(303);
     const root = new THREE.Group();
     const back = -cavity.d;
+    // (Decision D40, Robin, voice note 2026-12-06-162956: "get rid of the eyes actually, just make them kind of
+    // thin tentacles and pointy ends. Add maybe lots of variety in length and how they kind of flap around.
+    // Maybe have a few glowing lights on the end that kind of pulse ... Really kind of thin and unnerving."
+    // In force: no eye anywhere, the stalks are thin tentacles tapering to a point, each its own length and
+    // its own way of moving, four of them carrying a small light on the tip that pulses on its own slow clock.
+    // ?decide=D40:alt is day 3 as landed before, every stalk ending in an eye.)
+    const TENT = chosen('D40');
+    // Each tentacle: its length (against the eyed stalk's), how much its weight hangs it, how far and how fast
+    // its two travelling bends swing (the stiff ones barely, the loose ones a lot), how hard and how fast its
+    // thin end lashes (a wave run out along it, so the point trails the root), and whether it carries a light.
+    //   len   droop  wave  rate  whip  wrate glow
+    const TENTS = [
+      [1.25, 0.12, 0.7, 0.8, 0.7, 0.55, 1],     // out of the bud's mouth, where its eye was
+      [0.7, 0.3, 0.55, 0.7, 0.4, 0.8, 0],      // stiff, slow
+      [1.0, 0.42, 1.5, 1.25, 1.2, 0.95, 0],    // loose, quick
+      [1.45, 0.38, 0.9, 0.85, 0.85, 0.6, 1],   // the reacher, longest
+      [0.45, 0.15, 1.25, 1.45, 1.35, 1.1, 0],  // short and twitchy
+      [0.9, 0.1, 0.75, 0.95, 0.55, 0.7, 0],    // up and out at the viewer, held off the stem
+      [0.26, 0.05, 1.5, 1.5, 0.35, 0.9, 1],    // a stub low in the cup with a light on it
+      [0.5, 0.2, 1.0, 1.1, 1.0, 1.0, 0],
+      [0.85, 0.95, 0.8, 0.6, 1.3, 0.5, 1],     // hangs over the sill, its light dangling
+      [1.1, 0.8, 1.3, 0.75, 0.9, 0.65, 0],     // hangs further, swings wide
+      [1.2, 0.3, 0.7, 0.9, 0.6, 0.75, 0],      // the hinge side, long enough to drag across the folded boards
+    ];
+    const BEAD = 0.016;   // the light on a tentacle's point, its radius
 
     // ---- Where everything is looked at from, in the horror's frame (fixed: the scene camera with this door open)
     const VIEW = new THREE.Vector3(5.8157, 0.3681, 16.1149);
@@ -269,12 +294,17 @@ export default {
     for (let i = 0; i < STALKS; i++) {
       const a = (i / STALKS) * Math.PI * 2 + 0.3 * r.range(-0.15, 0.15);
       const thick = r.range(0.022, 0.028);
-      const R = i === 0 ? 0.088 : r.range(0.062, 0.082);
+      const R0 = i === 0 ? 0.088 : r.range(0.062, 0.082);
+      // (a tentacle has no eye: R is the light on its point where it has one, and nothing where it has not)
+      const R = TENT ? (TENTS[i][6] ? BEAD : 0) : R0;
       // flesh: thick at the bud, tapering, then swelling into a socket the eye sits in (scaled with the eye
       // as it grows), so the eye is held, not stuck on a pin. The skin is built at full size; `girth` scales
       // each bone to the radius it has now.
-      const taper = (s) => thick * (1.45 - 0.95 * s) + 0.003;
-      const sock = (s, rr) => { const w = smooth(0.8, 1, s); return taper(s) + (0.6 * rr - taper(s)) * w * Math.sqrt(w); };
+      // (a tentacle: thin, its root a little flared, narrowing all the way to a point; a long one a little
+      // thicker at the root, as it has more to carry)
+      const th0 = TENT ? 0.0115 + 0.0062 * TENTS[i][0] : 0;
+      const taper = TENT ? (s) => th0 * Math.pow(1 - s, 0.8) * (1 + 0.35 * Math.pow(1 - s, 5)) + 0.0011 : (s) => thick * (1.45 - 0.95 * s) + 0.003;
+      const sock = TENT ? (s) => taper(s) : (s, rr) => { const w = smooth(0.8, 1, s); return taper(s) + (0.6 * rr - taper(s)) * w * Math.sqrt(w); };
       const k = {
         a, thick, R, taper, sock,
         seed: 31 + i * 7,
@@ -293,6 +323,8 @@ export default {
       k.radius = (s) => sock(s, k.R * k.grow);
       const Ro = ROLE[i];
       k.az = Ro[0] * Math.PI / 180; k.off = Ro[1] * Math.PI / 180; k.len = Ro[2]; k.droop = Ro[3]; k.spread = Ro[4]; k.amp = Ro[5]; k.side = Ro[6];
+      k.wa = 1; k.wf = 1; k.wh = 0; k.whF = 0; k.glow = false;
+      if (TENT) { const Tn = TENTS[i]; k.len = Tn[0]; k.droop = Tn[1]; k.wa = Tn[2]; k.wf = Tn[3]; k.wh = Tn[4]; k.whF = Tn[5]; k.glow = !!Tn[6]; }
       k.twist = (SLOT[i] % 2 ? 1 : -1) * Math.max(0.4, Math.abs(k.twist)) * Ro[6];   // neighbours curl their tips in opposite planes
       k.rad0 = new THREE.Vector3(Math.cos(a), Math.sin(a), 0);
       k.ax = new THREE.Vector3(0, 0, 1); k.rad = k.rad0.clone(); k.tang = new THREE.Vector3(-Math.sin(a), Math.cos(a), 0); k.yd = k.tang.clone();
@@ -303,7 +335,7 @@ export default {
       if (k.catches) { k.delay -= 1.2; k.T = 1.1; }
       k.start = k.delay - 0.2;
       // underside: towards the bouquet's axis and down
-      k.rod = stalkRig.rod(SB, { radius: (s) => sock(s, R), rings: 2, side: 8, cap: 'round', under: pale,
+      k.rod = stalkRig.rod(SB, { radius: (s) => sock(s, R), rings: 2, side: 8, cap: TENT ? 'point' : 'round', under: pale,
         toward: (T, u, o) => o.set(-k.rad.x * 0.6, -k.rad.y * 0.6 - 0.8, 0) });
       k.girth = (u) => (k.hid ? 1e-3 : k.radius(u) / sock(u, R) * lerp(1, k.gir, smooth(0.15, 0.45, u)));
       stalks.push(k);
@@ -311,7 +343,7 @@ export default {
     const branches = BRANCH.map(([i, u, a, len], j) => {
       const b = { i, u, a, len, ph: 1.3 * j + 0.4, f: 0.7 + 0.13 * j, grow: 0,
         pts: Array.from({ length: 4 }, () => new THREE.Vector3()),
-        rod: stalkRig.rod(3, { radius: (s) => 0.0095 * (1 - 0.7 * s) + 0.002, rings: 2, side: 6, cap: 'point', capLen: 0.6, under: () => 0 }) };
+        rod: stalkRig.rod(3, { radius: TENT ? (s) => 0.0052 * (1 - 0.85 * s) + 0.001 : (s) => 0.0095 * (1 - 0.7 * s) + 0.002, rings: 2, side: 6, cap: 'point', capLen: 0.6, under: () => 0 }) };
       b.girth = () => Math.max(1e-3, b.grow);
       return b;
     });
@@ -327,11 +359,28 @@ export default {
     // ---- Eyes: the bud's own at full detail with its third lid (eye.js makeEye), the rest in makeEyes' two
     // draws. Lids of the stalks' own green skin.
     const skin = kit.shade(PALETTE.green, 0.08);
-    const budEye = makeEye(kit, { radius: stalks[0].R, pupil: 'slit', seed: 40, detail: 1, membrane: true, inner: 1, palette: { skin } });
-    root.add(budEye.group);
-    const crowd = makeEyes(kit, STALKS - 1, { pupil: 'slit', seed: 43, palette: { skin } });
-    crowd.group.traverse((o) => { o.frustumCulled = false; });
-    root.add(crowd.group);
+    const budEye = TENT ? null : makeEye(kit, { radius: stalks[0].R, pupil: 'slit', seed: 40, detail: 1, membrane: true, inner: 1, palette: { skin } });
+    if (budEye) root.add(budEye.group);
+    const crowd = TENT ? null : makeEyes(kit, STALKS - 1, { pupil: 'slit', seed: 43, palette: { skin } });
+    if (crowd) { crowd.group.traverse((o) => { o.frustumCulled = false; }); root.add(crowd.group); }
+
+    // ---- The lights on the tentacles' points (D40): a small bead each, emissive only (no light is added at run
+    // time), pulsing on its own slow clock, never in step with another: a slow swell and a quicker fall, the
+    // bead swelling a little with it. A brighter, quicker pulse while woken.
+    const beadGeo = new THREE.IcosahedronGeometry(1, 2);
+    const GLOWC = '#CFF7D6';
+    const beads = stalks.filter((k) => k.glow).map((k, n) => {
+      const pu = uniform(0);
+      const m = kit.mat(kit.blend(PALETTE.green, PALETTE.bone, 0.55), { rough: 0.4 });
+      m.emissiveNode = color(GLOWC).mul(pu.mul(1.5).add(0.12)).mul(lit);
+      m.positionNode = positionLocal.mul(pu.mul(0.28).add(0.86));
+      const mesh = new THREE.Mesh(beadGeo, m);
+      mesh.castShadow = false; mesh.receiveShadow = false; mesh.frustumCulled = false; mesh.visible = false;
+      root.add(mesh);
+      return { k, pu, mesh, per: [2.6, 1.9, 3.1, 2.25][n], ph: [0.2, 2.3, 4.1, 1.2][n] };
+    });
+    let glowT = 0;
+    const pulseOf = (b, x) => { const f = ((x / b.per + b.ph / 6.283) % 1 + 1) % 1; return f < 0.62 ? smooth(0, 0.62, f) ** 1.5 : 1 - smooth(0.62, 1, f); };
 
     const v = new THREE.Vector3(), d = new THREE.Vector3(), Z = new THREE.Vector3(0, 0, 1), Yax = new THREE.Vector3(0, 1, 0);
     const bud = new THREE.Vector3(), budIn = new THREE.Vector3(), rad = new THREE.Vector3(), tang = new THREE.Vector3(), zA = new THREE.Vector3();
@@ -480,12 +529,22 @@ export default {
       const c = A[1], front = 1 - 0.75 * Math.min(1, Math.abs(c)), curl = c * (9 / OUT) * smooth(front, 1, sN);
       const cw = Math.cos(k.twist), sw = Math.sin(k.twist);
       let kt = curl * cw, kp = curl * sw;
-      kt += (1.1 / OUT) * (0.3 + sN) * Math.sin(6.283 * (1.2 * sN - k.fw * tau) + k.ph3);
-      kp += (0.8 / OUT) * (0.3 + sN) * Math.sin(6.283 * (1.0 * sN - k.fw2 * tau) + k.ph6);
-      kp += A[4] * (6 / OUT) * smooth(0.35, 1, sN) * Math.sin(6.283 * (k.fF * tau - 0.8 * sN) + k.ph4);
+      kt += k.wa * (1.1 / OUT) * (0.3 + sN) * Math.sin(6.283 * (1.2 * sN - k.wf * k.fw * tau) + k.ph3);
+      kp += k.wa * (0.8 / OUT) * (0.3 + sN) * Math.sin(6.283 * (1.0 * sN - k.wf * k.fw2 * tau) + k.ph6);
+      kp += A[4] * (6 / OUT) * smooth(0.35, 1, sN) * Math.sin(6.283 * (k.wf * k.fF * tau - 0.8 * sN) + k.ph4);
       kt -= A[5] * (2.0 / (0.115 * OUT)) * Math.exp(-(((sN - 0.42) / 0.065) ** 2));
-      const tq = 0.6 * Math.sin(6.283 * 1.1 * tau + k.ph5) + 0.4 * Math.sin(6.283 * 1.7 * tau + k.ph3);
-      kp += (1.6 / OUT) * tq * smooth(0.78, 1, sN);
+      if (TENT) {
+        // the thin end lashes: a bend run out along the outer half towards the point, so the point is always
+        // behind the root's move, in its own plane, on its own clock; and at the tilt every point hooks the
+        // same way at once
+        const wv = (2.6 / OUT) * k.wh * smooth(0.45, 1, sN);
+        kp += wv * Math.sin(6.283 * (k.whF * tau - 1.3 * sN) + k.ph5);
+        kt += 0.45 * wv * Math.sin(6.283 * (0.61 * k.whF * tau - 1.1 * sN) + k.ph3);
+        kt += ST.tilt * (3.2 / OUT) * smooth(0.7, 1, sN);
+      } else {
+        const tq = 0.6 * Math.sin(6.283 * 1.1 * tau + k.ph5) + 0.4 * Math.sin(6.283 * 1.7 * tau + k.ph3);
+        kp += (1.6 / OUT) * tq * smooth(0.78, 1, sN);
+      }
       // a gentle S: bent one way near the bud and back the other way further out
       const sc = (k.sS / OUT) * Math.cos(Math.PI * sN);
       kt += sc * Math.cos(k.sTw); kp += sc * Math.sin(k.sTw);
@@ -581,7 +640,7 @@ export default {
     // One stalk point c, into out. Each point is on its own late time. The head's jerk turns each stalk's root
     // with the bud and bends it; the tip, held up by its eye's weight, does not swing with it.
     const A = [0, 0, 0, 0, 0, 0], Bp = new THREE.Vector3(), dv = new THREE.Vector3();
-    const ST = { g: 0, Lv: 0, Lfull: 1, spread: 0, ext: 1 };
+    const ST = { g: 0, Lv: 0, Lfull: 1, spread: 0, ext: 1, tilt: 0 };
     function stalkState(k, i, ct, live) {
       let gr = clamp01((ct - k.delay) / k.T);
       if (k.catches) gr = catchAt(gr);
@@ -599,6 +658,7 @@ export default {
       const sL = i === 0 ? 0.33 : 0.08;
       ST.Lv = lerp(sL, lerp(sL, ST.Lfull, gr), live) * (pull && i === 0 ? 1 + 0.07 * pull.wake : 1);
       const tl = script.get('tilt', ct) * live;
+      ST.tilt = tl;
       ST.spread = lerp(i === 0 ? 0 : 0.2, lerp(lerp(0.2, k.spread, smooth(0, 0.3, gr)), 1.2, feel * Math.min(1, gr * 4)) + 0.1 * tl, live);
     }
     function stalkPoint(k, i, c, ctNow, live, out) {
@@ -725,7 +785,7 @@ export default {
     const chainSet = makeChains({ margin: MARGIN, iterations: 12, tip: 0.5, collar: budCollar, ramp: 0.04, carry: 0.12 });
     for (const k of stalks) {
       k.chain = chainSet.add({ pts: k.pts, radius: (c) => rStalk(k, c), give: (c) => smooth(0, CP, c),
-        head: { radius: () => k.R * k.grow, ahead: () => k.R * k.grow * 0.72 } });
+        head: TENT && !k.glow ? null : { radius: () => k.R * k.grow, ahead: () => k.R * k.grow * (TENT ? 0.35 : 0.72) } });
       k.chain.k = k;
     }
     chainSet.add({ pts: stemPts, radius: (c) => stemR(c / (stemPts.length - 1)), give: () => 0 });
@@ -840,10 +900,10 @@ export default {
       ...stalks.filter((k) => !k.hid).map((k) => ({
         name: `stalk ${stalks.indexOf(k) + 1}`, collar: [budHeart.x, budHeart.y, budHeart.z, bud.x, bud.y, bud.z, budCollar.r],
         pts: k.rod.points.map((p, c) => [p.x, p.y, p.z, k.rod.frameAt(c / SB).r]),
-        head: [k.pos.x, k.pos.y, k.pos.z, k.R * k.grow] })),
+        ...(k.R > 0 ? { head: [k.pos.x, k.pos.y, k.pos.z, k.R * k.grow] } : {}) })),
       { name: 'stem', collar: [budHeart.x, budHeart.y, budHeart.z, bud.x, bud.y, bud.z, budCollar.r], pts: stemRod.points.map((p, c) => [p.x, p.y, p.z, stemR(c / (stemRod.points.length - 1))]) },
     ];
-    const eyeParts = (i) => (i === 0 ? budEye.parts(root, 'eye 1') : crowd.at(i - 1).parts(root, `eye ${i + 1}`));
+    const eyeParts = (i) => (TENT ? [] : i === 0 ? budEye.parts(root, 'eye 1') : crowd.at(i - 1).parts(root, `eye ${i + 1}`));
     // the parts, for the motion lab and tools/motion/: the stem, each petal as its base and tip, each stalk from
     // the bud to the eye (thick to thin), and each eye, one organ with its stalk
     // (Decision D19: while the stalks wrap round each other, D13, they are one organ on screen, scored as
@@ -1011,10 +1071,11 @@ export default {
           // stalk is too small to give a steady direction)
           k.dir.copy(k.pts[CP - 1]).sub(k.pts[CP - 4]).addScaledVector(fr.t, 0.03).normalize();
           // (the eye where the chains put it, keeping out of its neighbours: R * 0.72 on along the last quarter)
-          if (k.hid || !WRAP) k.pos.copy(fr.p).addScaledVector(k.dir, R * 0.72); else k.pos.copy(k.chain.hp);
+          if (k.hid || !WRAP || !k.chain.hp) k.pos.copy(fr.p).addScaledVector(k.dir, R * (TENT ? 0.35 : 0.72)); else k.pos.copy(k.chain.hp);
           kit.keepOut(k.pos, R * 1.25, staticPose ? 0 : 0.6 * live);
           if (!staticPose && kit.interior && R > 1e-3) kit.interior.touch(k.pos, 0.6 * live, R);
           const shown = !k.hid && R > 1e-4;
+          if (TENT) { k.face.copy(k.pos); continue; }
           // the script's target, reaching this eye a little after its neighbour on one side (a ripple across the
           // bouquet), and its head following its eye a beat late
           const rip = 0.02 * SLOT[i];
@@ -1053,6 +1114,18 @@ export default {
             const e = crowd.at(i - 1);
             if (shown) e.place(k.pos, hq, R); else e.hide();
             e.setGaze(yawE, pitch); e.setLids(open); e.setPupil(pupil);
+          }
+        }
+
+        // the lights on the points (D40), each on its own clock; quicker and brighter while woken
+        if (beads.length) {
+          glowT += staticPose ? (woke ? s.dt * (1 + 0.8 * woke.wake) : 0) : s.dt;
+          for (const b of beads) {
+            const k = b.k, R = k.R * k.grow;
+            b.mesh.visible = !k.hid && R > 1e-4;
+            if (!b.mesh.visible) continue;
+            b.mesh.position.copy(k.pos); b.mesh.scale.setScalar(R);
+            b.pu.value = pulseOf(b, glowT) * (pull ? 1 + 0.4 * pull.wake : 1);
           }
         }
 
