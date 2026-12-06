@@ -9,6 +9,9 @@
  * Static form: the three curled on the floor of the box, their roots running back into the fog. */
 
 import { makeRig } from '../entities/rig.js';
+import { chosen } from '../entities/decisions.js';
+import { float, color, attribute, vec3, luminance, smoothstep, dot, normalView, positionView, mx_noise_float,
+  uv as texUV, mix as blendN, sin as sinN, cos as cosN } from 'three/tsl';
 
 // The performance, in seconds of the clock that stops for the dead stop (docs/MOTION.md):
 const A_AT = 0.3;          // the big one starts to gather
@@ -34,8 +37,35 @@ export default {
     const ZR = -D - 0.1;   // the roots, behind the back of the box, in the space beyond it
     const P = (a) => a.map(([x, y, z]) => new THREE.Vector3(x, y, z === 'R' ? ZR : z));
 
-    // Dark and wet, lit green along the top by the aurora, pale underneath where the suckers are.
-    const skin = kit.mat('#0D1318', { rough: 0.28, metal: 0.3, print: 'rows', printScale: 34, emissive: 0.05, glow: '#4DFFA6', under: '#6E7E76' });
+    // D74 alt: dark and wet, lit green along the top by the aurora, pale underneath where the suckers are.
+    const D74 = chosen('D74');
+    const skin = D74 ? kit.mat('#8E9AA8', { rough: 0.2, emissive: 0.05, glow: '#4DFFA6', under: '#D9D6C4' })
+      : kit.mat('#0D1318', { rough: 0.28, metal: 0.3, print: 'rows', printScale: 34, emissive: 0.05, glow: '#4DFFA6', under: '#6E7E76' });
+    if (D74) {
+      /* D74: a wet, pale, drowned skin that stands off the night behind it. Everything is drawn in the rod's
+       * own uv (x along the arm, y round it) and its `under` attribute, so it rides the skin as it bends.
+       * Saddles and mottling are noise on a ring round the arm (no seam), short along it and wide round it:
+       * bands and blotches, never a ring or a spot that could read as an eye. */
+      const grey = kit.uniforms.grey;
+      const greyed = (c) => { const l = luminance(c); return blendN(c, vec3(l.mul(0.42).add(0.36), l.mul(0.42).add(0.37), l.mul(0.42).add(0.39)), grey); };
+      const st = texUV(), along = st.x, a = st.y.mul(Math.PI * 2);
+      const ring = vec3(along.mul(17), cosN(a).mul(0.75), sinN(a).mul(0.75));
+      const n1 = mx_noise_float(ring), n2 = mx_noise_float(ring.mul(vec3(2.9, 2.4, 2.4)).add(7.3)), n3 = mx_noise_float(ring.mul(vec3(9, 7, 7)).add(3.1));
+      const tipward = smoothstep(0.72, 1.0, along);
+      const saddle = smoothstep(-0.04, 0.2, n1.add(n2.mul(0.4))).mul(float(1).sub(tipward.mul(0.55)));
+      const fleck = smoothstep(0.18, 0.42, n3).mul(0.35);
+      const und = smoothstep(0.3, 0.7, attribute('under', 'float').add(n2.mul(0.28)));
+      const top = blendN(blendN(color('#96A2AE'), color('#C4C7C2'), tipward.mul(0.6)), color('#1A2031'), saddle.mul(0.88).add(fleck).clamp(0, 1));
+      const belly = blendN(color('#D9D6C4'), color('#B08E8A'), smoothstep(0.1, 0.5, n2).mul(0.3));
+      const inFog = blendN(float(0.4), float(1), smoothstep(0.02, 0.3, along));      // the roots go dark into the fog
+      skin.colorNode = greyed(blendN(top, belly, und).mul(inFog));
+      skin.roughnessNode = blendN(float(0.14), float(0.36), saddle.mul(float(1).sub(und)));
+      // the aurora on its wet upper edge: a rim, strongest where the skin turns away and faces up. Emissive
+      // only, no light added, and it goes with the grey so the static form never glows.
+      const facing = dot(normalView, positionView.normalize().negate()).clamp(0, 1);
+      const rim = float(1).sub(facing).pow(2.4).mul(normalView.y.mul(0.5).add(0.5));
+      skin.emissiveNode = color('#4DFFA6').mul(rim.mul(0.6).add(0.015)).mul(float(1).sub(grey));
+    }
     const suckMat = kit.mat('#B9C6B2', { rough: 0.45, emissive: 0.12, glow: '#4DFFA6' });
 
     // Each tentacle: its poses (K points each, root first), its radius, which way its suckers face.
