@@ -386,6 +386,7 @@ export default {
         ud.set(sg * Math.sin(ab), -Math.cos(ab) * Math.cos(fw), Math.cos(ab) * Math.sin(fw));
         A[2].copy(A[1]).addScaledVector(ud, L_UP);
         tgt.set(-sg * lerp(0.25, 0.9, inw), lerp(0.15, 0.5, inw), lerp(1, 0.35, inw));
+        if (LIMP) tgt.y += 2.5 * o.sag;                       // (D68) lifted by the wrists, the elbows sag
         bendDir(fd, ud, tgt, bend);
         A[3].copy(A[2]).addScaledVector(fd, L_FORE);
         // the hand: three long fingers fanned from the wrist, curled the way the forearm bends
@@ -415,11 +416,11 @@ export default {
         else L[0].set(sg * HIPX, -0.008, 0);
         ud.set(sg * Math.sin(sp), -Math.cos(sp) * Math.cos(fw), Math.cos(sp) * Math.sin(fw));
         L[1].copy(L[0]).addScaledVector(ud, L_THIGH);
-        tgt.set(0, 0, -1);
+        tgt.set(LIMP ? -sg * 0.32 * o.limp : 0, 0, -1);    // (D68: the shins slant in as they dangle)
         bendDir(fd, ud, tgt, bend);
         L[2].copy(L[1]).addScaledVector(fd, L_SHIN);
         // the feet hang, toes pointed
-        tgt.set(0, 0, 1); bendDir(td, fd, tgt, 0.3);
+        tgt.set(LIMP ? -sg * 0.35 * o.limp : 0, 0, 1); bendDir(td, fd, tgt, 0.3);
         if (LIMP) td.lerp(DN, 0.45 * o.limp).normalize();     // (D68) the foot hangs from the ankle
         L[3].copy(L[2]).addScaledVector(td, L_FOOT);
       }
@@ -519,7 +520,7 @@ export default {
     // its postures: [abduct, forward, elbow, finger splay, curl, inward] per arm, [spread, forward, knee] per leg
     const HANG = [0.32, 0.12, 0.3, 0.35, 0.35, 0], OFFER = [0.55, 0.6, 0.5, 0.55, 0.15, 0], RAISE = [1.95, 0.35, 0.2, 0.75, 0.05, 0];
     const FOLD = [0.1, 0.32, 2.3, 0.22, 0.9, 1], LEGH = [0.05, 0.06, 0.14], LEGF = [0.03, 0.72, 1.5];
-    const pst = { pos: new THREE.Vector3(), yaw: 0, pitch: 0, roll: 0, limp: 0, grow: 1, hunch: 0.4, head: [0, 0, 0], arms: [[0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0]], legs: [[0, 0, 0], [0, 0, 0]] };
+    const pst = { pos: new THREE.Vector3(), yaw: 0, pitch: 0, roll: 0, limp: 0, sag: 0, grow: 1, hunch: 0.4, head: [0, 0, 0], arms: [[0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0]], legs: [[0, 0, 0], [0, 0, 0]] };
     const mixA = (out, a, b, k) => { for (let i = 0; i < out.length; i++) out[i] = lerp(a[i], b[i], k); return out; };
     const FBz = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
     function fbez(out, a, b, c, d, u) {
@@ -575,17 +576,17 @@ export default {
       const pz = cl6(Math.atan(az / GL), 0.6), rx = cl6(-Math.atan(ax / GL), 0.6);
       const sw = SM(0.7, 1.4, tt);
       g[0] = 0.16 * sw + pz + 0.05 * Math.sin(0.9 * tt + 1) * sw + 0.04 * kit.noise1(tt * 0.6, 131);
-      g[1] = rx + 0.1 * Math.sin(1.25 * tt) * sw + 0.05 * kit.noise1(tt * 0.5, 133);
+      g[1] = rx + (0.06 + 0.1 * Math.sin(1.25 * tt)) * sw + 0.05 * kit.noise1(tt * 0.5, 133);
       const lift = M.snap(tt, HEAD_AT, 0.1, 3) * (1 - 0.6 * SM(REL, REL + 0.4, tt));
       g[2] = lerp(0.85, 0.35, lift) + 0.4 * pz;
-      g[3] = (0.32 * Math.sin(0.8 * tt + 0.5) + 0.14 * kit.noise1(tt * 0.7, 137)) * (1 - 0.5 * lift) + 0.6 * rx;
+      g[3] = (0.24 + 0.22 * Math.sin(0.8 * tt + 0.5) + 0.14 * kit.noise1(tt * 0.7, 137)) * (1 - 0.4 * lift) + 0.6 * rx;
       for (let s = 0; s < 2; s++) {
         g[4 + s] = 1.25 * pz + 0.05 * kit.noise1(tt * 0.8, 141 + s);
         g[6 + s] = 1.25 * rx + 0.05 * kit.noise1(tt * 0.8, 143 + s);
         g[8 + s] = 0.28 + cl6(-ay * 0.03, 0.5) + 0.12 * kit.noise1(tt * 0.6, 145 + s);
         g[10 + s] = 1.15 * pz + 0.04 * kit.noise1(tt * 0.7, 147 + s);
         g[12 + s] = 1.15 * rx + 0.04 * kit.noise1(tt * 0.7, 149 + s);
-        g[14 + s] = 0.3 + 0.16 * s + cl6(-ay * 0.035, 0.6) + 0.12 * kit.noise1(tt * 0.5, 151 + s);
+        g[14 + s] = 0.34 + 0.34 * s + cl6(-ay * 0.035, 0.6) + 0.12 * kit.noise1(tt * 0.5, 151 + s);
       }
       g[16] = M.ease.lunge((tt - LIFT) / 0.16) * (1 - M.ease.lunge((tt - REL) / 0.25));
       g[17] = 0.5 * SM(1.3, 1.6, tt) * (1 - SM(LIFT - 0.06, LIFT, tt));
@@ -627,7 +628,9 @@ export default {
       }
       // arms: hanging and yanked, offered to the moths, raised, folded over the chest
       const lv = LIMP && mode !== 'static' ? LS.advance(tt, limpGoal) : null;
-      o.limp = lv ? 1 - fold : 0;
+      // (D68) the lift is a jerk on its line, not sprung: the arms are snatched up and let drop (two snaps)
+      const kl = lv ? M.ease.lunge((tt - LIFT) / 0.16) * (1 - M.ease.lunge((tt - REL) / 0.25)) : 0;
+      o.limp = lv ? 1 - fold : 0; o.sag = kl * (1 - fold);
       if (LIMP) {
         o.pitch = lv ? lerp(lv[0], 0.06 * o.hunch, fold) : 0.06 * o.hunch;
         o.roll = lv ? lv[1] * (1 - fold) : 0;
@@ -641,10 +644,10 @@ export default {
           a[0] = Math.max(-0.05, 0.12 + sg * (lv[6 + s] - lv[1])); a[1] = lv[0] - lv[4 + s] + 0.02; a[2] = lv[8 + s];
           a[3] = 0.3; a[4] = 0.5; a[5] = 0;
           mixA(a, a, OFFER, lv[17]);
-          mixA(a, a, RAISE, lv[16]); a[2] += 0.5 * lv[16];
+          mixA(a, a, RAISE, kl); a[2] += 0.6 * kl; a[0] -= 0.25 * kl;
           mixA(a, a, FOLD, fold);
           const l = o.legs[s];
-          l[0] = Math.max(0, 0.03 + 0.04 * s + sg * (lv[12 + s] - lv[1])); l[1] = lv[0] - lv[10 + s] + (s ? 0.16 : -0.02); l[2] = lv[14 + s];
+          l[0] = Math.max(0, 0.07 + 0.03 * s + sg * (lv[12 + s] - lv[1])); l[1] = lv[0] - lv[10 + s] + (s ? 0.16 : -0.02); l[2] = lv[14 + s];
           mixA(l, l, LEGF, fold);
           continue;
         }
