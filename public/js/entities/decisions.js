@@ -45,6 +45,9 @@ export const DECISIONS = {
   D15: { day: 9, value: 'chosen',
     chosen: "the fronds and arms hang from the bell: each lurch carries them and they stream back together until they settle. That wake is declared, and counterpoint and neighbour variety are measured over the rest of the performance",
     alt: 'every frame measured, the wake included: the fronds read as moving alike and in step with the bell, as their attachment makes them' },
+  D17: { day: 11, value: 'chosen',
+    chosen: "each of the shell's seven arms gives the shell's frame (part.frame), so its follow-through (S12) and variety (V2, V3) are judged on its own bending, not on the shell's travel that all seven ride, as day 7's fingers are judged in the palm's frame (D14)",
+    alt: 'the arms judged on screen: the shell carries their roots 2.0 to 2.6 px a frame against their own 0.7 to 1.5 at the tip, so tip and thick end move in step and the lag reads 0 on every arm' },
 };
 
 const override = (() => {

@@ -14,7 +14,10 @@
  * tip trails the root through every lurch and spin (the travelling lag the old arms lacked), held to its
  * length by followLeader and kept off the calendar by keepOutChain. The shell is rigid: one transform. The
  * eye is the shared one (makeEyes). No light at run time: the aperture's glow and the nacre are emissive.
- * Static: a small, tight shell on its edge on the tray floor, spines short, the lid shut. */
+ * Static: a small, tight shell on its edge on the tray floor, spines short, the lid shut.
+ *
+ *  - Decision D17: each arm gives the shell's frame to the analyser, so its follow-through is judged on its own
+ *    bending, not on the shell's travel that all seven ride. */
 
 import { color, mix, vec3, float, uv, sin, cos, smoothstep, luminance, normalView, positionLocal, mx_noise_float, viewportSharedTexture, screenUV,
   normalViewGeometry, faceDirection, positionView, cross, dot, abs, sign } from 'three/tsl';
@@ -22,6 +25,7 @@ import { makeEyes } from './eye.js';
 import { makeBeats } from '../entities/beats.js';
 import { makeSprings, followLeader } from '../entities/spring.js';
 import { makeStrands } from '../entities/strands.js';
+import { chosen } from '../entities/decisions.js';
 
 const TWO_PI = Math.PI * 2;
 const EXPAND = 2.0;                  // each whorl is this much bigger than the one inside it
@@ -461,7 +465,9 @@ export default {
     const probeOf = (p, rr) => { tmp.copy(p).applyMatrix4(mS); return [tmp.x, tmp.y, tmp.z, rr]; };
     root.userData.parts = [
       { name: 'shell', objects: [tubeMesh, ribs, spines, lip, glow, soft, lidDisc], probe: () => SHELL_PTS.map((p, k) => probeOf(p, (k === 1 ? 0.25 : 0.35) * shell.scale.x)) },
-      ...armInfo.map((A, a) => ({ name: `arm ${a + 1}`, objects: a === 0 ? [arms.mesh] : [], probe: () => armProbe[a] })),
+      // D17: each arm in the shell's frame (part.frame), as day 7's fingers are in the palm's
+      ...armInfo.map((A, a) => ({ name: `arm ${a + 1}`, objects: a === 0 ? [arms.mesh] : [],
+        ...(chosen('D17') ? { frame: () => [shell.quaternion.x, shell.quaternion.y, shell.quaternion.z, shell.quaternion.w] } : {}), probe: () => armProbe[a] })),
       ...eye.parts(root, 'eye'),
     ];
 
