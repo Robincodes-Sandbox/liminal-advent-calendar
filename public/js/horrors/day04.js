@@ -35,7 +35,6 @@ import { makeBeats } from '../entities/beats.js';
 import { makeMaterials } from '../entities/materials.js';
 import { makeSprings, followLeader } from '../entities/spring.js';
 import { makeStage } from '../entities/stage.js';
-import { chosen } from '../entities/decisions.js';
 import { Fn, uniform, positionLocal, positionPrevious, normalLocal, cos, sin, vec3 } from 'three/tsl';
 
 export default {
@@ -44,7 +43,7 @@ export default {
   replayFrom: 0.3,
 
   build(kit) {
-    const { THREE, PALETTE, clamp01, lerp, blend, motion: M } = kit;
+    const { THREE, PALETTE, clamp01, lerp, blend, tint, motion: M } = kit;
     const r = kit.rng(404);
     const root = new THREE.Group();
     const cav = kit.cavity, D = cav.d, W2 = cav.w / 2, H2 = cav.h / 2, FLOOR = -H2;
@@ -56,12 +55,12 @@ export default {
 
     // ---- The timing, on the performance's clock (ct): one dead stop at HOLD.
     const EMERGE = 0.28, FLY = 0.3, STOP = 0.9;
-    const CUT = [0.95, 1.05], SLIP = 1.12, SLIP_T = 0.3;
+    const CUT = [0.88, 1.0], SLIP = 1.12, SLIP_T = 0.3;
     const LID = 1.45, WALLS = 1.62, P2 = 1.84, P3 = 2.02, STEP = 0.07;
     const CASCADE = 1.8, LOCK = 2.55;
-    const VOLLEY = [2.45, 2.68, 2.92];
+    const VOLLEY = [2.45, 2.75];
     const TAP = 3.9, HOLD = 4.6, HOLD_T = 0.4, REL = 4.62;
-    const FOLD = 4.72, TIE = 5.22, TIE_T = 0.26, HOME = 5.6, HOME_T = 0.7;
+    const FOLD = 4.72, HOME = 5.28, HOME_T = 0.75, TIE = 5.34, TIE_T = 0.55, RSTEP = 0.14;
     const SPIN = 0.35;
 
     // ---- The hole, low in the back wall at the skirting, and the plaster off its rim
@@ -118,7 +117,10 @@ export default {
     const OUTS = [[0, 1], [1, 0], [0, -1], [-1, 0]], YAW = [0, Math.PI / 2, Math.PI, -Math.PI / 2];
     // the crown: each wall leaning out, its second panel bent on past it, its third back, all at angles a
     // folding box never takes (hard planes, no curves)
-    const CROWN = [[1.12, 0.7, -1.2], [1.25, -0.5, 1.4], [1.05, 0.95, -0.9], [1.18, 0.35, 1.1]];
+    // each wall's crown: its own drop, the second and third panels' wrong hinge angles, and the twist and skew
+    // no hinge allows (the second panel turned about its length, the third bent sideways), so the arms of the
+    // crown stand at odd heights and angles rather than lying in one flat cross
+    const CROWN = [[0.72, 0.95, -1.35, 0.5, -0.6], [1.42, -0.7, 1.5, -0.4, 0.55], [0.95, 1.2, -0.8, 0.65, 0.42], [1.28, 0.25, 1.25, -0.55, -0.5]];
     const walls = [];
     for (let i = 0; i < 4; i++) {
       const q0 = qOf(YA, YAW[i]);
@@ -133,7 +135,7 @@ export default {
     }
     const lid = boxRig.bone('lid', walls[2].w, [0, A, 0], { quat: qOf(XA, -Math.PI / 2) });
     boxRig.solid(lid, slab(-H, H, 0, A, 0, TH), { under: (p, n) => (n.z < -0.5 ? 1 : 0) });
-    const boxSkin = boxRig.build(spinMat(MAT.make('skin', PALETTE.red, { rough: 0.72, print: 'dots', printScale: 9, under: blend(PALETTE.redDark, PALETTE.ink, 0.35) })));
+    const boxSkin = boxRig.build(spinMat(MAT.make('skin', PALETTE.red, { rough: 0.72, print: 'dots', printScale: 9, under: blend(PALETTE.bone, PALETTE.redDark, 0.22) })));
     root.add(boxSkin);
     // the faint glow inside, seen as the lid lifts
     const glow = kit.mesh(new THREE.SphereGeometry(0.07, 16, 10), kit.mat(PALETTE.amber, { rough: 0.5, emissive: 0.9 }));
@@ -147,8 +149,8 @@ export default {
       for (let i = 0; i < 4; i++) {
         const W = walls[i], c = W.crown, b = breath * Math.sin(6.28 * W.ph + i);
         W.w.quaternion.copy(W.q0).multiply(qa.setFromAxisAngle(XA, c[0] * o.w[i] + 0.06 * b * o.w[i]));
-        W.p2.quaternion.setFromAxisAngle(XA, lerp(-F, c[1], o.p2[i]) + 0.08 * b * o.p2[i]);
-        W.p3.quaternion.setFromAxisAngle(XA, lerp(F, c[2], o.p3[i]) - 0.1 * b * o.p3[i]);
+        W.p2.quaternion.setFromAxisAngle(XA, lerp(-F, c[1], o.p2[i]) + 0.08 * b * o.p2[i]).multiply(qa.setFromAxisAngle(YA, c[3] * o.p2[i]));
+        W.p3.quaternion.setFromAxisAngle(XA, lerp(F, c[2], o.p3[i]) - 0.1 * b * o.p3[i]).multiply(qa.setFromAxisAngle(ZA, c[4] * o.p3[i]));
       }
     }
     // the crown's reach from the box's centre (box space), measured once on the full crown
@@ -247,70 +249,84 @@ export default {
     const cordCurve = new THREE.CatmullRomCurve3(cordKnot, false, 'centripetal');
     const cordRad = Array.from({ length: NCD }, (_, i) => cordR(i / (NCD - 1)) + 0.012);
 
-    // Feelers: twelve, each a rod through ten points, thin, with a hook at the tip. Where each takes hold:
-    // its own door's frame (six), the four neighbouring doors (into the room where one stands open), the
-    // folded boards and the floor of its own room.
-    const NF = 12, FN = 10;
-    const fR = (u) => lerp(0.03, 0.009, u);
-    const near = new Map();
-    function neighbour(day, def) {
-      for (const n of kit.neighbours()) if (n.day === day) return n;
-      if (!near.has(day)) near.set(day, { day, ...def, d: 1.29, open: false, fold: null });
-      return near.get(day);
-    }
-    const FX = W2 + 0.05, FY = H2 + 0.05;
+    // Feelers: twelve, each a rod through twelve points, with a hook at the tip. Ten reach out round the crown
+    // to the calendar face, past the crown's edge so they read against it; where one lands on an open door it
+    // goes into that room (Robin: "if some of the doors are open it snakes inside of the other rooms"). One
+    // goes back into its own room and one onto the folded boards.
+    const NF = 12, FN = 12;
+    const fR = (u) => lerp(0.05, 0.016, u);
+    const OUTER = 10;
     const TARGETS = [
-      { side: 'face', at: [FX, FY * 0.55] }, { side: 'door', door: 1, def: { x: 1.732, y: 0.578, w: 2.156, h: 2.156 }, edge: 'right', lane: -0.35 },
-      { side: 'face', at: [FX, -FY * 0.6] }, { side: 'face', at: [W2 * 0.45, -FY] },
-      { side: 'door', door: 16, def: { x: 0, y: -1.154, w: cav.w, h: cav.h }, edge: 'down', lane: 0.12 },
-      { side: 'room', at: [-0.22, FLOOR + 0.03, -0.32] }, { side: 'boards' },
-      { side: 'face', at: [-FX, -FY * 0.45] }, { side: 'door', door: 11, def: { x: -1.154, y: 0, w: cav.w, h: cav.h }, edge: 'left', lane: 0.18 },
-      { side: 'face', at: [-FX, FY * 0.6] }, { side: 'door', door: 22, def: { x: 0, y: 1.154, w: cav.w, h: cav.h }, edge: 'up', lane: -0.1 },
-      { side: 'face', at: [W2 * 0.35, FY] },
+      ...Array.from({ length: OUTER }, (_, j) => ({ side: 'face', j, ang: (j / OUTER) * Math.PI * 2 + 0.35 + 0.28 * (M.hash(j, 71) - 0.5), reach: 0.3 + 0.75 * M.hash(j, 72), door: j % 3 === 1 })),
+      { side: 'room', j: OUTER, at: [-0.22, FLOOR + 0.03, -0.32] }, { side: 'boards', j: OUTER + 1 },
     ];
     const feelRig = fleshRig;
     const feelers = TARGETS.map((tg, f) => {
-      const omega = Array.from({ length: FN }, (_, i) => lerp(18, 60, i / (FN - 1))).flatMap((x) => [x, x, x]);
+      const omega = Array.from({ length: FN }, (_, i) => lerp(13, 30, i / (FN - 1))).flatMap((x) => [x, x, x]);
       const hook = feelRig.bone(`hook${f}`, null);
-      const hg = new THREE.ConeGeometry(0.016, 0.07, 6); hg.translate(0, 0.035, 0);
-      const barb = new THREE.ConeGeometry(0.01, 0.045, 5); barb.translate(0, 0.022, 0); barb.rotateZ(2.4); barb.translate(0, 0.05, 0);
-      feelRig.solid(hook, hg); feelRig.solid(hook, barb);
-      const v = Math.floor(f / 4), k = f % 4;
+      const hg = new THREE.ConeGeometry(0.032, 0.13, 6); hg.translate(0, 0.065, 0);
+      const barb = new THREE.ConeGeometry(0.02, 0.09, 5); barb.translate(0, 0.045, 0); barb.rotateZ(2.3); barb.translate(0, 0.1, 0);
+      const barb2 = barb.clone(); barb2.rotateY(Math.PI);
+      feelRig.solid(hook, hg); feelRig.solid(hook, barb); feelRig.solid(hook, barb2);
+      // the outer ten fire in three volleys, neighbours round the crown never in the same one; the last two
+      // with the second volley; they let go in three steps the same way
+      const j = tg.j, slot = j < OUTER ? j % 2 : 1 - (j - OUTER);
       return {
-        tg, rod: feelRig.rod(8, { radius: fR, cap: 'point' }), hook,
+        tg, rod: feelRig.rod(10, { radius: fR, cap: 'point', capLen: 0.03 }), hook,
         pts: Array.from({ length: FN }, () => new THREE.Vector3()), goal: Array.from({ length: FN }, () => new THREE.Vector3()),
-        prev: Array.from({ length: FN }, () => new THREE.Vector3()),
         sp: makeSprings(FN * 3, { omega }),
         T: new THREE.Vector3(), B: [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()], inside: false, n: null,
-        // three volleys, each fired inside three frames; the releases inside four
-        at: VOLLEY[(f * 7) % 3] + 0.016 * ((f * 5) % 3), rel: REL + 0.012 * ((f * 3) % 4),
-        ph: M.hash(f, 51), ph2: M.hash(f, 52), per: 0.9 + 0.8 * M.hash(f, 53),
-        e: 0, girth: 0, v, k,
+        d: new THREE.Vector3(), side: new THREE.Vector3(), slide: new THREE.Vector3(), nrm: new THREE.Vector3(),
+        at: VOLLEY[slot] + 0.017 * ((j * 5) % 3), rel: REL + RSTEP * ((j + 1) % 2) + 0.008 * (j % 3),
+        ph: M.hash(f, 51), ph2: M.hash(f, 52), per: 0.9 + 0.8 * M.hash(f, 53), sn: M.hash(f, 54) < 0.5 ? -1 : 1, us: new Float32Array(FN),
+        e: 0, girth: 0, gripped: false,
         shown: true,   // so the first frame lays the rod down hidden
       };
     });
-    const fleshSkin = fleshRig.build(MAT.make('wet', blend(PALETTE.redDark, PALETTE.purple, 0.25), { rough: 0.35 }));
+    const fleshSkin = fleshRig.build(MAT.make('wet', tint(blend(PALETTE.redDark, PALETTE.purple, 0.3), 0.3), { rough: 0.35 }));
     root.add(fleshSkin);
     const fRad = Array.from({ length: FN }, (_, i) => fR(i / (FN - 1)) + 0.006);
+    // how far the tip stands off what it grips: the hook's widest, at its largest, lies flat on the surface
+    const HOOK_UP = 0.032 * 1.6 + 0.014;
+    const hookM = new THREE.Matrix4(), hx = new THREE.Vector3(), hy = new THREE.Vector3();
+    // tips land on the panel, inside the frame's moulding and studs round the calendar's edge
+    const EDGE = 0.45;
 
-    // where feeler f takes hold (T) and whether that is inside an opening
-    function aimFeeler(fe) {
+    // where feeler f takes hold (T), whether that is inside an opening, and the way out to it (d, across the
+    // face from the crown's centre). The crown's centre and size as seen on the face, from the live camera.
+    const reachOut = { cx: 0, cy: 0, sil: 1 };
+    function aimFeeler(fe, sc) {
       const tg = fe.tg, a = fe.T;
       fe.inside = false; fe.n = null;
-      if (tg.side === 'face') a.set(tg.at[0], tg.at[1], fRad[FN - 1] + 0.004);
-      else if (tg.side === 'room') { a.fromArray(tg.at); fe.inside = true; }
+      const cp = stage.cam.pos, kz = cp.z / Math.max(0.2, cp.z - P.z);
+      reachOut.cx = cp.x + (P.x - cp.x) * kz; reachOut.cy = cp.y + (P.y - cp.y) * kz; reachOut.sil = CR * sc * kz;
+      fe.nrm.set(0, 0, 0);
+      if (tg.side === 'room') { a.fromArray(tg.at); a.y = FLOOR + HOOK_UP; fe.nrm.set(0, 1, 0); fe.inside = true; }
       else if (tg.side === 'boards') {
         const fd = kit.fold;
-        if (fd) a.set(fd.x1 + 0.02, 0.06, lerp(fd.z0, fd.z1, 0.5)); else a.set(-W2 + 0.1, 0.06, -0.14);
+        if (fd) a.set(fd.x1 + HOOK_UP, 0.06, lerp(fd.z0, fd.z1, 0.5)); else a.set(-W2 + HOOK_UP, 0.06, -0.14);
+        fe.nrm.set(1, 0, 0);
         fe.inside = true;
       } else {
-        const n = neighbour(tg.door, tg.def), L = tg.lane, deep = n.open ? -0.35 : fRad[FN - 1] + 0.004;
-        if (tg.edge === 'left') a.set(n.x + n.w / 2 - 0.26, n.y + L, deep);
-        else if (tg.edge === 'right') a.set(n.x - n.w / 2 + 0.3, Math.max(n.y - n.h / 2 + 0.2, L), deep);
-        else if (tg.edge === 'up') a.set(n.x + L, n.y - n.h / 2 + 0.26, deep);
-        else a.set(n.x + L, n.y + n.h / 2 - 0.26, deep);
-        fe.inside = n.open; fe.n = n.open ? n : null;
+        const R = reachOut.sil + tg.reach;
+        let tx = reachOut.cx + Math.cos(tg.ang) * R, ty = reachOut.cy + Math.sin(tg.ang) * R;
+        const fc = kit.face();
+        if (fc) { tx = Math.max(fc.x0 + EDGE, Math.min(fc.x1 - EDGE, tx)); ty = Math.max(fc.y0 + EDGE, Math.min(fc.y1 - EDGE, ty)); }
+        a.set(tx, ty, Math.max(fRad[FN - 1] + 0.004, HOOK_UP)); fe.nrm.set(0, 0, 1);
+        // an open door near its line takes it in, to the far half of that room
+        let best = null, bd = 0.9;
+        for (const n of kit.neighbours()) {
+          if (!n.open) continue;
+          const da = Math.abs(Math.atan2(Math.sin(Math.atan2(n.y - reachOut.cy, n.x - reachOut.cx) - tg.ang), Math.cos(Math.atan2(n.y - reachOut.cy, n.x - reachOut.cx) - tg.ang)));
+          const inHole = Math.abs(tx - n.x) < n.w / 2 && Math.abs(ty - n.y) < n.h / 2;
+          if (inHole || (tg.door && da < bd)) { best = n; bd = inHole ? -1 : da; }
+        }
+        if (best) { a.set(best.x + 0.2 * (M.hash(tg.j, 73) - 0.5) * best.w, best.y - 0.5 * best.h + HOOK_UP, -0.35 * best.k); fe.nrm.set(0, 1, 0); fe.inside = true; fe.n = best; }
       }
+      fe.d.set(a.x - reachOut.cx, a.y - reachOut.cy, 0);
+      if (fe.d.lengthSq() < 1e-6) fe.d.set(Math.cos(tg.ang || 0), Math.sin(tg.ang || 0), 0);
+      fe.d.normalize();
+      fe.side.set(-fe.d.y * fe.sn, fe.d.x * fe.sn, 0);
     }
 
     // ---- The script: flight, untying, each unfolding step, the dead stop and every sound cue.
@@ -320,10 +336,12 @@ export default {
       beats: [
         { at: 0, dur: EMERGE, how: 'lunge', set: { em: 1 }, cue: ['crumble', { strength: 0.75, bulk: 0.8 }] },
         { at: FLY, dur: STOP - FLY, how: 'jhk', set: { fly: 1 } },
+        { at: STOP - 0.1, cue: ['creak', { strength: 0.3, bulk: 0.5 }] },
         { at: STOP, cue: ['snap', { strength: 0.5, bulk: 0.5 }] },
         { at: CUT[0], dur: 0.02, how: 'cut', set: { l0: 0 }, cue: ['tick', { strength: 0.3, bulk: 0.1, minor: true }] },
-        { at: CUT[1], dur: 0.02, how: 'cut', set: { l1: 0 }, cue: ['tick', { strength: 0.3, bulk: 0.1, minor: true }] },
-        { at: SLIP, dur: SLIP_T, how: 'smooth', set: { tie: 0 }, cue: ['scrape', { strength: 0.25, bulk: 0.2, minor: true }] },
+        { at: CUT[1], dur: 0.02, how: 'cut', set: { l1: 0 } },
+        { at: SLIP, dur: SLIP_T, how: 'smooth', set: { tie: 0 } },
+        { at: SLIP + 0.09, cue: ['tick', { strength: 0.3, bulk: 0.2, minor: true }] },
         step(LID, 'lid', 1, ['creak', { strength: 0.4, bulk: 0.3 }]),
         // the walls drop most of the way, nearly together; each second panel swings up; each third panel
         // kicks out and every hinge jerks on to its wrong angle at once
@@ -332,10 +350,11 @@ export default {
         ...[0, 1, 2, 3].map((i) => step(P3 + 0.014 * ((i * 2) % 4), `b${i}`, 1, i === 0 ? ['thud', { strength: 0.65, bulk: 0.7 }] : null)),
         { at: P3, dur: STEP, how: 'lunge', set: { crown: 1 } },
         { at: CASCADE, cue: ['wet', { strength: 0.4, bulk: 0.3 }] },
-        ...VOLLEY.map((at, v) => ({ at: at + 0.06, cue: ['snap', { strength: 0.45 + 0.05 * v, bulk: 0.4 }] })),
+        ...VOLLEY.map((at, v) => ({ at: at + 0.035, cue: ['snap', { strength: 0.45 + 0.05 * v, bulk: 0.4 }] })),
         { at: TAP + 0.18, cue: ['tick', { strength: 0.3, bulk: 0.1 }] },
         { at: HOLD, hold: HOLD_T, cue: ['creak', { strength: 0.25, bulk: 0.4, minor: true }] },
         { at: REL, cue: ['snap', { strength: 0.5, bulk: 0.5 }] },
+        ...[0, 1].map((k) => ({ at: REL + RSTEP * k + 0.125, cue: ['tick', { strength: 0.3, bulk: 0.2, minor: true }] })),
         // the return: the crown folds up smoothly in reverse, the ribbon ties itself round again
         { at: FOLD, dur: 0.3, how: 'smooth', set: { crown: 0, b0: 0, b1: 0, b2: 0, b3: 0 }, cue: ['creak', { strength: 0.3, bulk: 0.3, minor: true }] },
         { at: FOLD + 0.12, dur: 0.3, how: 'smooth', set: { a0: 0, a1: 0, a2: 0, a3: 0 } },
@@ -389,7 +408,7 @@ export default {
       { name: 'ribbon', group: 'present', objects: [ribSkin], probe: () => [pv(bands[0].st[0], 0.02 * sNow), pv(bands[0].st[4], 0.02 * sNow), pv(bands[1].st[2], 0.02 * sNow)] },
       { name: 'cord', group: 'present', objects: [fleshSkin], probe: () => cordPts.map((p, i) => pv(p, cordR(i / (NCD - 1)))) },
       ...feelers.map((fe, f) => ({ name: `feeler ${f + 1}`, group: 'present', objects: [fleshSkin],
-        probe: () => [0, 2, 4, 6, 8, 9].map((i) => pv(fe.pts[i], fe.shown ? fR(i / (FN - 1)) * fe.girth : 0)) })),
+        probe: () => [0, 2, 4, 6, 8, 10, 11].map((i) => pv(fe.pts[i], fe.shown ? fR(i / (FN - 1)) * fe.girth : 0)) })),
       ...eyes.at(0).parts(root, 'eye 1').map((x) => ({ ...x, group: 'present' })),
       ...eyes.at(NBALL).parts(root, 'panel eye 1').map((x) => ({ ...x, group: 'present' })),
     ];
@@ -424,7 +443,7 @@ export default {
           const y0 = c.p0.y - (FLOOR + c.size * 0.55), tl = (c.v.y + Math.sqrt(c.v.y * c.v.y + 2 * G * y0)) / G, k = Math.min(tt, tl);
           v1.set(c.p0.x + c.v.x * k, c.p0.y + c.v.y * k - 0.5 * G * k * k, c.p0.z + c.v.z * k);
           v1.x = Math.max(-W2 + c.size, Math.min(W2 - c.size, v1.x));
-          eul.set(c.spin.x * k, c.spin.y * k, c.spin.z * k); qe.setFromEuler(eul);
+          eul.set(c.spin.x * k, c.spin.y * k, c.spin.z * k, 'XYZ'); qe.setFromEuler(eul);
           chunks.setMatrixAt(j, Mp.compose(v1, qe, u3.setScalar(c.size)));
         }
         chunks.instanceMatrix.needsUpdate = true;
@@ -442,14 +461,18 @@ export default {
         const fitMax = Math.min(stage.maxScale(OUT, CR), stage.maxScale(OUT, RBOX * 1.3));
         const SF = Math.min(SF0, fitMax) * stage.fitView(OUT, CR);
         // D4 (docs/entities/DECISIONS.md): 3x the whole way, or 3x closed and smaller once the crown opens
-        const SFc = chosen('D4') ? SF : Math.min(SF, 1.8);
+        const SFc = SF;
         Pl.copy(IN).lerp(HOV, em);
         stage.route(fly, Pl, OUT, Pr);
         Pr.x += 0.03 * breath * wave(ct, 2.6, 0.2); Pr.y += 0.025 * breath * wave(ct, 1.9, 0.5); Pr.z += 0.02 * breath * wave(ct, 2.2, 0.1);
         P.copy(Pr).lerp(HOV, staticPose ? 1 : K);
         const sFly = lerp(SF, SFc, sm(clamp01((ct - LID) / 0.6)) * (1 - sm(clamp01((ct - FOLD) / 0.5))));
         let s0 = staticPose ? 1 : lerp(0.62, 1, em);
-        s0 = Math.max(s0, Math.min(sFly, (P.z - 0.04) / RBOX));
+        // its size follows how far out of the face it is, on a curve that stays under the most it can be there
+        // ((z - 0.04) / RBOX, so it always passes the door at a size the door takes) and eases in and out of
+        // full size, so the growth never changes pace in one frame
+        const z0 = 0.04 + RBOX, z1 = 0.04 + RBOX * sFly * 1.6;
+        s0 += (sFly - 1) * sm(clamp01((P.z - z0) / Math.max(0.1, z1 - z0)));
         const sc = lerp(s0 * (1 + 0.015 * breath * wave(ct, 1.3, 0)), 1, staticPose ? 1 : K);
         sNow = sc;
         outK = clamp01(P.z / 0.4);
@@ -459,13 +482,14 @@ export default {
         // turned: upright and on the angle it rested at in the room; out in front it tips its top towards
         // the viewer so the crown opens at them, and wheels slowly
         toCam.subVectors(stage.cam.pos, P).normalize();
-        upDir.set(0, 0.55, 0).addScaledVector(toCam, 0.85).normalize();
+        upDir.set(0, 0.8, 0).addScaledVector(toCam, 0.6).normalize();
         qUp.setFromUnitVectors(YA, upDir);
         const turn = spinOff + 0.6 * sm(fly) + 0.12 * breath * wave(ct, 3.4, 0.3);
         qYaw.setFromAxisAngle(YA, turn);
         qT.copy(qUp).multiply(qYaw);
         Q.setFromAxisAngle(YA, spinOff).slerp(qT, sm(fly));
-        if (Wk) Q.premultiply(qa.setFromEuler(eul.set(-0.3 * Wk.pitch, 0.7 * Wk.yaw, 0, 'YXZ')));
+        // the lean towards the pointer goes as the wake does, so the form it falls asleep in is the static one
+        if (Wk) { const wl = sm(clamp01(Wk.wake / 0.35)); Q.premultiply(qa.setFromEuler(eul.set(-0.3 * Wk.pitch * wl, 0.7 * Wk.yaw * wl, 0, 'YXZ'))); }
         bb.position.copy(P); bb.quaternion.copy(Q); bb.scale.setScalar(sc);
         spinAt.value.copy(P);
 
@@ -609,36 +633,58 @@ export default {
         let anyShown = false;
         const through = [];
         for (const n of kit.neighbours()) if (n.open) through.push(n);
+        // a feeler's reach at time x: slapped out in 0.07 s, a small overshoot, held; let go in a jerk, then
+        // whipped back in held steps
+        const reachAt = (fe, x) => {
+          let e = 0;
+          const tt = x - fe.at;
+          if (tt > 0) e = tt < 0.07 ? 1.06 * M.ease.lunge(tt / 0.07) : tt < 0.25 ? 1 + 0.06 * (1 - sm((tt - 0.07) / 0.18)) : 1;
+          const tr = x - fe.rel;
+          if (tr > 0) e = tr < 0.04 ? lerp(1, 0.82, M.ease.lunge(tr / 0.04)) : 0.82 * (1 - M.ease.step6(clamp01((tr - 0.04) / 0.26)));
+          return e;
+        };
+        // the body behind the tip: thrown most of the way with it, then laid down along its curve over a
+        // third of a second, so the slap stops at the tip and the rest settles after it
+        const bodyAt = (fe, x) => {
+          const tt = x - fe.at;
+          if (tt <= 0 || x > fe.rel) return reachAt(fe, x);
+          return tt < 0.07 ? 0.86 * M.ease.lunge(tt / 0.07) : 0.86 + 0.14 * sm(clamp01((tt - 0.07) / 0.35));
+        };
+        const LEAD = 0.1;   // the tip leads: the root end's reach is this much behind it
         for (let f = 0; f < NF; f++) {
           const fe = feelers[f];
           let e = 0;
-          if (!staticPose && !woke) {
-            const tt = ct - fe.at;
-            if (tt > 0) e = tt < 0.07 ? 1.06 * M.ease.lunge(tt / 0.07) : tt < 0.25 ? lerp(1.06, 1, (tt - 0.07) / 0.18) : 1;
-            const tr = ct - fe.rel;
-            if (tr > 0) e = tr < 0.04 ? lerp(1, 0.82, M.ease.lunge(tr / 0.04)) : 0.82 * (1 - M.ease.step6(clamp01((tr - 0.04) / 0.26)));
-            e *= live;
-          }
+          if (!staticPose && !woke) e = reachAt(fe, ct) * live;
           fe.e = e;
           const show = e > 0.01;
           fe.girth = show ? Math.min(1, e * 3) : 0;
           if (!show) {
-            if (fe.shown) { for (const p of fe.pts) p.set(0, -H - TH, 0).applyMatrix4(Mb); fe.rod.set(fe.pts, { girth: () => 0 }); fe.hook.scale.setScalar(1e-4); fe.shown = false; }
+            if (fe.shown) { for (const p of fe.pts) p.set(0, -H - TH, 0).applyMatrix4(Mb); fe.rod.set(fe.pts, { girth: () => 0 }); fe.hook.scale.setScalar(1e-4); fe.shown = false; fe.gripped = false; }
             continue;
           }
           anyShown = true;
-          if (!fe.shown || ct < fe.at + 0.02) aimFeeler(fe);
+          if (!fe.shown || ct < fe.at + 0.02) aimFeeler(fe, sc);
+          const outer = fe.tg.side === 'face';
           // the root on the base's rim, on the side its target lies
           v1.subVectors(fe.T, P).applyQuaternion(qa.copy(Q).invert());
           const ang = Math.atan2(v1.z, v1.x);
-          const B = fe.B;
+          const B = fe.B, hold = sm(clamp01((ct - fe.at - 0.25) / 0.3)) * live;
           B[0].set(Math.cos(ang) * 0.8 * H, -H - TH, Math.sin(ang) * 0.8 * H).applyMatrix4(Mb);
+          // the grip drags a little across the surface as the crown breathes
+          fe.slide.copy(fe.side).multiplyScalar(0.05 * hold * wave(ct, fe.per * 0.6, fe.ph)).addScaledVector(fe.d, 0.03 * hold * wave(ct, fe.per * 0.45, fe.ph2));
           B[3].copy(fe.T);
-          // the corner: out from the box and back towards the face; flexing while it holds
-          const hold = sm(clamp01((ct - fe.at - 0.25) / 0.3)) * live;
-          B[1].subVectors(B[0], P).normalize().multiplyScalar(0.45 * sc).add(B[0]); B[1].z -= 0.25 * sc;
+          if (!fe.inside) B[3].add(fe.slide);
+          if (outer) {
+            // out past the crown's edge, swung to one side, then over and down onto the face: a hook
+            const Rc = CR * sc * 1.05;
+            B[1].copy(P).addScaledVector(fe.d, Rc).addScaledVector(fe.side, 0.3 * sc); B[1].z = P.z - 0.15 * sc;
+            B[2].copy(fe.T).addScaledVector(fe.d, 0.45).addScaledVector(fe.side, -0.2); B[2].z = Math.max(fe.T.z, 0) + 0.7;
+          } else {
+            B[1].subVectors(B[0], P).normalize().multiplyScalar(0.45 * sc).add(B[0]); B[1].z -= 0.25 * sc;
+            B[2].copy(fe.T); B[2].z = Math.max(fe.T.z, 0) + 0.45;
+          }
           B[1].x += 0.1 * hold * wave(ct, fe.per, fe.ph); B[1].y += 0.1 * hold * wave(ct, fe.per * 1.3, fe.ph2);
-          B[2].copy(fe.T); B[2].z = Math.max(fe.T.z, 0) + 0.45 + 0.06 * hold * wave(ct, fe.per * 0.7, fe.ph2);
+          B[2].z += 0.06 * hold * wave(ct, fe.per * 0.7, fe.ph2);
           if (fe.inside) {
             const cx = fe.n ? fe.n.x : 0, cy = fe.n ? fe.n.y : 0, hw = (fe.n ? fe.n.w / 2 : W2) - 0.15, hh = (fe.n ? fe.n.h / 2 : H2) - 0.15;
             B[2].x = Math.max(cx - hw, Math.min(cx + hw, B[2].x)); B[2].y = Math.max(cy - hh, Math.min(cy + hh, B[2].y));
@@ -646,19 +692,53 @@ export default {
           // the tap: the sill's feeler lifts off and slaps down again
           let tap = 0;
           if (f === 3) tap = (ct < TAP + 0.15 ? sm(clamp01((ct - TAP) / 0.15)) : 1 - M.ease.strike(clamp01((ct - TAP - 0.15) / 0.05))) * live;
+          // how far along its curve each point lies: the tip leads, the thick end catches up
+          const eT = e, base = !staticPose && !woke ? live : 0;
+          for (let i = FN - 1; i >= 0; i--) {
+            const k = i / (FN - 1), ei = i === FN - 1 ? eT : bodyAt(fe, ct - LEAD * (1 - k)) * base;
+            // never bunched behind the tip: no link more than twice its share of the curve, so the rod's
+            // curve through the points stays on the path (a long last link bows through the face)
+            fe.us[i] = i === FN - 1 ? k * ei : Math.max(fe.us[i + 1] - 2 / (FN - 1), Math.min(k * ei, fe.us[i + 1] - 0.004 / (FN - 1)));
+          }
+          // a snaking wave runs out along it while it reaches and lets go, and slowly while it holds
+          const reachK = 1 - hold, snake = (0.16 * reachK + 0.04) * sc / 3;
           for (let i = 0; i < FN; i++) {
-            const u = (i / (FN - 1)) * e, k1 = 1 - u;
+            // never past the curve's end: beyond it the curve runs on into the face, and keepOut would take a
+            // point behind the face for one in the opening and throw it there
+            const u = Math.max(0, Math.min(1, fe.us[i])), k1 = 1 - u;
             fe.goal[i].set(0, 0, 0)
               .addScaledVector(B[0], k1 * k1 * k1).addScaledVector(B[1], 3 * k1 * k1 * u)
               .addScaledVector(B[2], 3 * k1 * u * u).addScaledVector(B[3], u * u * u);
+            const w = Math.sin(Math.PI * Math.min(1, u * 1.15)) * Math.sin(Math.PI * 2 * (1.4 * u - ct / fe.per) + fe.ph * 6.28);
+            fe.goal[i].addScaledVector(fe.side, snake * w);
             if (tap > 0) fe.goal[i].z += 0.14 * tap * Math.pow(i / (FN - 1), 2);
+          }
+          // whipped back in, an outer feeler coils up across the face, tighter towards the tip, a step at a
+          // time with the reach (about the face's normal, so no point moves nearer the face than it was)
+          const coil = outer && ct > fe.rel ? 3.6 * fe.sn * sm(clamp01((ct - fe.rel) / 0.2)) * live : 0;
+          if (coil !== 0) {
+            let turn = 0;
+            v2.copy(fe.goal[0]);   // the previous point as it was before the coil
+            for (let i = 1; i < FN; i++) {
+              turn += coil * Math.pow(i / (FN - 1), 1.5) * 2.5 / FN;
+              v3.subVectors(fe.goal[i], v2).applyQuaternion(qa.setFromAxisAngle(ZA, turn));
+              v2.copy(fe.goal[i]);
+              fe.goal[i].copy(fe.goal[i - 1]).add(v3);
+            }
           }
           const fn = (tt, gg) => { for (let i = 0; i < FN; i++) { gg[i * 3] = fe.goal[i].x; gg[i * 3 + 1] = fe.goal[i].y; gg[i * 3 + 2] = fe.goal[i].z; } };
           const fx = !fe.shown ? fe.sp.rest(ct, fn) : fe.sp.advance(ct, fn);
           for (let i = 0; i < FN; i++) fe.pts[i].set(fx[i * 3], fx[i * 3 + 1], fx[i * 3 + 2]);
           fe.pts[0].copy(fe.goal[0]);
-          if (e >= 0.999 && ct < fe.rel && tap === 0) fe.pts[FN - 1].copy(fe.goal[FN - 1]);
+          const grip = e >= 0.999 && ct < fe.rel && tap === 0;
+          if (grip) fe.pts[FN - 1].copy(fe.goal[FN - 1]);
           kit.keepOutChain(fe.pts, fRad, FN, { from: 1, passes: 2, press: presenting && fe.tg.side === 'boards' ? 0.6 : 0, through: through.length ? through : null });
+          // where a hook lands: the boards give under it, the room's things are knocked
+          if (presenting && grip && !fe.gripped) {
+            if (fe.tg.side === 'boards') kit.touch(fe.pts[FN - 1], 0.7);
+            else if (fe.tg.side === 'room' && kit.interior) kit.interior.touch(fe.pts[FN - 1], 0.6, 0.1);
+          } else if (presenting && grip && fe.tg.side === 'boards') kit.touch(fe.pts[FN - 1], 0.25 + 0.1 * wave(ct, 0.7, fe.ph));
+          fe.gripped = grip;
           for (let i = 1; i < FN; i++) {
             v1.set(fx[i * 3], fx[i * 3 + 1], fx[i * 3 + 2]);
             if (v1.distanceToSquared(fe.pts[i]) > 1e-12) { fe.sp.x[i * 3] = fe.pts[i].x; fe.sp.x[i * 3 + 1] = fe.pts[i].y; fe.sp.x[i * 3 + 2] = fe.pts[i].z; fe.sp.v[i * 3] = fe.sp.v[i * 3 + 1] = fe.sp.v[i * 3 + 2] = 0; }
@@ -667,7 +747,20 @@ export default {
           fe.rod.set(fe.pts, { girth: () => gth });
           // the hook on the tip, along the last link
           fe.hook.position.copy(fe.pts[FN - 1]);
-          fe.hook.quaternion.setFromUnitVectors(YA, v1.subVectors(fe.pts[FN - 1], fe.pts[FN - 2]).normalize());
+          // along the last link, laid flat on what it grips as it nears it (claws splayed on the surface,
+          // never driven into it)
+          hy.subVectors(fe.pts[FN - 1], fe.pts[FN - 2]).normalize();
+          const flat = fe.nrm.lengthSq() > 0 ? sm(clamp01(1 - (v1.subVectors(fe.pts[FN - 1], fe.T).dot(fe.nrm) - 0.05) / 0.3)) : 0;
+          if (flat > 0) {
+            hx.copy(hy).addScaledVector(fe.nrm, -hy.dot(fe.nrm));
+            if (hx.lengthSq() < 1e-6) hx.copy(fe.d);
+            hy.lerp(hx.normalize(), flat).normalize();
+            hx.crossVectors(hy, fe.nrm);
+            if (hx.lengthSq() > 1e-6) {
+              hx.normalize(); v1.crossVectors(hx, hy);
+              fe.hook.quaternion.setFromRotationMatrix(hookM.makeBasis(hx, hy, v1));
+            } else fe.hook.quaternion.setFromUnitVectors(YA, hy);
+          } else fe.hook.quaternion.setFromUnitVectors(YA, hy);
           fe.hook.scale.setScalar(Math.max(1e-4, gth * Math.min(1.6, 0.8 + 0.25 * sc)));
           fe.shown = true;
         }
