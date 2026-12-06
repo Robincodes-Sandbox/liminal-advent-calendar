@@ -657,7 +657,10 @@ function portalCard(ctx, shade, { card: withCard = true, faces = null, keep = nu
 /* Day 12's shafts out of the window (D22): the wood's white light, seen through the trunks, also comes out of
  * the opening as a few thin beams fanning from a point just behind it, reaching out over the calendar's face
  * and fading in the air. Light only: added to what is behind, no depth written, no shadow, nothing to hit. */
-function woodShafts(ctx, { count = 6, seed = 12 } = {}) {
+// D25: Robin, 6 Dec (note 181946), pointer on the wood door: "the god rays coming out, just get rid of that a bit".
+// Four beams at a little over half the strength; the alt is the six at full strength as landed with D22.
+const SHAFTS = chosen('D25') ? { count: 4, gain: 0.15 } : { count: 6, gain: 0.28 };
+function woodShafts(ctx, { count = SHAFTS.count, gain = SHAFTS.gain, seed = 12 } = {}) {
   const { holeW, holeH, zf } = ctx;
   const s = Math.min(holeW, holeH);
   const apex = new THREE.Vector3(0.05 * holeW, 0.12 * holeH, zf - 1.3 * s);
@@ -699,7 +702,7 @@ function woodShafts(ctx, { count = 6, seed = 12 } = {}) {
   const along = smoothstep(0, 0.12, U.y).mul(float(1).sub(U.y).pow(1.7));
   const breathe = sin(time.mul(0.6).add(sd.mul(23))).mul(0.18).add(sin(time.mul(1.7).add(sd.mul(9))).mul(0.07)).add(0.82);
   const motes = noise(vec3(U.x.mul(3), U.y.mul(5).sub(time.mul(0.25)), sd.mul(40))).mul(0.35).add(0.85);
-  m.outputNode = vec4(color('#E8EEF2').mul(across.mul(along).mul(breathe).mul(motes).mul(0.28)), 1);
+  m.outputNode = vec4(color('#E8EEF2').mul(across.mul(along).mul(breathe).mul(motes).mul(gain)), 1);
   const mesh = new THREE.Mesh(g, m);
   mesh.name = 'wood-shafts';
   mesh.castShadow = false; mesh.receiveShadow = false; mesh.frustumCulled = false; mesh.renderOrder = 2;
