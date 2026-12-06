@@ -276,6 +276,8 @@ automatically.
   point in front of the face inside one's opening is kept in that door's cavity and off its folded
   boards instead of being pushed back onto the face.
 - `kit.neighbours()`: the doors round this one and whether each stands open (see Neighbours).
+- `kit.face()`: the front panel's outline in this door's horror units, `{x0, x1, y0, y1, r}`, or null in the
+  motion lab (docs/ENTITY-SYSTEM.md, "The face").
 - `kit.motion`: the motion vocabulary (see Motion, and `docs/MOTION.md`).
 - `kit.touch(p, pressure)`: a part pressing on the door's boards this frame (see Touching the door).
 - `kit.cue(name, {p, strength, bulk})`: a moment of motion to be heard (see Sound).

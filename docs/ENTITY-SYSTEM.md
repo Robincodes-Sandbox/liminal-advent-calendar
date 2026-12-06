@@ -117,6 +117,15 @@ camera-safe zone and `maxScale(p, radius)` caps its size. `fitView(p, radius)` i
 keeps the whole body in the viewport on a narrow screen (1 when D8 is reverted). The camera comes from
 `kit.camera()`, live, in the door's horror units.
 
+### The face
+
+`kit.face()` is the calendar's front panel in the door's horror units: `{x0, x1, y0, y1, r}`, its outline
+at z = 0 and its corner radius, or null in the motion lab. Anything drawn on the face round the opening (a
+light's wash, a shadow, a stain) masks itself to it, so it stops at the panel's edge and never shows on the
+sky behind. Day 9's faked light is the first use: an additive quad a little in front of the face, its
+falloff multiplied by a rounded-rectangle mask from `face()` and kept off the opening itself. Where `face()`
+is null, use a radial window that reaches zero inside the quad, so no quad edge ever shows.
+
 ## Decisions
 
 `docs/entities/DECISIONS.md` lists the questions Robin settled on 6 Dec 2026 (D1 to D12). Each one is a key in
