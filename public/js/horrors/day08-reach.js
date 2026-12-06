@@ -2,11 +2,14 @@
  * something vast, all tentacles, hooks a tower and breaks it (interiors.js, 'aurora'). Three of its
  * tentacles have come through the back of the box out of that fog and lie curled on the floor. The thin one
  * on the left feels forward to the folded door and presses on it. The big one gathers, slowly and then all
- * at once, and reaches straight out of the window at the viewer, and stops dead; then it is suddenly hooked
- * over the top of the frame, the way the far ones hook the tower, and squeezes. The one on the right has
- * crept out along the right wall and wraps the edge of the opening, slipping on along the face. Then all
- * three are drawn back into the box, the right one all at once. No eyes (Robin: "too many eyeballs").
- * Static form: the three curled on the floor of the box, their roots running back into the fog. */
+ * at once, and rears up out of the window and over the top of the calendar (D76; before it, straight out at
+ * the viewer), and stops dead; then it is suddenly hooked over the top of the frame, the way the far ones
+ * hook the tower, and squeezes. The one on the right has crept out along the right wall and wraps the edge
+ * of the opening, slipping on along the face. Then all three are drawn back into the box, the right one all
+ * at once. No eyes (Robin: "too many eyeballs").
+ * Static form: the three curled on the floor of the box, their roots running back into the fog.
+ * The look (6 Dec evening): D74 the skin (pale, wet, saddled like a mackerel, the aurora on its upper edge),
+ * D75 the outlines (a clubbed tentacle, a blunt arm, a whip; all swell as they come out), D76 the reach. */
 
 import { makeRig } from '../entities/rig.js';
 import { chosen } from '../entities/decisions.js';
