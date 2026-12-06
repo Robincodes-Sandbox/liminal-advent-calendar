@@ -27,6 +27,7 @@ The rules it keeps:
 | `materials.js` | `makeMaterials(kit).make(kind, hex, opts)`: kinds bone, skin, wet, chitin, glass, metal, petal, fur, feather, each with a rim; `refract(kit, m, { bend })` makes any of them see-through jelly | every surface |
 | `stage.js` | `makeStage(kit)`: `view`, `route`, `fitScale`, `maxScale`, `safe`, `fitView` | leaving the room |
 | `decisions.js` | `decide(key)`, `chosen(key)` | every choice Robin may want back |
+| `strands.js` | `makeStrands(kit, material, { count, rows, radial })`: many thin tubes posed in the vertex shader from a float texture of points; `begin`, `set(c, points, radii)`, `done` once a frame | a crowd of fronds, hairs, roots or threads too many for a bone each |
 
 ### Rig
 
@@ -57,6 +58,31 @@ are blades.
 A turn applied in the material (day 3's resting rosette, so the static form is posed once and never again)
 goes in `positionNode`, which runs after skinning. Skinning has already written last frame's skinned position
 into `positionPrevious`, so apply last frame's turn to that as well, or TRAA sees no motion and smears.
+
+### Strands
+
+A rod costs a bone per chord. Sixteen fronds at a dozen bones each is two hundred matrices a frame before
+the body has moved, so a crowd of thin tubes uses `strands.js` instead. The caller gives each strand its
+points (root first) and a radius per point, as `kit.tube` took them. The CPU carries a parallel-transport
+frame down the strand and writes point, radius, normal and binormal into a float texture, three texels a
+row. The vertex shader reads its strand, row and angle from an attribute and places itself on the ring with
+`textureLoad`, so nothing else is uploaded and no vertex is written on the CPU.
+
+```js
+const fr = makeStrands(kit, material, { count: 16, rows: 30, radial: 5 });
+root.add(fr.mesh);
+// each frame
+fr.begin();                       // this frame's texture becomes last frame's
+for (let c = 0; c < 16; c++) fr.set(c, points[c], radii[c]);
+fr.done();                        // upload
+```
+
+Last frame's texture is kept beside this one and the shader writes `positionPrevious` from it, so TRAA sees
+a swinging frond as moving. Call `begin()` only once per rendered frame: a second update at the same `t`
+(the lab re-poses for probes) should skip it, or the frond looks still to the velocity pass. The shadow pass
+uses the material's `positionNode` (three r187), so strands cast their own shadows. The mesh's
+`positionNode` is the material's, so give each strand mesh its own material. WebGL2 reads RGBA32F in a
+vertex shader; `textureLoad` becomes `texelFetch` there.
 
 ### Beats
 
