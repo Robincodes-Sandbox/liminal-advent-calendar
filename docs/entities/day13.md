@@ -134,3 +134,19 @@ beat in the same script.
   the frame time is level: desk p50 16.6 ms against 17.4 ms for the old day, p95 25.1 against 33.4.
 - Gate (replay, hover, open all, no console errors): desk, portrait and WebGL2 all clean. Frames in
   `docs/rounds/r7/shots/day13/`.
+
+## Checks on the look (lab and page, 6 Dec evening, D63 to D65 chosen)
+
+- Motion standards: no fails among the 25. 9 snaps, 8 cued; roughness median 0.28, 90th percentile 0.32,
+  reversals 2.5%; one dead stop of 24 frames; 5 cues in the busiest second.
+- Clipping: 0 hits in 620 frames; with waking, 0 hits.
+- All three on their other side (`?decide=D63:alt,D64:alt,D65:alt`): the page loads with no errors, the 24
+  scored standards pass, and the probes match the first landing's: of 26,160 numbers 24 differ, each by
+  0.0001, at the two frames where it shoulders the boards (the measured fold keys read 51 against 52
+  between the two measures); the 490 cue numbers are identical.
+- Gate (replay, hover, open all, no console errors): desk, portrait and WebGL2 with no fails and no errors.
+  Frame time on the desk p50 16.6 ms, p95 25 (the first landing: 16.6 and 25.1); portrait p50 8.9, p95 25;
+  WebGL2 p50 16.6, p95 50 on a loaded machine, the long frames only while the door opens.
+- Each key alone on its other side (`?decide=D63:alt`, `D64:alt`, `D65:alt`): the page loads, plays to the
+  lock at 5.75 s and returns to its static state with no console errors.
+- Close-ups before and after: `docs/rounds/r7/shots/day13/look-before-*.jpg` and `look-after-*.jpg`.
