@@ -1,22 +1,53 @@
-/* Day 7: the fingers. A skeletal hand lies on the waiting-room chair at the back of the box, its fingers
- * bent back up over it like a dead spider's legs, and on every fingertip two to four more fingers, short
- * stubs at rest. It twitches. It rises, creeps to the opening and comes out with its back to the viewer,
- * turned a little so it reads as a hand, and the stubs on its fingertips grow out in jerks into fingers of
- * their own, each a different length. Then it searches: it reaches over the face to the right and taps
- * along it, pulls back from the window, comes at it again, closer; flips over, palm out, and looks on the
- * left; then comes right up to the viewer, fingers splayed, and taps on the inside of the glass. It is
+/* Day 7: the fingers. A skeletal hand lies on the waiting-room chair at the back of the box, palm down, its
+ * fingers curled under it like a dead spider's legs, and on every fingertip two to four more fingers, shrunk
+ * to stubs. It twitches. It rises and creeps to the opening on its fingertips, comes out with its back to the
+ * viewer, turned so it reads as a hand, and the stubs grow out in jerks into fingers of their own, each a
+ * different length. Then it searches: it reaches over the face to the right and taps along it, pulls back
+ * from the window, comes at it again, closer; flips over in held steps, palm out, and looks on the left; then
+ * comes right up to the viewer, fingers splayed, taps twice on the inside of the glass and stops dead. It is
  * pulled back in, the grown fingers shrinking first, and lies down on the chair again.
- * Built as a hand is: a carpus of small round bones at the wrist, five metacarpals fanning out from it,
- * three phalanges to a finger (two in the thumb), each shorter than the one before, knobbed joints and
- * pointed tips; the forearm's two bones running back into the dark. Proportions are by eye from that
- * layout, not measured.
- * Motion: docs/MOTION.md. Keyed poses with holds (creep, lunge, a stepped flip), every finger feeling on
- * its own held-frame clock, taps down fast and lifted slowly.
- * Static form: on the chair, palm down, fingers bent back up over it, the grown fingers shrunk to stubs.
+ *
+ * Built on the entity system (docs/ENTITY-SYSTEM.md, "Worked example: day 7's hand"):
+ *  - Anatomy as a hand is built: the forearm's two bones (radius and ulna) running back into the dark, a
+ *    carpus of eight small round bones in two rows, five metacarpals fanning from it (the thumb's set lower
+ *    and turned), three phalanges to a finger and two in the thumb, each shorter than the one before. Each
+ *    finger is one rig.rod in jointed mode (a straight bone between each two joints, as a skeleton's are),
+ *    knobbed at the joints, darker there, the last bone pointed. Joints are hinges, 0 to 100 degrees of
+ *    flexion and at most 10 of hyperextension; the knuckle also spreads. Proportions are by eye.
+ *  - One beat script (makeBeats) for the wrist, the hand's turn, the curl, the spread and each finger's taps,
+ *    with the sound cued from it. The dead stop at the glass freezes the script's clock (motion.freeze).
+ *  - One spring set (makeSprings) for the fingers' joints, stiff at the knuckle and softer to the tip, so
+ *    the tips arrive late (mass), and for the forearm's middle.
+ *  - makeChains so no finger passes through another: the five main fingers first, round each other, then
+ *    the grown fingers round them and each other (each rooted on its fingertip, `from: 1`, `root`). Where a
+ *    main finger pins a grown one against the face the grown one rides up over it (`slide`, `firm`), and on
+ *    the face a grown finger grows out along it, never down into it.
+ *  - Decision D14: the five main fingers are one group on screen and give the palm's frame to the analyser.
+ *  - Decision D9: the motion checks measure the five main fingers, the forearm and the carpus; the grown
+ *    fingers are declared exempt (root.userData.exempt) and checked for crossing by tools/chains.mjs.
+ *    ?decide=D9:alt measures every grown finger as a part of its own.
+ * Static form: on the chair, palm down, fingers curled under, the grown fingers shrunk to stubs.
  * Woken by the pointer: the fingers loosen a little and the hand turns towards the pointer. */
+import { makeRig } from '../entities/rig.js';
+import { makeBeats } from '../entities/beats.js';
+import { makeMaterials } from '../entities/materials.js';
+import { makeSprings } from '../entities/spring.js';
+import { makeChains } from '../entities/chains.js';
+import { makeStage } from '../entities/stage.js';
+import { chosen } from '../entities/decisions.js';
 
 const PRESENT = 7.0;
-const SC = 1.35;   // overall size: the palm comes out about 1.5 times as wide as the hand it replaced
+const SC = 2.0;          // about 1.5 times the 1.35 of the hand it replaces ("one and a half times bigger")
+const HOLD_AT = 6.04, HOLD_FOR = 0.36;   // the dead stop at the glass, in the script's clock
+// each finger feeling about at a slow swing (at 2 Hz and over, a finger's bend reads as a shiver at the 30 poses
+// a second it is judged at), each neighbour about half a swing from the next and no two in step
+const FEEL_HZ = 1.2, FEEL_PH = [0, 3.1, 0.5, 3.6, 1.0];
+// seconds each finger's curl runs behind the script's: neighbours far apart, so no two close together
+const RIPPLE = [0.04, 0, 0.1, 0.02, 0.12];
+const ROLL = 0.06;   // seconds each hinge runs behind the one nearer the knuckle
+// when a tap's tick sounds: as the fingertip lands, which is its ripple and the roll out to the tip behind the
+// script's beat, and a little more for the springs (the thumb has one hinge fewer)
+const TIP_LATE = (f) => RIPPLE[f] + ROLL * (f === 0 ? 1 : 2) + 0.04;
 
 export default {
   name: 'The fingers',
@@ -31,6 +62,8 @@ export default {
     const D = kit.cavity.d, w2 = kit.cavity.w / 2, h2 = kit.cavity.h / 2;
     const V = (x, y, z) => new THREE.Vector3(x, y, z);
     const XL = V(1, 0, 0), YL = V(0, 1, 0), ZL = V(0, 0, 1);
+    const clamp01 = (x) => Math.max(0, Math.min(1, x));
+    const DEG = Math.PI / 180;
 
     // ---- Where it rests: on the chair's seat, or where a seat would be.
     const chair = kit.interior && kit.interior.prop ? kit.interior.prop('chair') : null;
@@ -40,345 +73,490 @@ export default {
     seat.y = Math.max(-h2 + 0.06, Math.min(0, seat.y));
     seat.z = Math.max(-D + 0.45, Math.min(-0.45, seat.z));
 
-    // ---- The skeleton, in the hand's frame: wrist at the origin, fingers along +y, the back of the
-    // hand towards +z, the thumb on -x. Metacarpal base and head, then the phalanges; each phalanx
-    // shorter than the one before, the middle finger longest, the little finger shortest.
+    // ---- The skeleton, in the hand's frame: wrist at the origin, fingers along +y, the back of the hand
+    // towards +z, the thumb on -x. Metacarpal base and head, then the phalanges, each shorter than the one
+    // before; the middle finger longest, the little finger shortest. `w`: how each joint shares a curl.
     const FING = [
-      { base: V(-0.06, 0.03, -0.01), head: V(-0.15, 0.17, -0.04), len: [0.12, 0.085], r: 0.018, fan: -0.32, w: [0.45, 0.8] },
-      { base: V(-0.035, 0.065, 0), head: V(-0.115, 0.32, 0.004), len: [0.165, 0.1, 0.068], r: 0.0155, fan: -0.16, w: [0.6, 0.75, 0.55] },
-      { base: V(-0.008, 0.07, 0.002), head: V(-0.038, 0.335, 0.008), len: [0.185, 0.115, 0.074], r: 0.0165, fan: 0, w: [0.6, 0.75, 0.55] },
-      { base: V(0.02, 0.065, 0), head: V(0.04, 0.31, 0.004), len: [0.172, 0.105, 0.07], r: 0.015, fan: 0.13, w: [0.6, 0.75, 0.55] },
-      { base: V(0.045, 0.055, -0.004), head: V(0.112, 0.27, -0.006), len: [0.135, 0.078, 0.062], r: 0.013, fan: 0.28, w: [0.6, 0.75, 0.55] },
+      { base: V(-0.06, 0.03, -0.012), head: V(-0.15, 0.165, -0.045), len: [0.12, 0.085], r: 0.018, fan: -0.6, w: [0.5, 0.85], rate: 9 },
+      { base: V(-0.035, 0.065, 0), head: V(-0.112, 0.315, 0.004), len: [0.165, 0.1, 0.068], r: 0.0155, fan: -0.28, w: [0.6, 0.8, 0.55], rate: 13 },
+      { base: V(-0.008, 0.07, 0.002), head: V(-0.036, 0.335, 0.008), len: [0.185, 0.115, 0.074], r: 0.0165, fan: 0, w: [0.55, 0.85, 0.6], rate: 7 },
+      { base: V(0.02, 0.065, 0), head: V(0.04, 0.31, 0.004), len: [0.172, 0.105, 0.07], r: 0.015, fan: 0.26, w: [0.65, 0.75, 0.5], rate: 11 },
+      { base: V(0.045, 0.055, -0.004), head: V(0.112, 0.268, -0.006), len: [0.135, 0.078, 0.062], r: 0.013, fan: 0.5, w: [0.6, 0.8, 0.6], rate: 8 },
     ];
+    const NAMES = ['thumb', 'index', 'middle', 'ring', 'little'];
     const THUMB = V(-0.5, 0.78, -0.36).normalize();
-    const NFI = FING.length;
-    const chains = [];
-    FING.forEach((F, i) => {
-      const md = F.head.clone().sub(F.base); md.normalize();
-      const bones = [F.head.distanceTo(F.base), ...F.len], rad = [F.r, F.r * 0.92, F.r * 0.8, F.r * 0.7].slice(0, bones.length);
-      chains.push({ kind: 'finger', i, F, md, bones, rad, n: bones.length, J: [...Array(bones.length + 1)].map(() => V(0, 0, 0)), tipD: V(0, 0, 0), tipA: V(0, 0, 0) });
+    const NF = FING.length;
+    const fingers = FING.map((F, i) => {
+      const md = F.head.clone().sub(F.base).normalize(), ang = i === 0 ? 0 : Math.atan2(-md.x, md.y);
+      const bones = [F.head.distanceTo(F.base), ...F.len];   // in the hand's frame (times the scale in the world)
+      const n = bones.length;   // 4 in a finger (metacarpal and three phalanges), 3 in the thumb
+      return { i, F, md, ang, bones, n, r0: F.r * SC, J: Array.from({ length: n + 1 }, () => V(0, 0, 0)),
+        G: Array.from({ length: n + 1 }, () => V(0, 0, 0)), tipD: V(0, 1, 0), tipA: V(1, 0, 0), grown: [] };
     });
-    // fingers grown from the fingertips: two to four on each, each its own length and angle
-    const subs = [];
-    for (let i = 0; i < NFI; i++) {
+    // fingers grown from the fingertips: two to four on each, each two or three phalanges of its own length,
+    // fanned across the fingertip so they leave it splayed (the chains keep them apart from there)
+    const grown = [];
+    for (const f of fingers) {
       const n = 2 + Math.floor(r() * 3);
       for (let j = 0; j < n; j++) {
-        const total = r.range(0.09, 0.36), u = j / (n - 1) - 0.5;
-        const sc = {
-          kind: 'sub', parent: chains[i], i: chains.length,
-          bones: [total * 0.46, total * 0.32, total * 0.22],
-          rad: [0.0105, 0.0088, 0.0072].map((x) => x * lerp(0.85, 1.12, r())),
-          fan: u * r.range(0.75, 1.15) + r.range(-0.1, 0.1), lift: r.range(-0.35, 0.35),
-          grow0: r.range(1.75, 2.55), shrink0: r.range(6.0, 6.3), seed: 300 + chains.length,
-          n: 3, J: [...Array(4)].map(() => V(0, 0, 0)),
+        const ph = r() < 0.5 ? 2 : 3, total = r.range(0.05, 0.17), u = j / (n - 1) - 0.5;
+        const share = ph === 2 ? [0.58, 0.42] : [0.46, 0.32, 0.22];
+        const g = {
+          parent: f, k: grown.length, ph,
+          bones: [0, ...share.map((x) => x * total)],          // bone 0 is the stub that leaves the pad
+          r0: r.range(0.0095, 0.0115) * SC,
+          fan: u * r.range(1.3, 1.7) + r.range(-0.08, 0.08), lift: r.range(-0.3, 0.3),
+          grow0: r.range(1.05, 1.45), shrink0: r.range(6.06, 6.16), seed: 300 + grown.length, rate: 6 + Math.floor(r() * 7),
+          J: Array.from({ length: ph + 2 }, () => V(0, 0, 0)), g: 0, on: false,
         };
-        sc.first = j === 0;
-        chains.push(sc); subs.push(sc);
+        f.grown.push(g); grown.push(g);
       }
     }
-    const NB = chains.reduce((a, c) => a + c.n, 0);
     const CARP = [[-0.055, 0.012], [-0.02, 0.006], [0.015, 0.006], [0.048, 0.012], [-0.05, 0.045], [-0.017, 0.05], [0.017, 0.05], [0.046, 0.044]]
-      .map(([x, y], k) => ({ p: V(x, y, 0), r: [0.019, 0.02, 0.019, 0.017, 0.017, 0.019, 0.019, 0.017][k] * SC }));
+      .map(([x, y], k) => ({ p: V(x, y, 0), r: [0.019, 0.02, 0.019, 0.017, 0.017, 0.019, 0.019, 0.017][k] }));
 
-    // ---- Geometry: thin shafts, knobbed joints, pointed tips; the carpus; two forearm bones.
-    const bone = blend(PALETTE.bone, PALETTE.grey, 0.25);
-    const segs = kit.instanced(new THREE.CylinderGeometry(0.7, 0.78, 1, 8, 1, true), kit.mat(bone, { rough: 0.62 }), NB);
-    const knuck = kit.instanced(new THREE.SphereGeometry(1, 10, 7), kit.mat(blend(bone, PALETTE.ink, 0.1), { rough: 0.66 }), NB);
-    const tips = kit.instanced(new THREE.ConeGeometry(1, 1, 8, 1), kit.mat(blend(bone, PALETTE.ink, 0.42), { rough: 0.55 }), chains.length);
-    const carp = kit.instanced(new THREE.SphereGeometry(1, 10, 7), kit.mat(blend(bone, PALETTE.ink, 0.16), { rough: 0.7 }), CARP.length);
-    const armMat = kit.mat(blend(bone, PALETTE.ink, 0.08), { rough: 0.66 });
-    const knob = (u) => (0.0135 + 0.009 * kit.smooth(0.82, 1, u) + 0.006 * (1 - kit.smooth(0, 0.08, u))) * SC;
-    const arms = [kit.tube(armMat, { segments: 26, radial: 8, radius: knob }), kit.tube(armMat, { segments: 26, radial: 8, radius: (u) => knob(u) * 0.82 })];
-    const meshes = [segs, knuck, tips, carp];
-    for (const x of meshes) { x.frustumCulled = false; root.add(x); }
-    for (const a of arms) { a.frustumCulled = false; root.add(a); }
+    // ---- Surfaces: old bone, darker at the joints, the grown fingers wet at the tips.
+    const MAT = makeMaterials(kit);
+    const boneHex = blend(PALETTE.bone, PALETTE.grey, 0.25), jointHex = blend(boneHex, PALETTE.ink, 0.38);
+    const boneMat = MAT.make('bone', boneHex, { under: jointHex, rim: 0.3 });
+    const wetMat = MAT.make('bone', blend(boneHex, PALETTE.ink, 0.12), { under: blend(boneHex, PALETTE.ink, 0.5), rough: 0.3, rim: 0.6, rimPow: 4 });
+    const carpMat = MAT.make('bone', blend(boneHex, PALETTE.ink, 0.16), { rough: 0.7 });
+    // a knob at every joint (u = k/n on a jointed rod) and the shaft thin between; darker where it knobs
+    const bump = (u, n, wd) => { let b = 0; for (let k = 1; k < n; k++) b = Math.max(b, 1 - Math.min(1, Math.abs(u - k / n) / wd)); return b * b * (3 - 2 * b); };
+    const knobbed = (r0, n, taper) => (u) => r0 * (1 - taper * u) * (0.78 + 0.5 * bump(u, n, (0.5 / n) * 0.45) + (u < 0.04 ? 0.3 * (1 - u / 0.04) : 0));
+    const darkAt = (n) => (u) => bump(u, n, (0.5 / n) * 0.5);
 
-    // ---- Poses: the wrist, the hand's orientation (finger direction, back of the hand), how far the
-    // fingers curl (negative bends them back) and how far they spread.
-    const quatOf = (y, z) => {
-      const yy = y.clone().normalize(), xx = new THREE.Vector3().crossVectors(yy, z).normalize();
-      const zz = new THREE.Vector3().crossVectors(xx, yy);
-      return new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(xx, yy, zz));
+    const rig = makeRig(kit, { radial: 9 });
+    for (const f of fingers) f.rod = rig.rod(f.n, { radius: knobbed(f.r0, f.n, 0.35), rings: 5, cap: 'point', capLen: 0.55, jointed: true, under: darkAt(f.n) });
+    const arms = [0, 1].map((a) => rig.rod(4, { radius: (u) => (0.0135 + 0.009 * kit.smooth(0.82, 1, u) + 0.006 * (1 - kit.smooth(0, 0.08, u))) * SC * (a ? 0.82 : 1), rings: 3, cap: 'round', capLen: 0.2 }));
+    const skin = rig.build(boneMat);
+    const grig = makeRig(kit, { radial: 7 });
+    for (const g of grown) g.rod = grig.rod(g.ph + 1, { radius: knobbed(g.r0, g.ph + 1, 0.4), rings: 4, cap: 'point', capLen: 0.7, jointed: true, under: (u) => Math.max(darkAt(g.ph + 1)(u), kit.smooth(0.75, 1, u)) });
+    const gskin = grig.build(wetMat);
+    const carp = kit.instanced(new THREE.SphereGeometry(1, 12, 8), carpMat, CARP.length);
+    for (const x of [skin, gskin, carp]) { x.frustumCulled = false; root.add(x); }
+
+    // ---- The performance, written down. W the wrist; Y where the fingers point; Z the back of the hand;
+    // curl (0 open, 1 closed) and spread; tap0..tap4 each finger's taps (added to its curl: down fast,
+    // lifted slowly). Times are the script's clock, which stops dead for HOLD_FOR at HOLD_AT.
+    // the static form: the wrist against the back wall, the palm level over the seat, every finger folded
+    // tight under it so the fingertips rest on the seat (a hand this size lies flat only out of the box)
+    // (it points along the line of sight from the calendar's own view of this door, so the folded fingers are
+    // seen end on, each its own column, rather than as hooks across each other)
+    const yS = V(0.3, -0.04, 1).normalize(), zS = V(0, 1, 0.04);
+    const STATIC = { W: V(seat.x * 0.6 - 0.2, seat.y + 0.33, -D + 0.17), Y: yS.clone(), Z: zS.clone(), curl: 1.0, spread: 0 };
+    const tapBeat = (at, f, depth, glass = false) => [
+      { at, dur: 0.035, how: 'strike', set: { [`tap${f}`]: depth }, cue: ['tick', { finger: f, strength: glass ? 0.32 : 0.26, bulk: 0.1, glass }], cueAt: TIP_LATE(f) },
+      { at: at + 0.1, dur: 0.26, how: 'creep', set: { [`tap${f}`]: 0 } },
+    ];
+    const script = makeBeats({
+      init: { W: STATIC.W.toArray(), Y: STATIC.Y.toArray(), Z: STATIC.Z.toArray(), curl: STATIC.curl, spread: STATIC.spread, tap0: 0, tap1: 0, tap2: 0, tap3: 0, tap4: 0 },
+      beats: [
+        // it twitches: the fingers jerk open and close again
+        { at: 0.02, dur: 0.06, how: 'snap', set: { curl: 0.8 }, cue: ['creak', { strength: 0.35, bulk: 0.45 }] },
+        { at: 0.1, dur: 0.14, how: 'strike', set: { curl: 0.92 } },
+        // rises off the seat and creeps to the opening on its fingertips
+        { at: 0.24, dur: 0.76, how: 'creep', set: { W: [0.14, -0.16, -0.36], Y: [0.04, -0.12, 1], Z: [0, 1, 0.12], curl: 0.42, spread: 1 } },
+        // two fingertips reach ahead and plant, each with a tick: the gait
+        ...tapBeat(0.42, 3, -0.3), ...tapBeat(0.7, 1, -0.3),
+        // out with its back to the viewer, turned a little so it reads as a hand
+        { at: 1.0, dur: 0.42, how: 'lunge', set: { W: [0.04, -0.16, 0.3], Y: [0.28, 0.94, 0.14], Z: [-0.24, -0.1, 1], curl: 0.1, spread: 1 }, cue: ['creak', { strength: 0.3, bulk: 0.5 }], cueAt: 0.03 },
+        // its fingertips land on the face, and it starts to drag them
+        { at: 1.6, cue: ['scrape', { strength: 0.2, bulk: 0.3 }] },
+        // searches right: over the face, fingers laid towards it, sliding along as it taps
+        { at: 1.62, dur: 0.5, how: 'creep', set: { W: [0.48, 0.0, 0.34], Y: [1, 0.1, -0.22], Z: [0.22, 0.08, 1], curl: 0.22, spread: 0.85 } },
+        { at: 2.12, dur: 0.78, how: 'creep', set: { W: [0.56, -0.08, 0.31] } },
+        ...tapBeat(2.2, 4, 0.5), ...tapBeat(2.46, 2, 0.45), ...tapBeat(2.74, 3, 0.5),
+        // pulls back from the window
+        { at: 2.94, dur: 0.26, how: 'lunge', set: { W: [0.14, -0.06, 0.52], Y: [0.55, 0.83, 0.1], Z: [0, 0, 1], curl: 0.32, spread: 0.5 }, cue: ['creak', { strength: 0.25, bulk: 0.4 }], cueAt: 0.08 },
+        // and comes at it again, closer
+        { at: 3.24, dur: 0.34, how: 'lunge', set: { W: [0.12, -0.08, 0.98], Y: [0.1, 1, 0.06], Z: [0.15, 0, 1], curl: 0.06, spread: 1 }, cue: ['creak', { strength: 0.3, bulk: 0.5 }] },
+        { at: 3.58, dur: 0.24, how: 'creep', set: { W: [0.09, -0.06, 1.02] } },
+        // the flip, palm out, in two held-step halves: a pitch about the knuckles, fingertips jabbed at the
+        // viewer and then hung down, so the fingers keep their order across the screen
+        { at: 3.86, dur: 0.09, how: 'snap', set: { Y: [0.04, 0.1, 1], Z: [0.15, -1, 0.1], curl: 0.08 }, cue: ['snap', { strength: 0.5, bulk: 0.5 }], cueAt: 0.12 },
+        { at: 4.06, dur: 0.09, how: 'snap', set: { Y: [0, -1, 0.06], Z: [-0.15, 0, -1], curl: 0.06 }, cue: ['snap', { strength: 0.45, bulk: 0.5 }], cueAt: 0.03 },
+        // searches left, palm out: the fingers held off the face, each straightening to touch it
+        { at: 4.26, dur: 0.5, how: 'creep', set: { W: [-0.5, -0.02, 0.38], Y: [-1, 0.12, -0.3], Z: [0.28, 0.05, -1], curl: 0.45, spread: 0.9 } },
+        { at: 4.76, dur: 0.8, how: 'creep', set: { W: [-0.56, -0.1, 0.35] } },
+        ...tapBeat(4.9, 1, -0.42), ...tapBeat(5.24, 3, -0.45),
+        // right up to the viewer, splayed, and two taps on the inside of the glass; then it stops dead
+        { at: 5.6, dur: 0.28, how: 'lunge', set: { W: [0.0, -0.26, 1.3], Y: [0, 1, 0.12], Z: [0, 0.12, -1], curl: 0.0, spread: 1 }, cue: ['thud', { strength: 0.45, bulk: 0.6 }], cueAt: 0.22 },
+        { at: 5.68, cue: ['creak', { strength: 0.3, bulk: 0.5 }] },
+        ...tapBeat(5.9, 2, 0.45, true), ...tapBeat(HOLD_AT - 0.035, 3, 0.5, true),
+        { at: HOLD_AT, hold: HOLD_FOR },
+        // pulled back in: the grown fingers first, then the hand, slowly and then all at once
+        { at: 6.12, dur: 0.52, how: 'jhk', set: { W: [0.02, -0.2, -0.42], Y: [0.1, -0.12, 1], Z: [0, 1, -0.05], curl: 0.6, spread: 0.5 }, cue: ['scrape', { strength: 0.35, bulk: 0.4 }], cueAt: 0.47 },
+      ],
+    });
+    const clock = M.freeze([[HOLD_AT, HOLD_FOR]]);
+
+    // ---- Kinematics: the hand's frame, then each finger hinged at its joints.
+    const qx = V(0, 0, 0), qy = V(0, 0, 0), qz = V(0, 0, 0), qm = new THREE.Matrix4();
+    const quatOf = (y, z, out) => {
+      qy.copy(y).normalize(); qx.crossVectors(qy, z).normalize(); qz.crossVectors(qx, qy);
+      return out.setFromRotationMatrix(qm.makeBasis(qx, qy, qz));
     };
-    const yS = V(0.12, 0.05, 1).normalize(), zS = V(0, 1, -0.05);
-    const STATIC = { W: seat.clone().addScaledVector(yS, -0.17 * SC), q: quatOf(yS, zS), curl: -0.72, spread: 0.55 };
-    const KEYS = [
-      [0, 'cut', STATIC.W.toArray(), yS.toArray(), zS.toArray(), -0.72, 0.55],
-      [0.45, 'cut', STATIC.W.toArray(), yS.toArray(), zS.toArray(), -0.72, 0.55],
-      // it rises off the seat and creeps to the opening
-      [1.25, 'creep', [0.0, -0.17, -0.5], [0, 0.35, 1], [0, 1, -0.35], 0.1, 0.35],
-      // out, back to the viewer, turned a little
-      [1.7, 'lunge', [0.04, -0.12, 0.24], [0.26, 0.95, 0.12], [-0.22, -0.08, 1], 0.18, 1],
-      // reaches over the face to the right and lays its fingers on it, then taps along it
-      [2.3, 'creep', [0.46, 0.04, 0.3], [1, 0.1, -0.22], [0.2, 0.1, 1], 0.22, 0.8],
-      [3.0, 'creep', [0.5, -0.02, 0.3], [1, 0.02, -0.2], [0.18, 0.05, 1], 0.25, 0.85],
-      // back from the window
-      [3.35, 'strike', [0.14, -0.06, 0.45], [0.6, 0.8, 0.1], [0, 0, 1], 0.3, 0.45],
-      // and at it again, closer
-      [3.75, 'lunge', [0.14, -0.06, 0.95], [0.1, 1, 0.06], [0.15, 0, 1], 0.06, 1],
-      [4.08, 'creep', [0.11, -0.04, 1.0], [0.08, 1, 0.08], [0.14, 0, 1], 0.12, 1],
-      // the flip, palm out, in two stepped halves
-      [4.15, 'snap', [0.07, -0.04, 0.98], [0.04, 1, 0.06], [1, 0, -0.1], 0.2, 0.9],
-      [4.22, 'snap', [0.03, -0.05, 0.96], [0, 1, 0.06], [-0.15, 0, -1], 0.24, 0.9],
-      // and looks on the other side
-      [4.78, 'creep', [-0.4, -0.02, 0.48], [-0.55, 0.82, 0.14], [-0.12, 0.08, -1], 0.3, 0.9],
-      [5.35, 'creep', [-0.37, -0.06, 0.54], [-0.5, 0.86, 0.12], [-0.1, 0.06, -1], 0.34, 0.95],
-      // then right up to the viewer, splayed, and taps on the glass
-      [5.75, 'lunge', [0.0, -0.2, 1.3], [0, 1, 0.1], [0, 0.1, -1], 0.0, 1],
-      [6.35, 'creep', [0.01, -0.18, 1.32], [0, 1, 0.1], [0, 0.1, -1], 0.08, 1],
-      // pulled back in: gathers slowly, then is gone the last of the way
-      [PRESENT, 'jhk', [0.02, -0.22, -0.5], [0.1, 0.25, 1], [0, 1, -0.25], -0.3, 0.4],
-    ].map(([t, how, w, y, z, curl, spread]) => ({ t, how, W: V(...w), q: quatOf(V(...y), V(...z)), curl, spread }));
-    for (let i = 1; i < KEYS.length; i++) if (KEYS[i].q.dot(KEYS[i - 1].q) < 0) { const q = KEYS[i].q; q.set(-q.x, -q.y, -q.z, -q.w); }
-    const easeOf = (how) => (how === 'snap' ? M.ease.step3 : M.ease[how]);
-    function keyed(t, out) {
-      let i = 1;
-      while (i < KEYS.length - 1 && t >= KEYS[i].t) i++;
-      const a = KEYS[i - 1], b = KEYS[i];
-      const f = t >= b.t ? 1 : t <= a.t ? 0 : easeOf(b.how)((t - a.t) / (b.t - a.t));
-      out.W.lerpVectors(a.W, b.W, f); out.q.slerpQuaternions(a.q, b.q, f);
-      out.curl = lerp(a.curl, b.curl, f); out.spread = lerp(a.spread, b.spread, f);
+    const stage = makeStage(kit);
+    const P = { W: V(0, 0, 0), q: new THREE.Quaternion(), curl: 0, spread: 0, s: SC };
+    const L = { W: V(0, 0, 0), q: new THREE.Quaternion(), curl: 0, spread: 0 };
+    const HELD = { W: V(0, 0, 0), q: new THREE.Quaternion(), curl: 0, spread: 0 };
+    const Sq = quatOf(STATIC.Y, STATIC.Z, new THREE.Quaternion());
+    const ay = V(0, 0, 0), az = V(0, 0, 0), qa = new THREE.Quaternion(), Mh = new THREE.Matrix4(), SCV = V(1, 1, 1);
+    const d0 = V(0, 0, 0), dd = V(0, 0, 0), ax = V(0, 0, 0), nn = V(0, 0, 0), p = V(0, 0, 0), pc0 = V(0, 0, 0), aim = V(0, 0, 0);
+    const curls = new Float64Array(NF);
+    const ga = [0, 0, 0];
+    const hinge = (a) => Math.max(-10 * DEG, Math.min(100 * DEG, a));
+    // each finger feels about on its own: a slow swing, neighbours bending opposite ways, and a slow noise
+    function feel(i, tc, amp) {
+      return amp * (0.3 * kit.noise1(tc * 1.1 + i * 3.1, 90 + i) + 0.7 * Math.sin(tc * 2 * Math.PI * FEEL_HZ + FEEL_PH[i]));
+    }
+    let ctx = { staticPose: true, woke: null, fs: 0, pointer: null, t: 0, tc: 0, scale: 1 };
+    let poseX = null;   // the sprung wrist and axes this frame (null: straight from the script)
+
+    /** The hand at script time tc (and real time t for the settle): wrist, orientation, curls. Pure in its inputs. */
+    function handAt(tc, t, out) {
+      const c = ctx;
+      if (c.staticPose) {
+        out.W.copy(STATIC.W); out.q.copy(Sq); out.curl = STATIC.curl; out.spread = STATIC.spread;
+        if (c.woke) {
+          // the fingers loosen and the hand turns about its palm towards the pointer
+          pc0.set(0, 0.18 * SC, 0).applyQuaternion(out.q).add(out.W);
+          qa.setFromAxisAngle(YL, c.woke.yaw * 0.35);
+          out.W.sub(pc0).applyQuaternion(qa).add(pc0); out.q.premultiply(qa);
+          out.curl -= 0.1 * c.woke.wake;
+        }
+        out.s = SC;
+        return out;
+      }
+      if (poseX) { L.W.set(poseX[0], poseX[1], poseX[2]); ay.set(poseX[3], poseX[4], poseX[5]); az.set(poseX[6], poseX[7], poseX[8]); }
+      else { L.W.fromArray(script.get('W', tc, ga)); ay.fromArray(script.get('Y', tc, ga)); az.fromArray(script.get('Z', tc, ga)); }
+      quatOf(ay, az, L.q);
+      L.curl = script.get('curl', tc); L.spread = script.get('spread', tc);
+      // while out it is never quite still: a slow wander, held still in the dead stop (the clock is)
+      const out1 = kit.smooth(1.2, 1.6, tc) * (1 - kit.smooth(6.1, 6.3, tc));
+      L.W.x += out1 * 0.03 * kit.noise1(tc * 0.9, 71); L.W.y += out1 * 0.025 * kit.noise1(tc * 0.8, 72); L.W.z += out1 * 0.035 * kit.noise1(tc * 0.7, 73);
+      // the twitch on the seat
+      L.W.y += (M.snap(tc, 0.03, 0.05, 2) - M.snap(tc, 0.12, 0.05, 2)) * 0.03;
+      // close to the glass it drifts towards the pointer
+      if (c.pointer && tc > 5.6 && tc < 6.3) {
+        const k = kit.smooth(5.6, 5.85, tc) * (1 - kit.smooth(6.12, 6.3, tc));
+        aim.set(Math.max(-0.3, Math.min(0.3, c.pointer.x)), Math.max(-0.45, Math.min(0.05, c.pointer.y - 0.35)), 0);
+        L.W.x += (aim.x - L.W.x) * 0.3 * k; L.W.y += (aim.y - L.W.y) * 0.3 * k;
+      }
+      // the settle: from where it was pulled to the seat; a replay: out of the form it was clicked in
+      const kk = M.steps(clamp01((t - PRESENT) / 1.6), 14);
+      out.W.lerpVectors(L.W, STATIC.W, kk); out.q.slerpQuaternions(L.q, Sq, kk);
+      out.curl = lerp(L.curl, STATIC.curl, kk); out.spread = lerp(L.spread, STATIC.spread, kk);
+      if (c.fs > 0) { out.W.lerp(HELD.W, c.fs); out.q.slerp(HELD.q, c.fs); out.curl = lerp(out.curl, HELD.curl, c.fs); out.spread = lerp(out.spread, HELD.spread, c.fs); }
+      out.s = SC * c.scale;
       return out;
     }
 
-    // taps: [time, finger, how hard]; along the face on the right, then on the left, then on the glass
-    const TAPS = [];
-    [[2.42, 4], [2.58, 2], [2.9, 1], [3.1, 2]].forEach(([t, f]) => TAPS.push([t, f, 0.4]));
-    [[4.92, 1], [5.22, 3]].forEach(([t, f]) => TAPS.push([t, f, 0.6]));
-    [[5.88, 4], [6.02, 3], [6.16, 2], [6.3, 1]].forEach(([t, f]) => TAPS.push([t, f, 0.75]));
-    function tapCurl(i, t) {
-      let c = 0;
-      for (const [at, f, k] of TAPS) {
-        if (f !== i || t < at - 0.14 || t > at + 0.26) continue;
-        // down fast, a beat on the surface, lifted slowly
-        const p = t < at ? M.ease.strike((t - at + 0.14) / 0.14) : t < at + 0.05 ? 1 : 1 - M.ease.creep((t - at - 0.05) / 0.21);
-        c = Math.max(c, k * p);
-      }
-      return c;
-    }
-
-    // ---- Kinematics.
-    const P = { W: V(0, 0, 0), q: new THREE.Quaternion(), curl: 0, spread: 0 };
-    const L0 = { W: V(0, 0, 0), q: new THREE.Quaternion(), curl: 0, spread: 0 }, handZ = V(0, 0, 0);
-    let drag = 0;
-    const L = { W: V(0, 0, 0), q: new THREE.Quaternion(), curl: 0, spread: 0 };
-    const HELD = { W: STATIC.W.clone(), q: STATIC.q.clone(), curl: STATIC.curl, spread: STATIC.spread };
-    const Mh = new THREE.Matrix4(), SCV = V(SC, SC, SC);
-    const qa = new THREE.Quaternion(), d0 = V(0, 0, 0), dd = V(0, 0, 0), ax = V(0, 0, 0), nn = V(0, 0, 0), p = V(0, 0, 0);
-    const curls = new Float32Array(NFI), grows = new Float32Array(chains.length), subCurl = new Float32Array(chains.length);
-    const SUBW = [0.35, 0.6, 0.6];
-    /** Every joint of every chain, in the hand's frame. */
-    function skeleton() {
-      for (const c of chains) {
-        if (c.kind === 'finger') {
-          const F = c.F, m = c.J;
-          // the metacarpal is fixed in the palm; the finger fans from its head and curls about its knuckle
-          m[0].copy(F.base); m[1].copy(F.head);
-          d0.copy(F.i === 0 ? THUMB : c.md).applyAxisAngle(ZL, F.fan * (0.4 + 0.9 * P.spread));
-          ax.crossVectors(d0, ZL).normalize();
-          let cum = 0; p.copy(F.head);
-          for (let b = 1; b < c.n; b++) {
-            cum += curls[c.i] * F.w[b - 1] * Math.PI / 2;
-            dd.copy(d0).applyQuaternion(qa.setFromAxisAngle(ax, -cum));
-            p.addScaledVector(dd, c.bones[b]);
-            m[b + 1].copy(p);
-          }
-          c.tipD.copy(dd); c.tipA.copy(ax);
-        } else {
-          const pc = c.parent, g = grows[c.i];
-          nn.crossVectors(pc.tipA, pc.tipD).normalize();
-          d0.copy(pc.tipD).applyAxisAngle(nn, c.fan * (0.55 + 0.45 * P.spread)).applyAxisAngle(pc.tipA, c.lift);
-          ax.crossVectors(d0, nn).normalize();
-          c.J[0].copy(pc.J[pc.n]); p.copy(c.J[0]);
-          let cum = 0;
-          for (let b = 0; b < c.n; b++) {
-            cum += subCurl[c.i] * SUBW[b] * Math.PI / 2;
-            dd.copy(d0).applyQuaternion(qa.setFromAxisAngle(ax, -cum));
-            p.addScaledVector(dd, c.bones[b] * g);
-            c.J[b + 1].copy(p);
-          }
+    /** Every main finger's joints at script time tc, in the world (written into f.G). */
+    function fingersAt(tc, t) {
+      handAt(tc, t, P);
+      const c = ctx, live = c.staticPose ? 0 : (1 - M.steps(clamp01((t - PRESENT) / 1.6), 14)) * (1 - c.fs);
+      const creep = kit.smooth(0.2, 0.35, tc) * (1 - kit.smooth(0.95, 1.15, tc));
+      const amp = 0.08 + 0.14 * creep + 0.36 * kit.smooth(1.2, 1.6, tc);
+      SCV.setScalar(P.s); Mh.compose(P.W, P.q, SCV);
+      for (const f of fingers) {
+        const F = f.F, i = f.i;
+        // (the thumb folds about half as far: it closes beside the index, not across it)
+        // once out of the box the fingers close and open one after another, the little finger first (a ripple,
+        // as fingers drum), never all at once
+        // and each finger bends from the knuckle out, every hinge a little after the one before it (a curl rolls
+        // along the finger, so the tip trails its base)
+        const on = live * kit.smooth(0.2, 0.4, tc);
+        const curlAt = (b) => {
+          const late = on * (RIPPLE[i] + ROLL * (b - 1)), tl = Math.max(0, tc - late);
+          const cu = late > 0 ? P.curl + script.get('curl', tl) - script.get('curl', tc) : P.curl;
+          return (i === 0 ? 0.55 : 1) * (cu + live * (kit.smooth(0.2, 0.5, tl) * feel(i, tl, amp) + script.get(`tap${i}`, tl)));
+        };
+        curls[i] = curlAt(1);
+        const m = f.G;
+        // the metacarpal is fixed in the palm; the finger spreads from its head and bends at each hinge
+        m[0].copy(F.base); m[1].copy(F.head);
+        // spread: 0 the fingers laid side by side, parallel; 1 splayed, each turned out past its metacarpal's own
+        // line by its fan (a turn about the back's normal: + turns +y towards -x, the thumb's side)
+        d0.copy(i === 0 ? THUMB : YL).applyAxisAngle(ZL, (f.ang - 1.3 * F.fan) * P.spread);
+        ax.crossVectors(d0, ZL).normalize();
+        let cum = 0; p.copy(F.head);
+        for (let b = 1; b < f.n; b++) {
+          cum += hinge((b === 1 ? curls[i] : curlAt(b)) * F.w[b - 1] * 100 * DEG);
+          dd.copy(d0).applyQuaternion(qa.setFromAxisAngle(ax, -cum));
+          p.addScaledVector(dd, f.bones[b]);
+          m[b + 1].copy(p);
         }
+        for (const q of m) q.applyMatrix4(Mh);
       }
     }
 
-    const v = V(0, 0, 0), dv = V(0, 0, 0), qq = new THREE.Quaternion(), m4 = new THREE.Matrix4(), sc = V(0, 0, 0);
-    const ZERO = new THREE.Matrix4().makeScale(0, 0, 0);
-    const armPts = [[V(0, 0, 0), V(0, 0, 0), V(0, 0, 0), V(0, 0, 0)], [V(0, 0, 0), V(0, 0, 0), V(0, 0, 0), V(0, 0, 0)]];
-    const A0 = V(Math.max(-w2 + 0.1, Math.min(w2 - 0.1, seat.x * 0.4 + 0.05)), Math.max(-h2 + 0.08, seat.y - 0.02), -D + 0.1);
-    const O = V(0, 0, 0), wr = V(0, 0, 0), handX = V(0, 0, 0), handY = V(0, 0, 0), palmC = V(0, 0, 0);
-    const probes = chains.map((c) => c.J.map(() => [0, 0, 0, 0]));
-    const carpW = CARP.map(() => V(0, 0, 0));
-    const radOf = (c, b) => c.rad[b] * SC * (c.kind === 'sub' ? Math.min(1, 0.45 + grows[c.i]) : 1);
-
-    // a joint pressed past the face outside the opening lies on it (keepOut alone would pull it into the box)
-    const rest = (q, rr) => { if ((Math.abs(q.x) > w2 || Math.abs(q.y) > h2) && q.z < rr) q.z = rr; };
-    function place(press) {
-      Mh.compose(P.W, P.q, SCV);
-      handX.copy(XL).applyQuaternion(P.q); handY.copy(YL).applyQuaternion(P.q);
-      palmC.set(0, 0.18, 0).applyMatrix4(Mh);
-      CARP.forEach((k, j) => {
-        carpW[j].copy(k.p).applyMatrix4(Mh); rest(carpW[j], k.r); kit.keepOut(carpW[j], k.r, press);
-        carp.setMatrixAt(j, m4.makeScale(k.r, k.r * 0.85, k.r).setPosition(carpW[j]));
-      });
-      let id = 0;
-      chains.forEach((c, ci) => {
-        for (let k = 0; k <= c.n; k++) {
-          const rr = radOf(c, Math.min(k, c.n - 1));
-          c.J[k].applyMatrix4(Mh);
-          rest(c.J[k], rr * 1.6);
-          kit.keepOut(c.J[k], rr * 1.6, press);
-        }
-        // a bone from the face to over the opening stays above the lip rather than cutting its corner
-        for (let k = 1; k <= c.n; k++) {
-          const A = c.J[k - 1], B = c.J[k], rr = radOf(c, k - 1) * 1.6;
-          const oA = Math.abs(A.x) > w2 || Math.abs(A.y) > h2, oB = Math.abs(B.x) > w2 || Math.abs(B.y) > h2;
-          if (oA !== oB) { if (A.z < rr) A.z = rr; if (B.z < rr) B.z = rr; }
-        }
-        for (let k = 0; k <= c.n; k++) { const pr = probes[ci][k]; pr[0] = c.J[k].x; pr[1] = c.J[k].y; pr[2] = c.J[k].z; pr[3] = radOf(c, Math.min(k, c.n - 1)); }
-        for (let b = 0; b < c.n; b++, id++) {
-          const rr = radOf(c, b);
-          dv.subVectors(c.J[b + 1], c.J[b]); const len = dv.length();
-          if (len < 1e-4) segs.setMatrixAt(id, ZERO);
-          else {
-            qq.setFromUnitVectors(YL, dv.divideScalar(len));
-            v.addVectors(c.J[b], c.J[b + 1]).multiplyScalar(0.5);
-            segs.setMatrixAt(id, m4.compose(v, qq, sc.set(rr, len, rr)));
-          }
-          const kr = rr * (b === 0 && c.kind === 'finger' ? 1.35 : 1.6);
-          knuck.setMatrixAt(id, m4.makeScale(kr, kr, kr).setPosition(c.J[b]));
-        }
-        // the pointed tip on the last bone, its point kept off the surfaces like the joints
-        dv.subVectors(c.J[c.n], c.J[c.n - 1]); const tl = dv.length();
-        if (tl < 1e-4) tips.setMatrixAt(ci, ZERO);
-        else {
-          const tr = radOf(c, c.n - 1) * 1.05;
-          v.copy(c.J[c.n]).addScaledVector(dv, tr * 2.8 / tl);
-          rest(v, 0.004); kit.keepOut(v, 0.004, 0);
-          dv.subVectors(v, c.J[c.n]); const hl = Math.max(1e-4, dv.length());
-          qq.setFromUnitVectors(YL, dv.divideScalar(hl));
-          v.copy(c.J[c.n]).addScaledVector(dv, hl * 0.5);
-          tips.setMatrixAt(ci, m4.compose(v, qq, sc.set(tr, hl, tr)));
-        }
-      });
-      // the forearm: from the back of the box, through the opening when the hand is out, to the wrist
-      wr.copy(P.W).addScaledVector(handY, -0.02 * SC);
-      const out = kit.smooth(-0.2, 0.08, wr.z);
+    // the springs: each finger's joints past the knuckle, stiff to soft towards the tip, and the forearm's middle
+    const OMEGA = [60, 40, 28];
+    const sprIdx = [];   // [finger, joint] per spring triple
+    for (const f of fingers) for (let k = 2; k <= f.n; k++) sprIdx.push([f.i, k]);
+    const NS = sprIdx.length;
+    const omegas = [];
+    for (const [i, k] of sprIdx) { const w = OMEGA[Math.min(2, k - 2 + (fingers[i].n === 3 ? 1 : 0))] * (0.9 + 0.05 * i); omegas.push(w, w, w); }
+    omegas.push(14, 14, 14, 9, 9, 9);   // the forearm's two middle points
+    const springs = makeSprings(NS * 3 + 6, { omega: omegas });
+    // where the arm comes out of the dark: just behind the static wrist, so the resting hand shows no forearm
+    // lying across its own folded fingers
+    const A0 = V(Math.max(-w2 + 0.1, Math.min(w2 - 0.1, seat.x * 0.6 - 0.2)), Math.max(-h2 + 0.08, Math.min(h2 - 0.08, seat.y + 0.31)), -D + 0.1);
+    const O = V(0, 0, 0), wr = V(0, 0, 0), handX = V(0, 0, 0), tq = V(0, 0, 0), mid = [V(0, 0, 0), V(0, 0, 0)];
+    function armMid(out0, out1) {
+      // the forearm from the back of the box, through the opening when the hand is out, to the wrist
+      wr.copy(P.W);
+      const o = kit.smooth(-0.2, 0.08, wr.z);
       O.set(Math.max(-0.28, Math.min(0.28, wr.x * 0.6)), Math.max(-0.28, Math.min(0.28, wr.y * 0.6)), -0.06);
-      for (let a = 0; a < 2; a++) {
-        const s = a === 0 ? -1 : 1, pts = armPts[a];
-        pts[0].copy(A0); pts[0].x += s * 0.02;
-        pts[2].lerpVectors(A0, wr, 0.7).lerp(O, out).addScaledVector(handX, s * 0.022 * out);
-        pts[1].lerpVectors(pts[0], pts[2], 0.5);
-        pts[3].copy(wr).addScaledVector(handX, s * 0.024 * SC);
-        for (let k = 0; k < 4; k++) kit.keepOut(pts[k], 0.026 * SC, k > 1 ? press : 0);
-        arms[a].setPoints(pts);
-      }
-      for (const x of meshes) x.instanceMatrix.needsUpdate = true;
+      out1.lerpVectors(A0, wr, 0.7).lerp(O, o);
+      out0.lerpVectors(A0, out1, 0.5);
     }
+    // the hand's own pose (the wrist and its two axes) on a spring: the palm turns with weight and the fingers
+    // ride it, so a fast turn never flops all five over together like a rubber glove
+    const poseSpr = makeSprings(9, { omega: 24 });
+    const poseGoal = (tt, g) => {
+      script.get('W', tt, ga); g[0] = ga[0]; g[1] = ga[1]; g[2] = ga[2];
+      script.get('Y', tt, ga); g[3] = ga[0]; g[4] = ga[1]; g[5] = ga[2];
+      script.get('Z', tt, ga); g[6] = ga[0]; g[7] = ga[1]; g[8] = ga[2];
+    };
+    // the fingers' springs work in the palm's frame: each finger lags its own bending (the curl rolling out to
+    // the tip, the taps), not the palm's turning
+    const MhI = new THREE.Matrix4(), gl = V(0, 0, 0);
+    const goal = (tc, g) => {
+      fingersAt(tc, tc + (ctx.t - ctx.tc));
+      MhI.copy(Mh).invert();
+      let o = 0;
+      for (const [i, k] of sprIdx) { gl.copy(fingers[i].G[k]).applyMatrix4(MhI); g[o++] = gl.x; g[o++] = gl.y; g[o++] = gl.z; }
+      armMid(mid[0], mid[1]);
+      for (const q of mid) { g[o++] = q.x; g[o++] = q.y; g[o++] = q.z; }
+    };
+
+    // ---- Chains: no finger through another. The main fingers bend round each other first, from the
+    // knuckle out; then the grown fingers round them and round each other. The knuckle row is the collar:
+    // the fingers leave the palm side by side there.
+    const knA = V(0, 0, 0), knB = V(0, 0, 0), collar = { c: knA, c2: knB, r: 0.03 * SC };
+    const sk = () => P.s / SC;
+    const padR = (f) => f.r0 * 0.95 * sk();
+    const fRad = (f, c) => f.r0 * (1 - 0.35 * ((c + 1) / f.n)) * 0.95 * sk();
+    const chMain = makeChains({ margin: 0.004, iterations: 8, tip: 0.5, collar, ramp: 0.03, carry: 0.08 });
+    const chAll = makeChains({ margin: 0.004, iterations: 8, tip: 0.6, collar, ramp: 0.03, carry: 0.08, slide: true });
+    for (const f of fingers) {
+      f.cp = f.J.slice(1);   // knuckle to tip
+      const m = f.cp.length;
+      f.ch = chMain.add({ pts: f.cp, radius: (c) => fRad(f, c), give: (c) => c / (m - 1), curved: false,
+        head: { radius: () => padR(f), ahead: () => 0.4 * padR(f), back: 1 } });
+      // in the second pass the main fingers are fixed and the grown fingers do the bending; where a main finger
+      // pins a grown one against the face (`firm`, how hard by bone), the grown one rides up over it instead
+      f.ob = chAll.add({ pts: f.cp, radius: (c) => fRad(f, c), give: () => 0, curved: false, firm: (c) => Math.min(1, c / (m - 1)),
+        head: { radius: () => padR(f), ahead: () => 0.4 * padR(f), back: 1 } });
+    }
+    const gRad = (g, c) => g.r0 * (1 - 0.4 * (c / (g.ph + 1))) * Math.min(1, 0.45 + g.g) * sk();
+    for (const g of grown) {
+      const m = g.J.length;
+      g.ch = chAll.add({ pts: g.J, radius: (c) => gRad(g, c), give: (c) => (c === 0 ? 0 : (0.3 + c) / (m - 0.7)), curved: false, from: 1, root: g.parent.ob,
+        head: { radius: () => gRad(g, m - 1) * 0.8, ahead: () => 0.3 * gRad(g, m - 1), back: 1 } });
+    }
+
+    // the grown fingers: out in jerks, each in its own time, back in before the hand is pulled
+    const SUBW = [0.3, 0.45, 0.45];
+    function growAt(g, tc, live) {
+      const up = M.steps((tc - g.grow0) / 0.3, 3), dn = M.steps((tc - g.shrink0) / 0.16, 3);
+      return lerp(0.22, 1, ctx.staticPose ? 0 : up * (1 - dn) * live);
+    }
+    function poseGrown(tc, live) {
+      const s = P.s;
+      for (const g of grown) {
+        const f = g.parent, tip = f.J[f.n];
+        g.g = growAt(g, tc, live);
+        // the fingertip's own frame: along its last bone, its hinge axis, and across
+        f.tipD.subVectors(f.J[f.n], f.J[f.n - 1]).normalize();
+        f.tipA.crossVectors(f.tipD, p.copy(ZL).applyQuaternion(P.q)).normalize();
+        nn.crossVectors(f.tipA, f.tipD).normalize();
+        d0.copy(f.tipD).applyAxisAngle(nn, g.fan * (0.6 + 0.4 * P.spread)).applyAxisAngle(f.tipA, g.lift);
+        // a pad pressed to the face: the finger grows out along the face, never down into it
+        if (P.W.z > -0.15 && (Math.abs(tip.x) > w2 || Math.abs(tip.y) > h2)) {
+          const lo = -1 + 1.3 * Math.min(1, Math.max(0, (0.09 - tip.z) / 0.05)), h = Math.hypot(d0.x, d0.y);
+          if (d0.z < lo && h > 1e-6) { const k = Math.sqrt(1 - lo * lo) / h; d0.set(d0.x * k, d0.y * k, lo); }
+        }
+        ax.crossVectors(d0, nn).normalize();
+        const R = g.rate, q = Math.floor(tc * R + g.k * 0.37) / R;
+        const bend = lerp(0.55, 0.12, live) + live * 0.25 * kit.noise1(q * 2.2, g.seed) - (ctx.woke ? 0.2 * ctx.woke.wake : 0);
+        g.J[0].copy(tip);
+        // the stub leaves the pad straight out, clear of it, before the first joint
+        g.J[1].copy(tip).addScaledVector(d0, padR(f) + (g.r0 + 0.006) * sk());
+        p.copy(g.J[1]);
+        let cum = 0;
+        for (let b = 1; b <= g.ph; b++) {
+          cum += hinge(bend * SUBW[b - 1] * 100 * DEG);
+          dd.copy(d0).applyQuaternion(qa.setFromAxisAngle(ax, -cum));
+          p.addScaledVector(dd, g.bones[b] * g.g * s);
+          g.J[b + 1].copy(p);
+        }
+        g.on = g.g >= 0.45;
+      }
+    }
+
+    // a joint pressed past the face outside the opening lies on it (keepOut alone would pull it into the box);
+    // while the wrist is still in the box, a joint past a wall is only kept in by keepOut (lifting it onto the
+    // face would be a jump of the box's depth in a frame)
+    const rest = (q, rr) => { if (P.W.z > -0.15 && (Math.abs(q.x) > w2 || Math.abs(q.y) > h2) && q.z < rr) q.z = rr; };
+    function lip(J, rad, n) {
+      // a bone from the face to over the opening stays above the lip rather than cutting its corner
+      for (let k = 1; k < n; k++) {
+        const A = J[k - 1], B = J[k], rr = rad(k);
+        const oA = Math.abs(A.x) > w2 || Math.abs(A.y) > h2, oB = Math.abs(B.x) > w2 || Math.abs(B.y) > h2;
+        if (oA !== oB) { if (A.z < rr) A.z = rr; if (B.z < rr) B.z = rr; }
+      }
+    }
+    // the bones keep their lengths: each joint back onto its bone's length from the one before
+    const fix = (J, from, n, len) => {
+      for (let k = from; k < n; k++) { dd.subVectors(J[k], J[k - 1]); const l = dd.length() || 1; J[k].copy(J[k - 1]).addScaledVector(dd, len(k) / l); }
+    };
 
     // ---- Sound, waking, probe.
-    let now = 0, lastName = '', lastAt = -1, lastTick = -1;
-    function say(name, o) {
-      if (name === lastName && now === lastAt) return;
-      if (name === 'tick') { if (now - lastTick < 0.12 && now >= lastTick) return; lastTick = now; }
-      lastName = name; lastAt = now;
-      kit.cue(name, o);
-    }
-    let woke = null, prevT = -1, prevK = 0, probe = {};
+    let heard = -1, lastTick = -1e9;
+    const palmC = V(0, 0, 0), carpW = CARP.map(() => V(0, 0, 0));
+    const armPts = [0, 1].map(() => [0, 1, 2, 3, 4].map(() => V(0, 0, 0)));
+    const spine = [0, 1, 2, 3, 4].map(() => V(0, 0, 0));
+    let woke = null, probe = {};
+    const prevG = grown.map(() => 0);
     const aimF = kit.follow({ hold: 0.5, cut: 0.7, rate: 0.9 });
-    const g = V(0, 0, 0), qy = new THREE.Quaternion(), aim = V(0, 0, 0), pc0 = V(0, 0, 0);
+    const gp = V(0, 0, 0), cm = new THREE.Matrix4(), cs = V(1, 1, 1);
+    const D9 = chosen('D9'), D14 = chosen('D14');
     root.userData.probe = () => probe;
+    root.userData.exempt = D9 ? [{ name: 'grown fingers', why: 'Decision D9: the motion checks measure the five main fingers; the fingers grown from the fingertips are measured by the chain check instead', checked: 'tools/chains.mjs: no grown finger inside another, a main finger or itself' }] : [];
+    // a finger is measured from its knuckle, where it leaves the palm: the metacarpals lie bound side by side
+    // in the palm, one body with it (the carpus part), and from the knuckle out it moves as a limb of its own
+    // (sampled at the middle of the first phalanx as well, so a finger is measured at as many points as the
+    // bouquet's stalks)
+    const fb = V(0, 0, 0);
+    const fingerProbe = (f) => [[f.J[1].x, f.J[1].y, f.J[1].z, f.rod.frameAt(1 / f.n).r],
+      [...fb.lerpVectors(f.J[1], f.J[2], 0.5).toArray(), f.rod.frameAt(1.5 / f.n).r],
+      ...f.J.slice(2).map((q, k) => [q.x, q.y, q.z, f.rod.frameAt(Math.min(1, (k + 2) / f.n)).r])];
     root.userData.parts = [
-      { name: 'carpus', objects: [carp], probe: () => carpW.map((q, j) => [q.x, q.y, q.z, CARP[j].r]) },
-      { name: 'forearm', objects: arms, probe: () => armPts.flat().map((q) => [q.x, q.y, q.z, 0.02]) },
-      ...chains.slice(0, NFI).map((c, i) => ({ name: ['thumb', 'index', 'middle', 'ring', 'little'][i], objects: [segs, knuck, tips],
-        probe: () => [i, ...subs.filter((s) => s.parent === c).map((s) => s.i)].flatMap((ci) => probes[ci]) })),
+      { name: 'forearm', group: 'hand', objects: [skin], probe: () => spine.map((q, k) => [q.x, q.y, q.z, (k < 4 ? 0.024 : 0.03) * P.s]) },
+      { name: 'carpus', group: 'hand', objects: [carp], probe: () => [0, 3, 6].map((j) => [carpW[j].x, carpW[j].y, carpW[j].z, CARP[j].r * P.s]) },
+      ...fingers.map((f) => ({ name: NAMES[f.i], ...(D14 ? { group: 'fingers', frame: () => [P.q.x, P.q.y, P.q.z, P.q.w] } : {}), objects: [skin], probe: () => fingerProbe(f) })),
+      ...(D9 ? [] : grown.map((g) => ({ name: `${NAMES[g.parent.i]} grown ${g.parent.grown.indexOf(g) + 1}`, objects: [gskin],
+        probe: () => g.J.slice(1).map((q, k) => [q.x, q.y, q.z, g.on ? gRad(g, k + 1) : 0]) }))),
+    ];
+    // the fingers as chains, for tools/chains.mjs: every main finger from the knuckle out, with its pad, and
+    // every grown finger that is out (a stub is inside its fingertip's pad), each rooted at its fingertip
+    const col = () => [knA.x, knA.y, knA.z, knB.x, knB.y, knB.z, collar.r];
+    root.userData.chains = () => [
+      ...fingers.map((f) => ({ name: NAMES[f.i], collar: col(), pts: f.cp.map((q, c) => [q.x, q.y, q.z, fRad(f, c)]), head: [f.ob.hp.x, f.ob.hp.y, f.ob.hp.z, padR(f)] })),
+      ...grown.filter((g) => g.on).map((g) => ({ name: `${NAMES[g.parent.i]} grown ${g.parent.grown.indexOf(g) + 1}`, collar: col(), from: 1,
+        pts: g.J.map((q, c) => [q.x, q.y, q.z, gRad(g, c)]), head: [g.ch.hp.x, g.ch.hp.y, g.ch.hp.z, gRad(g, g.J.length - 1) * 0.8] })),
     ];
 
+    const lens = (f) => (k) => f.bones[k - 1] * P.s;
+    const girth = () => P.s / SC;
     return {
       root,
       update(s) {
         const staticPose = s.phase === 'static';
         const t = staticPose ? 0 : s.t;
+        const tc = staticPose ? 0 : clock(t);
         const kk = staticPose ? 1 : M.steps(s.settle || 0, 14);
-        const cue = !staticPose && !woke && (s.settle || 0) < 1 ? say : null;
-        now = t;
-        if (t < prevT) prevT = -1;
-        const crossed = (at) => prevT >= 0 && prevT < at && t >= at;
         const fs = staticPose ? 0 : (s.fromStatic || 0);
-        const press = staticPose || woke ? 0 : 0.6 * (1 - kk);
-
-        drag = 0;
-        if (staticPose) {
-          P.W.copy(STATIC.W); P.q.copy(STATIC.q); P.curl = STATIC.curl; P.spread = STATIC.spread;
-          if (woke) {
-            // the fingers loosen and the hand turns about its palm towards the pointer
-            pc0.set(0, 0.18 * SC, 0).applyQuaternion(P.q).add(P.W);
-            qy.setFromAxisAngle(YL, woke.yaw * 0.35);
-            P.W.sub(pc0).applyQuaternion(qy).add(pc0); P.q.premultiply(qy);
-            P.curl += 0.3 * woke.wake;
-          }
-          HELD.W.copy(P.W); HELD.q.copy(P.q); HELD.curl = P.curl; HELD.spread = P.spread;
-        } else {
-          keyed(t, L);
-          // searching between the keys: a slow wander on a held-frame clock, never quite still while out
-          const out = kit.smooth(1.3, 1.7, t) * (1 - kit.smooth(6.3, 6.6, t));
-          L.W.x += out * 0.035 * kit.noise1(t * 0.9, 71); L.W.y += out * 0.03 * kit.noise1(t * 0.8, 72); L.W.z += out * 0.04 * kit.noise1(t * 0.7, 73);
-          // the fingers trail the hand: where the wrist was a moment ago against where it is, across the palm
-          keyed(Math.max(0, t - 0.07), L0);
-          drag = Math.max(-0.45, Math.min(0.45, 3.2 * dv.subVectors(L.W, L0.W).dot(handZ.copy(ZL).applyQuaternion(L.q))));
-          // the twitch on the seat
-          L.W.y += (M.snap(t, 0.05, 0.05, 2) - M.snap(t, 0.16, 0.05, 2)) * 0.025;
-          // close to the glass it drifts towards the pointer
-          if (s.pointerNow && t > 5.6 && t < 6.5) {
-            const k = kit.smooth(5.6, 5.9, t) * (1 - kit.smooth(6.3, 6.5, t));
-            aim.set(Math.max(-0.3, Math.min(0.3, s.pointerNow.x)), Math.max(-0.4, Math.min(0.1, s.pointerNow.y - 0.35)), 0);
-            L.W.x += (aim.x - L.W.x) * 0.35 * k; L.W.y += (aim.y - L.W.y) * 0.35 * k;
-          }
-          // the settle: from where it was pulled to the seat; a replay: out of the form it was clicked in
-          P.W.lerpVectors(L.W, STATIC.W, kk); P.q.slerpQuaternions(L.q, STATIC.q, kk);
-          P.curl = lerp(L.curl, STATIC.curl, kk); P.spread = lerp(L.spread, STATIC.spread, kk);
-          if (fs > 0) { P.W.lerp(HELD.W, fs); P.q.slerp(HELD.q, fs); P.curl = lerp(P.curl, HELD.curl, fs); P.spread = lerp(P.spread, HELD.spread, fs); }
-        }
-
-        // each finger feels on its own clock; taps on top
         const live = staticPose ? 0 : (1 - kk) * (1 - fs);
-        for (let i = 0; i < NFI; i++) {
-          const fe = live * kit.smooth(0.6, 1.0, t) * 0.2 * kit.noise1((t + i * 0.37) * (1.3 + 0.17 * i), 90 + i);
-          curls[i] = P.curl + fe + live * (tapCurl(i, t) + drag * (0.8 + 0.1 * i));
-          if (cue) for (const [at, f] of TAPS) if (f === i && crossed(at - 0.03)) cue('tick', { p: chains[i].J[chains[i].n], strength: 0.26, bulk: 0.1 });
+        const press = staticPose || woke ? 0 : 0.6 * (1 - kk);
+        // narrow screens: out of the room, the whole hand kept in the frame (decision D8)
+        let scale = 1;
+        ctx = { staticPose, woke, fs, pointer: s.pointerNow || null, t, tc, scale };
+        if (!staticPose) {
+          const cam = stage.view();
+          if (cam.aspect < 1) { handAt(tc, t, P); scale = lerp(1, Math.min(1, stage.fitView(P.W, 0.75 * SC)), kit.smooth(0, 0.3, P.W.z)); ctx.scale = scale; }
         }
-        // the grown fingers: out in jerks, each in its own time, back in before the hand is pulled
-        for (const c of subs) {
-          const gUp = M.steps((t - c.grow0) / 0.3, 3), gDn = M.steps((t - c.shrink0) / 0.28, 3);
-          grows[c.i] = lerp(0.22, 1, staticPose ? 0 : gUp * (1 - gDn) * live);
-          const rest = -0.5 + (woke ? 0.25 * woke.wake : 0);
-          subCurl[c.i] = lerp(rest, 0.15, live) + live * gUp * 0.3 * kit.noise1(t * 2.2, c.seed) + 0.4 * live * tapCurl(c.parent.i, t);
-        }
-        skeleton();
-        place(press);
 
-        if (cue) {
-          for (const c of subs) if (c.first && crossed(c.grow0 + 0.001)) cue('tick', { p: c.parent.J[c.parent.n], strength: 0.18, bulk: 0.05 });
-          if (crossed(0.05)) cue('tick', { p: palmC, strength: 0.35, bulk: 0.45 });
-          if (crossed(1.7) || crossed(3.75) || crossed(5.75)) cue('thud', { p: palmC, strength: 0.45, bulk: 0.6 });
-          if (crossed(4.15) || crossed(4.22)) cue('snap', { p: palmC, strength: 0.5, bulk: 0.5 });
-          if (crossed(6.4)) cue('creak', { p: palmC, strength: 0.25, bulk: 0.4 });
-          // the starts of the lunges and the end of the pull-back are heard
-          if (crossed(1.25) || crossed(3.44) || crossed(5.36)) cue('creak', { p: palmC, strength: 0.3, bulk: 0.5 });
-          if (crossed(3.27)) cue('scrape', { p: palmC, strength: 0.3, bulk: 0.3 });
-          if (crossed(6.86)) cue('thud', { p: palmC, strength: 0.35, bulk: 0.7 });
-          if (kk > 0 && prevK === 0) cue('wet', { p: palmC, strength: 0.3, bulk: 0.3 });
+        // the fingers' joints on their springs, then back onto their bones' lengths
+        poseX = staticPose ? poseSpr.rest(0, poseGoal) : poseSpr.advance(tc, poseGoal);
+        const x = staticPose ? springs.rest(0, goal) : springs.advance(tc, goal);
+        fingersAt(tc, t);
+        let o = 0;
+        for (const f of fingers) { f.J[0].copy(f.G[0]); f.J[1].copy(f.G[1]); }
+        for (const [i, k] of sprIdx) { fingers[i].J[k].set(x[o], x[o + 1], x[o + 2]).applyMatrix4(Mh); o += 3; }
+        mid[0].set(x[o], x[o + 1], x[o + 2]); mid[1].set(x[o + 3], x[o + 4], x[o + 5]);
+        for (const f of fingers) {
+          fix(f.J, 2, f.n + 1, lens(f));
+          const rr = f.r0 * 1.3 * sk();
+          for (let k = 0; k <= f.n; k++) { rest(f.J[k], rr); kit.keepOut(f.J[k], rr, press); }
+          lip(f.J, () => rr, f.n + 1);
+        }
+        // the knuckle row, where the fingers leave the palm together
+        knA.copy(fingers[1].J[1]); knB.copy(fingers[4].J[1]);
+        collar.r = 0.03 * P.s;
+        const keep = (ch, c, q) => { rest(q, 0.02); kit.keepOut(q, 0.02 * sk() + 0.01, 0); };
+        if (staticPose || woke) { chMain.reset(); chAll.reset(); }
+        chMain.solve(tc, keep);
+        poseGrown(tc, live);
+        for (const g of grown) {
+          for (let k = 1; k < g.J.length; k++) { const rr = gRad(g, k) * 1.3; rest(g.J[k], rr); kit.keepOut(g.J[k], rr, press); }
+          lip(g.J, (k) => gRad(g, k) * 1.3, g.J.length);
+          g.ch.on = g.on;
+        }
+        chAll.solve(tc, keep);
+
+        // ---- the skin
+        for (const f of fingers) f.rod.set(f.J, { girth });
+        for (const g of grown) g.rod.set(g.J, { girth: () => Math.min(1, 0.45 + g.g) * sk() });
+        SCV.setScalar(P.s); Mh.compose(P.W, P.q, SCV);
+        handX.copy(XL).applyQuaternion(P.q);
+        palmC.set(0, 0.18, 0).applyMatrix4(Mh);
+        CARP.forEach((c, j) => {
+          carpW[j].copy(c.p).applyMatrix4(Mh);
+          const rr = c.r * P.s;
+          rest(carpW[j], rr); kit.keepOut(carpW[j], rr, press);
+          cs.set(rr, rr * 0.85, rr);
+          carp.setMatrixAt(j, cm.compose(carpW[j], P.q, cs));
+        });
+        carp.instanceMatrix.needsUpdate = true;
+        // the forearm: radius and ulna from the back of the box to either side of the wrist
+        wr.copy(P.W).addScaledVector(tq.copy(YL).applyQuaternion(P.q), -0.02 * P.s);
+        for (let a = 0; a < 2; a++) {
+          const sg = a === 0 ? -1 : 1, pts = armPts[a];
+          pts[0].copy(A0); pts[0].x += sg * 0.02;
+          pts[1].copy(mid[0]).addScaledVector(handX, sg * 0.014);
+          pts[3].copy(mid[1]).addScaledVector(handX, sg * 0.02);
+          pts[4].copy(wr).addScaledVector(handX, sg * 0.024 * P.s);
+          pts[2].lerpVectors(pts[1], pts[3], 0.5);
+          for (let k = 0; k < 5; k++) kit.keepOut(pts[k], 0.026 * P.s, k > 2 ? press : 0);
+          arms[a].set(pts, { girth });
+        }
+        for (let k = 0; k < 5; k++) spine[k].lerpVectors(armPts[0][k], armPts[1][k], 0.5);
+        rig.update(); grig.update();
+
+        // ---- sound: the script's cues, placed where they happen; taps on the face touch it
+        const sound = !staticPose && !woke && (s.settle || 0) < 1;
+        if (sound) {
+          if (tc < heard) heard = -1;
+          if (heard >= 0 && tc > heard) script.cues(heard, tc, (name, o2) => {
+            const f = o2.finger !== undefined ? fingers[o2.finger] : null;
+            const at = f ? f.J[f.n] : palmC;
+            if (name === 'tick') {
+              if (tc - lastTick < 0.08 && tc >= lastTick) return;
+              lastTick = tc;
+              if (!o2.glass && (Math.abs(at.x) > w2 || Math.abs(at.y) > h2)) kit.touch(gp.set(at.x, at.y, 0), 0.45);
+            }
+            kit.cue(name, { p: at, strength: o2.strength, bulk: o2.bulk });
+          });
+          // the grown fingers arriving: one quiet tick a fingertip, on its first jerk out
+          grown.forEach((g, j) => { if (g.parent.grown[0] === g && prevG[j] < 0.3 && g.g >= 0.3) kit.cue('tick', { p: g.parent.J[g.parent.n], strength: 0.16, bulk: 0.05 }); prevG[j] = g.g; });
+          if (kk > 0 && kk < 0.08) kit.cue('scrape', { p: palmC, strength: 0.2, bulk: 0.3 });
+          heard = tc;
         }
         if (!staticPose && !woke && kit.interior && kit.interior.touch && (t < 0.3 || kk > 0.85)) kit.interior.touch(palmC, 0.5, 0.12 * SC);
-        if (!staticPose && !woke) { prevT = t; prevK = kk; }
-        if (!woke) probe = { t, wrist: P.W.toArray().map((x) => +x.toFixed(3)), curl: +P.curl.toFixed(3), grown: +(subs.reduce((a, c) => a + grows[c.i], 0) / subs.length).toFixed(3) };
+        if (staticPose) { HELD.W.copy(P.W); HELD.q.copy(P.q); HELD.curl = P.curl; HELD.spread = P.spread; }
+        if (!woke) probe = { t, tc: +tc.toFixed(3), wrist: P.W.toArray().map((q) => +q.toFixed(3)), curl: +P.curl.toFixed(3), scale: +P.s.toFixed(3),
+          grown: +(grown.reduce((a, g) => a + g.g, 0) / grown.length).toFixed(3) };
       },
 
       // The static form re-posed every frame with the pointer's pull added, so it ends exactly there.
       look(s) {
-        g.copy(s.pointer).sub(STATIC.W).normalize();
-        const a = aimF.update(Math.max(-0.7, Math.min(0.7, Math.atan2(g.x, g.z))), 0, s);
+        gp.copy(s.pointer).sub(STATIC.W).normalize();
+        const a = aimF.update(Math.max(-0.7, Math.min(0.7, Math.atan2(gp.x, gp.z))), 0, s);
         woke = { wake: s.wake, yaw: a.yaw };
         try { this.update({ phase: 'static', settle: 1, t: 0, dt: s.dt }); } finally { woke = null; }
       },
