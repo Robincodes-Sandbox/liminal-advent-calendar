@@ -238,6 +238,12 @@ export default {
     const KR = SOFT ? [0.45, 0.35, 0.75, 0.6] : [1.0, 0.8, 1.9, 1.6], TURN = SOFT ? 0 : TAU;
     const RS = (v) => (SOFT ? [v, 'smooth'] : v);
     const LURCH = 2.6, STOP = 2.74, HOLD = 0.3, YANK = 6.38, HOME = 6.98;
+    // D55 (Robin, 2026-12-06, note 181946: "it's a bit jerky as it leaves the room ... It kind of shakes a little bit"):
+    // it grew as it came, so for two frames in the opening it was too big for it, kit.keepOut shoved it 0.17 aside
+    // off the boards and let go the frame after: 19 px back across the screen in a sixtieth. It comes through at
+    // its resting size and grows once it is out. Once out, its roll went back 26 degrees in 0.12 s, forward 6 and back
+    // 11: three changes of direction in 0.6 s, which is the shake. It rolls back once, over half a second
+    const LATE = chosen('D55'), GROW0 = 0.52;
 
     // The script: Robin's beats, in the spec's order, and every cue on its beat.
     const script = makeBeats({
@@ -251,16 +257,17 @@ export default {
         { at: 0.33, cue: ['thud', { strength: 0.5, bulk: 0.3, jars: true }] },
         { at: 0.36, dur: 0.1, how: 'smooth', set: { pos: addV(KP, [0.04, 0.02, -0.16]), roll: S_ROT[2] + KR[3] } },
         // spins out, growing as it comes; the ribs creak up from the centre out
-        { at: 0.46, dur: 0.4, how: 'lunge', set: { pos: LP, scale: L_SCALE }, cue: ['scrape', { strength: 0.4, bulk: 0.4 }] },
+        ...(LATE ? [{ at: 0.46, dur: 0.4, how: 'lunge', set: { pos: LP }, cue: ['scrape', { strength: 0.4, bulk: 0.4 }] }, { at: GROW0, dur: 0.9 - GROW0, how: 'smooth', set: { scale: L_SCALE } }]
+          : [{ at: 0.46, dur: 0.4, how: 'lunge', set: { pos: LP, scale: L_SCALE }, cue: ['scrape', { strength: 0.4, bulk: 0.4 }] }]),
         { at: 0.47, cue: ['push', { strength: 0.45, bulk: 0.4 }] },
         ...(SOFT ? [{ at: 0.46, dur: 0.44, how: 'smooth', set: { roll: -0.85 } }] : [{ at: 0.46, dur: 0.26, how: 'lunge', set: { roll: -1.0 } }]),
         { at: 0.46, dur: 0.4, how: 'lunge', set: { tilt: [0.06, -0.38] } },
-        ...(SOFT ? [{ at: 0.9, dur: 0.12, how: 'smooth', set: { roll: -0.4 } }]
+        ...(LATE ? [{ at: 0.9, dur: 0.56, how: 'smooth', set: { roll: -0.3 } }] : SOFT ? [{ at: 0.9, dur: 0.12, how: 'smooth', set: { roll: -0.4 } }]
           : [{ at: 0.72, dur: 0.05, how: 'snap', set: { roll: -0.55 } }, { at: 0.77, dur: 0.21, how: 'smooth', set: { roll: -0.3 } }]),
         { at: 0.7, cue: ['creak', { strength: 0.45, bulk: 0.35 }] },
         // the spin carries past and rolls back as the ribs flick up, and it drifts in at the viewer
-        { at: 1.02, dur: 0.2, how: 'smooth', set: { tilt: [0.12, -0.3], roll: -0.5 } },
-        { at: 1.22, dur: 0.3, how: 'smooth', set: { tilt: [0.06, -0.38], roll: -0.3 } },
+        { at: 1.02, dur: 0.2, how: 'smooth', set: LATE ? { tilt: [0.12, -0.3] } : { tilt: [0.12, -0.3], roll: -0.5 } },
+        { at: 1.22, dur: 0.3, how: 'smooth', set: LATE ? { tilt: [0.06, -0.38] } : { tilt: [0.06, -0.38], roll: -0.3 } },
         { at: 0.88, dur: 0.6, how: 'smooth', set: { pos: addV(LP, [0, 0.04, 0.08]) } },
         { at: 0.86, dur: 0.3, how: 'smooth', set: { hang: 1 } },
         // the lid flips open, the body swells into the mouth; the arms unroll (wet), the eye peeks and opens

@@ -102,6 +102,9 @@ export const DECISIONS = {
   D54: { day: 1, value: 'chosen',
     chosen: 'Robin, 2026-12-06 (note 162956): "that\'s still clipping the wall, so just bring it forward a bit so that it doesn\'t clip the wall". Nothing crossed the wall, but the eye\'s lids sat 0.04 off it and the arms\' roots lay on it: the eye and the ring the arms root on stand 0.1 further out into the room. The boards sweep the front of the room as they fold, so it waits at its old place until they are stacked and comes forward over the next 0.6 s',
     alt: 'the eye floats 0.2 in front of the back wall and the arms root 0.045 from it, as landed on 5 Dec' },
+  D55: { day: 11, value: 'chosen',
+    chosen: 'Robin, 2026-12-06 (note 181946): "it\'s a bit jerky as it leaves the room ... It kind of shakes a little bit". It grew as it came through the opening, was too big for it for two frames, and was shoved aside off the boards and let go again: 19 px back across the screen in a sixtieth of a second. It comes through at its resting size and grows once it is out. Once out, its roll changed direction three times in 0.6 s; it rolls back once, over half a second',
+    alt: 'the shell grows from the moment it leaves its resting place and rolls back, on and back again once out, as landed under D53' },
 };
 
 const override = (() => {
