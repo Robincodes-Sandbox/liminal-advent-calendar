@@ -1,0 +1,73 @@
+# Coordinator hand-over, 6 December 2026, about 23:40
+
+Written as the weekly usage cap (80%) came up, so the next session can carry on without the conversation.
+Robin's standing direction: "let's now focus entirely on getting the appearance of the entities for 1-13 finalised now".
+
+## On master and pushed
+
+- D79 (a second door freezes the first in 0.2 s), D82 (day 12's shafts gone), D96 (no corner text).
+- D81, day 11 at three quarters speed (c092d5c). Open: 2 of 6 snaps on the way home have no sound cue
+  ('liminal-advent-calendar#106').
+- D83, day 13 eases into the flat stare (32cdee6). The motion standards run was not repeated for it.
+- D90 to D94, sound: timed motifs, day 6's wail, day 13's harp and choir, heavier doors, sound cut in 0.2 s
+  (28fc550). Measured from offline renders only. Nobody has listened to it.
+
+## Day 6: in the working tree, NOT committed when this was written
+
+Files: `public/js/horrors/day06.js`, `public/js/main.js`, `public/js/entities/decisions.js` (D97 to D102 added).
+`public/js/calendar/doors.js` already has the horror-requested cut (committed with D81).
+
+- D80 (note 214832, '#132'): no freeze. The script runs on a slowed clock in place of the 0.4 s hold.
+  Measured before: figure and every moth still for 24 frames from 2.87 s, largest step 0.2395.
+  After (D80 alone): never still, largest step 0.0578, largest change of step 0.0407.
+- Note 224506 ('#139'), one key each:
+  - D97 half as big again, moths unchanged. D98 three more seconds (9.8 s).
+  - D99 the sudden end: the module sets `root.userData.cut = 0.1` at 9.7 s and the director cuts to the static
+    form in 0.1 s. No return to the box is played.
+  - D100 two dark eyes that stay on the viewer, head comes up during the pull.
+  - D101 the camera is drawn in from 3.6 s (`root.userData.pull`, read in main.js as `pullK`).
+  - D102 the moths slow to a near hover, then swirl faster until the cut. This is the coordinator's reading of
+    "everything else becomes static ... starts to swirl".
+- First measurement (/tmp/d06-p139.txt): never still by the tool's threshold, no page errors, but the figure
+  moved under 0.0004 a frame from 4.2 to 5.4 s and from 9.2 s to the cut. Fix written: a slow sway on director
+  time, the arm lift spread from LIFT to the cut, P1 0.49. Re-measure is /tmp/d06-p139b.txt (script /tmp/d06c.sh),
+  with clip 6, a cut from another door, and the alternatives. First queue's results (clip --wake, three gates,
+  wake) are in the output of /tmp/d06b.sh.
+- To land: read those results; want 0 clip hits, gates passing, no page errors, the figure's step above about
+  0.001 a frame through the pull. Write DECISIONS rows for D80 and D97 to D102, commit day06.js, main.js,
+  decisions.js and the doc, push, `tix review` '#132' and '#139', ack notes 224506 and 215350 handled.
+- Not checked: the camera pull as numbers (the still tool steps the director, the camera runs on real time);
+  the wail (D91) against the new clock; 120 Hz.
+
+## Day 10: on origin/r9-a-day10-c, not on master
+
+D84 ship shape, D85 eased motion, D86 no door clip. Agent r9-a stopped at the cap. Its last fix (stays' own
+material, figurehead lift) was unchecked; `/tmp/r9-a-tools/checks10b.sh` was started at about 23:40 and writes to
+`/tmp/r9-a-gate/d10b/`. Wanted: three gates green, trace at 0 pushed frames. Then update figures in
+`docs/entities/day10.md`, `git checkout -- public/lab/days.json` in `/tmp/r9-a-wt10`, rebase on origin/master,
+push to master, `tix review 'liminal-advent-calendar#127'`. The agent's own open point: around 0.9 s she looks
+tilted and airborne above the sea. Its hand-over: /tmp/liminal-r7/r9-a.md.
+
+## Day 8: agent r10-d8 still working
+
+Rebuild from Robin's notes 214832 and 224600 ('#134'), branch origin/r10-day08, worktree /tmp/r10-d8-wt, keys
+D87 to D89 and D103 onward. Ack 224600 handled when it lands.
+
+## Notes still open
+
+- 214832, 215238, 215350: handled only when day 6, day 8 and day 10 have all landed.
+- 224506 (day 6), 224600 (day 8): picked.
+- 162956: the optimisation sweep ('#108'), paused behind appearance.
+
+## Readings that are the coordinator's, to tell Robin
+
+"Think like the ring" as the film; "heart ... warm" as a harp that sounds wrong; "door drawers" as door sounds;
+1.35 times as the size of "slow down"; the sudden end as a cut at the peak with no return; "disappears" as folded
+into the cocoon in grey; "static" then "swirl" as the moths slowing then circling faster. "He looks ridiculous"
+is answered only by the motion, size and eyes.
+
+## Rules that bit
+
+One headless Chrome at a time: `lockf -k /tmp/liminal-chrome.lock nice -n 15 node tools/...`. Never commit
+`public/lab/days.json`, `deploy.json` or `tools/*-tmp.mjs`. No AI attribution in commits. Never force-push.
+A key goes into `decisions.js` before any module calls `chosen()` on it.
