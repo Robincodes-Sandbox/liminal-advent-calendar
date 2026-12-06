@@ -171,6 +171,16 @@ export default {
     const frameMat = D73 ? kit.mat('#3A3128', { rough: 0.85 }) : null, ironMat = D73 ? kit.mat('#1B1B1E', { rough: 0.55, metal: 0.5 }) : null;
     const ropeMat = kit.mat(kit.blend(PALETTE.ink, PALETTE.grey, 0.35), { rough: 0.95 });
     const sailMat = kit.mat(kit.blend(PALETTE.grey, PALETTE.greenDark, 0.25), { print: 'hatch', printScale: 9, rough: 0.95, side: 'double' });
+    // D84: the furled main course, and the shrouds: one flat panel from the masthead to the rail each side of each
+    // mast with the net drawn in it (five shrouds fanning from the head, ratlines across), no line thinner than a
+    // pixel and a half, so the rigging still reads as rigging when the whole ship is 230 px long
+    const D84 = chosen('D84');
+    const furlMat = D84 ? kit.mat(kit.blend(PALETTE.grey, PALETTE.greenDark, 0.25), { rough: 0.95 }) : null;
+    const shroudMat = D84 ? kit.mat(kit.blend(PALETTE.ink, PALETTE.grey, 0.3), { rough: 0.95, side: 'double' }) : null;
+    if (shroudMat) {
+      const net = (x, half) => absN(fract(x.add(0.5)).sub(0.5)).sub(fwidth(x).mul(0.75).max(half));   // below 0 on a line at each whole number of x
+      shroudMat.maskNode = net(texUV().x.mul(4), 0.055).min(net(texUV().y.mul(9), 0.075)).lessThan(0);
+    }
     // deep green-black water; the foam is a pale emissive on the crests and where it spills at the sill
     const seaMat = MAT.make('wet', kit.blend(PALETTE.ink, PALETTE.greenDark, 0.4), { side: 'double', rough: 0.32, rim: 0.14, rimPow: 3 });
     seaMat.emissiveNode = color(PALETTE.paper).mul(attribute('under', 'float').mul(0.34)).mul(lit)
@@ -266,6 +276,7 @@ export default {
         col = blendN(col, col.mul(0.5), smoothstep(-0.05, 0.0, gone));
         sailMat.colorNode = greyed(col);
         sailMat.maskNode = gone.lessThan(0);
+        if (furlMat) furlMat.colorNode = greyed(color('#8F8A78').mul(nz(texUV().x.mul(4), texUV().y.mul(22), 53).mul(0.35).add(0.7)));
       }
     }
 
@@ -273,15 +284,17 @@ export default {
     // (0 stern, 1 bow) the half-breadth, keel and sheer; the section between them a rounded vee with a little
     // tumblehome, the stem raked forward at its head.
     const LEN = 1.5, Z0 = -0.75;
-    const half = (u) => 0.2 * (u < 0.5 ? 0.78 + 0.22 * Math.sin((u / 0.5) * Math.PI / 2) : Math.pow(Math.max(0, Math.cos(((u - 0.5) / 0.5) * Math.PI / 2)), 0.75));
+    // D84: a galleon's lines. The sheer is stepped: a poop and a quarterdeck aft, a low waist, a forecastle; the
+    // stern is narrow and tall, the bow bluff, the topsides fall in more. Before, one fair curve: a boat's sheer.
+    const half = D84 ? (u) => 0.2 * (u < 0.45 ? 0.64 + 0.36 * Math.sin((u / 0.45) * Math.PI / 2) : Math.pow(Math.max(0, Math.cos(((u - 0.45) / 0.55) * Math.PI / 2)), 0.6)) : (u) => 0.2 * (u < 0.5 ? 0.78 + 0.22 * Math.sin((u / 0.5) * Math.PI / 2) : Math.pow(Math.max(0, Math.cos(((u - 0.5) / 0.5) * Math.PI / 2)), 0.75));
     const keel = (u) => -0.1 * (u < 0.1 ? 0.6 + 4 * u : u > 0.85 ? Math.max(0.05, (1 - u) / 0.15) : 1);
-    const sheer = (u) => 0.07 + 0.13 * smooth(0.18, 0.0, u) + 0.07 * smooth(0.78, 1.0, u);
+    const sheer = D84 ? (u) => 0.075 + 0.07 * smooth(0.37, 0.33, u) + 0.07 * smooth(0.17, 0.13, u) + 0.035 * smooth(0.08, 0.0, u) + 0.065 * smooth(0.75, 0.79, u) : (u) => 0.07 + 0.13 * smooth(0.18, 0.0, u) + 0.07 * smooth(0.78, 1.0, u);
     const NU = 40, NV = 16;
     const hullPt = (u, v, out, inset = 0) => {
       // v from -1 (port sheer) through 0 (keel) to 1 (starboard sheer)
       const b = half(u) * (1 - inset), yk = keel(u) * (1 - inset), yd = sheer(u) - inset * 0.02;
       const a = Math.abs(v), ph = a * Math.PI / 2;
-      const th = 1 - 0.1 * smooth(0.75, 1, a);   // tumblehome
+      const th = 1 - (D84 ? 0.2 : 0.1) * smooth(0.75, 1, a);   // tumblehome
       const x = Math.sign(v) * b * Math.pow(Math.sin(ph), 0.8) * th;
       const y = yk + (yd - yk) * (1 - Math.cos(ph));
       const z = Z0 + LEN * u + 0.12 * Math.pow(u, 6) * clamp01((y - yk) / (yd - yk + 1e-6));
@@ -373,7 +386,9 @@ export default {
       { base: V(0, 0.02, -0.06), top: V(-0.01, 0.33, -0.08) },  // main
       { base: V(0, 0.08, -0.55), top: V(0.008, 0.28, -0.56) },  // mizzen
     ];
-    for (const m of MASTS) spar(m.base, m.top, 0.024, 0.018, 0.03);
+    // D84: the lower masts stand, snapped above their tops; where the stumps ended is now where the lines are made fast
+    if (D84) [1.5, 1.55, 1.6].forEach((f, k) => { MASTS[k].head = MASTS[k].base.clone().lerp(MASTS[k].top, f); });
+    for (const m of MASTS) { if (m.head) spar(m.base, m.head, 0.024, 0.013, 0.02); else spar(m.base, m.top, 0.024, 0.018, 0.03); }
     const SPRIT = { a: V(0, sheer(1) - 0.01, LEN + Z0 + 0.06), b: V(0, sheer(1) + 0.15, LEN + Z0 + 0.36) };
     spar(SPRIT.a, SPRIT.b, 0.018, 0.012, 0.025);
     // a yard on a mast: its middle, half its length, its cant, and how far it is braced round from square
@@ -382,6 +397,47 @@ export default {
     // broadside in the room, no arm reaches towards the door; out in front it lies across the view)
     const YARD = D86 ? yardAt(V(-0.01, 0.24, 0.43), 0.36, 0.035, 1.08) : { a: V(-0.42, 0.28, 0.4), b: V(0.4, 0.2, 0.46) };
     spar(YARD.a, YARD.b, 0.011, 0.009, 0.015);
+    // D84: what makes her a ship in outline: tops on the fore and main, the main yard with its course furled, the
+    // mizzen's lateen yard, shrouds each side of each mast, stays and backstays. All rigid, part of the body, so
+    // the lines and rags that are simulated and measured are the same seven as before.
+    const MAINYARD = D84 ? yardAt(MASTS[1].base.clone().lerp(MASTS[1].top, 1.08).add(V(0, 0, 0.022)), 0.35, -0.03, 1.08) : null;
+    const LATEEN = D84 ? { a: V(0.028, 0.2, -0.33), b: V(0.028, 0.45, -0.73) } : null;
+    const STAYS = [], SHROUDS = [];
+    if (D84) {
+      const up = (k, f) => MASTS[k].base.clone().lerp(MASTS[k].top, f);
+      const turnTo = (g, a, b, dy = 0) => { g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(V(0, 1, 0), b.clone().sub(a).normalize())); g.translate((a.x + b.x) / 2, (a.y + b.y) / 2 + dy, (a.z + b.z) / 2); return g; };
+      spar(MAINYARD.a, MAINYARD.b, 0.011, 0.009);
+      spar(LATEEN.a, LATEEN.b, 0.01, 0.006);
+      for (const [k, f] of [[0, 1.2], [1, 1.24]]) { const c = up(k, f); SPARS.push(new THREE.CylinderGeometry(0.052, 0.04, 0.014, 10, 3, false).translate(c.x, c.y, c.z)); }   // the tops
+      {   // the main course furled on its yard: a roll of canvas pinched by its gaskets, thickest in the bunt
+        const a = MAINYARD.a.clone().lerp(MAINYARD.b, 0.08), b = MAINYARD.a.clone().lerp(MAINYARD.b, 0.92), L = a.distanceTo(b);
+        const g = new THREE.CylinderGeometry(1, 1, L, 8, 14, false), P = g.attributes.position;
+        for (let k = 0; k < P.count; k++) {
+          const f = P.getY(k) / L + 0.5, rr = 0.024 * (0.45 + 0.55 * Math.sqrt(Math.max(0, Math.sin(Math.PI * f)))) * (0.78 + 0.22 * Math.abs(Math.sin(f * Math.PI * 7)));
+          P.setXYZ(k, P.getX(k) * rr, P.getY(k), P.getZ(k) * rr * 1.25);
+        }
+        g.computeVertexNormals();
+        ship.add(kit.mesh(turnTo(g, a, b, -0.02), furlMat));
+      }
+      const panel = (apex, u0, u1, side) => {
+        const R = 6, Cn = 4, pos = [], uvs = [], idx = [], p = V(0, 0, 0), q = V(0, 0, 0);
+        for (let i = 0; i <= R; i++) for (let j = 0; j <= Cn; j++) {
+          hullPt(lerp(u0, u1, j / Cn), side, q); p.copy(apex).lerp(q, i / R);
+          pos.push(p.x, p.y, p.z); uvs.push(j / Cn, i / R);
+        }
+        for (let i = 0; i < R; i++) for (let j = 0; j < Cn; j++) { const a = i * (Cn + 1) + j, b = a + Cn + 1; idx.push(a, b, a + 1, a + 1, b, b + 1); }
+        const g = new THREE.BufferGeometry();
+        g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+        g.setIndex(idx); g.computeVertexNormals(); SHROUDS.push(g);
+      };
+      for (const sd of [-1, 1]) { panel(up(0, 1.2), 0.62, 0.75, sd); panel(up(1, 1.24), 0.37, 0.47, sd); panel(up(2, 1.45), 0.05, 0.13, sd); }
+      const stay = (a, b, r = 0.005) => STAYS.push(turnTo(new THREE.CylinderGeometry(r, r, a.distanceTo(b), 4, 1, false), a, b));
+      stay(up(1, 1.24), V(0, 0.1, 0.4));                         // the main stay, to the foot of the fore mast
+      stay(up(2, 1.45), V(0, 0.1, -0.12));                       // the mizzen stay, to the deck abaft the main
+      stay(up(0, 1.45), SPRIT.a.clone().lerp(SPRIT.b, 0.55));    // the fore stay
+      for (const sd of [-1, 1]) { stay(up(1, 1.5), hullPtC(0.27, sd)); stay(up(0, 1.45), hullPtC(0.6, sd)); }   // backstays
+      stay(MASTS[2].head, LATEEN.b, 0.004); stay(LATEEN.a, V(0.1, sheer(0.3), -0.3), 0.004);   // the lateen's lift and its tack
+    }
     // the gunports and the stern lantern, glowing from inside
     const PORTS = [];
     for (const side of [-1, 1]) for (let k = 0; k < 6; k++) { const u = 0.2 + 0.1 * k; if (k === 2 && side === 1) continue; PORTS.push([u, side * 0.84]); }
@@ -439,6 +495,7 @@ export default {
     if (portMesh) ship.add(portMesh);
     spar(V(0, sheer(0), Z0 - 0.02), V(0, sheer(0) + 0.05, Z0 - 0.02), 0.004, 0.004);   // the lantern's post
     ship.add(kit.mesh(mergeGeometries(SPARS), sparMat));
+    if (D84) { ship.add(kit.mesh(mergeGeometries(STAYS), ropeMat)); const sh = kit.mesh(mergeGeometries(SHROUDS), shroudMat); sh.castShadow = false; ship.add(sh); }
     // the figurehead under the bowsprit: a bone-pale figure leaning out off the stem head, its face gone.
     // D71: carved, one lofted form on a spine that leaves the stem a third of the way up it and lifts its head
     // under the bowsprit: a robe in folds swept back, folded arms, a hood, and a hollow where the face was.
@@ -607,7 +664,8 @@ export default {
     const KEEP = [];
     for (let i = 0; i <= 24; i++) for (const v of [-1, -0.75, -0.4, 0, 0.4, 0.75, 1]) KEEP.push([hullPt(i / 24, v, V(0, 0, 0)), 0.008]);
     const along = (a, b, n, rr) => { for (let k = 0; k <= n; k++) KEEP.push([a.clone().lerp(b, k / n), rr]); };
-    for (const m of MASTS) along(m.base, m.top, 6, 0.035);
+    for (const m of MASTS) { if (m.head) along(m.base, m.head, 9, 0.035); else along(m.base, m.top, 6, 0.035); }
+    if (D84) { along(MAINYARD.a, MAINYARD.b, 6, 0.03); along(LATEEN.a, LATEEN.b, 6, 0.016); for (const [k, f] of [[0, 1.2], [1, 1.24]]) KEEP.push([MASTS[k].base.clone().lerp(MASTS[k].top, f), 0.052]); }
     along(SPRIT.a, SPRIT.b, 5, 0.025); along(YARD.a, YARD.b, 6, 0.016);
     KEEP.push([V(0, sheer(0) + 0.1, Z0 - 0.02), 0.03]);
     { const st = hullPt(1, 0, V(0, 0, 0)); KEEP.push([V(0, st.y - 0.07, st.z + 0.06), 0.04], [V(0, st.y - 0.01, st.z + 0.1), 0.03]); }   // the figurehead
