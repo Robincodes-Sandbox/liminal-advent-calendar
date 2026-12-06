@@ -97,6 +97,9 @@ export const DECISIONS = {
   D61: { day: 13, value: 'chosen',
     chosen: 'Robin, 2026-12-06 (note 162956): "I think there\'s just too many eyeballs in all of this". One eye, in the hub, shut and reading as a boss until the dead stop, when it opens on the viewer. 113 eyes down to 1',
     alt: 'no eye at all: a bronze cap on the hub' },
+  D62: { day: 13, value: 'chosen',
+    chosen: 'Robin, 2026-12-05: "really metallic ... biblical angel, that level of terror". Out of the door the outer band stands about 1.6 door widths in radius, as large as the stage allows it',
+    alt: 'the 5 Dec size: 1.2 door widths in radius' },
 };
 
 const override = (() => {
