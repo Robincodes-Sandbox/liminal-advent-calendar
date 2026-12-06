@@ -17,6 +17,45 @@ presentFor 5, replayFrom 0.02.
   ... green turbulent clouds"* (a room change); *"The snake as well isn't terribly clear ... I need to rework
   it"*.
 
+- 2026-12-06-162956 (voice note): *"Eight, I think we do eight entirely, try and figure out how you'd present
+  something like that a bit better. Change the background as well into an aurora borealis, like it exists in the
+  sky with the aurora. ... Or maybe actually have something in the distance, like a full thing, just loads of
+  tentacles, kind of emerging from a stormy, a sort of a foggy bank. Like have a sort of a flowing fog and have
+  these massive tentacles kind of hooking in. Or have a sort of building emerging from the fog and this is kind of
+  reaching at the fog and smashing it to pieces."*
+
+## The reach (D20, 6 Dec)
+
+Behind its own key, D20; `?decide=D20:alt` is the eel in the cavern as landed before, and everything below this
+section describes that alternative. Code: `public/js/horrors/day08-reach.js` (the eel is `day08-eel.js`;
+`day08.js` picks one). Name "The reach", presentFor 5, replayFrom 0.
+
+- **The room** (`interiors.js`, `aurora`; the room freeze is lifted for day 8 only). A night sky with three
+  curtains of aurora, green going violet upwards, drifting, over a fog bank that flows sideways in two layers,
+  its top lit green. Out of the fog stands a dark tower with a stepped crown and a few lit windows. On a 36 s
+  cycle five vast tentacles, far off, rise out of the fog, hook round the tower and squeeze; the crown shears off
+  in eight blocks that turn as they fall into the fog; the tentacles sink, the fog surges over the stump and the
+  tower stands whole again. The aurora is the light on everything there: the fog's top, the tentacles' top edges,
+  the tower's flank. No eyes anywhere. D50 gives the space day 8's own lag, turn and layer depth.
+- **The entity.** Three tentacles rooted behind the back wall (the wall is open round each root,
+  `root.userData.through`), one rig rod each (12 bones), near-black skin with rows of print, the aurora's green
+  as a faint emissive and a lighter underside, and rows of pale suckers along the underside (instanced). The
+  green on the skin is the aurora spilling into the room; no light is added at run time.
+- **Static.** All three lie coiled on the floor of the box, tips curled; grey.
+- **Presentation (5 s).** The thin one creeps forward along the left wall from 0.15 s and its tip feels at the
+  folded door, then strikes it (a tick). The big one rises from 0.3 s, out of the window in a question-mark
+  arc towards the viewer, then whips up and over the top of the frame (jhk into the dead stop: everything stops
+  for 0.4 s at 2.05 s), and snaps its hook down onto the face (2.48 s). The right one creeps out round the right
+  edge of the opening and grips the face. The thin one knocks the door again (snap, 3.28 s). The big one lets go
+  at 3.0 s and slides back in; the right one slips down the face and lunges back in at 4.15 s; all three creep
+  back to their coils. Tips writhe all the way and now and then yank (a tick on each).
+- **Wake.** The tips lift and turn a little towards the pointer.
+- **Sound.** wet as it starts and as the hook lets go, creaks as the big one and the thin one strain, the thud
+  at the end of the whip, the snap of the hook, ticks on the door and on each yank, the right one's snap as it
+  lunges back. 16 cues.
+- **Contact.** Every point from the third bone on is kept out of the face, lip and folded boards (kit.keepOut),
+  pressing at the tips; the thin tip's knocks touch the folded door and the room.
+
 ## What must exist
 
 ### Anatomy (eel/fish, shared with 23)
