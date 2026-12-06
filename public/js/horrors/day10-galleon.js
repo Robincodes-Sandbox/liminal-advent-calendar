@@ -72,7 +72,13 @@ export default {
 
     // ---- The script, on the performance's clock (ct). The ship's place: x, y (its waterline), z (its middle),
     // yaw (0: bow to the viewer), roll (+ to starboard), pitch (+ bow up); sea: how much the swell moves it.
-    const S0 = { x: -0.09, y: SEA - 0.015, z: -0.64, yaw: 1.47, roll: -0.24, pitch: -0.05 };
+    // D86: nothing of the ship stands where the door's boards swing. Folding, the boards sweep the whole width of
+    // the opening back to z -0.42; at the old rest pose the fore yard's port arm stood at z -0.18 and the port
+    // side at -0.44, so the keep-out shoved the whole ship back by up to 0.11 while the door opened and let her
+    // go in one frame as the boards passed (the clip, and the first jerk). She now lies 0.10 deeper and 0.02 to
+    // the left (the bowsprit's end was 0.02 off the right wall), with the yard braced round (below).
+    const D86 = chosen('D86');
+    const S0 = { x: D86 ? -0.11 : -0.09, y: SEA - 0.015, z: D86 ? -0.74 : -0.64, yaw: 1.47, roll: -0.24, pitch: -0.05 };
     // D85: the same performance carried with weight. Every move eases in and out: no linear creep that starts and
     // stops in one frame, no lunge that leaves at full speed (0.10 of a unit on its first frame), the righting
     // takes 0.7 s and the surge 0.8 s. And the ship comes home on the script, through the settle: astern through
@@ -370,7 +376,11 @@ export default {
     for (const m of MASTS) spar(m.base, m.top, 0.024, 0.018, 0.03);
     const SPRIT = { a: V(0, sheer(1) - 0.01, LEN + Z0 + 0.06), b: V(0, sheer(1) + 0.15, LEN + Z0 + 0.36) };
     spar(SPRIT.a, SPRIT.b, 0.018, 0.012, 0.025);
-    const YARD = { a: V(-0.42, 0.28, 0.4), b: V(0.4, 0.2, 0.46) };   // the fore yard, canted on the fore stump
+    // a yard on a mast: its middle, half its length, its cant, and how far it is braced round from square
+    const yardAt = (c, h, cant, ang) => { const d = V(Math.cos(ang) * h, -cant, Math.sin(ang) * h); return { a: c.clone().sub(d), b: c.clone().add(d) }; };
+    // the fore yard, canted on the fore stump (D86: braced 62 degrees round and a little shorter, so that at rest,
+    // broadside in the room, no arm reaches towards the door; out in front it lies across the view)
+    const YARD = D86 ? yardAt(V(-0.01, 0.24, 0.43), 0.36, 0.035, 1.08) : { a: V(-0.42, 0.28, 0.4), b: V(0.4, 0.2, 0.46) };
     spar(YARD.a, YARD.b, 0.011, 0.009, 0.015);
     // the gunports and the stern lantern, glowing from inside
     const PORTS = [];
@@ -704,8 +714,8 @@ export default {
     ];
     function hullPtC(u, v) { return hullPt(u, v, V(0, 0, 0)); }
     const SAILS = [
-      { a: V(-0.256, 0.264, 0.412), len: 0.26, w: 0.2 },
-      { a: V(0.154, 0.225, 0.441), len: 0.3, w: 0.24 },
+      { a: D86 ? YARD.a.clone().lerp(YARD.b, 0.2) : V(-0.256, 0.264, 0.412), len: 0.26, w: 0.2 },
+      { a: D86 ? YARD.a.clone().lerp(YARD.b, 0.7) : V(0.154, 0.225, 0.441), len: 0.3, w: 0.24 },
     ];
     const SP = 6;
     for (const s of RIG) { s.len *= K; s.rad *= K; }
