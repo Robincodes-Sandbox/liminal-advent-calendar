@@ -225,15 +225,24 @@ export const SCORES = {
     },
   },
 
-  // The wheels: a harp, warm, on every turn (tick, snap, creak), walking a bright major set.
+  // The wheels: a harp, warm, on every turn (tick, snap, creak), walking a bright major set but warped: each
+  // note slides off its pitch and has a second a little sharp behind it (D92). Behind it a choir holds an 'ah'
+  // that is off key (its thirds and fifths a quarter-tone out) and through a soft distortion, swelling on the
+  // creaks and on the drop, and a last chord on the closing thud.
   13: {
     gain: -9.5,
-    names: ['inst-harp'],
+    names: ['inst-harp', 'inst-choir'],
+    start(P, at, k) { if (chosen('D92')) choir(P, at, k, 0, -14, 1.2); },
     cue(P, name, s, at, k) {
+      const warp = chosen('D92');
       if ((name === 'tick' || name === 'snap' || name === 'creak') && gap(P, 'h', at, 0.1)) {
-        const n = [0, 4, 7, 11, 14, 7, 4, 12][P.n++ % 8] - 5;
-        k.note(P, 'inst-harp', at, { pick: 0, rate: r(n), fadeOut: 0.4, level: -6 + 6 * (s - 0.5) });
+        const n = [0, 4, 7, 11, 14, 7, 4, 12][P.n++ % 8] - 5, w = warp ? (P.n & 1 ? 0.35 : -0.3) : 0;
+        k.note(P, 'inst-harp', at, { pick: 0, rate: r(n), rateTo: warp ? r(n + w) : 0, len: warp ? 1.0 : 0, fadeOut: 0.4, level: -6 + 6 * (s - 0.5) });
+        if (warp) k.note(P, 'inst-harp', at + 0.03, { pick: 0, rate: r(n + 0.4), len: 0.9, fadeOut: 0.4, level: -13 });
       }
+      if (!warp) return;
+      if (name === 'creak' && s >= 0.45 && gap(P, 'ch', at, 1.2)) choir(P, at, k, [-2, 0, 3][P.c++ % 3], -12, 0.6);
+      if (name === 'thud' && s >= 0.6 && gap(P, 'end', at, 1)) choir(P, at, k, -5, -9, 0.15);
     },
   },
 };
@@ -250,4 +259,9 @@ function horns(P, at, k, a, b, bend, len, level) {
   k.note(P, 'inst-trumpet', at, { from, rate: r(a), rateTo: bend ? r(a - bend) : 0, len, fadeIn: len > 1 ? 0.3 : 0.02, fadeOut: Math.min(0.6, len / 3), level });
   k.note(P, 'inst-trumpet', at + 0.02, { from, rate: r(b), rateTo: bend ? r(b + bend) : 0, len, fadeIn: len > 1 ? 0.35 : 0.02, fadeOut: Math.min(0.6, len / 3), level: level - 1.5 });
 }
+// a choir chord out of key: root, a third a quarter-tone sharp, a fifth a quarter-tone flat, through the dirt
+function choir(P, at, k, root, level, fadeIn) {
+  for (const [n, d] of [[0, 0], [4.5, -3], [6.5, -4]]) k.note(P, 'inst-choir', at, { dirty: true, rate: r(root + n - 5), len: 3.2, fadeIn, fadeOut: 1.4, level: level + d });
+}
+
 export const scoreNames = (day) => SCORES[day]?.names || [];
