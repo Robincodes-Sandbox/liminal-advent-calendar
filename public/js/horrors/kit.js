@@ -91,7 +91,7 @@ function printMask(kind, scale) {
  * @param {() => object} [o.calendar]  the calendar's whole box in this door's horror units: {x0, x1, y0, y1, z0, z1}
  *        (docs/ENTITY-SYSTEM.md, "Staging"); null outside the calendar
  */
-export function makeKit({ day, cavity, fold = null, touch = null, cue = null, neighbours = null, camera = null, face = null, calendar = null }) {
+export function makeKit({ day, cavity, fold = null, touch = null, cue = null, neighbours = null, camera = null, isView = null, face = null, calendar = null }) {
   const u = {
     grey: uniform(0),      // 0 alive, 1 greyed static form; the lifecycle drives it
     dissolve: uniform(0),  // 0 to 1: transient parts are eaten away; the lifecycle drives it
@@ -406,6 +406,10 @@ export function makeKit({ day, cavity, fold = null, touch = null, cue = null, ne
     /* The camera in this door's horror units, read now ({position, target, fov, aspect}), or null. For an
      * entity that leaves its room (docs/ENTITY-SYSTEM.md, "Staging"); the object is reused, copy what you keep. */
     camera: () => (camera ? camera() : null),
+    /* Is this the camera the viewer looks through? A mesh's onBeforeRender also runs for every shadow pass,
+     * and a spot light's shadow camera is a perspective camera too: anything that reads the viewer's position
+     * there must ask this first, or it aims at the lighthouse beam on the frames its shadow map is redrawn. */
+    isView: (c) => (isView ? isView(c) : true),
     /* The calendar's front face in this door's horror units ({x0, x1, y0, y1, r}: the panel's outline, z = 0,
      * r its corner radius), or null outside the calendar. For anything drawn on the face round the opening
      * (docs/ENTITY-SYSTEM.md, "The face"), so it stops at the panel's edge. */

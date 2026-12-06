@@ -157,7 +157,7 @@ export default {
     const lookQ = (dir, out) => out.setFromRotationMatrix(m4.lookAt(dir, ORIGIN, UP));
     const camWorld = new THREE.Vector3(), camLocal = new THREE.Vector3();
     let camSeen = false;
-    shell.onBeforeRender = (r, s, camera) => { if (camera.isPerspectiveCamera) { camera.getWorldPosition(camWorld); camSeen = true; } };
+    shell.onBeforeRender = (r, s, camera) => { if (camera.isPerspectiveCamera && kit.isView(camera)) { camera.getWorldPosition(camWorld); camSeen = true; } };
 
     // A pose of the helmet: centre, radius, orientation. Pure in (tm, k).
     const eul = new THREE.Euler(0, 0, 0, 'YXZ'), qT = new THREE.Quaternion(), vT = new THREE.Vector3();

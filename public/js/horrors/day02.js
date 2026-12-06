@@ -695,7 +695,7 @@ export default {
     const SD = new THREE.Vector3(), GZ = new THREE.Vector3();
     const STARE = new THREE.Vector3(0.1, 0.35, 1).normalize();
     const camWorld = new THREE.Vector3(0, 0.4, 8), camLocal = new THREE.Vector3();
-    eyeSet.globes.onBeforeRender = (renderer, scene, camera) => { if (camera.isPerspectiveCamera) camera.getWorldPosition(camWorld); };
+    eyeSet.globes.onBeforeRender = (renderer, scene, camera) => { if (camera.isPerspectiveCamera && kit.isView(camera)) camera.getWorldPosition(camWorld); };
 
     const faceQuat = (dir, out) => {   // a frame whose z looks along dir, y as near world up as it can
       X.crossVectors(UP, dir); if (X.lengthSq() < 1e-6) X.set(1, 0, 0); X.normalize();

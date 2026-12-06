@@ -168,7 +168,7 @@ export default {
     const H = new THREE.Vector3(), A = new THREE.Vector3(), eul = new THREE.Euler(), sA = new THREE.Vector3(), sB = new THREE.Vector3(), nrm = new THREE.Vector3();
     const camWorld = new THREE.Vector3(), camLocal = new THREE.Vector3();
     let camSeen = false;
-    eggs.onBeforeRender = (r, s, camera) => { if (camera.isPerspectiveCamera) { camera.getWorldPosition(camWorld); camSeen = true; } };
+    eggs.onBeforeRender = (r, s, camera) => { if (camera.isPerspectiveCamera && kit.isView(camera)) { camera.getWorldPosition(camWorld); camSeen = true; } };
     const eggAt = Array.from({ length: EGGS }, () => ({ p: new THREE.Vector3(), s: 0, q: new THREE.Quaternion() }));
     const slitAt = Array.from({ length: EGGS }, () => new THREE.Vector3());
 

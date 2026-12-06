@@ -259,7 +259,7 @@ export default {
 
     // Where the camera is, in root space, caught as the head is drawn (never in the static pose).
     const camWorld = new THREE.Vector3(0, 0, 10), camLocal = new THREE.Vector3();
-    rim.onBeforeRender = (renderer, scene, camera) => { if (camera.isPerspectiveCamera) camera.getWorldPosition(camWorld); };
+    rim.onBeforeRender = (renderer, scene, camera) => { if (camera.isPerspectiveCamera && kit.isView(camera)) camera.getWorldPosition(camWorld); };
 
     // ---- The head's path. The bud crawls out from the back at once, then breaks into speed and stops dead
     // at the opening (jo-ha-kyu, the crawl's speed carried into the break so it never hesitates). x and y

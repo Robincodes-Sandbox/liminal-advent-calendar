@@ -111,7 +111,7 @@ export default {
     for (const m of eyes.meshes) root.add(m);
     // where the camera is, caught as the eyes are drawn; the static pose never uses it
     const camWorld = new THREE.Vector3(0, 0, 10);
-    eyes.meshes[0].onBeforeRender = (renderer, scene, camera) => { if (camera.isPerspectiveCamera) camera.getWorldPosition(camWorld); };
+    eyes.meshes[0].onBeforeRender = (renderer, scene, camera) => { if (camera.isPerspectiveCamera && kit.isView(camera)) camera.getWorldPosition(camWorld); };
     const headEyes = [];
     const tries = [[0, 0.1, 1, 0.064]];
     while (tries.length < 400 && headEyes.length < HEAD_EYES) {

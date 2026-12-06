@@ -199,7 +199,7 @@ export default {
     const P0 = new THREE.Vector3(), P1 = new THREE.Vector3(), P2 = new THREE.Vector3(), A = new THREE.Vector3();
     const camWorld = new THREE.Vector3(), camLocal = new THREE.Vector3();
     let camSeen = false;
-    mouths.onBeforeRender = (rr, s, camera) => { if (camera.isPerspectiveCamera) { camera.getWorldPosition(camWorld); camSeen = true; } };
+    mouths.onBeforeRender = (rr, s, camera) => { if (camera.isPerspectiveCamera && kit.isView(camera)) { camera.getWorldPosition(camWorld); camSeen = true; } };
     const LOOK_STATIC = new THREE.Vector3(0.1, 0.15, 1).normalize();
 
     let hk = 0, k = 0, away = 0, release = 0, shut = 0;

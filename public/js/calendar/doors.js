@@ -240,7 +240,7 @@ export function makeDirector({ doors, onEvent = () => {}, compile = null, allowe
         // every contact also reaches the interior's props (interiors.js)
         const kit = makeKit({ day: r.day, cavity: d.cavity, fold: r.foldBox, touch: (p, pressure) => { touch(r, p, pressure); kit.interior?.touch(p, pressure); },
           cue: onCue && ((name, o) => onCue(r.day, name, o)), neighbours: () => neighboursOf(r.day),
-          camera: camera && (() => cameraIn(d)), face: () => faceIn(d), calendar: () => calendarIn(d) });
+          camera: camera && (() => cameraIn(d)), isView: camera && ((c) => c === camera), face: () => faceIn(d), calendar: () => calendarIn(d) });
         let inter = null;
         try { inter = buildInterior(r.day, d); } catch (e) { console.error(`day ${r.day} interior:`, e); }
         kit.interior = inter ? inter.api : null;

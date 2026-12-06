@@ -206,7 +206,7 @@ export default {
     root.add(...eyes.meshes);
     const camWorld = new THREE.Vector3(0, 0, 9);
     let camSeen = false;
-    eyes.meshes[0].onBeforeRender = (renderer, scene, camera) => { if (camera.isPerspectiveCamera) { camera.getWorldPosition(camWorld); camSeen = true; } };
+    eyes.meshes[0].onBeforeRender = (renderer, scene, camera) => { if (camera.isPerspectiveCamera && kit.isView(camera)) { camera.getWorldPosition(camWorld); camSeen = true; } };
     // at rest, one closed bud on each stub: the first tip under each first-level branch
     const budFor = new Set();
     for (const b of branches) if (b.level === 1 && !b.tine) { let c = b; while (c.kids.length) c = c.kids[0]; budFor.add(c); }
