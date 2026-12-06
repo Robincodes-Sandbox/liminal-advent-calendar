@@ -21,7 +21,7 @@ import * as THREE from 'three/webgpu';
 import {
   float, vec2, vec3, vec4, color, uniform, mix, smoothstep, clamp, abs, min, max, fract, floor, sin, cos,
   length, normalize, dot, cross, exp, sign, atan, select, mx_noise_float, hash, time, fwidth, step, log2,
-  positionLocal, normalLocal, positionWorld, positionView, cameraPosition, cameraNear, cameraFar, uv,
+  attribute, positionLocal, normalLocal, positionWorld, positionView, cameraPosition, cameraNear, cameraFar, uv,
   viewZToPerspectiveDepth, normalViewGeometry, faceDirection, mrt, packNormalToRGB, mx_worley_noise_vec2,
 } from 'three/tsl';
 import { planarST } from '../world/weathered.js';
@@ -654,6 +654,60 @@ function portalCard(ctx, shade, { card: withCard = true, faces = null, keep = nu
   return card ?? liner;
 }
 
+/* Day 12's shafts out of the window (D22): the wood's white light, seen through the trunks, also comes out of
+ * the opening as a few thin beams fanning from a point just behind it, reaching out over the calendar's face
+ * and fading in the air. Light only: added to what is behind, no depth written, no shadow, nothing to hit. */
+function woodShafts(ctx, { count = 6, seed = 12 } = {}) {
+  const { holeW, holeH, zf } = ctx;
+  const s = Math.min(holeW, holeH);
+  const apex = new THREE.Vector3(0.05 * holeW, 0.12 * holeH, zf - 1.3 * s);
+  const rnd = ((a) => () => { a = (a * 16807) % 2147483647; return a / 2147483647; })(seed * 7919 + 1);
+  const pos = [], uvs = [], seeds = [], idx = [];
+  const o = new THREE.Vector3(), dir = new THREE.Vector3(), a1 = new THREE.Vector3(), a2 = new THREE.Vector3(), Y = new THREE.Vector3(0, 1, 0);
+  for (let b = 0; b < count; b++) {
+    // where it leaves the opening: spread over the hole, kept off its edges
+    const ang = (b / count) * Math.PI * 2 + rnd() * 0.7;
+    const rr = 0.18 + rnd() * 0.22;
+    o.set(Math.cos(ang) * rr * holeW, Math.sin(ang) * rr * holeH, zf);
+    dir.copy(o).sub(apex).normalize();
+    const len = s * (0.55 + rnd() * 0.45), w0 = s * (0.05 + rnd() * 0.04), w1 = s * (0.16 + rnd() * 0.1);
+    a1.crossVectors(dir, Y).normalize(); a2.crossVectors(dir, a1).normalize();
+    for (const a of [a1, a2]) {
+      const k = pos.length / 3;
+      for (const [u, v] of [[0, 0], [1, 0], [0, 1], [1, 1]]) {
+        const w = v ? w1 : w0;
+        pos.push(o.x + dir.x * len * v + a.x * w * (u - 0.5), o.y + dir.y * len * v + a.y * w * (u - 0.5), o.z + dir.z * len * v + a.z * w * (u - 0.5));
+        uvs.push(u, v); seeds.push(b / count);
+      }
+      idx.push(k, k + 1, k + 2, k + 2, k + 1, k + 3);
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  g.setAttribute('seed', new THREE.Float32BufferAttribute(seeds, 1));
+  g.setIndex(idx);
+  const m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide });
+  m.blending = THREE.CustomBlending;
+  m.blendEquation = THREE.AddEquation; m.blendSrc = THREE.OneFactor; m.blendDst = THREE.OneFactor;
+  m.blendSrcAlpha = THREE.ZeroFactor; m.blendDstAlpha = THREE.OneFactor;
+  m.fog = false;
+  // added to the colour only: nothing goes into the albedo, normal or motion the post passes read
+  m.mrtNode = mrt({ diffuseColor: vec4(0), normal: vec4(0), velocity: vec4(0) });
+  const sd = attribute('seed', 'float'), U = uv();
+  const across = float(1).sub(U.x.mul(2).sub(1).pow(2)).max(0).pow(1.6);
+  const along = smoothstep(0, 0.12, U.y).mul(float(1).sub(U.y).pow(1.7));
+  const breathe = sin(time.mul(0.6).add(sd.mul(23))).mul(0.18).add(sin(time.mul(1.7).add(sd.mul(9))).mul(0.07)).add(0.82);
+  const motes = noise(vec3(U.x.mul(3), U.y.mul(5).sub(time.mul(0.25)), sd.mul(40))).mul(0.35).add(0.85);
+  m.outputNode = vec4(color('#E8EEF2').mul(across.mul(along).mul(breathe).mul(motes).mul(0.28)), 1);
+  const mesh = new THREE.Mesh(g, m);
+  mesh.name = 'wood-shafts';
+  mesh.castShadow = false; mesh.receiveShadow = false; mesh.frustumCulled = false; mesh.renderOrder = 2;
+  mesh.raycast = () => {};
+  ctx.w.add(mesh);
+  return mesh;
+}
+
 const BEYOND = {
   /** The same box again behind its own back, and again, without end: the tray's walls run on, each
    * box's rim a dark frame, each with its lamp at the top. The lamps go out one after another down
@@ -1067,6 +1121,97 @@ const BEYOND = {
       }
       return { col: col.mul(ctx.lamp.mul(0.25).add(0.75)), far: float(1) };
     });
+  },
+
+  /** Day 12, the wood (D22). Robin, 6 Dec: "make that a forest or a dark wood, a dark sort of damp wood. So
+   * you see lots of tree trunks in the distance and just a bright white light and it's shining and you see
+   * kind of god shafts shining through and shining out of that." Rows of trunks stand on wet black ground,
+   * nearer rows darker and mossier, further rows lost in fog. One white light burns far back among them,
+   * and its shafts come through the gaps between the trunks. A few small shafts also leave the window and
+   * reach out over the calendar's face (woodShafts below); no other door has them. Each row slides at its
+   * own rate as the eye moves. Traced, so it moves as you lean. */
+  wood(ctx) {
+    const out = portalCard(ctx, ({ C, R, F, C0 }) => {
+      const Rt = normalize(cross(F, vec3(0, 1, 0))), Up = cross(Rt, F);
+      const zf = dot(R, F).max(0.05);
+      const X = dot(R, Rt).div(zf).div(0.03), Y = dot(R, Up).div(zf).div(0.03);
+      const dC = C.sub(C0), sh = vec2(dot(dC, Rt), dot(dC, Up));
+      // A wood has no horizon to stand off by: the view is centred on the window as the lagged eye sees
+      // it, keeping a fifth of the space's stand-off (D50), so the light is always in sight
+      const R0 = normalize(vec3(0, 0, ctx.zb).sub(C0)), z0 = dot(R0, F).max(0.05);
+      const qc = vec2(dot(R0, Rt).div(z0), dot(R0, Up).div(z0)).div(0.03).mul(0.25);
+      const HZ = -0.1, EYE = 0.15;
+      const q = vec2(X, Y).mul(0.25).sub(qc.mul(0.8)).add(sh.mul(0.0025));
+      const L = vec2(0.03, 0.045);
+      const DARK = color('#070908'), BARK = color('#111310'), MOSS = color('#26331E'), FOG = color('#3E4842');
+      const FOGLIT = color('#A7B2AA'), WHITE = color('#F4F6FF'), MUD = color('#0E110E');
+      const t = time;
+      // the fog behind everything: dark, brightening towards the light
+      const dl = length(q.sub(L).mul(vec2(1, 1.25)));
+      const glow = exp(dl.div(0.2).negate()).mul(1.1).add(exp(dl.div(0.04).negate()).mul(2));
+      const pulse = sin(t.mul(0.7)).mul(0.04).add(sin(t.mul(1.9).add(1)).mul(0.025)).add(1);
+      let bg = mix(DARK, FOG, smoothstep(0.45, 0.0, dl).mul(0.8)).add(FOGLIT.mul(glow.mul(pulse)));
+      bg = mix(bg, WHITE.mul(1.6), smoothstep(0.018, 0.011, dl));
+      // the trunks, row by row: [depth, columns per unit, salt, how many cells hold a trunk]
+      const ROWS = [[13, 1.8, 31, 0.8], [8, 2, 32, 0.75], [5, 2.1, 33, 0.7], [3.2, 2.2, 34, 0.62], [2, 2.3, 35, 0.55], [1.25, 2.3, 36, 0.5]];
+      const row = (p, [Dk, fk, sk, keep]) => {
+        const base = float(HZ - EYE / Dk);
+        const xs = p.x.add(sh.x.mul(0.012 / Dk)).mul(Dk * fk), cellN = floor(xs), f = fract(xs);
+        const has = hash(cellN.add(8192 + sk * 131)).lessThan(keep);
+        const h1 = hash(cellN.add(8192 + sk * 131 + 17)), h2 = hash(cellN.add(8192 + sk * 131 + 41));
+        const up = p.y.sub(base).max(0).mul(Dk * fk);
+        // a slight lean and a wavering line, a little wider at the foot where the roots flare
+        const cx = h1.mul(0.5).add(0.25).add(h2.sub(0.5).mul(0.12).mul(up)).add(noise(vec3(up.mul(0.8), cellN, sk)).mul(0.03));
+        const hw = h2.mul(0.1).add(0.08).add(exp(up.mul(-9)).mul(0.07));
+        const dx = f.sub(cx);
+        const inT = crisp(0, hw.sub(abs(dx))).mul(crisp(0, p.y.sub(base))).mul(has.select(1, 0));
+        return { inT, dx, hw, up, cellN, base };
+      };
+      // the shafts: from each point, how much of the way to the light is clear of the further trunks
+      let clear = float(0);
+      const N = 10;
+      for (let i = 1; i <= N; i++) {
+        const p = mix(q, L, i / (N + 1));
+        let occ = float(0);
+        for (const r of ROWS.slice(0, 4)) {
+          const { dx, hw, base, cellN } = row(p, r);
+          occ = max(occ, smoothstep(0.004, -0.004, abs(dx).sub(hw)).mul(step(base, p.y)).mul(hash(cellN.add(8192 + r[2] * 131)).lessThan(r[3]).select(1, 0)));
+        }
+        clear = clear.add(occ.oneMinus());
+      }
+      const drift = noise(vec3(q.x.mul(6).sub(t.mul(0.05)), q.y.mul(6), t.mul(0.07))).mul(0.25).add(0.85);
+      const rays = smoothstep(0.3, 0.9, clear.div(N)).mul(exp(dl.div(0.32).negate())).mul(drift);
+      // the ground: black wet earth, a long smear of the light on the puddles towards it
+      const dy = float(HZ).sub(q.y).max(1e-3), depth = float(EYE).div(dy), wx = q.x.mul(depth);
+      const wet = smoothstep(0.1, 0.6, noise(vec3(wx.mul(4), depth.mul(1.5), 6.0)));
+      const smear = exp(abs(q.x.sub(L.x)).div(depth.mul(0.008).add(0.012)).negate()).mul(wet).mul(exp(depth.div(10).negate()).oneMinus().mul(0.6).add(0.2));
+      let ground = mix(MUD, MOSS.mul(0.6), smoothstep(-0.3, 0.6, noise(vec3(wx.mul(2), depth.mul(0.8), 8.0))).mul(0.5));
+      ground = ground.add(FOGLIT.mul(smear.mul(0.55)));
+      ground = mix(ground, mix(FOG, FOGLIT, glow.mul(0.6)), exp(depth.div(7).negate()).oneMinus().mul(0.85));
+      let col = select(q.y.lessThan(HZ), ground, bg);
+      // the rows, far to near: dark bark, mossy where near, the side towards the light rimmed white,
+      // and each row sunk in as much fog as its depth puts in front of it
+      for (const r of ROWS) {
+        const [Dk] = r;
+        const { inT, dx, hw, up, cellN } = row(q, r);
+        const streak = noise(vec3(dx.div(hw).mul(3), up.mul(0.6), cellN.add(r[2]))).mul(0.5).add(0.5);
+        const mossy = smoothstep(0.2, 0.8, noise(vec3(dx.div(hw).mul(1.5), up.mul(0.9), cellN.add(r[2] + 50)))).mul(exp(up.mul(-1.2)).mul(0.6).add(0.4));
+        let tc = mix(BARK, MOSS, mossy.mul(Math.min(1, 2.2 / Dk))).mul(streak.mul(0.45).add(0.7));
+        const toward = sign(L.x.sub(q.x)).mul(dx.div(hw));
+        const rim = smoothstep(0.55, 0.95, toward).mul(exp(dl.div(0.2).negate())).mul(1.3 / Math.sqrt(Dk));
+        tc = tc.add(FOGLIT.mul(rim.mul(0.5)));
+        const haze = 1 - Math.exp(-Dk / 6);
+        tc = mix(tc, mix(FOG, FOGLIT, glow.mul(0.7)), float(haze).mul(0.85));
+        col = mix(col, tc, inT);
+      }
+      // the shafts lie in the air in front of all but the nearest trunks; mist low on the ground
+      col = col.add(FOGLIT.mul(rays.mul(0.9)));
+      const mist = smoothstep(0.25, 0.75, noise(vec3(q.x.mul(3).add(t.mul(0.03)), q.y.mul(9), t.mul(0.05)))).mul(exp(abs(q.y.sub(HZ).add(0.03)).div(0.05).negate()));
+      col = mix(col, mix(FOG, FOGLIT, glow), mist.mul(0.35));
+      return { col: col.mul(ctx.lamp.mul(0.2).add(0.8)), far: float(1) };
+    });
+    woodShafts(ctx);
+    return out;
   },
 
   /** Day 14, the neck's shaft: the window opens high in the side of a square brick shaft, looking
@@ -1533,7 +1678,9 @@ export const INTERIORS = {
   9: { kind: 'dressed', surface: ['planks', { woodHex: '#3F3830', seed: 9, board: 0.14 }], props: [['ring', { x: -0.2, z: 0.9 }]] },
   10: { kind: 'beyond', space: ['sea', { choppy: chosen('D30') }] },
   11: { kind: 'beyond', space: ['desert', {}] },
-  12: { kind: 'dressed', surface: ['wallpaper', { paperHex: '#6E5F58', motifHex: '#94857A', seed: 12, pitch: 0.08 }], props: [['chair', { x: 0.33, z: 0.82, size: 0.3, turn: -0.4 }], ['bulb', { x: 0.26, z: 0.31, cord: 0.5 }]] },
+  // D22: Robin, 6 Dec, "change the room of 12 and make that a forest or a dark wood"; alt, the papered room
+  12: chosen('D22') ? { kind: 'beyond', space: ['wood', {}] }
+    : { kind: 'dressed', surface: ['wallpaper', { paperHex: '#6E5F58', motifHex: '#94857A', seed: 12, pitch: 0.08 }], props: [['chair', { x: 0.33, z: 0.82, size: 0.3, turn: -0.4 }], ['bulb', { x: 0.26, z: 0.31, cord: 0.5 }]] },
   13: { kind: 'dressed', surface: ['paint', { lowHex: '#33474F', highHex: '#A9A48F', seed: 13 }], props: [['chair', { x: 0.36, z: 0.88, size: 0.3, turn: 0.5 }], ['bulb', { x: -0.2, z: 0.75, cord: 0.22 }]] },
   14: { kind: 'beyond', space: ['shaft', {}] },
   15: { kind: 'dressed', surface: ['planks', { woodHex: '#54483A', seed: 15, board: 0.09 }], props: [['ring', { x: -0.22, z: 0.8 }], ['jars', { x: -0.25, y: 0.24, count: 4, width: 0.34 }]] },
