@@ -135,13 +135,16 @@ keeps the whole body in the viewport on a narrow screen (1 when D8 is reverted).
 ### Chains against the calendar
 
 `kit.keepOut` keeps a point clear; a strand or rope is points joined by straight links, and two clear points
-either side of the sill's corner join through it. `kit.keepOutChain(P, r, n, { from = 1, passes = 3 })`
+either side of the sill's corner join through it. `kit.keepOutChain(P, r, n, { from = 1, passes = 3, through })`
 keeps each point out, then each link's middle; a link whose middle is inside moves both its ends by the
 middle's push (twice it next to a pinned root) and keeps them out again. Points before `from` are pinned.
 It moves P in place: a caller driving the points with springs writes back what moved, at rest, so the
 spring does not drag the point into the solid again on the next frame (day 9 does). It cannot rescue a
 link much longer than the corner it straddles; keep the goal itself out of the calendar. Measured by
-`tools/clip.mjs`, which tests every link (edge) of the tube, not only its points.
+`tools/clip.mjs`, which tests every link (edge) of the tube, not only its points. A chain that reaches into a
+neighbour's room passes `through` (the open entries of `kit.neighbours()`), as `kit.keepOut` takes it: inside
+an open neighbour's opening its points are kept in that door's cavity and off its folded boards (day 4's
+feelers).
 
 ### Chains against each other
 
