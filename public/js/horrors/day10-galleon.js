@@ -115,7 +115,17 @@ export default {
     if (D73) {
       const dx = absN(fract(texUV().x).sub(0.5)).mul(2), y = texUV().y;   // (the lantern's panes are one whole number of uv.x each)
       const grade = smoothstep(1.0, 0.15, dx).mul(smoothstep(1.0, 0.25, y)).mul(smoothstep(-0.25, 0.3, y));
-      portMat.emissiveNode = color(GLOW).mul(grade.mul(1.5).add(0.04)).mul(lit);
+      // (a deeper green than the inner skin's and under full strength: at 1.5 of GLOW a pane burnt out to a white card)
+      portMat.emissiveNode = color(kit.blend(PALETTE.green, PALETTE.paper, 0.22)).mul(grade.mul(1.05).add(0.03)).mul(lit);
+    }
+    if (D73) {
+      // The inner skin shows wherever planking is stove in. At one flat strength of the pale glow a breach read
+      // as a white card laid on the hull. Now it is the hold seen through the breach: dark frames every second
+      // station with the light in the bays between them, strongest down in the bilge, uneven, and a deeper green.
+      const f = absN(fract(texUV().x.mul(20)).sub(0.5)).mul(2);   // 0 in the middle of a bay, 1 on a frame
+      const bay = smoothstep(1.0, 0.5, f), bilge = smoothstep(0.1, -0.09, attribute('wl', 'float'));
+      const n = mx_noise_float(vec3(texUV().x.mul(34), texUV().y.mul(11), 2.7)).mul(0.5).add(0.5);
+      innerMat.emissiveNode = color(kit.blend(PALETTE.green, PALETTE.paper, 0.12)).mul(bay.mul(bilge.mul(0.5).add(0.2)).mul(n.mul(0.6).add(0.55)).add(0.02)).mul(lit);
     }
     const frameMat = D73 ? kit.mat('#3A3128', { rough: 0.85 }) : null, ironMat = D73 ? kit.mat('#1B1B1E', { rough: 0.55, metal: 0.5 }) : null;
     const ropeMat = kit.mat(kit.blend(PALETTE.ink, PALETTE.grey, 0.35), { rough: 0.95 });
@@ -401,6 +411,7 @@ export default {
       const WF = [[0, 0.011], [0.1, 0.02], [0.32, 0.024], [0.46, 0.025], [0.55, 0.033], [0.64, 0.027], [0.73, 0.023], [0.8, 0.031], [0.92, 0.032], [0.98, 0.017], [1, 0.002]];
       const WB = [[0, 0.011], [0.3, 0.02], [0.63, 0.025], [0.76, 0.027], [0.9, 0.027], [0.97, 0.016], [1, 0.002]];
       const c = V(0, 0, 0), c2 = V(0, 0, 0), tan = V(0, 0, 0), front = V(0, 0, 0);
+      const SLIM = 0.8;   // (at full width it stood as wide as the stem's cheeks and read as a sack hung on the bow)
       for (let i = 0; i <= NS; i++) {
         const s = i / NS;
         figAt(s, c); figAt(Math.min(1, s + 0.01), c2); tan.copy(c2).sub(figAt(Math.max(0, s - 0.01), front)).normalize();
@@ -411,7 +422,6 @@ export default {
         const arms = smooth(0.44, 0.52, s) * smooth(0.64, 0.57, s);        // the forearms crossed on the chest
         for (let j = 0; j <= NT; j++) {
           const th = (j / NT) * 2 * Math.PI, cs = Math.cos(th), sn = Math.sin(th), a = Math.abs(th > Math.PI ? th - 2 * Math.PI : th);
-      const SLIM = 0.8;   // (at full width it stood as wide as the stem's cheeks and read as a sack hung on the bow)
           const fold = Math.cos(8 * th + 2.6 * s + 0.9 * Math.sin(3 * th));   // eight folds, swept round as they fall
           const hollow = hood * smooth(0.95, 0.35, a);
           const sleeve = arms * smooth(1.5, 0.5, a) * (0.5 + 0.5 * Math.cos(2.2 * (a - 0.4) + 9 * (s - 0.54)));
