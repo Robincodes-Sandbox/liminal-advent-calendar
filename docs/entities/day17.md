@@ -6,6 +6,18 @@ its portholes fill with eyes pressed to the glass.
 Door: 1x1. Room: universe (unchanged). Code: `public/js/horrors/day17.js`, 12a9abc. Material metal,
 presentFor 4.4, replayFrom 1.0.
 
+## Robin, 6 Dec 2026 (typed, outranks the anatomy below where they differ)
+
+*"the diver idea is good, I like the idea of some sort of ominous squid creature with tentacles hanging down limply"*
+
+- Keep the diver: the brass helmet, portholes and hose stay.
+- The thing in the helmet is a squid. Ominous, not busy: it hangs or drifts with its tentacles dangling limp under the
+  collar, heavy and slack, swaying with the body's motion and settling, rather than six legs walking with a role each.
+- So the legs become hanging chains (the chain/tentacle pattern with gravity, mass and damping, not a gait). Life
+  comes from small, slow movements: a curl that travels down one tentacle, a twitch at a tip, the body breathing,
+  eyes at the portholes. It still floats out in front of the calendar per D5.
+- Its rebuild belongs with the chains (batch B) rather than the skeletal limbs (batch A).
+
 ## Robin's words
 
 - No note on day 17 itself. 2026-12-05-153145: *"complete them all to the same quality as number one"*.
