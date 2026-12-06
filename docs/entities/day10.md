@@ -142,6 +142,12 @@ the ship a bit more ship-shaped."
   17.4 (alt 8.4 and 16.9). The desk, portrait and webgl gates FAILED on one console warning (the stays used the
   rope material, which reads a `strand` attribute they lack); the last commit gives the stays their own material
   and has NOT been gated. Not landed on master until those are re-run.
+- Re-run on the last commit by the coordinator (6 Dec, about 23:50), before landing: clip 0 frames with hits,
+  `--wake` 0 and static restored exactly; gates desk, portrait and webgl pass (no console warning), desk alt
+  passes; motion 23 of 25 on both sides (S12 and S15 fail as before); the trace has 1 frame of 530 where the
+  keep-out moved the ship (0.933 s, by 0.0005) and 3 frames with a jerk, largest change of velocity 11.4. The
+  desk gate passes again after the rebase on master. Close-ups at 0.3, 3.0, 3.6 and 4.8 s were looked at.
+  Not compared with the before frames: the moment around 0.9 s where she looks tilted above the sea.
 - Frames: `docs/rounds/r7/shots/day10/ship-before-*` and `ship-after-*`.
 
 ## Before D30: the tide
