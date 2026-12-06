@@ -44,6 +44,7 @@ const REPLAY_BLEND = 1.2;
 // 2026-12-05: the replay must start from exactly what he sees). Sound, lamp and dust play in full.
 const REPLAY_FOLD = 0.12, REPLAY_EASE = 6;
 export const SETTLE_TIME = 1.6;   // seconds from present to static
+const CUT_TIME = 0.2;             // D79: seconds a performing horror takes to freeze when another door is opened
 const STORE = 'liminal-advent:opened';
 // Lamp levels inside an open door: bright while its horror performs, dim once it is static.
 // D59 (Robin, 2026-12-06, note 162956: "The internal world should have light"): a room whose door has been open a
@@ -324,6 +325,118 @@ export function makeDirector({ doors, onEvent = () => {}, compile = null, allowe
     }
   }
 
+  /* D79 (Robin, 2026-12-06, note 214832: "Whenever you activate one, if I activate another one, make the previous
+   * one reset to static within like 200 milliseconds, like a fast freezing"). A horror that is still performing
+   * when another door is pressed goes from wherever it is to its static form in CUT_TIME. No horror is asked to
+   * do this itself: the director takes what the horror looks like now (every object's place and every vertex and
+   * instance), has it pose its static form once, and blends the one into the other. Where a mesh's make-up differs
+   * between the two (a different vertex or instance count, other indices) it is swapped half way instead. A
+   * horror's own shader uniforms take their static values on the first frame; the grey and the dissolve blend. */
+  const CUT = chosen('D79');
+  const same = (a, b) => { if (a.length !== b.length) return false; for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false; return true; };
+  function cutSnap(root) {
+    const objs = [], bufs = new Map();
+    const take = (h, entry) => {
+      if (!h || !h.array) return;
+      let b = bufs.get(h);
+      if (!b) bufs.set(h, b = { h, a: h.array.slice(), users: [] });
+      b.users.push(entry);
+    };
+    root.traverse((o) => {
+      const e = { o, v: o.visible, p: o.position.clone(), q: o.quaternion.clone(), s: o.scale.clone(),
+        m: o.matrixAutoUpdate ? null : o.matrix.clone(), n: o.isInstancedMesh ? o.count : null,
+        d: o.geometry ? [o.geometry.drawRange.start, o.geometry.drawRange.count] : null };
+      objs.push(e);
+      const g = o.geometry;
+      if (g) {
+        for (const a of Object.values(g.attributes)) take(a.isInterleavedBufferAttribute ? a.data : a, e);
+        take(g.index, e);
+      }
+      take(o.instanceMatrix, e); take(o.instanceColor, e);
+    });
+    return { objs, bufs };
+  }
+  function cut(r) {
+    if (r.phase === 'closed' || r.frozen || r.cut) return;
+    if (!r.horror) { r.cutWanted = true; return; }   // not built yet: it arrives already static (open)
+    const U = r.kit.uniforms, tStatic = r.presentFor + SETTLE_TIME;
+    const from = { grey: U.grey.value, dissolve: U.dissolve.value, time: U.time.value };
+    const A = cutSnap(r.horror.root);
+    r.replay = null; r.wake = r.wakeK = r.wakeTarget = r.wakeT = 0;
+    pose(r, 'static', tStatic, 0);
+    const to = { grey: U.grey.value, dissolve: U.dissolve.value, time: U.time.value };
+    const tmp = { p: new Vector3(), q: r.horror.root.quaternion.clone(), s: new Vector3() };
+    const objs = [];
+    for (const e of A.objs) {
+      const o = e.o, g = o.geometry;
+      e.v1 = o.visible; e.p1 = o.position.clone(); e.q1 = o.quaternion.clone(); e.s1 = o.scale.clone();
+      if (e.m) {   // placed by its matrix: blend what the matrix decomposes to
+        e.m.decompose(e.p, e.q, e.s); o.matrix.decompose(e.p1, e.q1, e.s1);
+      }
+      e.n1 = o.isInstancedMesh ? o.count : null;
+      e.d1 = g ? [g.drawRange.start, g.drawRange.count] : null;
+      e.swap = e.n !== e.n1 || (e.d && (e.d[0] !== e.d1[0] || e.d[1] !== e.d1[1]));
+      e.moves = !e.p.equals(e.p1) || !e.q.equals(e.q1) || !e.s.equals(e.s1);
+    }
+    const bufs = [];
+    for (const b of A.bufs.values()) {
+      const now = b.h.array;
+      if (same(b.a, now)) continue;
+      b.b = now.slice();
+      // only floats on an unchanged make-up can be blended: indices, and anything on a mesh whose counts moved, swap
+      b.swap = !(now instanceof Float32Array) || b.users.some((e) => e.swap);
+      if (!(now instanceof Float32Array)) for (const e of b.users) e.swap = true;
+      bufs.push(b);
+    }
+    for (const b of bufs) if (!b.swap && b.users.some((e) => e.swap)) b.swap = true;
+    for (const e of A.objs) if (e.moves || e.swap || e.v !== e.v1) objs.push(e);
+    r.cut = { t: 0, objs, bufs, from, to, tmp, half: false };
+    r.phase = 'settle';
+    cutApply(r, 0);
+  }
+  function cutApply(r, k) {
+    const c = r.cut, U = r.kit.uniforms, first = k < 0.5;
+    for (const key of ['grey', 'dissolve', 'time']) U[key].value = c.from[key] + (c.to[key] - c.from[key]) * k;
+    for (const e of c.objs) {
+      const o = e.o;
+      o.visible = k >= 1 ? e.v1 : e.v || (e.v1 && !first);
+      if (e.moves) {
+        const p = e.m ? c.tmp.p : o.position, q = e.m ? c.tmp.q : o.quaternion, s = e.m ? c.tmp.s : o.scale;
+        p.copy(e.p).lerp(e.p1, k); q.copy(e.q).slerp(e.q1, k); s.copy(e.s).lerp(e.s1, k);
+        if (e.m) { o.matrix.compose(p, q, s); o.matrixWorldNeedsUpdate = true; }
+      }
+      if (e.swap) {
+        const d = first ? e.d : e.d1;
+        if (d) o.geometry.setDrawRange(d[0], d[1]);
+        if (e.n !== null) o.count = first ? e.n : e.n1;
+      }
+    }
+    for (const b of c.bufs) {
+      const out = b.h.array;
+      if (k >= 1) out.set(b.b);
+      else if (b.swap) { if (first !== b.first) { out.set(first ? b.a : b.b); b.first = first; } else continue; }
+      else { const a = b.a, to = b.b; for (let i = 0; i < out.length; i++) out[i] = a[i] + (to[i] - a[i]) * k; }
+      b.h.needsUpdate = true;
+    }
+  }
+  function cutStep(r, dt) {
+    const c = r.cut;
+    c.t += dt;
+    const x = clamp01((c.t + 1e-6) / CUT_TIME);
+    cutApply(r, 1 - (1 - x) ** 3);   // fast, then stopped
+    if (x < 1) return;
+    r.cut = null;
+    cutDone(r);
+  }
+  function cutDone(r) {
+    r.t = r.presentFor + SETTLE_TIME;
+    r.phase = 'static'; r.frozen = true; r.wasCut = true;
+    rest(r);
+    onEvent({ type: 'static', day: r.day, name: r.module.name, cut: true });
+  }
+  /** Freeze every horror still performing behind a door other than `day`. */
+  function cutOthers(day) { if (CUT) for (const r of live.values()) if (r.day !== day) cut(r); }
+
   /* At rest a horror's geometry does not change, but three re-uploads every DynamicDrawUsage attribute on every
    * render call (scene and each shadow pass), moved or not: with all doors open that was about 300 MB a second
    * and most of the frame. Frozen, those attributes go static (one last upload of the rest pose); a wake or
@@ -358,6 +471,7 @@ export function makeDirector({ doors, onEvent = () => {}, compile = null, allowe
     r.phase = 'opening';
     r.doorT = 0; r.foldAt = null;   // shut until its room is built and compiled, instant or not
     if (!instant) {
+      cutOthers(day);
       r.t = -(MIN_HOLD + FOLD_LEAD);
       r.pressAt = performance.now();
       click(r, SIGNATURES[day] || SIGNATURES[1]);
@@ -377,6 +491,11 @@ export function makeDirector({ doors, onEvent = () => {}, compile = null, allowe
       r.foldAt = Math.max(r.doorT, MIN_HOLD);
       r.t = Math.min(0, r.doorT - r.foldAt - FOLD_LEAD);
       onEvent({ type: 'open', day, name: r.module.name });
+      if (r.cutWanted) {   // D79: another door was pressed while this one was still being built
+        r.cutWanted = false;
+        pose(r, 'static', r.presentFor + SETTLE_TIME, 0);
+        cutDone(r);
+      }
     }
     opened.add(day); saveOpened(opened);
     return true;
@@ -487,6 +606,8 @@ export function makeDirector({ doors, onEvent = () => {}, compile = null, allowe
       pos: root.position.clone(), rot: root.rotation.clone() };
     r.wakeK = r.wake = r.wakeTarget = r.wakeT = 0;
     r.errored = r.lookErrored = false;
+    cutOthers(day);
+    r.wasCut = false;
     unrest(r);
     r.frozen = false; r.phase = 'opening'; r.t = from - REPLAY_LEAD;
     click(r, SIGNATURES[day] || SIGNATURES[1], REPLAY_K);
@@ -581,6 +702,7 @@ export function makeDirector({ doors, onEvent = () => {}, compile = null, allowe
       if (fx.tintK > 0) d.lampColour.value.copy(lampRest).lerp(lampTint.set(fx.tint), fx.tintK);
       else d.lampColour.value.copy(lampRest);
 
+      if (r.cut) { cutStep(r, dt); continue; }
       if (r.horror && r.frozen && (r.wakeTarget > 0 || r.wakeK > 0)) wakeStep(r, dt);
       if (!r.horror || r.frozen) continue;
       r.t += dt;
@@ -611,7 +733,7 @@ export function makeDirector({ doors, onEvent = () => {}, compile = null, allowe
       }
       return {
         day: r.day, phase: r.phase, t: +r.t.toFixed(3), door: +r.door.toFixed(3), lamp: +r.lampOut.toFixed(3),
-        name: r.module?.name || null, frozen: r.frozen, wake: +r.wake.toFixed(3),
+        name: r.module?.name || null, frozen: r.frozen, cut: !!(r.cut || r.wasCut), wake: +r.wake.toFixed(3),
         grey: r.kit ? +r.kit.uniforms.grey.value.toFixed(3) : 0,
         ready: !!r.horror, foldAt: r.foldAt, readyMs: r.readyMs === null ? null : Math.round(r.readyMs),
         click: r.click ? +r.click.t.toFixed(3) : null,
