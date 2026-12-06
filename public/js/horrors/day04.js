@@ -44,7 +44,7 @@ import { makeSprings, followLeader } from '../entities/spring.js';
 import { makeStage } from '../entities/stage.js';
 import { chosen } from '../entities/decisions.js';
 import { Fn, uniform, positionLocal, positionPrevious, normalLocal, cos, sin, vec3, float, color, mix, dot, smoothstep,
-  positionGeometry, normalView, positionView, instanceIndex, hash, varying, mx_noise_float, attribute } from 'three/tsl';
+  positionGeometry, normalView, positionView, instanceIndex, hash, varying, mx_noise_float, attribute, luminance } from 'three/tsl';
 
 export default {
   name: 'The present',
@@ -147,7 +147,35 @@ export default {
     }
     const lid = boxRig.bone('lid', walls[2].w, [0, A, 0], { quat: qOf(XA, -Math.PI / 2) });
     boxRig.solid(lid, slab(-H, H, 0, A, 0, TH), { under: (p, n) => (n.z < -0.5 ? 1 : 0) });
-    const boxSkin = boxRig.build(spinMat(MAT.make('skin', PALETTE.red, { rough: 0.72, print: 'dots', printScale: 9, under: blend(PALETTE.bone, PALETTE.redDark, 0.22) })));
+    const boxMat = spinMat(MAT.make('skin', PALETTE.red, { rough: 0.72, print: 'dots', printScale: 9, under: blend(PALETTE.bone, PALETTE.redDark, 0.22) }));
+    // D27: the inside of the box (every face the net marks `under`) is a thin film over metal: its colour
+    // turns with the angle you see it at and drifts slowly across the paper, with a fine brushed grain, so
+    // it seems to catch light from nowhere. All in the material: a cosine palette on the view angle and
+    // the panel's own position, a little metal and a sheen on the grazing faces; no light, no env map,
+    // no extra pass. It greys with the rest in the static form.
+    const filmT = uniform(0);
+    if (chosen('D27')) {
+      const uA = attribute('under', 'float'), pg = positionGeometry;
+      const f = dot(normalView, positionView.normalize().negate()).clamp(0, 1);
+      const drift = mx_noise_float(pg.mul(6).add(vec3(0, filmT.mul(0.22), filmT.mul(0.08))));
+      // brushed: fine lines across each panel, shown in the highlight more than the colour
+      const grain = sin(pg.x.mul(0.8).add(pg.z.mul(0.6)).add(pg.y.mul(0.3)).mul(240).add(mx_noise_float(pg.mul(30)).mul(2.5))).mul(0.5).add(0.5);
+      const graze = float(1).sub(f);
+      const ph = graze.mul(1.1).add(pg.x.mul(1.3)).add(pg.z.mul(0.9)).add(pg.y.mul(1.1)).add(drift.mul(0.35)).add(filmT.mul(0.05));
+      // a narrow oil-slick film: bronze through bile green to a bruised violet, never the whole rainbow
+      const film = vec3(0.46, 0.43, 0.36).add(vec3(0.2, 0.22, 0.26).mul(cos(vec3(ph, ph.add(0.24), ph.add(0.5)).mul(6.283))));
+      const metalBase = color(blend(PALETTE.amber, PALETTE.ink, 0.45));
+      const tinted = mix(metalBase, film, graze.pow(0.8).mul(0.55).add(0.3)).mul(grain.mul(0.08).add(0.96));
+      const l = luminance(tinted);
+      const filmG = mix(tinted, vec3(l.mul(0.42).add(0.36), l.mul(0.42).add(0.37), l.mul(0.42).add(0.39)), kit.uniforms.grey);
+      boxMat.colorNode = mix(boxMat.colorNode, filmG, uA);
+      boxMat.metalnessNode = uA.mul(0.72);
+      boxMat.roughnessNode = mix(float(0.72), float(0.2).add(grain.mul(0.08)), uA);
+      // the strange light: the film's colour lit on the faces turned away from you, and a slow shimmer
+      const sheen = graze.pow(2.5).mul(0.42).add(drift.mul(0.5).add(0.5).pow(4).mul(0.12)).mul(grain.mul(0.3).add(0.85));
+      boxMat.emissiveNode = film.mul(sheen).mul(uA).mul(float(1).sub(kit.uniforms.grey));
+    }
+    const boxSkin = boxRig.build(boxMat);
     root.add(boxSkin);
     // the faint glow inside, seen as the lid lifts
     const glow = kit.mesh(new THREE.SphereGeometry(0.07, 16, 10), kit.mat(PALETTE.amber, { rough: 0.5, emissive: 0.9 }));
@@ -774,6 +802,7 @@ export default {
         ribRig.update(0);
 
         // ---- the eyes: grown as the box opens, opening in a cascade, glancing about, then all on the viewer
+        filmT.value = staticPose ? 0 : ct;
         if (CRYST) {
           // the crystals: each grows up out of the floor in its turn as the box opens, a slow ease, and draws
           // back down before the walls fold over it
