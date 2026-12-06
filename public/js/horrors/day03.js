@@ -1093,15 +1093,17 @@ export default {
       const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.013, 0.017, 0.026, 12), flex.material);
       cap.position.set(LIGHT.x, LIGHT.y + 0.036, LIGHT.z);
       // falling snow: one mesh of small octahedra, each placed by its vertex shader on the renderer's clock
-      // (x, z, phase, fall speed; sway rate), wrapping from the ceiling into the drift, grown in and out. Those
-      // in front of ZC wait behind it, unseen, until the frost has crept forward.
-      const fr = kit.rng(343), N = 240, SW = 0.018, yTop = h2 - 0.03, yBot = -h2 + 0.02, span = yTop - yBot;
+      // (x, z, phase, fall speed; sway rate), wrapping from the ceiling into the drift, grown in and out. It
+      // falls behind the resting bouquet (from ZS back), so the flakes never stand in front of it; any put in
+      // front of ZC would wait behind it, unseen, until the frost had crept forward. Only those near the bulb
+      // are bright enough to bloom.
+      const fr = kit.rng(343), N = 180, SW = 0.018, yTop = h2 - 0.03, yBot = -h2 + 0.02, span = yTop - yBot, ZS = STILL_BUD.z - 0.12;
       const ZW = ZC - 0.035;
       const oct = new THREE.OctahedronGeometry(1, 0).attributes.position, nv = oct.count;
       const pos = new Float32Array(N * nv * 3), fa = new Float32Array(N * nv * 4), fb = new Float32Array(N * nv);
       for (let k = 0; k < N; k++) {
-        const z0 = fr.range(zB + 0.04, zF - 0.05), x0 = fr.range(z0 > ZC - 0.06 ? NX + 0.04 : -(w2 - 0.05), w2 - 0.05);
-        const ph = fr.range(0, 1), sp = fr.range(0.06, 0.13), size = fr.range(0.009, 0.019), sw = fr.range(0.6, 1.4);
+        const z0 = fr.range(zB + 0.04, ZS), x0 = fr.range(z0 > ZC - 0.06 ? NX + 0.04 : -(w2 - 0.05), w2 - 0.05);
+        const ph = fr.range(0, 1), sp = fr.range(0.06, 0.13), size = fr.range(0.008, 0.016), sw = fr.range(0.6, 1.4);
         for (let j = 0; j < nv; j++) {
           const i = k * nv + j;
           pos[i * 3] = oct.getX(j) * size; pos[i * 3 + 1] = oct.getY(j) * size; pos[i * 3 + 2] = oct.getZ(j) * size;
@@ -1122,7 +1124,7 @@ export default {
       const fm = new THREE.MeshBasicNodeMaterial();
       fm.positionNode = centre.add(positionLocal.mul(grow));
       // the nearer the light, the more a flake glints
-      fm.colorNode = vec3(1, 1, 1).mul(float(1.1).add(float(2.4).div(float(1).add(tLen(centre.sub(L)).div(0.25).pow(2)))));
+      fm.colorNode = vec3(1, 1, 1).mul(float(0.9).add(float(2.4).div(float(1).add(tLen(centre.sub(L)).div(0.25).pow(2)))));
       const flakes = new THREE.Mesh(fg, fm);
       flakes.frustumCulled = false;
       // for tools/clip.mjs: the same placement on the CPU
