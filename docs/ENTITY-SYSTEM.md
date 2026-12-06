@@ -417,3 +417,23 @@ Data first, screenshots for the look only:
 - `node tools/chains.mjs N [--dt s]`: no limb inside another ("Chains against each other"). Run it at 1/20, 1/30,
   1/60 and 1/120 s; a solver that holds at one step can fail at another.
 - Desktop and `?portrait`, WebGPU and `?webgl`, no console errors.
+
+### A declared wake
+
+Some limbs hang from a body and have no motion of their own while the body lurches: each lurch carries them
+and they stream back together until they settle. Counterpoint (S15) and neighbour variety (V2, V3) would read
+that as a fault, but it is what the attachment makes them do. A horror can declare those stretches:
+
+```js
+root.userData.wake = { groups: ['tendrils', 'arms'], at: [[0.75, 3.45], [3.9, 4.9]] };   // scene seconds
+```
+
+For parts in the named groups, inside those windows, the analyser skips S15 pairs, V2 samples (either end of
+the 0.2 s label window) and V3 frames. Every other standard still measures every frame, and the report says
+what was declared next to each of the three: "(wake of tendrils, arms declared: 3.70 s)". The motion lab passes
+it through as `data.wake`.
+
+A wake is a decision, never a quiet exemption: it lives behind a key in `decisions.js` whose `alt` measures every
+frame, with a row in `docs/entities/DECISIONS.md` saying how long it is and why (day 9, D15). Keep the windows
+to what the physics gives: from the first carrying move to the last, plus a few time constants of the limb's
+slowest spring.

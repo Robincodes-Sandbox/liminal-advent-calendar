@@ -99,6 +99,15 @@ export function analyse(data) {
   // screen positions per part, frame, probe: [x, y, depth, px per unit]
   const scr = data.probes.map((frames) => frames.map((f) => f.map((q) => proj(q))));
   const groups = data.groups || data.parts;
+  // a wake the entity declares (root.userData.wake = { groups, at: [[t0, t1], ...] } in seconds of the
+  // performance): limbs that hang from a body and are carried by its lurches. While the body lurches and they
+  // settle after it they move as its wake, not as themselves, so counterpoint (S15) and neighbour variety
+  // (V2, V3) are taken over the rest of the performance for parts in those groups; every other check counts
+  // every frame. A decision per entity, so the report says how much was declared
+  const wake = data.wake && data.wake.at && data.wake.at.length ? data.wake : null;
+  const wakeGroups = new Set(wake ? wake.groups : []);
+  const inWake = (k, i) => !!wake && wakeGroups.has(groups[k]) && !!data.meta[i] && wake.at.some(([a, b]) => data.meta[i][0] >= a && data.meta[i][0] < b);
+  const wakeNote = wake ? ` (wake of ${wake.groups.join(', ')} declared: ${wake.at.reduce((s, [a, b]) => s + b - a, 0).toFixed(2)} s)` : '';
   const parts = data.parts.map((name, k) => {
     const probes = data.probes[k][0].length;
     const disp = Array.from({ length: probes }, () => new Float64Array(N));
@@ -296,7 +305,7 @@ export function analyse(data) {
       const edged = A.length > 3 && B.length > 3 && span(A, xa, xb, parts[a].radius) && span(B, ya, yb, parts[b].radius);
       if (cross && edged) { crossed = true; const ck = `${parts[a].name} x ${parts[b].name}`; (crossPairs[ck] ||= []).push(i); }
       else if (edged && dMin >= rr && dMin < rr + 3) tangent = true;   // edges kissing: within 3 px
-      if (overlap) {
+      if (overlap && !inWake(a, i) && !inWake(b, i)) {
         const [front, back] = za < zb ? [a, b] : [b, a];
         const key = `${front}>${back}`;
         const s = pairStats.get(key) || { front, back, frames: 0, one: 0, either: 0, both: 0, at: new Set() };
@@ -420,11 +429,11 @@ export function analyse(data) {
   let same = 0, both = 0, corrS = 0, corrN = 0;
   limbs.forEach((p, a) => {
     const b = nb[a]; if (b < 0) return;
-    acts[a].forEach((x, n) => { const y = acts[b][n]; if (x && y && x !== 'rest' && y !== 'rest') { both++; if (x === y) same++; } });
+    acts[a].forEach((x, n) => { const i0 = samples[n]; if ([i0, i0 - W].some((i) => inWake(p.k, i) || inWake(limbs[b].k, i))) return; const y = acts[b][n]; if (x && y && x !== 'rest' && y !== 'rest') { both++; if (x === y) same++; } });
     // tip velocities in the root frame, relative to each limb's own root
     let dot = 0, na = 0, nbb = 0;
     for (const i of live) {
-      if (i < 1) continue;
+      if (i < 1 || inWake(p.k, i) || inWake(limbs[b].k, i)) continue;
       const q = limbs[b], p1 = relRoot(p, i, p.probes - 1), p0 = relRoot(p, i - 1, p.probes - 1), q1 = relRoot(q, i, q.probes - 1), q0 = relRoot(q, i - 1, q.probes - 1);
       const u = [0, 1, 2].map((c) => p1[c] - p0[c]), v = [0, 1, 2].map((c) => q1[c] - q0[c]);
       dot += u[0] * v[0] + u[1] * v[1] + u[2] * v[2]; na += u[0] ** 2 + u[1] ** 2 + u[2] ** 2; nbb += v[0] ** 2 + v[1] ** 2 + v[2] ** 2;
@@ -455,7 +464,7 @@ export function analyse(data) {
   add('S12', 'Mass: a travelling lag between tip and thick end, either way', 'lag of 2+ frames either way, over the run or in half the moving seconds, on at least 5 of 7 limbs',
     lags.map((l) => `${l.lag}/${Math.round(l.travelling * 100)}%`).join(' '), lags.filter((l) => Math.abs(l.lag) >= 2 || l.travelling >= 0.5).length >= Math.min(5, lags.length));
   add('S14', 'Stagger: frames where most parts step together', 'at most 3', `${sync}`, sync <= 3);
-  add('S15', 'Counterpoint: overlapping parts accent one at a time', 'at least 75% of accent frames', cpEither ? `${((cpOne / cpEither) * 100).toFixed(0)}% over ${pairs.length} pairs` : 'no overlaps', !cpEither || cpOne / cpEither >= 0.75);
+  add('S15', 'Counterpoint: overlapping parts accent one at a time', 'at least 75% of accent frames', cpEither ? `${((cpOne / cpEither) * 100).toFixed(0)}% over ${pairs.length} pairs${wakeNote}` : 'no overlaps', !cpEither || cpOne / cpEither >= 0.75);
   add('S16', 'Front leads', 'the front part accents first in at least half the overlapping pairs', leadPairs ? `${leads} of ${leadPairs}` : 'n/a', !leadPairs || leads / leadPairs >= 0.5);
   add('S17', 'Silhouette: limbs crossing on screen', 'at most 2% of frames', `${((crossFrames / present.length) * 100).toFixed(1)}%`, crossFrames / present.length <= 0.02);
   add('S18', 'Silhouette: limbs kissing edge to edge (within 3 px)', 'at most 8% of frames', `${((tangentFrames / present.length) * 100).toFixed(1)}%`, tangentFrames / present.length <= 0.08);
@@ -464,8 +473,8 @@ export function analyse(data) {
   add('J2', 'Smooth: the roughest points', '90th percentile at most 0.7', f2(pct(roughs, 0.9)), pct(roughs, 0.9) <= 0.7);
   add('J3', 'Jitter: a moving point reversing direction from one 30 fps step to the next', 'median at most 5% of its moving frames', `${(median(flips) * 100).toFixed(1)}%`, median(flips) <= 0.05);
   add('V1', 'Variety: kinds of action across the limbs in each second', 'mean at least 3, and 5 of 6 kinds over the performance', enough ? `${f2(mean(perSecond))} a second, ${allActs.size} kinds (${[...allActs].join(', ')})` : 'n/a (under 3 limbs)', !enough || (mean(perSecond) >= 3 && allActs.size >= 5));
-  add('V2', 'Variety: neighbouring limbs doing the same thing at once', 'at most 35% of the time both act', enough ? `${both ? ((same / both) * 100).toFixed(0) : 0}%` : 'n/a', !enough || !both || same / both <= 0.35);
-  add('V3', 'Variety: neighbouring limbs moving alike (tip velocity correlation)', 'mean at most 0.2', enough ? f2(corrN ? corrS / corrN : 0) : 'n/a', !enough || (corrN ? corrS / corrN : 0) <= 0.2);
+  add('V2', 'Variety: neighbouring limbs doing the same thing at once', 'at most 35% of the time both act', enough ? `${both ? ((same / both) * 100).toFixed(0) : 0}%${wakeNote}` : 'n/a', !enough || !both || same / both <= 0.35);
+  add('V3', 'Variety: neighbouring limbs moving alike (tip velocity correlation)', 'mean at most 0.2', enough ? f2(corrN ? corrS / corrN : 0) + wakeNote : 'n/a', !enough || (corrN ? corrS / corrN : 0) <= 0.2);
   add('V4', 'Curl: bend range down a limb (1 - chord over length)', 'at least 0.25 on half the limbs', enough ? kRange.map(f2).join(' ') : 'n/a', !enough || kRange.filter((k) => k >= 0.25).length >= limbs.length / 2);
   add('S21', 'Contact: the boards and the room are touched', 'touch frames and interior frames above 0', `${touchFrames} board, ${interiorFrames} room, peak ${f2(touchMax)}`, touchFrames > 0 && interiorFrames > 0);
   add('S22', 'Sound: snaps are cued', 'the horror cues, and at least 80% of snaps are cued', cueTotal ? `${cuedSnaps} of ${snapEvents.length}` : 'no cues', cueTotal > 0 && (!snapEvents.length || cuedSnaps / snapEvents.length >= 0.8));
