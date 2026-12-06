@@ -5,7 +5,7 @@
 // (tubes, instanced parts per instance, marching cubes) and tests:
 //   - every triangle edge against each door board's oriented box (the board's body, shrunk by TOL_B),
 //   - every vertex and edge midpoint against the cavity walls, the back and the panel's front face,
-//     in horror units (docs/HORROR-CONTRACT.md, "Space and scale"); a hole the horror has broken through
+//     inside the calendar's outer box (kit.calendar; beyond its edges, top and back is open air), in horror units (docs/HORROR-CONTRACT.md, "Space and scale"); a hole the horror has broken through
 //     the back (root.userData.through) and an open neighbour's opening (kit.neighbours) count as open space.
 // --wake then wakes the static form with the pointer sweeping across the opening (doors.js wakeAt),
 // checks every frame of that, and checks the static pose is restored exactly once it falls asleep.
@@ -116,8 +116,11 @@ const out = await page.evaluate(async ({ day, dt, wake, surface }) => {
   // (root.userData.through(), [{x, y, r}] in horror units) and the openings of neighbouring doors that
   // stand open (kit.neighbours(), contract "Neighbours"); a point inside either is in open space
   let holesNow = [], openNow = [];
+  // the calendar's outer box (kit.calendar): past its edges, top or back there is nothing solid
+  const cal = r.kit.calendar?.() || null;
   function wallDepth(x, y, z) {
     const w2 = cav.w / 2, h2 = cav.h / 2;
+    if (cal && (x < cal.x0 || x > cal.x1 || y < cal.y0 || y > cal.y1 || z < cal.z0)) return null;
     for (const n of openNow) {
       if (Math.abs(x - n.x) <= n.w / 2 + TOL_W && Math.abs(y - n.y) <= n.h / 2 + TOL_W && z < TOL_W) {
         if (z < -n.d - TOL_W) return { what: `back of door ${n.day}`, depth: -n.d - z };

@@ -8,7 +8,7 @@ import { buildInterior } from './interiors.js';
 import { ease as motion } from '../horrors/motion.js';
 import { BEAT, SIGNATURES, LOCKED, makeFx, clearFx, play, emits, onsets, lengthOf, makeDust } from './knocks.js';
 import { LAMP_HEX, FACE_R } from './box.js';
-import { BOX_W, BOX_H } from './layout.js';
+import { BOX_W, BOX_H, DEPTH } from './layout.js';
 
 /* The swing. A press starts the door's own click at once (knocks.js), which holds the boards shut and
  * worked on from inside while the horror loads. The fold starts once the horror and its room are built
@@ -219,6 +219,17 @@ export function makeDirector({ doors, onEvent = () => {}, compile = null, allowe
     return camView;
   }
 
+  /* The calendar's outer box in a door's horror units (kit.calendar): the box is centred on its group's origin,
+   * the face at z 0 (the frame's studs stand a little proud of it), the back DEPTH behind. Worked out on every call into one object per door; copy what you keep. */
+  const CAL_RIM = 0.08, CAL_PROUD = 0.1;
+  function calendarIn(d) {
+    const o = d.hole, k = d.scale, c = d.calBox || (d.calBox = {});
+    c.x0 = (-BOX_W / 2 - CAL_RIM - o.x) / k; c.x1 = (BOX_W / 2 + CAL_RIM - o.x) / k;
+    c.y0 = (-BOX_H / 2 - CAL_RIM - o.y) / k; c.y1 = (BOX_H / 2 + CAL_RIM - o.y) / k;
+    c.z0 = (-DEPTH - CAL_RIM) / k; c.z1 = CAL_PROUD / k;
+    return c;
+  }
+
   /* ---- Loading: shared by prefetch and open, so a hovered door's work is never done twice. ---- */
   function prepare(r, full) {
     if (!r.modP) r.modP = loadHorror(r.day);
@@ -229,7 +240,7 @@ export function makeDirector({ doors, onEvent = () => {}, compile = null, allowe
         // every contact also reaches the interior's props (interiors.js)
         const kit = makeKit({ day: r.day, cavity: d.cavity, fold: r.foldBox, touch: (p, pressure) => { touch(r, p, pressure); kit.interior?.touch(p, pressure); },
           cue: onCue && ((name, o) => onCue(r.day, name, o)), neighbours: () => neighboursOf(r.day),
-          camera: camera && (() => cameraIn(d)), face: () => faceIn(d) });
+          camera: camera && (() => cameraIn(d)), face: () => faceIn(d), calendar: () => calendarIn(d) });
         let inter = null;
         try { inter = buildInterior(r.day, d); } catch (e) { console.error(`day ${r.day} interior:`, e); }
         kit.interior = inter ? inter.api : null;
