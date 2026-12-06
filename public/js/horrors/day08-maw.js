@@ -45,10 +45,10 @@ const SPLASH = 6.52;                      // when the sea goes up
  * face; air: it never lands (the sign is the side it lashes to). Even ones are group A, odd ones B. */
 const ARMS = [
   { e: [0.965, 0.37], b: [0.8, 0.28], r2: [0.9, -0.95], r3: [0.66, -0.62], crest: [1.157, 0.34], tip: [2.35, 0.25] },
-  { e: [0.965, -0.37], b: [0.8, -0.28], r2: [0.965, -0.7], r3: [0.8, -0.28], crest: [1.157, -0.38], tip: [2.15, -1.0] },
-  { e: [0.7, -0.415], b: [0.55, -0.3], r2: [0.55, -0.75], r3: [0.38, -0.42], crest: [0.72, -0.58], tip: [0.95, -1.8] },
-  { e: [-0.45, -0.415], b: [-0.35, -0.3], r2: [-0.3, -0.75], r3: [-0.12, -0.4], crest: [-0.47, -0.58], tip: [-0.75, -1.85] },
-  { e: [-0.74, -0.37], b: [-0.6, -0.28], r2: [-0.72, -0.72], r3: [-0.55, -0.33], crest: [-1.157, -0.38], tip: [-2.1, -1.05] },
+  { e: [0.965, -0.37], b: [0.8, -0.28], r2: [0.93, -0.9], r3: [0.72, -0.56], crest: [1.157, -0.38], tip: [2.15, -1.0] },
+  { e: [0.7, -0.415], b: [0.55, -0.3], r2: [0.55, -0.75], r3: [0.38, -0.56], crest: [0.72, -0.58], tip: [0.95, -1.8] },
+  { e: [-0.45, -0.415], b: [-0.35, -0.3], r2: [-0.3, -0.75], r3: [-0.12, -0.54], crest: [-0.47, -0.58], tip: [-0.75, -1.85] },
+  { e: [-0.74, -0.37], b: [-0.6, -0.28], r2: [-0.7, -0.88], r3: [-0.5, -0.54], crest: [-1.157, -0.38], tip: [-2.1, -1.05] },
   { e: [-0.74, 0.37], b: [-0.6, 0.28], r2: [-0.68, -0.98], r3: [-0.42, -0.7], crest: [-1.157, 0.34], tip: [-2.4, 0.2] },
   { e: [-0.52, 0.415], b: [-0.4, 0.3], r2: [-0.1, -0.95], r3: [0.12, -0.66], air: -1 },
   { e: [0.78, 0.415], b: [0.6, 0.3], r2: [0.42, -0.98], r3: [0.3, -0.75], air: 1 },
@@ -70,8 +70,8 @@ const snapAt = (T, next) => [
 const script = makeBeats({
   init: { ta: 0, tb: 0, sa: 0, sb: 0, head: 0, ram: 0, gape: 0, tongue: 0, drool: 0, slith: 0, look: 0 },
   beats: [
-    // the tips stir on the floor
-    { at: 0.15, dur: 0.3, how: 'lunge', set: { ta: 0.06, tb: 0.04 }, cue: ['tick', arm(0.3, 0.2)] },
+    // the tips stir on the floor, once the boards have folded away past them
+    { at: 0.38, dur: 0.12, how: 'lunge', set: { ta: 0.05, tb: 0.03 }, cue: ['tick', arm(0.3, 0.2)] },
     // four come out of the window, reared, and slap down on the face
     { at: 0.5, dur: 0.42, how: 'strike', set: { ta: 1 }, cue: ['wet', arm(0.6, 0.6)], cueAt: 0.3 },
     { at: 1.0, dur: 0.11, how: 'strike', set: { sa: 1 }, cue: ['thud', arm(0.8, 0.6)], cueAt: 0.11 },
