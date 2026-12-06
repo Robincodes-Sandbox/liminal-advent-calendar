@@ -7,16 +7,16 @@
  "after": {
   "day": 4,
   "phase": "static",
-  "t": 10.608,
+  "t": 10.61,
   "door": 1,
-  "lamp": 0.431,
+  "lamp": 0.419,
   "name": "The present",
   "frozen": true,
   "wake": 0,
   "grey": 1,
   "ready": true,
-  "foldAt": 0.5001999999999999,
-  "readyMs": 495,
+  "foldAt": 1.5476999999999996,
+  "readyMs": 1568,
   "click": null,
   "fx": {
    "m": 0,
@@ -27,16 +27,16 @@
   "contact": 0
  },
  "longFrames": [
-  "179ms opening@0.1"
+  "164ms opening@0.1"
  ],
  "wake": 1,
  "replay": "present",
  "openall": [],
  "frameTimes": {
-  "n": 593,
-  "p50": 16.4,
-  "p95": 25.1,
-  "max": 50
+  "n": 600,
+  "p50": 16.8,
+  "p95": 27.8,
+  "max": 48.4
  },
  "errors": [],
  "sheets": 2
