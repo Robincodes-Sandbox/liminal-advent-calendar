@@ -26,7 +26,7 @@
  *    matches a play-through;
  *  - one beats script for the fill, the three contractions, the dim, the rings, the yank's dead stop and
  *    every sound cue;
- *  - the light: no light at run time (decision D3). The room dims through root.userData.dim; the bell, gas
+ *  - the light: no light at run time (decision D3; its alternative borrows the startup lamp instead). The room dims through root.userData.dim; the bell, gas
  *    and rings glow (emissive, so bloom carries it); a purple wash is added to the calendar face round the
  *    bell with a point light's falloff on a plane; and a soft dark patch sits under it as its shadow. */
 import { Fn, uniform, attribute, positionLocal, positionPrevious, normalLocal, float, vec2, vec3, vec4, cos, sin, abs, pow, max, smoothstep, cross, normalize, color, dot, normalView, positionView, uv, mx_noise_float } from 'three/tsl';
@@ -35,6 +35,7 @@ import { makeBeats } from '../entities/beats.js';
 import { makeMaterials, refract } from '../entities/materials.js';
 import { makeSprings, followLeader } from '../entities/spring.js';
 import { makeStrands } from '../entities/strands.js';
+import { chosen } from '../entities/decisions.js';
 
 const TENDRILS = 16;
 const T_ROWS = 30;        // points per tendril
@@ -275,6 +276,11 @@ export default {
       return q;
     };
     const shade = quad(shadeMat, 0.004), wash = quad(washMat, 0.006);
+    // Decision D3. Chosen: the light is faked as above. Alternative: the wash and shadow stay hidden and the
+    // bell borrows the one shadowless lamp made at startup (root.userData.glow, ENTITY-SYSTEM.md "Light").
+    const fakeLight = chosen('D3');
+    const lent = { k: 0, colour: PURPLE, at: new THREE.Vector3(), distance: 4, decay: 1.6 };
+    if (!fakeLight) root.userData.glow = lent;
 
     /* ---- The ropes ---- */
     const ropes = [];
@@ -676,8 +682,10 @@ export default {
         lightK.value = 1.25 * outK * (0.35 + 0.65 * dim) * (1 + 0.25 * sh.c);
         shadeK.value = 0.5 * outK * dim;
         shadeAt.value.set(bp.x + 0.04, bp.y - sh.H - 0.18 - 0.25 * Math.max(0, bp.z));
-        wash.visible = lightK.value > 1e-3;
-        shade.visible = shadeK.value > 1e-3;
+        wash.visible = fakeLight && lightK.value > 1e-3;
+        shade.visible = fakeLight && shadeK.value > 1e-3;
+        lent.k = fakeLight ? 0 : 5 * lightK.value;
+        lent.at.set(bp.x, bp.y + sh.H * 0.4, bp.z + 0.1);
 
         // the rings: each spirals down from the crown to the margin on an axis that wanders round, gone at
         // the margin before it starts again at the crown
