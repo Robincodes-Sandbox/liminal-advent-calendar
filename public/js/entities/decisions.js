@@ -253,6 +253,9 @@ export const DECISIONS = {
   D122: { day: 'all', value: 'chosen',
     chosen: 'no entity freezes, holds dead still or stutters on purpose during its performance (Robin, 6 Dec, note 224128: "take away any of the freezes. I think it\'s starting to look glitchy ... just remove all of the attempted glitches. I think it\'s really hard to pull off properly"); a module asks for its own day as D122.N, so one day can be turned back alone',
     alt: 'the freezes, holds and catches each entity had on 6 Dec' },
+  D87: { day: 8, value: 'chosen',
+    chosen: 'Robin, voice note 2026-12-06-214832: "You need to rebuild 8.", "8 is nothing.", "It\'s not the quality of our world.": day 8 rebuilt as the herald, an oarfish (horrors/day08-herald.js). One silver ribbon of a body with a painted hide, a crimson fin rippling down its whole back, a crest, two long oars and an eye on each flank; it lies doubled back across the wide room with its tail in the fog, pours out of the door across the whole view, turns side on, raises the crest, comes round to face the viewer and drops its jaw, and is hauled back the way it came',
+    alt: 'day 8 as on master before 7 Dec: the reach (D20), three tentacles through the back of the room, or the eel if D20 is also reverted' },
 };
 
 const override = (() => {
