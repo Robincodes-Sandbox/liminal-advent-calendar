@@ -16,9 +16,19 @@
  * Woken by the pointer: the head turns a little after it, the tips part a crack wider and the eye opens a
  * little on the pointer.
  * Replay (HORROR-CONTRACT.md, "Replay"): from 0.75 s, the end of the crawl, where the live bud is about
- * where the static one sits; the clicked form opens out of the settle in reverse. */
+ * where the static one sits; the clicked form opens out of the settle in reverse.
+ *
+ * Round 7 (docs/entities/day05.md): a port of a9eaade onto the entity system with the same beats. The
+ * search, the dead stop and every sound cue are one beat script; the neck is a rod through ten points, each
+ * on a spring on the performance's clock, kept out of the calendar as a chain; each petal is a blade on six
+ * bones, posed from the same bend, ripple and growth as before; the eye is the shared one. No light at run
+ * time: the shimmer and the throat's glow are emissive. */
 
-import { makeEye } from './eye.js';
+import { makeEyes } from './eye.js';
+import { makeRig } from '../entities/rig.js';
+import { makeBeats } from '../entities/beats.js';
+import { makeMaterials } from '../entities/materials.js';
+import { makeSprings, followLeader } from '../entities/spring.js';
 import { uv as uvNode, float, color, smoothstep, sin, abs, uniform, normalView } from 'three/tsl';
 
 export default {
@@ -32,7 +42,30 @@ export default {
     const root = new THREE.Group();
     const head = new THREE.Group();
     root.add(head);
-    const outward = (m) => { const ix = m.geometry.index.array; for (let i = 0; i < ix.length; i += 3) { const k = ix[i + 1]; ix[i + 1] = ix[i + 2]; ix[i + 2] = k; } return m; };
+    const MAT = makeMaterials(kit);
+    const sm = M.ease.smooth;
+
+    // ---- The timing. The search's bearings off the line to the viewer [yaw, pitch], each reached over its
+    // own time: a slow sweep across (a searchlight's), a snap to a new bearing (lunge), or a strike (gathering
+    // speed into a dead stop); then found (AIM[0]), the swing on (AIM[1]) and the last cut (AIM[2]). One dead
+    // stop, after the find. The script itself is written once the petals' own times are drawn (below).
+    const HOLD = 4.2;
+    const ARRIVE = 1.2, BREAK = 0.62, CRAWL = 0.28, AIM = [3.35, 4.6, 5.55], GULP = 5.0, LURCH = 5.75;
+    const LEAD = 0.2;   // the eye is where the mouth will be this long from now
+    // [reached at, yaw, pitch, takes, how, (a strike's snap reads at)]
+    const SEARCH = [
+      [1.95, -0.2, -0.38, 0.5, 'smooth'],
+      [2.13, 0.5, 0.02, 0.18, 'strike', 2.0],
+      [2.62, 0.6, 0.36, 0.45, 'smooth'],
+      [2.77, -0.12, 0.45, 0.15, 'strike', 2.715],
+      [3.2, -0.58, 0.24, 0.4, 'smooth'],
+      [AIM[0], 0.13, 0.07, 0.12, 'lunge'],
+      [AIM[1] + 0.2, 0, 0, 0.2, 'smooth'],
+      [AIM[2] + 0.06, 0.04, -0.03, 0.06, 'lunge'],
+    ];
+    // the first ring of ridges clicks round every 1/1.65 s from 0.7 (ratchet, below); each click a tick
+    const RING_TICKS = [];
+    for (let k = 2; 0.7 + k / 1.65 < 6.4; k++) RING_TICKS.push(0.7 + k / 1.65);
 
     // ---- Throat: a short lathe from the mouth (head z 0) back into the head. A dark red outside with
     // rows printed round it, ink inside, a dull amber glow at the bottom.
@@ -45,36 +78,47 @@ export default {
       profIn.push(new THREE.Vector2(throatR(d), -d));
     }
     const lathe = (pts) => { const g = new THREE.LatheGeometry(pts, 40); g.rotateX(Math.PI / 2); return g; };
-    const neckHead = kit.mesh(lathe(prof), kit.mat(PALETTE.redDark, { rough: 0.62, print: 'rows', printScale: 14 }));
+    const neckHead = kit.mesh(lathe(prof), MAT.make('skin', PALETTE.redDark, { rough: 0.62, print: 'rows', printScale: 14 }));
     const gullet = kit.mesh(lathe(profIn), kit.mat(PALETTE.ink, { rough: 0.5 }));
     gullet.material.side = THREE.BackSide;
-    const rim = kit.mesh(new THREE.TorusGeometry(0.207, 0.02, 10, 48), kit.mat(PALETTE.redDark, { rough: 0.5 }));
+    const rim = kit.mesh(new THREE.TorusGeometry(0.207, 0.02, 10, 48), MAT.make('wet', PALETTE.redDark, { rough: 0.5 }));
     const glow = kit.mesh(new THREE.SphereGeometry(0.045, 18, 10), kit.mat(PALETTE.amber, { rough: 0.5, emissive: 0.8 }));
     glow.position.z = -DEPTH * 0.85;
     head.add(neckHead, gullet, rim, glow);
 
-    // ---- The eye at the centre of the mouth (eye.js), a slit in lids of the petals' own skin, sat in the
-    // throat inside the first ring of ridges (the lids reach about 1.36 radii, inside the throat's 0.16)
+    // ---- The eye at the centre of the mouth (the shared one), a slit in lids of the petals' own skin, sat
+    // in the throat inside the first ring of ridges
     const EYE_Z = -0.05;
-    const theEye = makeEye(kit, { radius: 0.1, pupil: 'slit', seed: 55, palette: { skin: blend(PALETTE.redDark, PALETTE.ink, 0.35) } });
-    theEye.group.position.z = EYE_Z;
-    head.add(theEye.group);
+    const eyes = makeEyes(kit, 1, { pupil: 'slit', seed: 55, palette: { skin: blend(PALETTE.redDark, PALETTE.ink, 0.35) } });
+    eyes.group.traverse((o) => { o.frustumCulled = false; });
+    head.add(eyes.group);
+    const theEye = eyes.at(0);
+    theEye.place(new THREE.Vector3(0, 0, EYE_Z), new THREE.Quaternion(), 0.1);
 
-    // ---- The neck: a tube out of the back wall, thick at the root.
-    const neck = outward(kit.tube(kit.mat(blend(PALETTE.redDark, PALETTE.ink, 0.2), { rough: 0.66, print: 'rows', printScale: 22 }), {
-      segments: 30, radial: 12, radius: (s) => lerp(0.078, 0.05, s),
-    }));
+    // ---- The neck: a rod out of the back wall, thick at the root, through ten points each on its own
+    // spring, the middle slowest, both ends held (the root in the wall, the far end in the back of the head)
+    const NN = 10;
+    const neckR = (u) => lerp(0.078, 0.05, u);
+    const neckRig = makeRig(kit);
+    const neckRod = neckRig.rod(NN - 1, { radius: neckR, cap: 'round' });
+    const neck = neckRig.build(MAT.make('skin', blend(PALETTE.redDark, PALETTE.ink, 0.2), { rough: 0.66, print: 'rows', printScale: 22 }));
     root.add(neck);
     const ROOT = new THREE.Vector3(0.1, -0.3, -1.288 + 0.085);
-    const NN = 10, neckPts = Array.from({ length: NN }, () => new THREE.Vector3()), knot = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
+    const goalPts = Array.from({ length: NN }, () => new THREE.Vector3()), neckPts = Array.from({ length: NN }, () => new THREE.Vector3());
+    const knot = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
     const curve = new THREE.CatmullRomCurve3(knot, false, 'centripetal');
+    const NW = [400, 60, 30, 20, 16, 15, 17, 24, 60, 400];
+    const neckSp = makeSprings(NN * 3, { omega: NW.flatMap((x) => [x, x, x]) });
+    const neckRad = Array.from({ length: NN }, (_, i) => neckR(i / (NN - 1)) + 0.03);
+    const linkMax = (i) => goalPts[i].distanceTo(goalPts[i - 1]) * 1.06 + 1e-4;
+    const was = new THREE.Vector3();
     const prevNeck = neckPts.map(() => new THREE.Vector3()), prevHead = new THREE.Vector3();
 
     // ---- Ridges: rings of bone capsules on the throat wall, leaning in and round the ring so the
     // rings read as a spiral going down. Each ring ratchets round on its own clock, against the next.
     const RINGS = [20, 18, 15, 12];
     const NR = RINGS.reduce((a, b) => a + b, 0);
-    const ridges = kit.instanced(new THREE.CapsuleGeometry(0.016, 0.05, 4, 10), kit.mat(PALETTE.bone, { rough: 0.45 }), NR);
+    const ridges = kit.instanced(new THREE.CapsuleGeometry(0.016, 0.05, 4, 10), MAT.make('bone', null, { rough: 0.45 }), NR);
     ridges.frustumCulled = false;
     head.add(ridges);
     const ring = RINGS.map((n, i) => {
@@ -82,27 +126,13 @@ export default {
       return { n, d, r: throatR(d), s: 1 - i * 0.12, dir: i % 2 ? -1 : 1, off: i * 0.42, rate: 0.55 + 0.17 * i, start: 1.2 + 0.09 * i };
     });
 
-    // ---- Petals: one mesh in root space, deformed on the CPU. Each petal's centreline bends in its own
-    // radial plane; its angle runs along the petal (a at the base, a + b at the tip), so it can close
-    // over the mouth or peel right back. Every vertex is kept off the walls, the face and the boards.
-    const NP = 9, NU = 9, NV = 18, R0 = 0.2, W = 0.145;
-    const vpp = NU * NV;
-    const pos = new Float32Array(NP * vpp * 3), nor = new Float32Array(NP * vpp * 3), uv = new Float32Array(NP * vpp * 2);
-    const idx = [];
-    for (let p = 0; p < NP; p++) {
-      for (let j = 0; j < NV; j++) for (let i = 0; i < NU; i++) {
-        const k = p * vpp + j * NU + i;
-        uv[k * 2] = i / (NU - 1); uv[k * 2 + 1] = j / (NV - 1);
-        if (i < NU - 1 && j < NV - 1) { const a = k, b = k + 1, c = k + NU, d = k + NU + 1; idx.push(a, c, b, b, c, d); }
-      }
-    }
-    const petalGeo = new THREE.BufferGeometry();
-    petalGeo.setAttribute('position', new THREE.BufferAttribute(pos, 3).setUsage(THREE.DynamicDrawUsage));
-    petalGeo.setAttribute('normal', new THREE.BufferAttribute(nor, 3).setUsage(THREE.DynamicDrawUsage));
-    petalGeo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
-    petalGeo.setIndex(idx);
-    petalGeo.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0, -0.5), 2);
-    const petalMat = kit.mat(blend(PALETTE.redDark, PALETTE.ink, 0.45), { rough: 0.5, side: 'double' });
+    // ---- Petals: nine blades on one rig, six bones each. Each petal's centreline bends in its own radial
+    // plane; its angle runs along the petal (a at the base, a + b at the tip) with a ripple running out along
+    // it, so it can close over the mouth, peel right back and ripple. Long and narrow, drawn to a point,
+    // cupped across.
+    const NP = 9, PB = 6, SUB = 3, NV = PB * SUB + 1, R0 = 0.2, W = 0.145, CUP = 0.34;
+    const width = (u) => W * Math.pow(Math.sin(Math.PI * Math.min(u * 0.8 + 0.08, 1)), 0.7) * (1 - 0.6 * u) + 0.002;
+    const petalMat = MAT.make('petal', blend(PALETTE.redDark, PALETTE.ink, 0.45), { rough: 0.5 });
     // the shimmer: light that runs out along the petals in bands, brightest at their edges and where they
     // are seen edge on, on the beat of the pulse (uPulse); it fades with the grey like any glow
     const uPulse = uniform(0), uRun = uniform(0);
@@ -113,34 +143,41 @@ export default {
       const grazing = float(1).sub(normalView.z.abs()).pow(2).mul(0.5);
       petalMat.emissiveNode = color('#D8452E').mul(band.add(edge).add(grazing).mul(uPulse)).mul(float(1).sub(kit.uniforms.grey));
     }
-    const petals = kit.mesh(petalGeo, petalMat);
-    petals.frustumCulled = false;
-    root.add(petals);
+    const petalRig = makeRig(kit);
 
     // shapes as [base angle, curl]: closed (tips meet over the mouth), parted, still (static), open (spread
     // out flat and wide round the mouth, the tips just turning back: Robin, 5 Dec, "I want it to grow so the
     // petals kind of expand outwards more")
     const CLOSED = [0.05, -1.3], PARTED = [0.09, -0.95], STILL = [0.13, -0.62], OPEN = [0.8, 1.0];
     const order = Array.from({ length: NP }, (_, i) => i).sort(() => r() - 0.5);
-    const pet = Array.from({ length: NP }, (_, p) => ({
-      at: 0.95 + order.indexOf(p) * 0.13 + r.range(0, 0.05),    // when it peels
-      part: 0.12 + order.indexOf(p) * 0.025,                     // when its tip first parts
-      seed: 70 + p * 11, a: 0, b: 0, cup: 0, L: r.range(0.34, 0.5), rip: 0, shim: 0,
-      open: [OPEN[0] + r.range(-0.06, 0.06), OPEN[1] + r.range(-0.2, 0.1)],
-    }));
-    const crow = new Float32Array(NV * 2), cth = new Float32Array(NV), wv = new Float32Array(NV);
-    // long and narrow, drawn to a point
-    for (let j = 0; j < NV; j++) { const v = j / (NV - 1); wv[j] = W * Math.pow(Math.sin(Math.PI * Math.min(v * 0.8 + 0.08, 1)), 0.7) * (1 - 0.6 * v); }
+    const pet = Array.from({ length: NP }, (_, p) => {
+      const L = r.range(0.34, 0.5);
+      const bl = petalRig.blade(PB, { length: L, width, shape: (u, v) => -CUP * width(u) * (2 * v - 1) ** 2, rows: 18, across: 8 });
+      return {
+        bl, L, Lnow: L, a: 0, b: 0, rip: 0,
+        part: 0.12 + order.indexOf(p) * 0.025,                     // when its tip first parts
+        open: [OPEN[0] + r.range(-0.06, 0.06), OPEN[1] + r.range(-0.2, 0.1)],
+        st: Array.from({ length: PB + 1 }, () => new THREE.Vector3()), X: new THREE.Vector3(),
+        acr: Array.from({ length: PB }, () => new THREE.Vector3()),
+      };
+    });
+    const petalSkin = petalRig.build(petalMat);
+    root.add(petalSkin);
+    let widthK = 1;
+    const scaleK = () => widthK;
 
+    const crow = new Float32Array(NV * 2), cth = new Float32Array(NV);
     const Mh = new THREE.Matrix4(), v = new THREE.Vector3(), w = new THREE.Vector3();
     let pressPetals = 0, pushedMax = 0;
     const shift = new THREE.Vector3();
     let runT = 0;   // the ripple's clock
     const LIM = 1.47;
-    function shapePetal(p) {
-      const { a, b, cup, rip, shim, rph } = pet[p], L = pet[p].Lnow;
+    // the centreline in the petal's radial plane, then its stations (one a bone) in root space, each kept
+    // off the walls, the face and the boards, and the edges either side of it measured for the push
+    function shapePetal(p, keep) {
+      const e = pet[p], { a, b, rip, rph } = e, L = e.Lnow;
       const phi = (p / NP) * Math.PI * 2 + 0.2;
-      const cx = Math.cos(phi), cy = Math.sin(phi), tx = -cy, ty = cx;
+      const cx = Math.cos(phi), cy = Math.sin(phi);
       const r0 = R0 + (p % 2) * 0.012;
       let rad = 0, z = 0;
       const ds = L / (NV - 1);
@@ -152,33 +189,24 @@ export default {
         if (j > 0) { const m = (th + cth[j - 1]) * 0.5; rad += Math.sin(m) * ds; z += Math.cos(m) * ds; }
         crow[j * 2] = rad; crow[j * 2 + 1] = z;
       }
-      const base = p * vpp * 3;
-      for (let j = 0; j < NV; j++) {
-        const th = cth[j], nr = -Math.cos(th), nz = Math.sin(th);
-        for (let i = 0; i < NU; i++) {
-          const u = (i / (NU - 1)) * 2 - 1;
-          // the shimmer: a fine wave across it, running out with the ripple
-          const ww = wv[j] * u, c = cup * u * u * wv[j] + shim * wv[j] * Math.sin(2 * Math.PI * (1.2 * u + 2.6 * j / (NV - 1) - 1.7 * runT) + rph);
-          const R = r0 + crow[j * 2] + nr * c;
-          v.set(cx * R + tx * ww, cy * R + ty * ww, crow[j * 2 + 1] + nz * c).applyMatrix4(Mh);
-          w.copy(v);
-          kit.keepOut(v, 0.05, pressPetals);
+      // across the petal: round the ring, in the head's turn
+      e.X.set(-cy, cx, 0).applyQuaternion(head.quaternion);
+      for (let k = 0; k <= PB; k++) {
+        const j = k * SUB, R = r0 + crow[j * 2];
+        const s = e.st[k].set(cx * R, cy * R, crow[j * 2 + 1]).applyMatrix4(Mh);
+        const hw = width(k / PB) * widthK;
+        for (const side of [-1, 1, 0]) {
+          v.copy(s).addScaledVector(e.X, side * hw); w.copy(v);
+          kit.keepOut(v, 0.05, side === 0 && keep ? pressPetals : 0);
           pushedMax = Math.max(pushedMax, v.distanceToSquared(w));
-          // and never past the space a horror may use (HORROR-CONTRACT.md: x, y within 1.5)
-          v.x = Math.max(-LIM, Math.min(LIM, v.x)); v.y = Math.max(-LIM, Math.min(LIM, v.y));
-          const o = base + (j * NU + i) * 3;
-          pos[o] = v.x; pos[o + 1] = v.y; pos[o + 2] = v.z;
+          if (side === 0 && keep) s.copy(v);
         }
+        // and never past the space a horror may use (HORROR-CONTRACT.md: x, y within 1.5)
+        s.x = Math.max(-LIM, Math.min(LIM, s.x)); s.y = Math.max(-LIM, Math.min(LIM, s.y));
       }
-      for (let j = 0; j < NV; j++) for (let i = 0; i < NU; i++) {
-        const o = base + (j * NU + i) * 3;
-        const oi0 = base + (j * NU + Math.max(i - 1, 0)) * 3, oi1 = base + (j * NU + Math.min(i + 1, NU - 1)) * 3;
-        const oj0 = base + (Math.max(j - 1, 0) * NU + i) * 3, oj1 = base + (Math.min(j + 1, NV - 1) * NU + i) * 3;
-        const ax = pos[oi1] - pos[oi0], ay = pos[oi1 + 1] - pos[oi0 + 1], az = pos[oi1 + 2] - pos[oi0 + 2];
-        const bx = pos[oj1] - pos[oj0], by = pos[oj1 + 1] - pos[oj0 + 1], bz = pos[oj1 + 2] - pos[oj0 + 2];
-        const nx = ay * bz - az * by, ny = az * bx - ax * bz, nz = ax * by - ay * bx;
-        const l = Math.hypot(nx, ny, nz) || 1;
-        nor[o] = nx / l; nor[o + 1] = ny / l; nor[o + 2] = nz / l;
+      if (keep) {
+        for (let k = 0; k < PB; k++) e.acr[k].copy(e.X);
+        e.bl.set(e.st, e.acr, scaleK);
       }
     }
 
@@ -186,42 +214,9 @@ export default {
     const camWorld = new THREE.Vector3(0, 0, 10), camLocal = new THREE.Vector3();
     rim.onBeforeRender = (renderer, scene, camera) => { if (camera.isPerspectiveCamera) camera.getWorldPosition(camWorld); };
 
-    // ---- The head's path, on one clock that stops once (the dead stop, after the bloom). The bud crawls
-    // out from the back at once, then breaks into speed and stops dead at the opening (jo-ha-kyu, the
-    // crawl's speed carried into the break so it never hesitates). x and y take the same path on their
-    // own powers of it, so the head travels an arc, lifting late.
-    const HOLD = 4.2;
-    const clock = M.freeze([[HOLD, 0.45, 0]]);
-    const ARRIVE = 1.2, BREAK = 0.62, CRAWL = 0.28, AIM = [3.35, 4.6, 5.55], GULP = 5.0, LURCH = 5.75;
-    // The search: bearings off the line to the viewer [yaw, pitch], each reached by `at` over `dur`, either
-    // a slow sweep across (a searchlight's), a snap to a new bearing, or a strike (gathering speed into a dead
-    // stop, so the tips set off before the root does; its sixth entry is when the move reads as a snap, for
-    // its cue); then found (AIM[0]), the swing on
-    // (AIM[1]) and the last cut (AIM[2]).
-    const SEARCH = [
-      [1.45, -0.55, -0.22, 0.3, 'snap'],
-      [1.95, -0.2, -0.38, 0.5, 'sweep'],
-      [2.13, 0.5, 0.02, 0.2, 'strike', 2.0],
-      [2.62, 0.6, 0.36, 0.45, 'sweep'],
-      [2.77, -0.12, 0.45, 0.2, 'strike', 2.715],
-      [3.2, -0.58, 0.24, 0.4, 'sweep'],
-      [AIM[0], 0.13, 0.07, 0.12, 'snap'],
-      [AIM[1] + 0.2, 0, 0, 0.2, 'sweep'],
-      [AIM[2] + 0.06, 0.04, -0.03, 0.06, 'snap'],
-    ];
-    const bearing = (ct, out) => {
-      let y = SEARCH[0][1], p = SEARCH[0][2];
-      for (let i = 1; i < SEARCH.length; i++) {
-        const [at, ky, kp, dur, how] = SEARCH[i], k = (how === 'snap' ? M.ease.lunge : how === 'strike' ? M.ease.strike : sm)((ct - at + dur) / dur);
-        if (k <= 0) break;
-        y = lerp(y, ky, k); p = lerp(p, kp, k);
-      }
-      out.y = y; out.p = p; return out;
-    };
-    // the eye is where the mouth will be this long from now
-    const LEAD = 0.2, ahead = { y: 0, p: 0 };
-    // the pulse: a flare and a slower fall, every 0.58 s, starting round the ring from one petal
-    const beat = (x) => { x = ((x % 0.58) + 0.58) % 0.58 / 0.58; return x < 0.34 ? sm(x / 0.34) : 1 - sm((x - 0.34) / 0.66); };
+    // ---- The head's path. The bud crawls out from the back at once, then breaks into speed and stops dead
+    // at the opening (jo-ha-kyu, the crawl's speed carried into the break so it never hesitates). x and y
+    // take the same path on their own powers of it, so the head travels an arc, lifting late.
     // (the last tenth is a hard brake over a tenth of a second, taken at the speed it arrives with)
     const RHO = 0.099, BRK = ARRIVE - 0.1, KA = (CRAWL / BREAK) * (BRK - BREAK) / (1 - CRAWL - RHO);
     const reach = (t) => {
@@ -231,16 +226,17 @@ export default {
       if (t < BRK) { const k = (t - BREAK) / (BRK - BREAK); return CRAWL + (1 - CRAWL - RHO) * (KA * k + (1 - KA) * k * k * k); }
       return 1 - RHO * Math.pow(1 - (t - BRK) / (ARRIVE - BRK), 3);
     };
+    // the pulse: a flare and a slower fall, every 0.58 s, starting round the ring from one petal
+    const beat = (x) => { x = ((x % 0.58) + 0.58) % 0.58 / 0.58; return x < 0.34 ? sm(x / 0.34) : 1 - sm((x - 0.34) / 0.66); };
     const FROM = { x: 0.18, y: -0.2, z: -0.98, s: 0.62 }, AT = { x: 0.05, y: 0.03, z: 0.68, s: 1.25 };
     const STAT = { x: 0.12, y: -0.16, z: -0.62, s: 0.55 };
     const Q0 = new THREE.Quaternion().setFromEuler(new THREE.Euler(0.28, -0.3, 0.1));
     const QS = new THREE.Quaternion().setFromEuler(new THREE.Euler(0.3, -0.25, 0.15));
     const qAim = new THREE.Quaternion(), q = new THREE.Quaternion(), qw = new THREE.Quaternion(), qr = new THREE.Quaternion(), ew = new THREE.Euler();
-    const Zf = new THREE.Vector3(0, 0, 1), hp = new THREE.Vector3(), axis = new THREE.Vector3(), brg = { y: 0, p: 0 };
+    const Zf = new THREE.Vector3(0, 0, 1), hp = new THREE.Vector3(), axis = new THREE.Vector3();
     const Mi = new THREE.Matrix4();
     const P = new THREE.Vector3(), S = new THREE.Vector3(), X = new THREE.Vector3(), Y = new THREE.Vector3(), Z = new THREE.Vector3();
     const Mr = new THREE.Matrix4(), Qr = new THREE.Quaternion();
-    const sm = M.ease.smooth;
     const wave = (t, per, ph) => Math.sin(2 * Math.PI * (t / per + ph));
     // a held step smeared into the next over its last 40%: the settle comes back in steps without stopping
     const smeared = (x, n) => { if (x <= 0) return 0; if (x >= 1) return 1; const f = x * n, i = Math.floor(f); return Math.min(1, (i + sm((f - i - 0.6) / 0.4)) / n); };
@@ -249,7 +245,8 @@ export default {
 
     // Each petal peels on its own: the tip curls first and the base follows, over its own time, some
     // lunging out and braking, some gathering speed into the open pose. Then each keeps a job of its own
-    // while it is open: a quick flap at the tip, a slow reach out and back, or a base that sways and cups.
+    // while it is open: a quick flap at the tip, a slow reach out and back, or a base that sways.
+    const petalCues = [{ at: pet[order[0]].part, cue: ['wet', { strength: 0.3, bulk: 0.15 }] }];   // the tips part
     pet.forEach((e, p) => {
       const n = order.indexOf(p);
       e.at = 0.92 + n * 0.11 + M.hash(p, 3) * 0.05;
@@ -263,25 +260,49 @@ export default {
       e.ph = M.hash(p, 7); e.ph2 = M.hash(p, 8);
       e.L1 = 0.68 + 0.17 * M.hash(p, 9);                         // how long it grows, open
       e.rph = 2 * Math.PI * M.hash(p, 10);                      // where its ripple starts
-      e.Lnow = e.L;
+      if (e.snap) petalCues.push({ at: e.ease === M.ease.strike ? e.at + e.dur * 0.85 : e.at + 0.01, cue: [p === order[0] ? 'wet' : 'tick', { strength: 0.35, bulk: 0.15, minor: p !== order[0] }] });
     });
+
+    // ---- The script: the search, the dead stop and every sound cue, on the one clock.
+    const script = makeBeats({
+      init: { brg: [-0.55, -0.22] },
+      beats: [
+        ...SEARCH.map(([at, y, p, dur, how], i) => ({
+          at: at - dur, dur, how, set: { brg: [y, p] },
+          // each slow sweep a low creak as it starts, each snap a snap (finding the viewer the loudest)
+          ...(i < 6 && how !== 'strike' ? { cue: how === 'smooth' ? ['creak', { strength: 0.18, bulk: 0.3, minor: true }] : ['snap', { strength: i === 5 ? 0.45 : 0.28, bulk: 0.5 }] } : {}),
+        })),
+        ...SEARCH.filter((s, i) => i < 6 && s[4] === 'strike').map((s) => ({ at: s[5], cue: ['snap', { strength: 0.28, bulk: 0.5 }] })),
+        // the eye's dart ahead of each snap
+        ...SEARCH.filter((s, i) => i < 6 && s[4] === 'lunge').map((s) => ({ at: s[0] - s[3] - LEAD, cue: ['tick', { strength: 0.15, bulk: 0.05, minor: true }] })),
+        { at: ARRIVE, cue: ['thud', { strength: 0.8, bulk: 0.9 }] },
+        { at: HOLD, hold: 0.45, cue: ['creak', { strength: 0.3, bulk: 0.4, minor: true }] },
+        { at: AIM[1], cue: ['snap', { strength: 0.45, bulk: 0.6 }] },
+        { at: GULP, cue: ['wet', { strength: 0.5, bulk: 0.4 }] },
+        { at: GULP + 0.07, cue: ['thud', { strength: 0.6, bulk: 0.6 }] },
+        { at: AIM[2], cue: ['snap', { strength: 0.45, bulk: 0.6 }] },
+        { at: LURCH, cue: ['thud', { strength: 0.5, bulk: 0.8 }] },
+        ...RING_TICKS.filter((t) => t > 1.4).map((at) => ({ at, cue: ['tick', { strength: 0.22, bulk: 0.1, minor: true }] })),
+        ...petalCues,
+      ],
+    });
+    const clock = M.freeze(script.holds.map(([at, f]) => [at, f, 0]));
+    const brgNow = [0, 0], brgAhead = [0, 0];
 
     let woke = null, lastWoke = null;   // lastWoke: the woken form as it was last on screen, for a replay
     const aimF = kit.follow({ hold: 0.5, cut: 0.75, rate: 0.9 });
     const g = new THREE.Vector3();
 
-    // Sound: a cue the frame a pose changes, never in a static or replayed static pose; at most 7 in a
-    // second, and the minor ones (tick, creak) give way first.
-    let prevT = -1, now = 0, lastName = '', lastAt = -1, lastTick = -1, lastRing = 0;
+    // Sound: the script's cues, never in a static or replayed static pose; at most 7 in a second, and the
+    // minor ones (tick, creak) give way first.
+    let prevT = -1, now = 0;
     const heard = [];
     function say(name, o) {
-      if (name === lastName && now === lastAt) return;
       while (heard.length && (heard[0] > now || now - heard[0] >= 1)) heard.shift();
-      const minor = name === 'tick' || name === 'creak';
-      if (heard.length >= (minor ? 5 : 7)) return;
-      if (name === 'tick') { if (now - lastTick < 0.12 && now >= lastTick) return; lastTick = now; }
-      lastName = name; lastAt = now; heard.push(now);
-      kit.cue(name, o);
+      if (heard.length >= (o.minor ? 5 : 7)) return;
+      heard.push(now);
+      const { minor, ...rest } = o;
+      kit.cue(name, { ...rest, p: hp });
     }
 
     let probe = {};
@@ -291,16 +312,16 @@ export default {
     // base, middle and tip. All one organ, as day 3's stalks and the eyes on their ends are: the neck's
     // end is the back of the head, so the two always move together there.
     const ringRot = new Float32Array(RINGS.length);
-    const pp = (p, j) => { const o = (p * vpp + j * NU + (NU >> 1)) * 3; return [pos[o], pos[o + 1], pos[o + 2], Math.max(0.012, wv[j] * 0.5)]; };
+    const pp = (p, k) => { const s = pet[p].st[k]; return [s.x, s.y, s.z, Math.max(0.012, width(k / PB) * 0.5)]; };
     const rp = new THREE.Vector3();
     root.userData.parts = [
-      { name: 'neck', group: 'head', objects: [neck], probe: () => neckPts.map((v, i) => [v.x, v.y, v.z, lerp(0.078, 0.05, i / (NN - 1))]) },
+      { name: 'neck', group: 'head', objects: [neck], probe: () => neckPts.map((p, i) => [p.x, p.y, p.z, neckR(i / (NN - 1))]) },
       { name: 'head', group: 'head', objects: [neckHead, gullet, rim, glow], probe: () => [[head.position.x, head.position.y, head.position.z, 0.207 * head.scale.x]] },
       ...ring.map((R, i) => ({ name: `ring ${i + 1}`, group: 'head', objects: [ridges], probe: () => {
         rp.set(Math.cos(ringRot[i]) * R.r, Math.sin(ringRot[i]) * R.r, -R.d).applyMatrix4(head.matrix);
         return [[rp.x, rp.y, rp.z, 0.02 * R.s * head.scale.x]];
       } })),
-      ...pet.map((e, p) => ({ name: `petal ${p + 1}`, group: 'head', objects: [petals], probe: () => [pp(p, 0), pp(p, NV >> 1), pp(p, NV - 1)] })),
+      ...pet.map((e, p) => ({ name: `petal ${p + 1}`, group: 'head', objects: [petalSkin], probe: () => [pp(p, 0), pp(p, PB >> 1), pp(p, PB)] })),
       ...theEye.parts(root, 'eye').map((x) => ({ ...x, group: 'head' })),
     ];
     return {
@@ -312,13 +333,12 @@ export default {
         const fs = staticPose ? 0 : (s.fromStatic || 0);
         const K = staticPose ? 1 : Math.max(smeared(s.settle, 10), fs), live = 1 - K;
         if (staticPose && !woke) lastWoke = null;
-        const W = woke || (fs > 0 && lastWoke && s.fromWake > 0 ? { wake: s.fromWake * fs, yaw: lastWoke.yaw * fs, pitch: lastWoke.pitch * fs } : null);
+        const Wk = woke || (fs > 0 && lastWoke && s.fromWake > 0 ? { wake: s.fromWake * fs, yaw: lastWoke.yaw * fs, pitch: lastWoke.pitch * fs } : null);
         const t = staticPose ? 0 : s.t, ct = clock(t);
-        const cue = !staticPose && !woke && fs < 0.5 && s.settle < 1 ? say : null;
+        const sounding = !staticPose && !woke && fs < 0.5 && s.settle < 1;
         now = t;
         if (t < prevT) prevT = -1;
         const pct = prevT >= 0 ? clock(prevT) : -1;
-        const crossedC = (at) => pct >= 0 && pct < at && ct >= at;
 
         // the settle in two overlapping parts: the petals close, then the neck draws it back
         const shut = clamp01(K / 0.5), away = clamp01((K - 0.3) / 0.7);
@@ -330,12 +350,13 @@ export default {
         const gulp = gulpIn * (1 - gulpOut), gulpHead = sm((ct - GULP - 0.05) / 0.14) * (1 - gulpOut);
         const lurch = M.snap(ct, LURCH, 0.08), side = sm((ct - AIM[1]) / 0.3);
         // the search: the head leans the way the mouth is turned while it hunts
-        bearing(ct, brg);
+        script.get('brg', ct, brgNow);
+        const by = brgNow[0], bp = brgNow[1];
         const hunt = sm((ct - 1.25) / 0.3) * (1 - sm((ct - AIM[0]) / 0.25));
         // on its way out it swerves left and drags along the stacked boards, then swings clear
         const brush = Math.sin(Math.PI * clamp01((u - 0.2) / 0.55));
-        const lx = lerp(FROM.x, AT.x, Math.pow(u, 0.8)) - 0.28 * brush - 0.07 * side + on * 0.022 * wave(ct, 2.7, 0.1) + 0.16 * brg.y * hunt * live;
-        const ly = lerp(FROM.y, AT.y, Math.pow(u, 1.4)) + on * 0.016 * wave(ct, 1.9, 0.6) + 0.12 * brg.p * hunt * live;
+        const lx = lerp(FROM.x, AT.x, Math.pow(u, 0.8)) - 0.28 * brush - 0.07 * side + on * 0.022 * wave(ct, 2.7, 0.1) + 0.16 * by * hunt * live;
+        const ly = lerp(FROM.y, AT.y, Math.pow(u, 1.4)) + on * 0.016 * wave(ct, 1.9, 0.6) + 0.12 * bp * hunt * live;
         const lz = lerp(FROM.z, AT.z, u) + 0.05 * lurch - 0.04 * gulpHead + on * 0.02 * wave(ct, 2.3, 0.35);
         hp.set(lerp(lx, STAT.x, away), lerp(ly, STAT.y, away), lerp(lz, STAT.z, away));
         const sc = lerp(lerp(FROM.s, AT.s, Math.pow(u, 1.6)), STAT.s, away);
@@ -343,23 +364,24 @@ export default {
         // about its own axis
         camLocal.copy(camWorld); root.worldToLocal(camLocal);
         qAim.setFromUnitVectors(Zf, g.copy(camLocal).sub(hp).normalize());
-        qAim.multiply(qw.setFromEuler(ew.set(-brg.p, brg.y, 0, 'YXZ')));
+        qAim.multiply(qw.setFromEuler(ew.set(-bp, by, 0, 'YXZ')));
         const aim = sm((ct - 1.1) / 0.35) * (1 - away);
         q.copy(Q0).slerp(qAim, aim).slerp(QS, away);
         q.multiply(qr.setFromAxisAngle(Zf, (0.35 * u + 0.08 * on * wave(ct, 3.1, 0.2)) * live));
-        if (W) q.premultiply(qw.setFromEuler(ew.set(-0.5 * W.pitch, 0.6 * W.yaw, 0, 'XYZ')));
+        if (Wk) q.premultiply(qw.setFromEuler(ew.set(-0.5 * Wk.pitch, 0.6 * Wk.yaw, 0, 'XYZ')));
         // the head is kept off the walls as a whole, by its rim
         kit.keepOut(hp, 0.23 * sc, s.phase === 'present' && !woke && fs === 0 ? 0.6 : 0);
         head.quaternion.copy(q); head.scale.setScalar(sc);
 
         // ---- the petals: parted early, then each peels, tip first, and keeps its own job once open
         pressPetals = s.phase === 'present' && !woke && fs === 0 ? 0.6 : 0;
-        const wk = W ? 0.35 * W.wake : 0;
+        const wk = Wk ? 0.35 * Wk.wake : 0;
         // the pulse is strongest while it hunts and keeps on, lower, once it has found the viewer; the ripple
         // and shimmer come in as the petals open
         const throb = sm((ct - 1.2) / 0.3) * (0.45 + 0.55 * (1 - sm((ct - AIM[0] - 0.2) / 0.4))) * live;
         const ripK = sm((ct - 1.0) / 0.6) * live;
         runT = ct * 1.15;
+        let openAll = 0;
         for (let p = 0; p < NP; p++) {
           const e = pet[p];
           // round the ring from the petal nearest the top, a quarter beat across all nine
@@ -368,10 +390,10 @@ export default {
           const curl = e.ease(clamp01((ct - e.at) / e.dur));
           const baseO = e.ease(clamp01((ct - e.at - e.lagB) / (e.dur + 0.06)));
           const alive = sm((ct - e.at - e.dur) / 0.5) * live;
-          let da = 0, db = 0, dc = 0;
+          let da = 0, db = 0;
           if (e.job === 0) { db = 0.16 * wave(ct, e.per, e.ph); }
           else if (e.job === 1) { db = -0.45 * (0.5 - 0.5 * Math.cos(2 * Math.PI * (ct - e.at) / e.per)); da = 0.04 * wave(ct, e.per * 1.3, e.ph); }
-          else { da = 0.07 * wave(ct, e.per, e.ph); dc = 0.12 * (0.5 + 0.5 * wave(ct, e.per * 0.7, e.ph2)); db = 0.06 * wave(ct, e.per * 0.6, e.ph2); }
+          else { da = 0.07 * wave(ct, e.per, e.ph); db = 0.06 * wave(ct, e.per * 0.6, e.ph2); }
           let a = lerp(lerp(CLOSED[0], PARTED[0], parted), e.open[0], baseO) + da * alive;
           let b = lerp(lerp(CLOSED[1], PARTED[1], parted), e.open[1], curl) + db * alive;
           // the gulp: half shut in one cut, open again slowly
@@ -381,34 +403,34 @@ export default {
           a += 0.16 * pls; b -= 0.42 * pls;
           e.a = lerp(a, STILL[0], shut) + wk * 0.08;
           e.b = lerp(b, STILL[1], shut) + wk;
-          e.cup = lerp(lerp(0.55, 0.22, baseO) + dc * alive, 0.55, shut);
           // it grows as it peels and shrinks back as it shuts; the gulp draws it in
           e.Lnow = lerp(e.L, e.L1 * (1 + 0.05 * pls), baseO * (1 - shut) * (1 - 0.35 * gp));
           e.rip = (0.2 + 0.12 * pls) * ripK * (1 - shut);
-          e.shim = (0.35 + 0.3 * pls) * ripK * (1 - shut);
-          if (cue && e.snap && crossedC(e.ease === M.ease.strike ? e.at + e.dur * 0.85 : e.at + 0.01)) cue(p === order[0] ? 'wet' : 'tick', { p: hp, strength: 0.35, bulk: 0.15 });
+          openAll += baseO * (1 - shut) / NP;
         }
+        // closed, the petals are a little narrower, so their edges meet over the mouth rather than cross
+        widthK = sc * lerp(0.86, 1, openAll);
         // the petals are posed with the head and the whole head moved forward, rigidly, until they are
-        // clear of whatever they would go through (the folded boards, the lip)
+        // clear of whatever they would go through (the folded boards, the lip); then posed for good, each
+        // station kept out on its own
         shift.set(0, 0, 0);
         for (let it = 0; it < 4; it++) {
           head.position.copy(hp).add(shift); head.updateMatrix(); Mh.copy(head.matrix);
           pushedMax = 0;
-          for (let p = 0; p < NP; p++) shapePetal(p);
-          // forward only: out of the opening, away from the boards and the lip
+          for (let p = 0; p < NP; p++) shapePetal(p, false);
           if (it === 3 || pushedMax < 1e-8) break;
+          // forward only: out of the opening, away from the boards and the lip
           shift.z += Math.sqrt(pushedMax);
         }
+        for (let p = 0; p < NP; p++) shapePetal(p, true);
+        petalRig.update(0);
         hp.copy(head.position);
-        petalGeo.attributes.position.needsUpdate = true;
-        petalGeo.attributes.normal.needsUpdate = true;
 
         // ---- the rings ratchet round against each other, each click quick, and jump in the gulp
-        let n = 0, ring0 = 0;
+        let n = 0;
         for (let i = 0; i < ring.length; i++) {
           const R = ring[i];
           const click = ratchet(Math.max(0, ct - R.start + 0.5) * R.rate * 3) / 3;
-          if (i === 0) ring0 = Math.floor(click * 3);
           const rot = R.off + R.dir * (0.4 * click + 0.5 * M.snap(ct, GULP + 0.07 + 0.03 * i, 0.05, 2)) * (1 - away);
           ringRot[i] = rot;
           for (let j = 0; j < R.n; j++) {
@@ -445,8 +467,8 @@ export default {
             const k = Math.floor(ct / 0.21), f = M.ease.lunge((ct - k * 0.21) / 0.05);
             ey = lerp(0.2 * (M.hash(k - 1, 41) - 0.5), 0.2 * (M.hash(k, 41) - 0.5), f);
             ep = lerp(0.16 * (M.hash(k - 1, 42) - 0.5), 0.16 * (M.hash(k, 42) - 0.5), f);
-            bearing(ct + LEAD, ahead);
-            ey += 0.9 * (ahead.y - brg.y); ep += 0.9 * (ahead.p - brg.p);
+            script.get('brg', ct + LEAD, brgAhead);
+            ey += 0.9 * (brgAhead[0] - by); ep += 0.9 * (brgAhead[1] - bp);
           } else {
             // on the viewer, wherever the mouth points: the camera in the head's own space
             g.copy(camLocal).applyMatrix4(Mi.copy(head.matrix).invert());
@@ -454,57 +476,54 @@ export default {
           }
           ey = Math.max(-0.55, Math.min(0.55, ey)) * live; ep = Math.max(-0.4, Math.min(0.4, ep)) * live;
         }
-        if (W) { ey += 0.4 * W.yaw * (1 - live); ep += 0.4 * W.pitch * (1 - live); }
+        if (Wk) { ey += 0.4 * Wk.yaw * (1 - live); ep += 0.4 * Wk.pitch * (1 - live); }
         theEye.setGaze(ey, ep);
         const blink = M.snap(ct, GULP + 0.02, 0.05, 2) * (1 - gulpOut);
         const lidsLive = sm((ct - 0.95) / 0.3) * lerp(1, 0.72, sm((ct - AIM[0]) / 0.15)) * (1 - 0.9 * blink);
-        theEye.setLids(lerp(0.1 + (W ? 0.25 * W.wake : 0), lidsLive, live));
+        theEye.setLids(lerp(0.1 + (Wk ? 0.25 * Wk.wake : 0), lidsLive, live));
         theEye.setPupil(lerp(0.3, lerp(0.55 + 0.15 * thump, 0.06, M.snap(ct, AIM[0], 0.06)), live));
 
-        // ---- the neck: out of the back wall, sagging and swaying on its own slow clock, into the back of the head
+        // ---- the neck: out of the back wall, sagging and swaying on its own slow clock, into the back of
+        // the head. The goal is a sagging curve through five knots, sampled at ten points; each point
+        // follows its goal on a spring (on the performance's clock, so the dead stop holds it too), no link
+        // stretches past the goal's own, and the chain is kept out of the calendar.
         axis.set(0, 0, 1).applyQuaternion(q);
-        // a sagging curve through five knots, resampled at ten points that are each kept off the walls
         knot[0].copy(ROOT);
         knot[1].copy(ROOT).add(v.set(0, 0.02, 0.16));
         knot[4].copy(hp).addScaledVector(axis, -DEPTH * 0.92 * sc);
-        knot[3].copy(knot[4]).addScaledVector(g.copy(axis).add(Zf).normalize(), -0.2 * sc);
+        knot[3].copy(knot[4]).addScaledVector(w.copy(axis).add(Zf).normalize(), -0.2 * sc);
         knot[2].copy(knot[1]).lerp(knot[3], 0.5); knot[2].y -= 0.08 * clamp01((knot[3].z - ROOT.z) / 0.8);
         knot[2].x += 0.03 * wave(ct, 2.9, 0.15) * live; knot[2].y += 0.025 * wave(ct, 2.1, 0.7) * live;
-        const pressNeck = staticPose || woke || fs > 0 ? 0 : 0.5 * live;
-        for (let i = 0; i < NN; i++) {
-          curve.getPoint(i / (NN - 1), neckPts[i]);
-          if (i > 0) kit.keepOut(neckPts[i], lerp(0.078, 0.05, i / (NN - 1)) + 0.03, i === 3 ? pressNeck : 0);
+        for (let i = 0; i < NN; i++) curve.getPoint(i / (NN - 1), goalPts[i]);
+        // (between frames the goal is this frame's: the springs step at 120 Hz towards where the neck is now)
+        const goalFn = (tt, gg) => { for (let i = 0; i < NN; i++) { gg[i * 3] = goalPts[i].x; gg[i * 3 + 1] = goalPts[i].y; gg[i * 3 + 2] = goalPts[i].z; } };
+        const xs = staticPose || woke ? neckSp.rest(ct, goalFn) : neckSp.advance(ct, goalFn);
+        for (let i = 0; i < NN; i++) neckPts[i].set(xs[i * 3], xs[i * 3 + 1], xs[i * 3 + 2]);
+        neckPts[0].copy(goalPts[0]); neckPts[NN - 1].copy(goalPts[NN - 1]);
+        followLeader(neckPts, linkMax, NN - 1);
+        kit.keepOutChain(neckPts, neckRad, NN, { press: staticPose || woke || fs > 0 ? 0 : 0.5 * live });
+        // what the chain moved goes back into the springs, at rest, so they do not drag it in again
+        for (let i = 1; i < NN; i++) {
+          was.set(xs[i * 3], xs[i * 3 + 1], xs[i * 3 + 2]);
+          if (was.distanceToSquared(neckPts[i]) > 1e-12) {
+            neckSp.x[i * 3] = neckPts[i].x; neckSp.x[i * 3 + 1] = neckPts[i].y; neckSp.x[i * 3 + 2] = neckPts[i].z;
+            neckSp.v[i * 3] = neckSp.v[i * 3 + 1] = neckSp.v[i * 3 + 2] = 0;
+          }
         }
-        neck.setPoints(neckPts);
+        neckRod.set(neckPts);
+        neckRig.update(0);
         // the props in the hold answer only to parts on the move: the head swinging past, the neck jolting
         if (!staticPose && !woke && kit.interior && s.dt > 0) {
-          const fast = (a, b, r) => { const sp = prevT >= 0 ? a.distanceTo(b) / s.dt : 0; b.copy(a); return sp > 0.25 ? clamp01(sp / 1.2) * r : 0; };
+          const fast = (a, b, rr) => { const sp = prevT >= 0 ? a.distanceTo(b) / s.dt : 0; b.copy(a); return sp > 0.25 ? clamp01(sp / 1.2) * rr : 0; };
           for (let i = 1; i < NN; i++) { const k = fast(neckPts[i], prevNeck[i], 0.5 * live); if (k > 0) kit.interior.touch(neckPts[i], k, 0.08); }
           const kh = fast(hp, prevHead, 0.7 * live);
           if (kh > 0) kit.interior.touch(hp, kh, 0.2 * sc);
         }
 
-        // ---- sound for the big moments
-        if (cue) {
-          if (crossedC(pet[order[0]].part)) cue('wet', { p: hp, strength: 0.3, bulk: 0.15 });
-          if (crossedC(ARRIVE)) cue('thud', { p: hp, strength: 0.8, bulk: 0.9 });
-          if (crossedC(AIM[1]) || crossedC(AIM[2])) cue('snap', { p: hp, strength: 0.45, bulk: 0.6 });
-          if (crossedC(GULP)) cue('wet', { p: hp, strength: 0.5, bulk: 0.4 });
-          if (crossedC(GULP + 0.07)) cue('thud', { p: hp, strength: 0.6, bulk: 0.6 });
-          if (crossedC(LURCH)) cue('thud', { p: hp, strength: 0.5, bulk: 0.8 });
-          if (ring0 !== lastRing && ct > 1.4) cue('tick', { p: hp, strength: 0.22, bulk: 0.1 });
-          if (prevT >= 0 && prevT < HOLD && t >= HOLD) cue('creak', { p: hp, strength: 0.3, bulk: 0.4 });
-          // the hunt: each snap to a new bearing a snap (the last, finding the viewer, the loudest), each slow
-          // sweep a low creak as it starts, and the eye's darts ahead of it a tick
-          for (let i = 1; i < 7; i++) {
-            const [at, , , dur, how] = SEARCH[i];
-            if (crossedC(how === 'strike' ? SEARCH[i][5] : at - dur)) cue(how === 'sweep' ? 'creak' : 'snap', { p: hp, strength: how === 'sweep' ? 0.18 : i === 6 ? 0.45 : 0.28, bulk: how === 'sweep' ? 0.3 : 0.5 });
-          }
-          for (let i = 1; i < 7; i++) if (SEARCH[i][4] === 'snap' && crossedC(SEARCH[i][0] - SEARCH[i][3] - LEAD)) cue('tick', { p: hp, strength: 0.15, bulk: 0.05 });
-        }
-        lastRing = ring0;
+        // ---- sound: the script's cues, on the performance's clock
+        if (sounding && pct >= 0) script.cues(pct, ct, say);
         if (!staticPose && !woke) prevT = t;
-        if (!woke) probe = { ct, z: +hp.z.toFixed(3), sc: +sc.toFixed(2), aim: +aim.toFixed(2), brg: [+brg.y.toFixed(2), +brg.p.toFixed(2)], eye: [+ey.toFixed(2), +ep.toFixed(2)], throb: +throb.toFixed(2), gulp: +gulp.toFixed(2), live, fs, pushed: +Math.sqrt(pushedMax).toFixed(3) };
+        if (!woke) probe = { ct, z: +hp.z.toFixed(3), sc: +sc.toFixed(2), aim: +aim.toFixed(2), brg: [+by.toFixed(2), +bp.toFixed(2)], eye: [+ey.toFixed(2), +ep.toFixed(2)], throb: +throb.toFixed(2), gulp: +gulp.toFixed(2), live, fs, pushed: +Math.sqrt(pushedMax).toFixed(3) };
       },
 
       // The static form re-posed every frame with the pointer's pull added, so it ends exactly there.
