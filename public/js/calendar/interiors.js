@@ -1375,7 +1375,8 @@ const BEYOND = {
       col = mix(col, mix(FOG, FOGLIT, glow), mist.mul(0.35));
       return { col: col.mul(ctx.lamp.mul(0.2).add(0.8)), far: float(1) };
     });
-    woodShafts(ctx);
+    // D82: Robin, 6 Dec (note 214832): "Remove those shafts that come out of the door on 12. The light shafts."
+    if (!chosen('D82')) woodShafts(ctx);
     return out;
   },
 
