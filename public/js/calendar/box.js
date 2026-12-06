@@ -23,6 +23,7 @@ const CLEAR = 0.012;          // gap between a door and its hole
 const PANEL_BACK = -(PANEL + 2 * BEVEL);
 const CAVITY = 1.15;          // tray depth behind the panel
 export const LAMP_HEX = '#EFD98E'; // the tray lamp's own colour
+export const FACE_R = 0.22;         // the front panel's corner radius (kit.face)
 
 /* Door colours, assigned by hand-checked search so that no two doors touching along an edge or at
  * a corner share a colour. Bone is not used: bone doors on the bone panel read as empty holes.
@@ -85,7 +86,7 @@ export function buildBox() {
   group.name = 'calendar';
 
   // Front panel: the outline with every hole cut, extruded with a bevel that rims each hole.
-  const outline = roundedRect(new THREE.Shape(), -BOX_W / 2, -BOX_H / 2, BOX_W, BOX_H, 0.22);
+  const outline = roundedRect(new THREE.Shape(), -BOX_W / 2, -BOX_H / 2, BOX_W, BOX_H, FACE_R);
   for (const d of DOORS) {
     const o = holeOf(d), pad = CLEAR + BEVEL;
     outline.holes.push(roundedRect(new THREE.Path(), o.x - o.w / 2 - pad, o.y - o.h / 2 - pad, o.w + 2 * pad, o.h + 2 * pad, 0.05));
@@ -110,7 +111,7 @@ export function buildBox() {
   group.add(panel);
 
   // The shell: four walls and a back, behind the panel.
-  const wallShape = roundedRect(new THREE.Shape(), -BOX_W / 2, -BOX_H / 2, BOX_W, BOX_H, 0.22);
+  const wallShape = roundedRect(new THREE.Shape(), -BOX_W / 2, -BOX_H / 2, BOX_W, BOX_H, FACE_R);
   wallShape.holes.push(roundedRect(new THREE.Path(), -BOX_W / 2 + 0.14, -BOX_H / 2 + 0.14, BOX_W - 0.28, BOX_H - 0.28, 0.1));
   const wallDepth = DEPTH + PANEL_BACK - BEVEL * 2;
   const walls = new THREE.Mesh(
