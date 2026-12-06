@@ -532,6 +532,10 @@ export default {
     // the hinge side keeps to its feeling along the boards. [ext, curl, sweep, lift]; NaN leaves the key's.
     const CHAR = ['bob', 'scan', 'coil', 'push', 'coil', 'cock', 'peer', 'peer', 'sway', 'sway', null];
     const CW = [0.5, 0.85, 0.7, 0.9, 0.7, 0.75, 0.8, 0.8, 0.8, 0.8, 0];
+    // (the scanner sweeps through the middle of the sheaf, across three others and the stem: while the stalks
+    // wrap round each other, D13, it rides over the one it meets and lies across it, and the stem, on screen,
+    // so it sweeps half as far; as approved it passes through them and sweeps the full 0.62)
+    const SCAN = chosen('D13') ? 0.31 : 0.62;
     const dwell = (x) => { const y = Math.sin(x); return y * (1.5 - 0.5 * y * y); };
     const PUSH = [[0, 0], [0.55, 1], [1.3, 0.92], [1.48, -0.3], [2.0, -0.2], [2.5, 1], [9, 1]];
     const RECOIL = 3;
@@ -552,7 +556,7 @@ export default {
       const kind = CHAR[i], x = Math.max(0, tau - k.delay - 0.5 * k.T), ph = k.ph4;
       CH[0] = NaN; CH[1] = NaN; CH[2] = NaN; CH[3] = NaN;
       if (kind === 'bob') CH[3] = 0.25 * Math.sin(6.283 * 0.55 * x + ph);
-      else if (kind === 'scan') { CH[2] = (0.62 / k.side) * dwell(6.283 * 0.4 * x + ph); CH[0] = 1.05; }
+      else if (kind === 'scan') { CH[2] = (SCAN / k.side) * dwell(6.283 * 0.4 * x + ph); CH[0] = 1.05; }
       else if (kind === 'push') { const pv = pushAt(x); CH[0] = 1 + 0.42 * pv; CH[1] = 0.05 - 0.6 * Math.min(0, pv); CH[3] = 0.2 * pv; CH[2] = (-0.6 / k.side) * pushSide; }
       else if (kind === 'coil') { const c = Math.sin(6.283 * 0.42 * x + ph); CH[1] = 0.6 + 0.95 * c; CH[0] = 1 - 0.1 * c; }
       else if (kind === 'cock') { CH[0] = 1.08 + 0.2 * Math.sin(6.283 * 0.3 * x + ph); CH[3] = 0.1 * Math.sin(6.283 * 0.62 * x + ph); CH[2] = 0; }
@@ -710,12 +714,15 @@ export default {
     // freer at the contact round the other. They leave the bud's heart together, so contacts within the heart
     // are left to it: a capsule from the roots' middle to the bud, 0.13 round (the first eye, R 0.088, sits in
     // it, with room for a root) and never narrower than the roots are spread. The margin, the iterations and
-    // the carry are what tools/chains.mjs needed to read no stalk inside another at any frame.
-    // (Decision D13: in force only as the alternative, ?decide=D13:alt, until Robin has looked; as approved,
-    // the stalks pass through each other where their paths meet)
-    const WRAP = !chosen('D13');
+    // the carry are what tools/chains.mjs needed to read no stalk inside another at any frame, at every frame
+    // step from 1/20 to 1/120 s, with no stalk jumping when the contacts let go after the hold (a carry of 0.08
+    // let the offsets drop 19% a frame there and stalk 3 jumped 13 px at 5.0 s).
+    // (Decision D13: in force, Robin's 112246 ask; ?decide=D13:alt is day 3 as he approved it on 6 Dec, the
+    // stalks passing through each other where their paths meet)
+    const WRAP = chosen('D13');
+    const MARGIN = 0.010;
     const budHeart = new THREE.Vector3(), HEART = 0.13, budCollar = { c: budHeart, c2: bud, r: HEART };
-    const chainSet = makeChains({ margin: 0.008, iterations: 12, tip: 0.5, collar: budCollar, ramp: 0.04, carry: 0.08 });
+    const chainSet = makeChains({ margin: MARGIN, iterations: 12, tip: 0.5, collar: budCollar, ramp: 0.04, carry: 0.12 });
     for (const k of stalks) {
       k.chain = chainSet.add({ pts: k.pts, radius: (c) => rStalk(k, c), give: (c) => smooth(0, CP, c),
         head: { radius: () => k.R * k.grow, ahead: () => k.R * k.grow * 0.72 } });
@@ -839,13 +846,20 @@ export default {
     const eyeParts = (i) => (i === 0 ? budEye.parts(root, 'eye 1') : crowd.at(i - 1).parts(root, `eye ${i + 1}`));
     // the parts, for the motion lab and tools/motion/: the stem, each petal as its base and tip, each stalk from
     // the bud to the eye (thick to thin), and each eye, one organ with its stalk
+    // (Decision D19: while the stalks wrap round each other, D13, they are one organ on screen, scored as
+    // a group as day 7's fingers are, D14, and each gives the bud's turn as its frame)
+    const SHEAF = WRAP && chosen('D19');
+    // (and two stalks pressed together move each other: a shared action while their skins are within the
+    // solver's margin is the push, not two choices, and is not scored for variety, V2)
+    root.userData.contact = SHEAF ? { groups: ['stalks'], band: MARGIN } : null;
     root.userData.parts = [
       { name: 'stem', objects: [stemSkin], probe: () => stemPts.map((p, c) => [p.x, p.y, p.z, stemR(c / (stemPts.length - 1))]) },
       ...petals.map((p, i) => ({ name: i < OUTER ? `petal ${i + 1}` : `inner petal ${i - OUTER + 1}`, group: 'petals', objects: [petalSkin],
         probe: () => [[p.base.x, p.base.y, p.base.z, 0.06], [p.tip.x, p.tip.y, p.tip.z, 0.03]] })),
-      ...stalks.map((k, i) => ({ name: `stalk ${i + 1}${k.catches ? ' (hinge)' : ''}`, group: `stalk ${i + 1}`, objects: [stalkSkin],
+      ...stalks.map((k, i) => ({ name: `stalk ${i + 1}${k.catches ? ' (hinge)' : ''}`, group: SHEAF ? 'stalks' : `stalk ${i + 1}`, objects: [stalkSkin],
+        ...(SHEAF ? { frame: () => [qY.x, qY.y, qY.z, qY.w] } : {}),
         probe: () => k.pts.map((p, c) => [p.x, p.y, p.z, k.hid ? 0 : rStalk(k, c)]) })),
-      ...stalks.flatMap((k, i) => eyeParts(i).map((pt) => ({ ...pt, group: `stalk ${i + 1}`,
+      ...stalks.flatMap((k, i) => eyeParts(i).map((pt) => ({ ...pt, group: SHEAF ? 'stalks' : `stalk ${i + 1}`,
         probe: () => { const x = pt.probe(); if (k.grow < 0.05 || k.hid) for (const y of x) y[3] = 0; return x; } }))),
     ];
 
