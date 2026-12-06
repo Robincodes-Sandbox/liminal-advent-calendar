@@ -1,0 +1,71 @@
+# Day 12: The bloom
+
+**The idea:** pale threads race out over the sill, then nine mushrooms punch up through the doorway on long
+curving stems, open their green caps and breathe out spores towards you.
+
+Door: 1x1. Room: brown damp wallpaper (unchanged; the fungus forest is a room request, WIP on r6-c a23b5cf).
+Code: `public/js/horrors/day12.js`, master b5e3f9c. Material stalk, presentFor 4.4, replayFrom 0.2.
+
+## Robin's words
+
+- 2026-12-05-223307 +557s (frame 224213, door 12): *"I really like this one actually. Don't change it much.
+  Just add some more detail ... The inside should be like a fungus forest"*.
+
+## What must exist
+
+Robin asked for little change. The rebuild is a port onto the shared system with more detail, not a redesign.
+
+### Anatomy (branching, plus a particle swarm)
+
+- **Mycelium.** Twelve pale threads (26 points each), chains that race out of the box, over the sill and down
+  the front, branching once or twice near their tips (more detail).
+- **Stems.** Nine long curving stems (65 points), each a chain with its own spring, a ring (annulus) about
+  three quarters of the way up, a bulb at the base, fine fibrous striation along the length. Five are routed
+  by hand so they clear the boards and the walls before they leave the opening.
+- **Caps.** Each a surface of revolution, 13 rows outer and 10 underside, 64 round: starts as a closed egg,
+  opens into a wide dome with an upturned edge, squashes on each exhale (volume kept: it widens as it flattens).
+  Green, with seven warts each, and 16 gills underneath that glow.
+- **Spores.** About 200 instanced spores, plus 72 glow motes, blown from the gills on each exhale and
+  drifting with slow turbulence.
+- More detail (Robin), all proposals: a veil torn at the cap margin, slime beads on the caps, a few small
+  satellite buttons budding at the stem bases.
+
+### Static state
+
+A little cluster of short closed caps in the tray, threads curled on the floor.
+
+### Presentation (4.4 s)
+
+| t (s) | beat |
+|---|---|
+| 0.00 to 0.20 | The threads race out over the sill and down the front. |
+| 0.20 to 1.20 | Four stems punch up in three jerks each (a crack, then a knock as the last lands); the rest push up smoothly and knock as the cap clears the lip. |
+| 1.20 to 1.60 | The caps tear open. |
+| 1.60 to 3.60 | Each stem takes a job for two seconds: one droops and snaps back, two pulse wetly, two nod, three sweep after the pointer, while every cap leans towards it. The caps breathe; each exhale blows a puff of spores. |
+| 3.60 | Dead stop: every cap still, the spores still drifting. |
+| 4.00 onward | Settle: the caps close, the stems sink back, the threads draw in. |
+
+### Mouse-over and click
+
+- Woken: the closed caps lean towards the pointer and one opens a crack, breathing out a thin puff.
+- Click: replay from 0.2, blending out of the held static pose.
+
+### Light
+
+Gills and glow motes emissive. No run-time light.
+
+### Sound cues
+
+- snap per jerking stem's crack (four), thud for the last knock.
+- wet for the cap tears and the pulses.
+- No cue per spore puff.
+
+## Keep and drop
+
+- **Keep from b5e3f9c:** all of it, as Robin asked.
+- **Add:** detail only, as listed above.
+
+## Open questions for Robin
+
+- The fungus forest on r6-c a23b5cf was never checked or landed. Rooms are frozen this round: land it later,
+  or now as a separate change?
