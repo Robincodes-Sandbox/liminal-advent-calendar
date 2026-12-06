@@ -26,6 +26,7 @@ The rules it keeps:
 | `beats.js` | `makeBeats({ init, beats })`: `get(channel, t)`, `cues(tPrev, t, emit)`, `holds` | the performance, written down |
 | `materials.js` | `makeMaterials(kit).make(kind, hex, opts)`: kinds bone, skin, wet, chitin, glass, metal, petal, fur, feather, each with a rim; `refract(kit, m, { bend })` makes any of them see-through jelly | every surface |
 | `surface.js` | `makeSurface(kit, material, { cols, rows })`: a grid whose every vertex the caller writes each frame, normals by central differences; `gerstner(waves)`, a sharp-crested ocean wave sum | water, a pouring sheet, a membrane: a surface that is a field, not a body |
+| `swim.js` | `wave(points, ...)`: a fish's travelling body wave; `along(points, curve, s, spacing)`: follow-the-leader on a path | a fish, an eel, a snake |
 | `stage.js` | `makeStage(kit)`: `view`, `route`, `fitScale`, `maxScale`, `safe`, `fitView` | leaving the room |
 | `decisions.js` | `decide(key)`, `chosen(key)` | every choice Robin may want back |
 | `chains.js` | `makeChains(opts)`: `add({ pts, radius, give, head })`, `solve(t, collide)`, `heads()`, `clearance()`, `reset()` | limbs that must bend round each other instead of passing through: stalks, tentacles, fingers |
@@ -131,6 +132,22 @@ in a circle, forward on the crest and back in the trough, so crests pinch sharp 
 what reads as a sea rather than a sine sheet (Tessendorf, "Simulating Ocean Water", 2001, section 3; Finch,
 GPU Gems 1, ch. 1, 2004, eq. 9). A wave is `{ dir: [dx, dz], len, amp, speed, steep, phase }`; steepness is
 Finch's Q spread across the waves as `Q_i = steep / (k_i A_i N)`, so 1 is a cusp and the sum never loops.
+
+### Swimmers
+
+`swim.js` gives the two ways a long body follows its head, both pure functions of their phase so replays,
+held frames and the static pose agree.
+
+`wave(points, { head, fwd, side, len, amp, k, phase })` is a fish. A carangiform swimmer bends in a wave that
+runs head to tail and grows towards the tail: offset `amp(x) sin(k x - phase)`, x 0 at the head and 1 at the
+tail, with `amp` small at the head and largest at the tail, about quadratic (Lighthill, J. Fluid Mech. 9,
+1960; Videler, "Fish Swimming", 1993, ch. 7: tail beat about a tenth of the body, body wave about one body
+length; Tu and Terzopoulos, "Artificial Fishes", SIGGRAPH 1994). Each point is placed one segment from the
+last along the curve, so a hard wriggle never stretches the fish. Feed the points to a `rod`.
+
+`along(points, curve, s, spacing, tmp)` is an eel or a snake: the head at arc length `s` on a three.js curve
+and every point `spacing` further back on the same track (follow-the-leader), so the body slides along its
+own path instead of swinging. Points behind the start carry straight on along the start's tangent.
 
 ### Stage
 
