@@ -18,6 +18,9 @@
 
 export const DECISIONS = {
   // the static key set: { key: { day, value, chosen: what 'chosen' does, alt: what 'alt' does } }
+  D1: { day: 10, value: 'chosen',
+    chosen: 'a tail rises out of the top of the calendar, lifts towards the viewer and slaps the face in spray',
+    alt: 'no tail: the slam and the spray come from the foot of the falls' },
   D8: { day: 'all', value: 'chosen',
     chosen: 'out of the room on a narrow screen, scaled to keep the whole entity in the viewport (stage.fitView)',
     alt: 'the desktop size and placing, free to leave the frame' },
