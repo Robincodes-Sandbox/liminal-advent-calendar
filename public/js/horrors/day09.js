@@ -45,6 +45,7 @@ import { makeEyes } from './eye.js';
 import { makeBeats } from '../entities/beats.js';
 import { makeMaterials, refract } from '../entities/materials.js';
 import { makeSprings, followLeader } from '../entities/spring.js';
+import { makeChains } from '../entities/chains.js';
 import { makeStrands } from '../entities/strands.js';
 import { chosen } from '../entities/decisions.js';
 import { makeStage } from '../entities/stage.js';
@@ -624,7 +625,22 @@ export default {
     ropes.forEach((rope, n) => { for (let i = 0; i < rope.rows; i++) staticRopes.set(staticP[n][i].toArray(), rope.off + i * 3); });
 
     /* ---- The bell at a moment: pose and shape, with the settle, the strain, the bob and the walls ---- */
-    const retract = [V(0, 0, 0), V(0.1, 0.0, 0.08), V(0.12, -0.28, -0.6)];
+    // (D41: through the middle of the opening; at 0.1 to the right the margin caught the frame's right edge and was
+    // thrown 0.04 back out of the face, then dragged along the right wall all the way in)
+    const retract = NEW ? [V(0, 0, 0), V(0.05, 0.0, 0.08), V(0.07, -0.28, -0.6)] : [V(0, 0, 0), V(0.1, 0.0, 0.08), V(0.12, -0.28, -0.6)];
+    // (D41: the way back is walked at an even pace, the corner at the face rounded. Halfway through the
+    // settle for each leg, as before, the bell came in at 0.13 a frame and left the face at 0.02: it all but
+    // stopped dead in the opening, the ropes jolting with it)
+    const rA = V(0, 0, 0), rC = V(0, 0, 0);
+    function alongRetract(u, out) {
+      const [r0, r1, r2] = retract, L1 = r0.distanceTo(r1), L2 = r1.distanceTo(r2), d = Math.min(0.25 * L1, 0.4 * L2, 0.2);
+      const at = u * (L1 + L2);
+      if (at <= L1 - d) return out.copy(r0).lerp(r1, at / L1);
+      if (at >= L1 + d) return out.copy(r1).lerp(r2, Math.min(1, (at - L1) / L2));
+      rA.copy(r0).lerp(r1, (L1 - d) / L1); rC.copy(r1).lerp(r2, d / L2);
+      const w = (at - (L1 - d)) / (2 * d);
+      return out.copy(rA).multiplyScalar((1 - w) * (1 - w)).addScaledVector(r1, 2 * w * (1 - w)).addScaledVector(rC, w * w);
+    }
     const qe = new THREE.Quaternion(), tmp = V(0, 0, 0), push = V(0, 0, 0), best = V(0, 0, 0), one = V(1, 1, 1);
     const bellPts = [];
     for (let e = 0; e < 12; e++) bellPts.push({ j: Math.round((e / 12) * COLS) % COLS, phi: 0.98, eye: 0, at: V(0, 0, 0) });
@@ -641,8 +657,11 @@ export default {
       const back = smooth(0.25, 0.8, sK);
       if (back > 0) {
         retract[0].copy(p);
-        const f = back * 2, i = Math.min(1, Math.floor(f)), u = f - i;
-        p.copy(retract[i]).lerp(retract[Math.min(2, i + 1)], back >= 1 ? 1 : u);
+        if (NEW) alongRetract(back, p);
+        else {
+          const f = back * 2, i = Math.min(1, Math.floor(f)), u = f - i;
+          p.copy(retract[i]).lerp(retract[Math.min(2, i + 1)], back >= 1 ? 1 : u);
+        }
         q.slerp(qe.identity(), back);
         // shrunk back to the box's size before it reaches the face, not as it passes through
         const g = 1 - Math.min(1, back * 2.8);
@@ -730,7 +749,7 @@ export default {
 
     /* ---- The ropes at a moment, written into out (the springs' goal) ---- */
     const PB = Array.from({ length: T_ROWS }, () => V(0, 0, 0)), PS = Array.from({ length: T_ROWS }, () => V(0, 0, 0));
-    const Rt = V(0, 0, 0), lagP = V(0, 0, 0), perp = V(0, 0, 0), dv = V(0, 0, 0);
+    const Rt = V(0, 0, 0), lagP = V(0, 0, 0), perp = V(0, 0, 0), dv = V(0, 0, 0), perfP = V(0, 0, 0), trailFrom = V(0, 0, 0);
     const tie = { len: 0 };
     function ropesAt(st, bp, sh, mat, out) {
       const { t, sK, live, down } = st;
@@ -793,11 +812,17 @@ export default {
             const yk = rope.yank ? M.yank(tc, 300 + n, { every: 1.2, chance: 0.6, hit: 0.034, hold: 0.25, back: 0.6, from: 2.4 }) * 0.18 : 0;
             // D41: where along the wind this frond hangs, and how far out of the calendar's shelter it is
             const sW = Rt.x * WD.x + Rt.z * WD.z, wz = smooth(0, 0.6, Rt.z) * live;
+            // (D41: as it settles, the trail is measured from where the bell is in the performance, so it
+            // comes back in with the bell; measured from the bell as it is drawn back, the trail stretched
+            // out front, and when the margin passed behind the face the rope's goal switched to the path
+            // over the sill and every rope was pulled in by up to 0.8 in one frame)
+            trailFrom.copy(bp);
+            if (NEW && sK > 0) trailFrom.lerp(posFast(tc, perfP), smooth(0, 0.25, sK));
             for (let i = 0; i < rowsN; i++) {
               const f = i / (rowsN - 1);
               const lag = M.lead(1 - f, 0.25, 'tip', n) + f * (0.08 + 0.22 * rope.lagK * (1.2 - 0.4 * rope.front));
               posFast(Math.max(0, tc - lag), lagP);
-              P[i].copy(Rt).add(dv.copy(lagP).sub(bp).multiplyScalar(f * (rope.draws ? 0.5 : 0.8) * (1 - sK)));
+              P[i].copy(Rt).add(dv.copy(lagP).sub(trailFrom).multiplyScalar(f * (rope.draws ? 0.5 : 0.8) * (1 - sK)));
               P[i].y -= Lh * f;
               // every other three fronds draw up as the bell squeezes, where the rest stream out behind it,
               // so neighbours answer a lurch differently
@@ -864,6 +889,15 @@ export default {
     const P = Array.from({ length: T_ROWS }, () => V(0, 0, 0)), RB = new Float32Array(T_ROWS), RK = new Float32Array(T_ROWS);
     const bmin = V(0, 0, 0), bmax = V(0, 0, 0), bc = V(0, 0, 0);
     const Q = Array.from({ length: T_ROWS }, () => V(0, 0, 0)), G = springs.g;
+    // D41: the four oral arms keep out of each other (makeChains, docs/ENTITY-SYSTEM.md "Chains against each
+    // other"): each frame they are posed by their springs and the wind, then bent round one another where
+    // they meet, the freer end giving way. They leave the bell together, so contacts inside the ring their
+    // roots sit on are left alone. The alt keeps day 9's arms as they were, passing through each other.
+    const WRAP = NEW, armC = V(0, 0, 0), armCollar = { c: armC, r: 0.1 };
+    const armSet = WRAP ? makeChains({ margin: 0.006, iterations: 10, tip: 0.5, collar: armCollar, ramp: 0.04, carry: 0.1 }) : null;
+    const armP = Array.from({ length: ARMS }, () => Array.from({ length: A_ROWS }, () => V(0, 0, 0)));
+    const armR = Array.from({ length: ARMS }, () => new Float32Array(A_ROWS));
+    if (WRAP) for (let k = 0; k < ARMS; k++) armSet.add({ pts: armP[k], radius: (c) => armR[k][c], curved: false });
     let linkOff = 0;
     const linkMax = (i) => { const o = linkOff + i * 3; return Math.hypot(G[o] - G[o - 3], G[o + 1] - G[o - 2], G[o + 2] - G[o - 1]) * 1.15 + 0.004; };
     const wokeRopes = new Float64Array(DIMS);
@@ -875,6 +909,11 @@ export default {
     // For the motion lab: the bell, three rim eyes, five fronds, the tie and two arms.
     const store = ropes.map((rope) => new Float32Array(rope.rows * 4));
     const bellStore = new Float32Array(3 * 4);
+    const writeRope = (n, P, RB) => {
+      const S = store[n], rope = ropes[n], isArm = rope.kind === 'arm';
+      for (let i = 0; i < rope.rows; i++) { S[i * 4] = P[i].x; S[i * 4 + 1] = P[i].y; S[i * 4 + 2] = P[i].z; S[i * 4 + 3] = RB[i]; }
+      (isArm ? arms : tend).set(isArm ? n - NTEN : n, P, RB);
+    };
     const ropeProbe = (n, rows) => () => rows.map((i) => [store[n][i * 4], store[n][i * 4 + 1], store[n][i * 4 + 2], store[n][i * 4 + 3]]);
     // each rope measured from just past where it leaves the bell (that point is the bell's margin, which the
     // bell's own probes measure), as days 4 and 17 measure their limbs from past the root
@@ -894,6 +933,19 @@ export default {
       { name: 'tie', group: 'tendrils', objects: [tend.mesh], probe: ropeProbe(TIE, TR) },
       ...[0, 2].map((k) => ({ name: 'arm' + k, group: armGroup, objects: [arms.mesh], probe: ropeProbe(NTEN + k, AR) })),
     ];
+    // The four oral arms as chains, for tools/chains.mjs (the fronds are hair, and hair crossing hair is not
+    // one limb inside another). They leave the bell together, so the ring their roots sit on is the collar
+    // (the same one the solver leaves alone under D41).
+    const armPts = (n) => Array.from({ length: ropes[n].rows }, (_, i) => [store[n][i * 4], store[n][i * 4 + 1], store[n][i * 4 + 2], store[n][i * 4 + 3]]);
+    root.userData.chains = () => {
+      const roots = Array.from({ length: ARMS }, (_, k) => armPts(NTEN + k)[0]);
+      const c = [0, 1, 2].map((a) => roots.reduce((m, p) => m + p[a], 0) / ARMS);
+      const r = Math.max(0.04, ...roots.map((p) => Math.hypot(p[0] - c[0], p[1] - c[1], p[2] - c[2]) + p[3] + 0.02));
+      return Array.from({ length: ARMS }, (_, k) => {
+        const pts = armPts(NTEN + k), tip = pts[pts.length - 1];
+        return { name: 'arm' + k, collar: [...c, ...c, r], pts, head: [tip[0], tip[1], tip[2], tip[3]] };
+      });
+    };
     root.userData.dim = 0;
     // Decision D15: the fronds and arms hang from the bell, so the lurches carry them and they stream back
     // together until they settle. That wake is declared: from the first lurch to the yank, and from the release
@@ -1044,6 +1096,9 @@ export default {
           }
         } else x = springs.advance(still(s.t), springGoal);
 
+        // (D41: over the last of the settle each rope is drawn onto its goal, which is the static form by the
+        // end, so the cut to the static form moves nothing; the springs alone still lagged it by up to 0.64)
+        const meet = NEW && !isStatic ? smooth(0.7, 1, sK) : 0;
         if (newFrame) { tend.begin(); arms.begin(); }
         for (let n = 0; n < ropes.length; n++) {
           const rope = ropes[n], isArm = rope.kind === 'arm', rowsN = rope.rows;
@@ -1052,9 +1107,11 @@ export default {
             RB[i] = isArm ? (rope.rad * (1 - 0.55 * f) + 0.006) * lerp(0.45, 1, live)
               : NEW ? (rope.rad * (1 - 0.75 * f) + 0.0016) * lerp(0.8, 1, live) : (rope.rad * (1 - 0.6 * f) + 0.003) * lerp(0.5, 1, live);
             P[i].set(x[o], x[o + 1], x[o + 2]);
+            if (meet > 0) P[i].lerp(dv.set(G[o], G[o + 1], G[o + 2]), meet);
             RK[i] = RB[i] + 0.009;
           }
           if (!isStatic) rootAt(rope, sh, bell.matrix, P[0]); else kit.keepOut(P[0], RK[0]);
+          if (meet > 0) P[0].lerp(dv.set(G[rope.off], G[rope.off + 1], G[rope.off + 2]), meet);
           // no link longer than its goal's (a slow tip dragged over the sill would otherwise stretch a link
           // across the room), then each point and each link off the walls, the sill and the face
           if (!isStatic) { linkOff = rope.off; followLeader(P, linkMax, rowsN); }
@@ -1076,9 +1133,24 @@ export default {
             springs.x[o] = P[i].x; springs.x[o + 1] = P[i].y; springs.x[o + 2] = P[i].z;
             if (!P[i].equals(Q[i])) springs.v[o] = springs.v[o + 1] = springs.v[o + 2] = 0;
           }
-          const S = store[n];
-          for (let i = 0; i < rowsN; i++) { S[i * 4] = P[i].x; S[i * 4 + 1] = P[i].y; S[i * 4 + 2] = P[i].z; S[i * 4 + 3] = RB[i]; }
-          (isArm ? arms : tend).set(isArm ? n - NTEN : n, P, RB);
+          if (WRAP && isArm && !isStatic) {
+            const k = n - NTEN;
+            for (let i = 0; i < rowsN; i++) { armP[k][i].copy(P[i]); armR[k][i] = RB[i]; }
+            continue;
+          }
+          writeRope(n, P, RB);
+        }
+        if (WRAP && !isStatic) {
+          armC.set(0, 0, 0);
+          for (let k = 0; k < ARMS; k++) armC.add(armP[k][0]);
+          armC.divideScalar(ARMS);
+          armCollar.r = 0.04;
+          for (let k = 0; k < ARMS; k++) armCollar.r = Math.max(armCollar.r, armP[k][0].distanceTo(armC) + armR[k][0] + 0.02);
+          armSet.solve(s.t, (ch, c, p) => kit.keepOut(p, armR[ch.id][c] + 0.009, 0));
+          // the static form has no solver, and the arms lie clear of each other in it, so the solver's say
+          // fades out with the rest over the end of the settle
+          if (meet > 0) for (let k = 0; k < ARMS; k++) for (let i = 0, o = ropes[NTEN + k].off; i < A_ROWS; i++, o += 3) armP[k][i].lerp(dv.set(G[o], G[o + 1], G[o + 2]), meet);
+          for (let k = 0; k < ARMS; k++) writeRope(NTEN + k, armP[k], armR[k]);
         }
         tend.done(); arms.done();
 
