@@ -40,3 +40,5 @@ Robin's sandbox: work to completion without checking in.
 - Never invent facts. Cite what you read for each technique.
 - Push your branch to origin after every commit (git push -u origin <name>), so nothing lives only on this Mac.
   Robin asked 6 Dec that all work is committed and pushed.
+- Gate (Robin, 6 Dec: "show me 1 2 3 before proceeding too with the new system"): days 1 and 2 are ported onto the
+  system and day 3 is rebuilt on it, served from the branch for Robin to see. No other day is rebuilt until he approves.
