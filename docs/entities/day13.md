@@ -16,6 +16,8 @@ presentFor 7.47, replayFrom 0.12.
   *"make it twice as big when it comes out"*; *"Think like Biblical Angel ... That level of terror"*.
 - 2026-12-06-162956 +317s to +321s: *"13, I think we [re]work 13. The concept's good"*.
 - Same note, +36s, of the whole calendar: *"I think there's just too many eyeballs in all of this"*.
+- 6 Dec, typed, evening: *"let's now focus entirely on getting the appearance of the entities for 1-13
+  finalised now"*.
 
 ## What changed on 6 Dec, and why
 
@@ -30,6 +32,32 @@ presentFor 7.47, replayFrom 0.12.
   one skin (`entities/rig.js`), one spring for the core's aim (`entities/spring.js`), the stage for where and
   how large (`entities/stage.js`), materials from `entities/materials.js`.
 
+## The look, 6 Dec evening (D63, D64, D65)
+
+Close-ups made by zooming the page's own camera showed three things wrong with the look as it landed: the
+bronze read as flat paint, the bands were plain rectangles in section, and at rest everything lay in one
+plane facing the door and read as a target on a trophy stand. Each is fixed under its own key.
+
+- **Burnished** (D63). A metal with nothing to reflect is dark wherever no lamp's highlight falls, and the
+  scene has no environment. This one material is given its surroundings as a function of the reflected ray
+  (`material.envNode`, which three's `EnvironmentNode` uses as radiance and irradiance when it is not a
+  texture; read in `public/vendor/three/build/three.webgpu.nodes.js`). It is not a light and nothing else
+  is lit by it. In the room: the bulb overhead, the walls, the pale door. Out of the door: the night sky,
+  the horizon, the sea, the moon over the viewer's shoulder, the calendar's painted face behind. The two
+  are mixed by how far out of the door it is.
+- **Wear** (D63). The rig carries one extra value per vertex (`under`, bronze to steel), so wear and marks
+  ride in the uv: uv.y is wear (0 a recess: dark, rough and shaded from the surroundings; 0.5 a face; 1 an
+  edge, rubbed bright), and a mark is drawn wherever uv.x crosses a whole number, cut dark into a face and
+  standing bright in a recess.
+- **Moulded** (D64). Same envelope for each band, so clearances are as they were. Each flat side is two
+  rounded lands either side of a sunk channel that carries the degree marks; the outer face is two barrels
+  with a groove cut between; the inside is hollowed. Rim: twelve six-sided spikes on collars. Pins: turned,
+  with a collar in the gap and a six-sided nut outside. Finials top and bottom. Rotor spokes of diamond
+  section. The stand is turned: grooved plinth, ogee foot, bead, vase stem, knop, beaded cup.
+- **Crossed at rest** (D65). The outer band stands turned 0.5 rad on its spindle and the second tipped
+  0.8 rad back in it; the inner two are solved as ever, so the core still faces the door.
+- The resting grey that every entity takes from its door is untouched (a question for Robin).
+
 ## What exists
 
 ### Anatomy (rigid solids on bones)
@@ -41,12 +69,13 @@ presentFor 7.47, replayFrom 0.12.
 - **Rotor.** A spoked steel wheel in the innermost band, 2.2 turns a second.
 - **Razors.** Two thin toothed steel rings, folded flat against the bands until they flick upright and spin.
 - **Eye.** The shared eye (`horrors/eye.js`), one, in the hub. D61 alt: a bronze cap and no eye.
-- **Stand.** A turned stand with a cup, in the room.
+- **Stand.** A turned stand with a cup, in the room. The spindle's lower finial sits in the cup.
 
 ### Static state
 
-On its stand, the four bands concentric in one upright plane facing the door, razors folded, rotor still, the
-eye shut.
+On its stand with its bands crossed (D65): the outer band turned on its spindle, the second tipped well
+back in it, the core facing the door; razors folded, rotor still, the eye shut. D65 alt: all four in one
+upright plane facing the door.
 
 ### Presentation (7.47 s, of which 0.42 s is the dead stop)
 
@@ -58,7 +87,7 @@ Times are on the script's clock, which freezes for the dead stop.
 | 0.30 | The second band unlocks in one cut; the core looks round the room while the frame turns about it. | creak, three ticks |
 | 0.55 | Lifts off the stand. | |
 | 0.90 to 1.35 | Creeps to the door and shoulders the folded boards. | creak |
-| 1.35 | Lunges out of the door. | thud |
+| 1.35 | Lunges out of the door. The crossing of the bands unwinds over the next 0.9 s (D65). | thud |
 | 1.75, 2.05, 2.35 | Grows in three cuts, the outer band first and each inner one two frames behind. From 1.75 the frame tips towards the viewer and turns, slow and even, and does not stop until the lock. | snap on each |
 | 2.20, 2.52 | The razors flick upright and spin. | snap (minor) |
 | 3.00 | The second band tips the other way; the core looks across the calendar and up at it. | creak |
@@ -72,7 +101,7 @@ Times are on the script's clock, which freezes for the dead stop.
 
 ### Mouse-over and click
 
-- Woken: the second band tips, the core turns towards the pointer and the eye opens a slit.
+- Woken: the second band tips towards flat, the core turns towards the pointer and the eye opens a slit.
 - Click: replay from 0.12.
 
 ### Light and sound

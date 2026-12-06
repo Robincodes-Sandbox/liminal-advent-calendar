@@ -3,7 +3,11 @@
  * just too many eyeballs in all of this". So the wheels within wheels stay and the eyes go: four heavy
  * bronze bands, each hung in the next on a pair of pins at right angles to the last, a spoked steel rotor
  * spinning in the innermost, and two toothed steel razors folded flat against the bands. It stands in the
- * room on a turned stand, every band in one plane facing the door, like a target.
+ * room on a turned stand with its bands crossed, as an armillary sphere stands (decision D65), the core
+ * facing the door.
+ * How it looks (Robin, 6 Dec, typed: "let's now focus entirely on getting the appearance of the entities
+ * for 1-13 finalised now"): burnished bronze that reflects the room and the night (D63), each band moulded
+ * with two raised lands either side of a sunk channel of degree marks (D64).
  *
  * When the door opens it rocks in its cup, the second band unlocks with a crack and the core looks round
  * the room while the frame turns about it (a gimbal: the outer bands may turn any way and the core keeps
@@ -19,8 +23,8 @@
  * How it moves is two things only: slow, even turning (weight) and cuts of three frames or fewer (the
  * snaps). Nothing eases to a stop except the turns.
  * Motion: docs/MOTION.md. Spec: docs/entities/day13.md.
- * Static form: on its stand, the four bands concentric in one upright plane facing the door, razors
- * folded flat, rotor still, the eye shut.
+ * Static form: on its stand, the outer band turned on its spindle and the second tipped well back in it,
+ * the core facing the door, razors folded flat, rotor still, the eye shut.
  * Woken by the pointer: the second band tips, the core turns towards the pointer and the eye opens a slit.
  * Replay (HORROR-CONTRACT.md, "Replay"): from 0.12 s, where it has barely begun to rock.
  *
@@ -29,8 +33,10 @@
  * (entities/rig.js, rigid solids on flat bones); one spring for the core's aim (entities/spring.js); the
  * stage for where and how large it may be out of the door (entities/stage.js). The gimbal is solved, not
  * keyed: the two outer angles are scripted and the two inner ones are whatever points the core where it is
- * looking. Decisions: D60 (this or the old gimbal), D61 (one eye or none), D62 (size), D10 (the rotor and
- * the razors are exempt from the motion checks, still checked for clipping). No light at run time. */
+ * looking. Decisions: D60 (this or the old gimbal), D61 (one eye or none), D62 (size), D63 (burnished or
+ * flat bronze), D64 (moulded or plain bands, studs and stand), D65 (crossed or flat at rest), D10 (the
+ * rotor and the razors are exempt from the motion checks, still checked for clipping). No light at run
+ * time: what the bronze reflects is a function on its own material, not a lamp. */
 
 import { uv, float, vec3, mix, smoothstep, fract, uniform, attribute, reflectVector, positionGeometry, mx_noise_float } from 'three/tsl';
 import { makeEye } from './eye.js';
