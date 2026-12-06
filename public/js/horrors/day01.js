@@ -10,11 +10,13 @@
  * Static form: seven short coiled stubs round an eye that stays half open.
  * Woken by the pointer: the eye turns to it and opens a little further, and the stubs lean after it. */
 import { makeEye } from './eye.js';
+import { makeRig } from '../entities/rig.js';
 import { Fn, attribute, positionLocal, positionPrevious } from 'three/tsl';
 
 const COUNT = 7;
 const POINTS = 14;       // control points per tentacle
 const SUCKERS = 16;      // per tentacle, in two alternating rows
+const BONES = 22;        // bones per tentacle's skin (three rings each)
 
 // The creature's own clock: running, then one dead stop, then a jump of 1 s of motion in three frames.
 const HOLD_AT = 2.15, HOLD_FOR = 0.32, JUMP = 1.0;
@@ -40,6 +42,7 @@ export default {
     const shove = M.track([[SHOVE_AT, 0], [SHOVE_AT + 0.9, 1, 'jhk'], [SHOVE_AT + SHOVE_HOLD, 1], [SHOVE_AT + SHOVE_HOLD + 0.07, 0.35, 'snap']]);
     const r = kit.rng(101);
     const root = new THREE.Group();
+    const dir = new THREE.Vector3(), m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), sc = new THREE.Vector3();
 
     // The eye floats in front of the back wall, clear of it with its slam and heave (Robin, 2026-12-05: "just
     // make sure the eyeball is kind of just floating in front of the wall so it doesn't clip the wall and
@@ -49,14 +52,15 @@ export default {
     const wallZ = -cavity.d, eyeZ = wallZ + 0.2, ROOT = 0.13, ROOT_Z = wallZ + 0.045, EYE_R = 0.19, EYE_GAP = 0.012;
     // water held behind glass across the front (interiors.js, waterTank): nothing inside crosses its frame
     const tank = kit.interior?.tank ?? null;
-    // two flat colours: dark on top, paler beneath where the suckers are (kit.tube's `under`)
+    // two flat colours: dark on top, paler beneath where the suckers are (the rod's `under`)
     const body = kit.mat(kit.blend(PALETTE.purple, PALETTE.slate, 0.3), { rough: 0.55, print: 'dots', printScale: 26, under: kit.tint(PALETTE.purple, 0.42) });
-    // Motion vectors for skin that is rewritten on the CPU every frame. three's velocity pass only knows
-    // an object's matrix, so the arms read as standing still and TRAA blended last frame's background
-    // into them: a moving arm went see-through over the doors it crossed, which read as it sinking into
-    // them (Robin, 2026-12-05: "you still see it clipping through the wall"). Each such geometry keeps
+    // Motion vectors for skin that is rewritten on the CPU every frame (the webs). three's velocity pass
+    // only knows an object's matrix, so such skin reads as standing still and TRAA blends last frame's
+    // background into it: a moving arm went see-through over the doors it crossed, which read as it sinking
+    // into them (Robin, 2026-12-05: "you still see it clipping through the wall"). Each such geometry keeps
     // last frame's vertices in `prevPos` (keepPrev, before it is rewritten) and its material hands those
-    // to the velocity pass.
+    // to the velocity pass. The arms are skinned on the GPU, and three hands the velocity pass last frame's
+    // bones itself.
     const withPrev = (m) => { m.positionNode = Fn(() => { positionPrevious.assign(attribute('prevPos', 'vec3')); return positionLocal; })(); return m; };
     const trackPrev = (mesh) => {
       const pos = mesh.geometry.attributes.position;
@@ -69,7 +73,6 @@ export default {
     };
     // after the first write, last frame is this frame: no streak from the origin
     const firstPrev = (mesh) => { if (!mesh.userData.prevFresh) { keepPrev(mesh); mesh.userData.prevFresh = true; } };
-    withPrev(body);
     const sucker = kit.mat(kit.tint(PALETTE.bone, 0.1), { rough: 0.7 });
     // a sucker: a raised rim round a cup (a lathe profile, opening along +y)
     const cupGeo = new THREE.LatheGeometry([[0, 0.02], [0.32, 0.05], [0.6, 0.2], [0.86, 0.5], [1, 0.42], [1.02, 0.12], [0.9, -0.2], [0.6, -0.3]]
@@ -83,14 +86,27 @@ export default {
     root.add(eye);
 
     // Tentacles: rooted on a ring round the eye, leaving the opening on every side but the hinge
-    // side, where the open door stands.
+    // side, where the open door stands. Each is a rod (entities/rig.js): BONES free bones down a skinned
+    // tube, stood each frame on the curve through its POINTS control points, so the pose below is
+    // unchanged and only the bones go to the GPU.
     const arms = [];
+    // the underside: towards the side the arm curls to, and down towards the face; baked on the skin as
+    // the side its bones' local x is turned to (kit.tube's shading: 1 past 0.25, 0 under 0.05)
+    const underOf = (arm) => (T, s, U) => U.set(-T.y * arm.side, T.x * arm.side, 0).normalize().multiplyScalar(0.75).add(sc.set(0, 0, -0.66)).normalize();
+    const pale = (u, d) => (d.x > 0.25 ? 1 : d.x > 0.05 ? (d.x - 0.05) / 0.2 : 0);
     for (let i = 0; i < COUNT; i++) {
       const a = -2.2 + (i / (COUNT - 1)) * 4.4 + r.range(-0.12, 0.12);
       const thick = r.range(0.042, 0.056);
       const radius = (s) => thick * Math.pow(1 - s, 1.1) + 0.004;
-      const m = kit.tube(body, { segments: 64, radial: 12, radius, crease: 0.35, under: true });
-      trackPrev(m);
+      const rig = makeRig(kit, { radial: 12 });
+      const armRef = {};
+      const rod = rig.rod(BONES, { radius, rings: 3, side: 12, cap: 'point', capLen: 0.4, under: pale, toward: (T, u, out) => armRef.under(T, u, out) });
+      const m = rig.build(body);
+      // master's kit.tube wound its triangles inwards and lit them with outward normals, so it drew the inner
+      // face of each arm's far wall: the dark arm, the suckers showing at its edges, that Robin approved.
+      // The rig winds outwards; turning the index round keeps its outward normals and that look.
+      const ix = m.geometry.index.array;
+      for (let k = 0; k < ix.length; k += 3) { const t = ix[k + 1]; ix[k + 1] = ix[k + 2]; ix[k + 2] = t; }
       const suckers = kit.instanced(cupGeo, sucker, SUCKERS);
       root.add(m, suckers);
       const c = Math.cos(a), sn = Math.sin(a);
@@ -99,7 +115,7 @@ export default {
       // the low ones leave over the tank's rail, not the sill under it
       const rimY = tank ? Math.max(sn * toRim, tank.top + thick + 0.045) : sn * toRim;
       arms.push({
-        m, suckers, a, c, sn, radius, thick,
+        m, rig, rod, armRef, suckers, a, c, sn, radius, thick,
         base: new THREE.Vector3(c * ROOT, sn * ROOT, ROOT_Z),
         rim: new THREE.Vector3(c * toRim, rimY, 0.02),
         out: r.range(0.75, 1.0),          // how far it crawls over the face
@@ -189,7 +205,7 @@ export default {
       }
     }
 
-    const dir = new THREE.Vector3(), m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), sc = new THREE.Vector3();
+
     const up = new THREE.Vector3(0, 1, 0), out = new THREE.Vector3(), at = new THREE.Vector3();
 
     // The static pose: a short coiled stub inside the cavity.
@@ -440,24 +456,19 @@ export default {
     const radAt = (arm, k) => arm.radius(k / (POINTS - 1)) * (k / (POINTS - 1) > 0.25 ? arm.gir : 1);
     function setArm(arm, live, tau) {
       const g = arm.gir;
-      arm.m.setRadius((s) => arm.radius(s) * lerp(1, g, smooth(0.15, 0.45, s)));
-      keepPrev(arm.m);
-      arm.m.setPoints(arm.pts);
-      firstPrev(arm.m);
+      arm.rod.set(arm.pts, { girth: g === 1 ? null : (s) => lerp(1, g, smooth(0.15, 0.45, s)) });
       placeSuckers(arm, tau, live);
     }
-    // The underside: towards the side the arm curls to, and down towards the face.
-    const underOf = (arm) => (T, s, U) => U.set(-T.y * arm.side, T.x * arm.side, 0).normalize().multiplyScalar(0.75).add(sc.set(0, 0, -0.66)).normalize();
     const uT = new THREE.Vector3(), uU = new THREE.Vector3(), uR = new THREE.Vector3();
     // Suckers in two alternating rows down the underside, large near the root and tiny at the tip. Each is a
     // rim round a cup. On a free arm they pulse, out of step; as a point comes down to the face its
     // suckers flare, then attach one by one from the root (the rim flattening, the cup drawn in, turned to
     // face the boards); lifted off, they let go in the same order.
     function placeSuckers(arm, tau = 0, live = 0) {
-      const U = arm.m.underFn;
+      const U = arm.underFn;
       for (let j = 0; j < SUCKERS; j++) {
         const pair = j >> 1, row = j & 1, u = 0.12 + ((pair + 0.5 * row) / (SUCKERS / 2)) * 0.78;
-        const fr = arm.m.frameAt(u);
+        const fr = arm.rod.frameAt(u);
         U(fr.t, u, uU);
         // turned round the arm a little either way, for the two rows
         uR.crossVectors(fr.t, uU).normalize();
@@ -479,7 +490,7 @@ export default {
       }
       arm.suckers.instanceMatrix.needsUpdate = true;
     }
-    for (const arm of arms) arm.m.underFn = underOf(arm);
+    for (const arm of arms) arm.underFn = arm.armRef.under = underOf(arm);
     for (const arm of arms) coilPose(arm);
 
     // Woken: the eye's stare, then the stubs' slower lean after it.

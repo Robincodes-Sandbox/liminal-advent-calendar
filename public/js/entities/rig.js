@@ -30,7 +30,7 @@ export function makeRig(kit, { radial = 10 } = {}) {
   const { THREE } = kit;
   const top = new THREE.Bone(); top.name = 'rig';
   const bones = [top], helpers = [];
-  const P = [], N = [], SI = [], SW = [], UND = [], IDX = [];
+  const P = [], N = [], UV = [], SI = [], SW = [], UND = [], IDX = [], TWIN = [];
   let built = null;
 
   /** A bone. parent null hangs it off the rig's root; pos is its origin in the parent's frame; it points
@@ -64,8 +64,8 @@ export function makeRig(kit, { radial = 10 } = {}) {
     return h;
   }
 
-  function addVert(p, n, inf, und = 0) {
-    P.push(p.x, p.y, p.z); N.push(n.x, n.y, n.z); UND.push(und);
+  function addVert(p, n, inf, und = 0, u = 0, v = 0) {
+    P.push(p.x, p.y, p.z); N.push(n.x, n.y, n.z); UND.push(und); UV.push(u, v);
     inf.sort((x, y) => y[1] - x[1]);
     let s = 0; for (let k = 0; k < 4 && k < inf.length; k++) s += inf[k][1];
     for (let k = 0; k < 4; k++) {
@@ -134,18 +134,20 @@ export function makeRig(kit, { radial = 10 } = {}) {
     const rowStart = [];
     for (const R of ringList) {
       rowStart.push(P.length / 3);
-      for (let j = 0; j < side; j++) {
+      // side + 1 columns: the last repeats the first so uv runs 0..1 round the ring (a print has no seam)
+      for (let j = 0; j <= side; j++) {
         const a = (j / side) * Math.PI * 2;
         dir.copy(R.n).multiplyScalar(Math.cos(a)).addScaledVector(R.b, Math.sin(a));
         pos.copy(R.p).addScaledVector(dir, R.r);
         let und = 0;
         if (under) { inRigDir(chain[R.k], dir, local); und = under(R.u, local); }
-        addVert(pos, dir, R.inf.slice(), und);
+        addVert(pos, dir, R.inf.slice(), und, R.u, j / side);
       }
+      TWIN.push([rowStart[rowStart.length - 1], rowStart[rowStart.length - 1] + side]);
     }
     for (let i = 0; i + 1 < rowStart.length; i++) for (let j = 0; j < side; j++) {
-      const a = rowStart[i] + j, b = rowStart[i] + (j + 1) % side, c = rowStart[i + 1] + j, d = rowStart[i + 1] + (j + 1) % side;
-      IDX.push(a, c, b, b, c, d);
+      const a = rowStart[i] + j, b = rowStart[i] + j + 1, c = rowStart[i + 1] + j, d = rowStart[i + 1] + j + 1;
+      IDX.push(a, b, c, b, d, c);   // counter-clockwise seen from outside, so the normals point out
     }
     // the far end: a point (a cone of rings closing in) or a round cap; the near end: a flat disc
     const last = ringList[ringList.length - 1], lastInf = [[chain[n - 1], 1]];
@@ -156,26 +158,27 @@ export function makeRig(kit, { radial = 10 } = {}) {
       const along = cap === 'point' ? k * capLen * last.r * 3 : Math.sin(k * Math.PI / 2) * last.r;
       const rr = cap === 'point' ? last.r * (1 - k) * (1 - 0.25 * k) : last.r * Math.cos(k * Math.PI / 2);
       if (s === capRows) {
-        const tip = addVert(pos.copy(last.p).addScaledVector(last.t, along), last.t, lastInf.slice(), under ? under(1, local.set(0, 1, 0)) : 0);
-        for (let j = 0; j < side; j++) IDX.push(prev + j, tip, prev + (j + 1) % side);
+        const tip = addVert(pos.copy(last.p).addScaledVector(last.t, along), last.t, lastInf.slice(), under ? under(1, local.set(0, 1, 0)) : 0, 1, 0.5);
+        for (let j = 0; j < side; j++) IDX.push(prev + j, prev + j + 1, tip);
       } else {
         const row = P.length / 3;
-        for (let j = 0; j < side; j++) {
+        for (let j = 0; j <= side; j++) {
           const a = (j / side) * Math.PI * 2;
           dir.copy(last.n).multiplyScalar(Math.cos(a)).addScaledVector(last.b, Math.sin(a));
           const nrm = dir.clone().multiplyScalar(Math.cos(k * 1.2)).addScaledVector(last.t, Math.sin(k * 1.2)).normalize();
           let und = 0; if (under) { inRigDir(chain[n - 1], dir, local); und = under(1, local); }
-          addVert(pos.copy(last.p).addScaledVector(last.t, along).addScaledVector(dir, rr), nrm, lastInf.slice(), und);
+          addVert(pos.copy(last.p).addScaledVector(last.t, along).addScaledVector(dir, rr), nrm, lastInf.slice(), und, 1, j / side);
         }
+        TWIN.push([row, row + side]);
         for (let j = 0; j < side; j++) {
-          const a = prev + j, b = prev + (j + 1) % side, c = row + j, d = row + (j + 1) % side;
-          IDX.push(a, c, b, b, c, d);
+          const a = prev + j, b = prev + j + 1, c = row + j, d = row + j + 1;
+          IDX.push(a, b, c, b, d, c);
         }
         prev = row;
       }
     }
-    const first = ringList[0], back = addVert(first.p, first.t.clone().negate(), first.inf.slice());
-    for (let j = 0; j < side; j++) IDX.push(rowStart[0] + (j + 1) % side, back, rowStart[0] + j);
+    const first = ringList[0], back = addVert(first.p, first.t.clone().negate(), first.inf.slice(), 0, 0, 0.5);
+    for (let j = 0; j < side; j++) IDX.push(rowStart[0] + j + 1, rowStart[0] + j, back);
     return { start, end: P.length / 3, helpers: H.filter(Boolean) };
   }
 
@@ -215,7 +218,7 @@ export function makeRig(kit, { radial = 10 } = {}) {
           const fa = columns[a][1], fb = columns[a + 1][1], wrist = columns[a][0];
           const inf = [[fa, (1 - f) * Math.min(1, u * 3)], [fb, f * Math.min(1, u * 3)], [wrist, Math.max(0, 1 - u * 3)]].filter((e) => e[1] > 1e-4);
           d.copy(nrm).multiplyScalar(sgn);
-          row.push(addVert(p, d, inf, under ? under(u, v, sgn) : 0));
+          row.push(addVert(p, d, inf, under ? under(u, v, sgn) : 0, u, v));
         }
         grid[side].push(row);
       }
@@ -226,16 +229,125 @@ export function makeRig(kit, { radial = 10 } = {}) {
     }
   }
 
+  /**
+   * A rod: a soft limb with no joints of its own (a tentacle, a stalk, a tail, a neck), drawn each frame
+   * through a few control points. It is n free bones hung off the rig's root, skinned as one tapered tube;
+   * set() runs a centripetal Catmull-Rom curve through the points (as kit.tube does), stands a bone on
+   * each of n chords of it, aims it down the chord and stretches it to the chord's length, so the skin
+   * follows the curve on its axis and the GPU does the rest. Only the n bone matrices change per frame.
+   * `radius(u)` is the radius at rest, u 0 at the root and 1 at the tip; set()'s `girth(u)` scales it
+   * across (an arm thinning as it stretches). Each bone's local x is turned towards `toward(T, u, out)`
+   * (a direction, made square to the chord; carried on from the bone before where there is none), so a
+   * pale underside (`under(u, dirLocal)`, kit.mat's `under`) stays where the caller wants it.
+   * frameAt(u) gives {p, t, x, r} on the posed rod, for hanging suckers, eyes or buds on it.
+   */
+  let rods = 0;
+  function rod(n, { radius, rings = 2, side = radial, cap = 'point', capLen = 0.4, under = null, toward = null } = {}) {
+    const id = rods++, l = 1 / n, chain = [];
+    for (let k = 0; k < n; k++) chain.push(bone(`rod${id}.${k}`, null, [0, k * l, 0], { len: l }));
+    limb(chain, { radius: (u) => radius(u), rings, side, cap, capLen, helpers: false, under });
+    const curve = new THREE.CatmullRomCurve3([new THREE.Vector3(), new THREE.Vector3(0, 1, 0)], false, 'centripetal');
+    const S = Array.from({ length: n + 1 }, () => new THREE.Vector3());
+    const T = Array.from({ length: n }, () => new THREE.Vector3()), X = Array.from({ length: n }, () => new THREE.Vector3());
+    const len = new Float32Array(n), G = new Float32Array(n).fill(1);
+    const Zt = new THREE.Vector3(), M = new THREE.Matrix4(), q = new THREE.Quaternion();
+    function set(points, { girth = null } = {}) {
+      curve.points = points;
+      for (let i = 0; i <= n; i++) curve.getPoint(i / n, S[i]);
+      for (let k = 0; k < n; k++) {
+        T[k].subVectors(S[k + 1], S[k]); len[k] = T[k].length();
+        if (len[k] < 1e-7) { if (k) T[k].copy(T[k - 1]); else T[k].set(0, 1, 0); } else T[k].divideScalar(len[k]);
+        let ok = false;
+        if (toward) { toward(T[k], (k + 0.5) / n, X[k]); X[k].addScaledVector(T[k], -X[k].dot(T[k])); ok = X[k].lengthSq() > 1e-6; }
+        if (!ok) {
+          if (k) { q.setFromUnitVectors(T[k - 1], T[k]); X[k].copy(X[k - 1]).applyQuaternion(q); }
+          else { X[k].set(1, 0, 0); if (Math.abs(T[k].x) > 0.9) X[k].set(0, 0, 1); }
+          X[k].addScaledVector(T[k], -X[k].dot(T[k]));
+        }
+        X[k].normalize();
+        Zt.crossVectors(X[k], T[k]);
+        const b = chain[k];
+        b.position.copy(S[k]);
+        b.quaternion.setFromRotationMatrix(M.makeBasis(X[k], T[k], Zt));
+        G[k] = girth ? girth((k + 0.5) / n) : 1;
+        b.scale.set(G[k], Math.max(1e-4, len[k]) / l, G[k]);
+      }
+    }
+    const fr = { p: new THREE.Vector3(), t: new THREE.Vector3(), x: new THREE.Vector3(), r: 0 };
+    function frameAt(u) {
+      const x = Math.min(n - 1e-4, Math.max(0, u) * n), k = Math.floor(x), f = x - k;
+      fr.p.copy(S[k]).addScaledVector(T[k], len[k] * f);
+      fr.t.copy(T[k]); fr.x.copy(X[k]); fr.r = radius(u) * G[k];
+      return fr;
+    }
+    return { bones: chain, set, frameAt, points: S };
+  }
+
+  /**
+   * A blade: a thin sheet along a chain of n free bones, for a petal, a leaf, a fin or a frill. The sheet
+   * is a grid `length` long (u 0..1) and `width(u)` either side of its midline (v 0..1 edge to edge), lifted
+   * off its plane by `shape(u, v)` (the cup, a keel, the veins); its front faces +z, so give the material
+   * side 'double' if both faces show. Each frame set(stations, across, scale) stands bone k on stations[k],
+   * aims it at stations[k + 1] and turns its x to across[k]; `scale(k)` (optional) widens it across, so a
+   * closed petal can be narrower than an open one. A vertex is blended between the two bones nearest it,
+   * so the sheet bends smoothly through any curve the stations make. Only n bone matrices change a frame.
+   */
+  let blades = 0;
+  function blade(n, { length, width, shape = () => 0, rows = 16, across = 8, under = null } = {}) {
+    const id = blades++, l = length / n, chain = [];
+    for (let k = 0; k < n; k++) chain.push(bone(`blade${id}.${k}`, null, [0, k * l, 0], { len: l }));
+    const p = new THREE.Vector3(), nz = new THREE.Vector3(0, 0, 1), start = P.length / 3;
+    for (let i = 0; i <= rows; i++) {
+      const u = i / rows, w = width(u), x = u * n - 0.5, c = Math.max(0, Math.min(n - 2, Math.floor(x))), f = Math.max(0, Math.min(1, x - c));
+      for (let j = 0; j <= across; j++) {
+        const v = j / across;
+        p.set((2 * v - 1) * w, u * length, shape(u, v));
+        const inf = n === 1 ? [[chain[0], 1]] : [[chain[c], 1 - f + 1e-4], [chain[c + 1], f + 1e-4]];
+        addVert(p, nz, inf, under ? under(u, v) : 0, v, u);
+      }
+    }
+    for (let i = 0; i < rows; i++) for (let j = 0; j < across; j++) {
+      const a = start + i * (across + 1) + j, b = a + 1, c = a + across + 1, d = c + 1;
+      IDX.push(a, b, c, b, d, c);
+    }
+    const T = new THREE.Vector3(), X = new THREE.Vector3(), Zt = new THREE.Vector3(), M = new THREE.Matrix4();
+    function set(stations, acrossDirs, scale = null) {
+      for (let k = 0; k < n; k++) {
+        T.subVectors(stations[k + 1], stations[k]);
+        const len = T.length();
+        if (len < 1e-7) T.set(0, 1, 0); else T.divideScalar(len);
+        X.copy(acrossDirs[k]).addScaledVector(T, -acrossDirs[k].dot(T));
+        if (X.lengthSq() < 1e-8) X.set(1, 0, 0).addScaledVector(T, -T.x);
+        X.normalize();
+        Zt.crossVectors(X, T);
+        const b = chain[k];
+        b.position.copy(stations[k]);
+        b.quaternion.setFromRotationMatrix(M.makeBasis(X, T, Zt));
+        const s = scale ? scale(k) : 1;
+        b.scale.set(s, Math.max(1e-4, len) / l, 1);
+      }
+    }
+    return { bones: chain, set, length };
+  }
+
   /** Build the skin. Call once, after every bone, limb and sheet. */
   function build(material) {
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3));
     g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3));
+    g.setAttribute('uv', new THREE.Float32BufferAttribute(UV, 2));
     g.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(SI, 4));
     g.setAttribute('skinWeight', new THREE.Float32BufferAttribute(SW, 4));
     g.setAttribute('under', new THREE.Float32BufferAttribute(UND, 1));
     g.setIndex(IDX);
     g.computeVertexNormals();
+    // the seam column's twins each saw only their own side's faces: give both the shared normal
+    const nn = g.attributes.normal.array;
+    for (const [a, b] of TWIN) {
+      const x = nn[a * 3] + nn[b * 3], y = nn[a * 3 + 1] + nn[b * 3 + 1], z = nn[a * 3 + 2] + nn[b * 3 + 2];
+      const l = Math.hypot(x, y, z) || 1;
+      for (const i of [a, b]) { nn[i * 3] = x / l; nn[i * 3 + 1] = y / l; nn[i * 3 + 2] = z / l; }
+    }
     const skin = new THREE.SkinnedMesh(g, material);
     skin.castShadow = true; skin.receiveShadow = true;
     skin.frustumCulled = false;
@@ -278,5 +390,5 @@ export function makeRig(kit, { radial = 10 } = {}) {
   /** A bone's origin (or a point along it) in the rig's current space. */
   const pt = (b, y = 0, out = new THREE.Vector3()) => inRig(b, 0, y, 0, out);
 
-  return { THREE, top, bones, helpers, bone, limb, sheet, build, update, pt, get skin() { return built; } };
+  return { THREE, top, bones, helpers, bone, limb, sheet, rod, blade, build, update, pt, get skin() { return built; } };
 }
