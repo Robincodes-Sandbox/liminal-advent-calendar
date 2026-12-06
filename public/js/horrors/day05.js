@@ -39,7 +39,7 @@ import { makeBeats } from '../entities/beats.js';
 import { makeMaterials } from '../entities/materials.js';
 import { makeSprings, followLeader } from '../entities/spring.js';
 import { chosen } from '../entities/decisions.js';
-import { uv as uvNode, float, color, smoothstep, sin, abs, uniform, normalView, vec2, atan, length, log, mix } from 'three/tsl';
+import { uv as uvNode, float, color, smoothstep, sin, abs, uniform, normalView, vec2, vec3, atan, length, log, mix, attribute, faceDirection, mx_noise_float } from 'three/tsl';
 
 export default {
   name: 'The maw-flower',
@@ -179,11 +179,45 @@ export default {
     // cupped across.
     const NP = 9, PB = 6, SUB = 3, NV = PB * SUB + 1, R0 = 0.2, W = 0.145, CUP = 0.34;
     const width = (u) => W * Math.pow(Math.sin(Math.PI * Math.min(u * 0.8 + 0.08, 1)), 0.7) * (1 - 0.6 * u) + 0.002;
-    const petalMat = MAT.make('petal', blend(PALETTE.redDark, PALETTE.ink, 0.45), { rough: 0.5 });
+    // (Decision D78) The petal has a surface of its own, drawn in its uv (x across, y from the mouth to the tip),
+    // with its number round the ring in the blade's `under` attribute so no two are marked alike: a pale wet
+    // throat at the mouth, blotched dark; a midrib and side veins running out and up from it; the tip
+    // darkening; and a duller back with the ribs standing pale on it. The pulse then runs out along the veins
+    // rather than as a flat bright band. Alt: one flat colour and the band.
+    const D78 = chosen('D78');
+    const petalBase = blend(PALETTE.redDark, PALETTE.ink, 0.45);
+    const veins = () => {
+      const pv = uvNode(), ax = pv.x.mul(2).sub(1), across = abs(ax), along = pv.y, which = attribute('under', 'float');
+      const rib = smoothstep(0.11, 0.0, across).mul(float(1).sub(along.mul(0.75)));
+      const line = smoothstep(0.84, 0.98, sin(along.mul(12).sub(across.mul(2.3)).add(which.mul(7)).mul(6.2832)).mul(0.5).add(0.5));
+      const side = line.mul(smoothstep(0.98, 0.45, across)).mul(smoothstep(1.0, 0.78, along));
+      return { ax, across, along, which, rib, vein: side.max(rib) };
+    };
+    const petalMat = MAT.make('petal', petalBase, {
+      rough: 0.5,
+      paint: !D78 ? null : (base) => {
+        const { ax, along, which, rib, vein } = veins();
+        const blotch = smoothstep(0.1, 0.3, mx_noise_float(vec3(ax.mul(3.2), along.mul(15), which.mul(31)))).mul(smoothstep(0.6, 0.12, along));
+        let front = mix(base, color(blend(PALETTE.redDark, PALETTE.ink, 0.72)), smoothstep(0.45, 1, along));
+        front = mix(front, color(blend(PALETTE.bone, PALETTE.red, 0.4)), smoothstep(0.46, 0.04, along).mul(0.85));
+        front = mix(front, color(blend(PALETTE.redDark, PALETTE.ink, 0.6)), blotch.mul(0.8));
+        front = mix(front, color(blend(PALETTE.redDark, PALETTE.ink, 0.85)), vein.mul(0.62));
+        const back = mix(color(blend(petalBase, PALETTE.slate, 0.5)), color(blend(PALETTE.bone, petalBase, 0.45)), rib.mul(0.7).add(vein.mul(0.25)));
+        // the blade's own back face is the one that turns to the room as it opens, so the inside is drawn there
+        return mix(front, back, faceDirection.mul(0.5).add(0.5));
+      },
+    });
     // the shimmer: light that runs out along the petals in bands, brightest at their edges and where they
     // are seen edge on, on the beat of the pulse (uPulse); it fades with the grey like any glow
     const uPulse = uniform(0), uRun = uniform(0);
-    {
+    if (D78) {
+      const { across, along, vein } = veins();
+      const band = smoothstep(0.2, 1, sin(along.mul(9).sub(uRun).add(across.mul(1.5))).mul(0.5).add(0.5)).mul(along.mul(0.8).add(0.2));
+      const edge = smoothstep(0.8, 1, across).mul(0.35);
+      const grazing = float(1).sub(normalView.z.abs()).pow(2).mul(0.45);
+      petalMat.emissiveNode = color('#D8452E').mul(band.mul(vein.mul(1.5).add(0.2)).add(edge).add(grazing).mul(uPulse)).mul(float(1).sub(kit.uniforms.grey));
+      petalMat.roughnessNode = mix(float(0.26), float(0.58), smoothstep(0.02, 0.5, along)).sub(vein.mul(0.1));
+    } else {
       const pv = uvNode(), across = abs(pv.x.mul(2).sub(1));
       const band = smoothstep(0.55, 1, sin(pv.y.mul(9).sub(uRun).add(across.mul(1.5))).mul(0.5).add(0.5)).mul(pv.y.mul(0.8).add(0.2));
       const edge = smoothstep(0.78, 1, across).mul(0.6);
@@ -199,7 +233,7 @@ export default {
     const order = Array.from({ length: NP }, (_, i) => i).sort(() => r() - 0.5);
     const pet = Array.from({ length: NP }, (_, p) => {
       const L = r.range(0.34, 0.5);
-      const bl = petalRig.blade(PB, { length: L, width, shape: (u, v) => -CUP * width(u) * (2 * v - 1) ** 2, rows: 18, across: 8 });
+      const bl = petalRig.blade(PB, { length: L, width, shape: (u, v) => -CUP * width(u) * (2 * v - 1) ** 2, rows: 18, across: 8, under: D78 ? () => (p + 0.5) / NP : null });
       return {
         bl, L, Lnow: L, a: 0, b: 0, rip: 0,
         part: 0.12 + order.indexOf(p) * 0.025,                     // when its tip first parts

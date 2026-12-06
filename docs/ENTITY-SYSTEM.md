@@ -24,7 +24,7 @@ The rules it keeps:
 | `xpbd.js` | `makeXPBD(n)`: distance, bend, volume and pin constraints, small steps | ropes, flesh that keeps volume, hanging things |
 | `ik.js` | `makeIK(THREE).solve(chain, goal)`: FABRIK with hinge limits | fingers, legs, a reach to a point |
 | `beats.js` | `makeBeats({ init, beats })`: `get(channel, t)`, `cues(tPrev, t, emit)`, `holds` | the performance, written down |
-| `materials.js` | `makeMaterials(kit).make(kind, hex, opts)`: kinds bone, skin, wet, chitin, glass, metal, petal, fur, feather, each with a rim; `refract(kit, m, { bend })` makes any of them see-through jelly | every surface |
+| `materials.js` | `makeMaterials(kit).make(kind, hex, opts)`: kinds bone, skin, wet, chitin, glass, metal, petal, fur, feather, each with a rim; any `kit.mat` option passes through, `paint` included (a function from the flat colour node to the surface's own colour: veins, mottling, a second face; applied before the grey; day 5's petals); `refract(kit, m, { bend })` makes any of them see-through jelly | every surface |
 | `surface.js` | `makeSurface(kit, material, { cols, rows })`: a grid whose every vertex the caller writes each frame, normals by central differences; `gerstner(waves)`, a sharp-crested ocean wave sum | water, a pouring sheet, a membrane: a surface that is a field, not a body |
 | `swim.js` | `wave(points, ...)`: a fish's travelling body wave; `along(points, curve, s, spacing)`: follow-the-leader on a path | a fish, an eel, a snake |
 | `stage.js` | `makeStage(kit)`: `view`, `route`, `fitScale`, `maxScale`, `safe`, `fitView` | leaving the room |

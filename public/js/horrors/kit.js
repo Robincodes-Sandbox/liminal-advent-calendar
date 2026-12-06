@@ -112,12 +112,14 @@ export function makeKit({ day, cavity, fold = null, touch = null, cue = null, ne
    *  glow (colour of the emission), print ('dots'|'rows'|'grid'|'hatch'), printScale (8),
    *  transient (false: true means it dissolves away as the horror settles into its static form),
    *  side ('front'|'double'), flat (false: true for faceted flat shading),
-   *  opacity (1: below 1 makes it transparent, e.g. a membrane).
+   *  opacity (1: below 1 makes it transparent, e.g. a membrane),
+   *  paint (null: a function from the flat colour node to the surface's own colour node, for veins, mottling
+   *  or a second face; it is applied before the grey, so the static form greys like any other).
    */
   function mat(hexColour, opts = {}) {
     const {
       rough = 0.88, metal = 0, emissive = 0, glow = hexColour, print = null, printScale = 8,
-      transient = false, side = 'front', flat = false, opacity = 1, under = null,
+      transient = false, side = 'front', flat = false, opacity = 1, under = null, paint = null,
     } = opts;
     const m = new THREE.MeshStandardNodeMaterial({ roughness: rough, metalness: metal, flatShading: flat });
     let base = color(hexColour);
@@ -128,6 +130,7 @@ export function makeKit({ day, cavity, fold = null, touch = null, cue = null, ne
     }
     // a second flat colour for the side a tube marks as its underside (tube option `under`)
     if (under) base = mix(base, color(under), attribute('under', 'float'));
+    if (paint) base = paint(base);
     m.colorNode = greyed(base);
     if (emissive > 0) {
       // Glow fades as the horror greys, so a static form never lights its neighbours.
