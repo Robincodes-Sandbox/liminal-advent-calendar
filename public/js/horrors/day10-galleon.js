@@ -245,8 +245,54 @@ export default {
     ship.add(portMesh);
     spar(V(0, sheer(0), Z0 - 0.02), V(0, sheer(0) + 0.05, Z0 - 0.02), 0.004, 0.004);   // the lantern's post
     ship.add(kit.mesh(mergeGeometries(SPARS), sparMat));
-    // the figurehead under the bowsprit: a bone-pale figure leaning out off the stem head, its face gone
-    {
+    // the figurehead under the bowsprit: a bone-pale figure leaning out off the stem head, its face gone.
+    // D71: carved, one lofted form on a spine that leaves the stem a third of the way up it and lifts its head
+    // under the bowsprit: a robe in folds swept back, folded arms, a hood, and a hollow where the face was.
+    // Sections are laid across the spine (x to the sides, `front` ahead and down); uv is (round, along) and
+    // `under` is how deep a point lies in a fold or in the hollow, which the material darkens.
+    const FIG = chosen('D71') ? [V(0, 0.045, 0.782), V(0, 0.088, 0.82), V(0, 0.118, 0.925), V(0, 0.176, 0.945)] : null;
+    const figAt = (s, out) => {   // the spine, a cubic through FIG's four control points
+      const a = 1 - s;
+      return out.set(0, 0, 0).addScaledVector(FIG[0], a * a * a).addScaledVector(FIG[1], 3 * a * a * s).addScaledVector(FIG[2], 3 * a * s * s).addScaledVector(FIG[3], s * s * s);
+    };
+    if (FIG) {
+      const NS = 44, NT = 32, pos = [], uv = [], under = [], idx = [];
+      const tab = (s, T) => { let k = 0; while (k < T.length - 2 && s > T[k + 1][0]) k++; const [s0, v0] = T[k], [s1, v1] = T[k + 1]; return lerp(v0, v1, smooth(s0, s1, s)); };
+      const WX = [[0, 0.009], [0.1, 0.019], [0.32, 0.026], [0.5, 0.027], [0.63, 0.035], [0.72, 0.03], [0.8, 0.027], [0.9, 0.025], [0.97, 0.015], [1, 0.002]];
+      const WF = [[0, 0.011], [0.1, 0.02], [0.32, 0.024], [0.46, 0.025], [0.55, 0.033], [0.64, 0.027], [0.73, 0.023], [0.8, 0.031], [0.92, 0.032], [0.98, 0.017], [1, 0.002]];
+      const WB = [[0, 0.011], [0.3, 0.02], [0.63, 0.025], [0.76, 0.027], [0.9, 0.027], [0.97, 0.016], [1, 0.002]];
+      const c = V(0, 0, 0), c2 = V(0, 0, 0), tan = V(0, 0, 0), front = V(0, 0, 0);
+      for (let i = 0; i <= NS; i++) {
+        const s = i / NS;
+        figAt(s, c); figAt(Math.min(1, s + 0.01), c2); tan.copy(c2).sub(figAt(Math.max(0, s - 0.01), front)).normalize();
+        front.set(0, -tan.z, tan.y);
+        const wx = tab(s, WX), wf = tab(s, WF), wb = tab(s, WB);
+        const robe = smooth(0.62, 0.3, s) * smooth(0.0, 0.12, s);          // where the cloth hangs in folds
+        const hood = smooth(0.74, 0.8, s) * smooth(0.96, 0.9, s);          // where the hood stands open
+        const arms = smooth(0.44, 0.52, s) * smooth(0.64, 0.57, s);        // the forearms crossed on the chest
+        for (let j = 0; j <= NT; j++) {
+          const th = (j / NT) * 2 * Math.PI, cs = Math.cos(th), sn = Math.sin(th), a = Math.abs(th > Math.PI ? th - 2 * Math.PI : th);
+          const fold = Math.cos(8 * th + 2.6 * s + 0.9 * Math.sin(3 * th));   // eight folds, swept round as they fall
+          const hollow = hood * smooth(0.95, 0.35, a);
+          const sleeve = arms * smooth(1.5, 0.5, a) * (0.5 + 0.5 * Math.cos(2.2 * (a - 0.4) + 9 * (s - 0.54)));
+          const m = (1 + robe * (0.11 * fold - 0.03) + 0.2 * sleeve) * (1 - 0.62 * hollow);
+          const rz = (cs > 0 ? wf : wb) * cs * m, rx = wx * sn * m;
+          pos.push(c.x + rx, c.y + front.y * rz, c.z + front.z * rz);
+          uv.push(j / NT, s);
+          under.push(clamp01(Math.max(hollow * 1.6, robe * (0.5 - 0.5 * fold) * 0.75, 0.55 * smooth(0.16, 0.0, s), 0.3 * arms * smooth(0.25, 0.9, a) * smooth(1.6, 1.1, a))));
+        }
+      }
+      for (let i = 0; i < NS; i++) for (let j = 0; j < NT; j++) { const a = i * (NT + 1) + j, b = a + NT + 1; idx.push(a, a + 1, b, b, a + 1, b + 1); }
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+      g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+      g.setAttribute('under', new THREE.Float32BufferAttribute(under, 1));
+      g.setIndex(idx); g.computeVertexNormals();
+      // the seam's two columns share a place: give them one normal
+      { const N = g.attributes.normal; for (let i = 0; i <= NS; i++) { const a = i * (NT + 1), b = a + NT, x = N.getX(a) + N.getX(b), y = N.getY(a) + N.getY(b), z = N.getZ(a) + N.getZ(b), l = Math.hypot(x, y, z) || 1; N.setXYZ(a, x / l, y / l, z / l); N.setXYZ(b, x / l, y / l, z / l); } }
+      const figMat = kit.mat(kit.blend(kit.blend(PALETTE.ink, PALETTE.bone, 0.3), PALETTE.greenDark, 0.1), { under: kit.blend(PALETTE.ink, PALETTE.greenDark, 0.22), rough: 0.9 });
+      ship.add(kit.mesh(g, figMat));
+    } else {
       const st = hullPt(1, 0.0, V(0, 0, 0)), head = V(0, st.y - 0.02, st.z + 0.03);
       const body = new THREE.CapsuleGeometry(0.022, 0.1, 3, 7);
       body.rotateX(-1.05); body.translate(head.x, head.y - 0.05, head.z + 0.02);
@@ -353,6 +399,8 @@ export default {
     along(SPRIT.a, SPRIT.b, 5, 0.025); along(YARD.a, YARD.b, 6, 0.016);
     KEEP.push([V(0, sheer(0) + 0.1, Z0 - 0.02), 0.03]);
     { const st = hullPt(1, 0, V(0, 0, 0)); KEEP.push([V(0, st.y - 0.07, st.z + 0.06), 0.04], [V(0, st.y - 0.01, st.z + 0.1), 0.03]); }   // the figurehead
+    // (D71: the carved figure's own outline as well; the two points above stay so the ship's path is as it was)
+    if (FIG) for (let k = 1; k <= 5; k++) KEEP.push([figAt(k / 5, V(0, 0, 0)), 0.03]);
     const kp = V(0, 0, 0), kq = V(0, 0, 0);
     const MSH = new THREE.Matrix4();
     // the keel and the cavity floor: the ship rides up off the floor smoothly before the hard keepOut has to act.
