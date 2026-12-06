@@ -35,6 +35,7 @@ import { makeBeats } from '../entities/beats.js';
 import { makeMaterials } from '../entities/materials.js';
 import { makeSprings, followLeader } from '../entities/spring.js';
 import { makeStage } from '../entities/stage.js';
+import { chosen } from '../entities/decisions.js';
 import { Fn, uniform, positionLocal, positionPrevious, normalLocal, cos, sin, vec3 } from 'three/tsl';
 
 export default {
@@ -461,7 +462,7 @@ export default {
         const fitMax = Math.min(stage.maxScale(OUT, CR), stage.maxScale(OUT, RBOX * 1.3));
         const SF = Math.min(SF0, fitMax) * stage.fitView(OUT, CR);
         // D4 (docs/entities/DECISIONS.md): 3x the whole way, or 3x closed and smaller once the crown opens
-        const SFc = SF;
+        const SFc = chosen('D4') ? SF : Math.min(SF, 1.8);
         Pl.copy(IN).lerp(HOV, em);
         stage.route(fly, Pl, OUT, Pr);
         Pr.x += 0.03 * breath * wave(ct, 2.6, 0.2); Pr.y += 0.025 * breath * wave(ct, 1.9, 0.5); Pr.z += 0.02 * breath * wave(ct, 2.2, 0.1);
