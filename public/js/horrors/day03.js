@@ -40,7 +40,7 @@ import { makeChains } from '../entities/chains.js';
 import { chosen } from '../entities/decisions.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { Fn, uniform, positionLocal, positionPrevious, normalLocal, cos, sin, vec3, float, uv, color, dot, normalView, positionView, normalize, abs } from 'three/tsl';
-import { time as tslTime, attribute as tAttr, fract as tFract, mix as tMix, smoothstep as tSmooth, mx_noise_float as tNoise, max as tMax, length as tLen, clamp as tClamp } from 'three/tsl';
+import { time as tslTime, attribute as tAttr, fract as tFract, mix as tMix, smoothstep as tSmooth, mx_noise_float as tNoise, max as tMax, length as tLen, clamp as tClamp, step as tStep } from 'three/tsl';
 
 const STALKS = 11;
 const OUTER = 8, INNER = 6;
@@ -90,6 +90,14 @@ export default {
     // renderer's clock, and the frost creeps out to the door once the boards have folded past it, so the CPU sets
     // one uniform a frame and nothing more. ?decide=D43:alt is the room as it was.)
     const SNOW = chosen('D43');
+    // (Decision D44, Robin, typed 6 Dec: "getting the appearance of the entities for 1-13 finalised", seen close up
+    // with D40's "thin tentacles ... Really kind of thin and unnerving" at D42's three times the size. In force:
+    // grown, the head is drawn three times as big but its tentacles only half again as thick, their roots twice,
+    // so they stay thin, and the lights on their points grow by half again; the receptacle's face is pale flesh and
+    // unprinted, so the closed bud's mouth no longer shows a dark pupil with a glint in it; the tentacles lose the
+    // printed dots that grew into a grid; and at rest the outer petals' tips curl in less, so the rosette's edge is
+    // their round ends, not eight straight folds. ?decide=D44:alt is day 3 as D42 and D43 left it.)
+    const NEAR = chosen('D44');
     // Each tentacle: its length (against the eyed stalk's), how much its weight hangs it, how far and how fast
     // its two travelling bends swing (the stiff ones barely, the loose ones a lot), how hard and how fast its
     // thin end lashes (a wave run out along it, so the point trails the root), and whether it carries a light.
@@ -159,17 +167,29 @@ export default {
     const head = new THREE.Group();
     root.add(head);
     const MAT = makeMaterials(kit);
-    const petalMat = MAT.make('petal', PALETTE.red, { rough: 0.7, print: 'rows', printScale: 18, under: kit.blend(PALETTE.red, PALETTE.bone, 0.38), rim: 0.5 });
-    const stalkMat = kit.mat(PALETTE.green, { rough: 0.6, print: 'dots', printScale: 26, under: kit.blend(PALETTE.green, PALETTE.bone, 0.3) });
+    const petalMat = MAT.make('petal', PALETTE.red, { rough: 0.7, print: NEAR ? null : 'rows', printScale: 18, under: kit.blend(PALETTE.red, PALETTE.bone, 0.38), rim: 0.5 });
+    // (D44: the outer petals' printed rows, kit.mat's own, fade out as the head grows: at three times they were
+    // bold stripes. Not on the inner petals, as before.)
+    const rowsK = uniform(1);
+    if (NEAR) {
+      const fy = tFract(uv().y.mul(18));
+      petalMat.colorNode = tMix(petalMat.colorNode, vec3(1), tStep(0.35, fy).mul(tStep(fy, 0.62)).mul(0.16).mul(float(1).sub(tAttr('under', 'float'))).mul(rowsK));
+    }
+    const stalkMat = kit.mat(PALETTE.green, { rough: 0.6, print: NEAR && TENT ? null : 'dots', printScale: 26, under: kit.blend(PALETTE.green, PALETTE.bone, 0.3) });
     const stemMat = kit.mat(PALETTE.greenDark, { rough: 0.66, print: 'rows', printScale: 30, under: kit.blend(PALETTE.greenDark, PALETTE.green, 0.55) });
     const thornMat = kit.mat(PALETTE.green, { rough: 0.6 });
-    const budMat = kit.mat(kit.blend(PALETTE.greenDark, PALETTE.redDark, 0.3), { rough: 0.62, print: 'dots', printScale: 34, side: 'double' });
+    // (D44: the receptacle's face, seen through the closed bud's mouth, is pale flesh; its sides and sepals dark)
+    const budMat = NEAR ? kit.mat(kit.blend(PALETTE.greenDark, PALETTE.redDark, 0.3), { rough: 0.62, side: 'double', under: kit.blend(PALETTE.red, PALETTE.bone, 0.52) })
+      : kit.mat(kit.blend(PALETTE.greenDark, PALETTE.redDark, 0.3), { rough: 0.62, print: 'dots', printScale: 34, side: 'double' });
     const lit = float(1).sub(kit.uniforms.grey);
     const rimOf = (p) => float(1).sub(abs(dot(normalView, normalize(positionView.negate())))).pow(p);
     // (blade uv: y runs from the petal's base to its tip)
     const heart = float(1).sub(uv().y).pow(1.5);
     petalMat.emissiveNode = color(kit.blend(PALETTE.red, PALETTE.amber, 0.45)).mul(heart.mul(0.55).add(rimOf(2).mul(0.5))).mul(lit);
     stalkMat.emissiveNode = color(kit.blend(PALETTE.green, PALETTE.bone, 0.35)).mul(rimOf(3).mul(0.3)).mul(lit);
+    // (D44: the receptacle's face glows a little, as the petals' hearts do, so what shows between the closed
+    // inner petals' tips is warm, not a black hole)
+    if (NEAR) budMat.emissiveNode = color(kit.blend(PALETTE.red, PALETTE.amber, 0.45)).mul(tAttr('under', 'float').mul(0.35)).mul(lit);
 
     // ---- The petals: fourteen blades on one rig. A petal is a rose petal's outline, a narrow claw at the base,
     // widest past the middle, a broad round end, cupped towards its inner face with a fleshy keel at the base;
@@ -186,7 +206,7 @@ export default {
       const bl = petalRig.blade(PB, { length: L, width, shape: cupZ(W, cup, keel), rows: 15, across: 8, under: () => (out ? 0 : 1) });
       const p = {
         bl, out, k: j, L, W, width, cup, a: ((j + (out ? 0 : 0.5)) / n) * Math.PI * 2 + 0.2,
-        ring: out ? 0.075 : 0.05, bend: out ? 0.44 : 0.24, closedT: out ? 0.34 : 0.2, mouth: out ? 0.04 : 0.03,
+        ring: out ? 0.075 : 0.05, bend: out ? 0.44 : 0.24, closedT: out ? 0.34 : 0.2, mouth: out ? 0.04 : NEAR ? 0.012 : 0.03,
         layer: out ? (j % 2 ? 0.016 : 0) : (j % 2 ? 0.01 : 0), wfC: out ? 0.7 : 0.74,
         open: out ? r.range(1.3, 1.4) : r.range(0.95, 1.1), curl: out ? r.range(0.75, 0.95) : r.range(0.5, 0.62),
         // (each springs on its own beat, the outer ring in quick succession through the lunge, then the inner)
@@ -240,6 +260,7 @@ export default {
         rp.setXYZ(i, x * 0.09 * lump, y * 0.09 * lump, z * 0.07 - 0.035);
       }
       rec.computeVertexNormals();
+      if (NEAR) rec.setAttribute('under', new THREE.Float32BufferAttribute(Array.from({ length: rp.count }, (_, i) => smooth(-0.35, 0.75, (rp.getZ(i) + 0.035) / 0.07)), 1));
       const parts = [rec];
       for (let s = 0; s < 5; s++) {
         const a = (s / 5) * Math.PI * 2 + 0.2 + Math.PI / OUTER, ra = new THREE.Vector3(Math.cos(a), Math.sin(a), 0), ta = new THREE.Vector3(-Math.sin(a), Math.cos(a), 0);
@@ -261,6 +282,7 @@ export default {
         g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
         g.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
         g.setIndex(idx); g.computeVertexNormals();
+        if (NEAR) g.setAttribute('under', new THREE.Float32BufferAttribute(new Float32Array(pos.length / 3), 1));
         parts.push(g);
       }
       budBase = kit.mesh(mergeGeometries(parts), budMat);
@@ -357,14 +379,14 @@ export default {
       // underside: towards the bouquet's axis and down
       k.rod = stalkRig.rod(SB, { radius: (s) => sock(s, R), rings: 2, side: 8, cap: TENT ? 'point' : 'round', under: pale,
         toward: (T, u, o) => o.set(-k.rad.x * 0.6, -k.rad.y * 0.6 - 0.8, 0) });
-      k.girth = (u) => (k.hid ? 1e-3 : k.radius(u) / sock(u, R) * lerp(1, k.gir, smooth(0.15, 0.45, u)));
+      k.girth = (u) => (k.hid ? 1e-3 : k.radius(u) / sock(u, R) * lerp(1, k.gir, smooth(0.15, 0.45, u)) * thinAt(u));
       stalks.push(k);
     }
     const branches = BRANCH.map(([i, u, a, len], j) => {
       const b = { i, u, a, len, ph: 1.3 * j + 0.4, f: 0.7 + 0.13 * j, grow: 0,
         pts: Array.from({ length: 4 }, () => new THREE.Vector3()),
         rod: stalkRig.rod(3, { radius: TENT ? (s) => 0.0052 * (1 - 0.85 * s) + 0.001 : (s) => 0.0095 * (1 - 0.7 * s) + 0.002, rings: 2, side: 6, cap: 'point', capLen: 0.6, under: () => 0 }) };
-      b.girth = () => Math.max(1e-3, b.grow);
+      b.girth = () => Math.max(1e-3, b.grow * thinAt(1));
       return b;
     });
     const stalkSkin = stalkRig.build(stalkMat);
@@ -427,6 +449,10 @@ export default {
     const DP = (p, rr) => (GS === 1 ? [p.x, p.y, p.z, rr] : [bud.x + GS * (p.x - bud.x), bud.y + GS * (p.y - bud.y), bud.z + GS * (p.z - bud.z), rr * GS]);
     // the stem near the bud thickens with the head, so a bouquet three times the size is not on a thread
     const stemGirth = (u) => 1 + (GS - 1) * 0.55 * u * u;
+    // (D44: how much of the head's size a tentacle's girth takes, along it: at three times, twice at the root and
+    // half again from a third of the way out; the lights on the points half again)
+    const THIN = NEAR && TENT;
+    const thinAt = (u) => (!THIN || GS === 1 ? 1 : (1 + (GS - 1) * lerp(0.5, 0.25, smooth(0, 0.3, u))) / GS);
 
     // Pose one petal: its hinge angle at the base (theta), how far its tip has peeled back (curl, radians at the
     // tip, growing along it) and how closed it is (cl: narrower, alternate petals a layer further out), turned
@@ -473,12 +499,15 @@ export default {
     // how open the resting rosette can stand and still clear the boards at every angle of its turn (and with
     // the waking's lift): found once, the first time the static form is posed
     let restK = -1;
+    // (how far the resting petals' tips have uncurled, for how far they stand open; D44: further, so the
+    // rosette's edge is the petals' round ends)
+    const RC = NEAR ? 1.7 : 0.8;
     function fitRest() {
       const fits = (f) => {
         for (let n = 0; n < 24; n++) {
           spinOff = (n / 24) * Math.PI * 2;
           for (const p of petals) if (p.out) {
-            placePetal(p, lerp(p.closedT, p.open, f) + 0.2, lerp(p.closedC, p.curl, 0.8 * f) + 0.08, STILL_BUD, 1 - smooth(0, 0.6, f));
+            placePetal(p, lerp(p.closedT, p.open, f) + 0.2, lerp(p.closedC, p.curl, Math.min(1, RC * f)) + 0.08, STILL_BUD, 1 - smooth(0, 0.6, f));
             if (petalInto(p) > 1e-4) return false;
           }
         }
@@ -1173,6 +1202,7 @@ export default {
         // (D42: the head at its size, about the bud)
         GS = sizeAt(tb, live);
         head.position.copy(bud).multiplyScalar(1 - GS); head.scale.setScalar(GS);
+        rowsK.value = clamp01(1 - (GS - 1) / 1.2);
         budAt(tb - 1 / 60, live, budIn);
         const yaw = live * script.get('yaw', tb);
         qY.setFromAxisAngle(Yax, yaw);
@@ -1209,7 +1239,7 @@ export default {
           const fl = live > 0 ? Math.abs(yankS(stalks[p.near], tp - 4 / 60)) * 0.16 : 0;
           const wk = pull && p.out ? 0.2 * pull.wake : 0;
           const lv = p.out ? live : Math.min(1, live * 1.25);
-          const f0 = p.out ? restK : 0, fo = lerp(f0, f0 + (1 - f0) * h, lv), fc = lerp(0.8 * f0, 0.8 * f0 + (1 - 0.8 * f0) * c, lv);
+          const f0 = p.out ? restK : 0, c0 = Math.min(1, RC * f0), fo = lerp(f0, f0 + (1 - f0) * h, lv), fc = lerp(c0, c0 + (1 - c0) * c, lv);
           const th = lerp(p.closedT, p.open, fo) + (br + fl) * lv + wk, cu = lerp(p.closedC, p.curl, fc) + 0.4 * wk;
           const at = p.out ? bud : budIn, cl = 1 - smooth(0, 0.6, Math.max(fo, wk));
           placePetal(p, th, cu, at, cl);
@@ -1323,7 +1353,7 @@ export default {
             const k = b.k, R = k.R * k.grow;
             b.mesh.visible = !k.hid && R > 1e-4;
             if (!b.mesh.visible) continue;
-            b.mesh.position.copy(k.pos); b.mesh.scale.setScalar(R);
+            b.mesh.position.copy(k.pos); b.mesh.scale.setScalar(R * thinAt(1));
             b.pu.value = pulseOf(b, glowT) * (pull ? 1 + 0.4 * pull.wake : 1);
           }
         }
