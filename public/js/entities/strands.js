@@ -96,6 +96,11 @@ export function makeStrands(kit, material, { count, rows, radial = 6 }) {
   }
   /** Call before the frame's first set: this frame's texture becomes last frame's. */
   function begin() { B.set(A); }
+  // the checkers' copy of the vertex shader (ENTITY-SYSTEM.md, "Shader-posed meshes"): vertex i as last set
+  mesh.userData.vertexAt = (i, v) => {
+    const a = sp[i * 3 + 2], k = ((sp[i * 3] * 3) * W + sp[i * 3 + 1]) * 4, w = W * 4, ca = Math.cos(a), sa = Math.sin(a), r = A[k + 3];
+    return v.set(A[k] + (A[k + w] * ca + A[k + 2 * w] * sa) * r, A[k + 1] + (A[k + w + 1] * ca + A[k + 2 * w + 1] * sa) * r, A[k + 2] + (A[k + w + 2] * ca + A[k + 2 * w + 2] * sa) * r);
+  };
   const out = { p: new THREE.Vector3(), r: 0 };
   return { mesh, set, begin, done, at: (c, i) => { out.p.copy(P[c * rows + i]); out.r = R[c * rows + i]; return out; } };
 }
