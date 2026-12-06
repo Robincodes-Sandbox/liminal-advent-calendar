@@ -8,13 +8,16 @@
  * When the door opens it rocks in its cup, the second band unlocks with a crack and the core looks round
  * the room while the frame turns about it (a gimbal: the outer bands may turn any way and the core keeps
  * its aim). It lifts off the stand, shoulders the folded boards, lunges out of the door and grows in three
- * cuts, the outer band first and the inner ones a beat behind. The razors flick upright and spin. The
- * frame makes two heavy quarter turns and tips the other way while the core looks across the calendar and
- * up at it; then the outer bands whirl about the core, which holds its aim on the viewer. At the height of
- * the whirl everything locks flat in one frame, facing the viewer, and the boss in the hub opens: it was
- * an eye (decision D61: one eye where there were 113). It holds dead still, jolts at the viewer, the frame
- * starts to turn again while the eye stays on them, then the eye shuts, it shrinks, is snatched back
- * through the door, drops into its cup and rocks to a stop like a coin.
+ * cuts, the outer band first and the inner ones a beat behind. The razors flick upright and spin. Out of
+ * the door the frame tips towards the viewer and turns, slow and even, and the second band tips the other
+ * way while the core looks across the calendar and up at it; then the outer bands whirl about the core,
+ * which holds its aim on them. At the height of the whirl everything locks flat in one cut, facing
+ * the viewer, and the boss in the hub opens: it was an eye (decision D61: one eye where there were 113). It
+ * holds dead still; then each band cracks larger in turn, from the eye outwards, and the frame begins to
+ * turn again while it looms and the eye stays on them. The eye shuts, it shrinks, is snatched back through
+ * the door and drops dead into its cup.
+ * How it moves is two things only: slow, even turning (weight) and cuts of three frames or fewer (the
+ * snaps). Nothing eases to a stop except the turns.
  * Motion: docs/MOTION.md. Spec: docs/entities/day13.md.
  * Static form: on its stand, the four bands concentric in one upright plane facing the door, razors
  * folded flat, rotor still, the eye shut.
@@ -58,15 +61,18 @@ const S0 = 0.62;                  // its size on the stand
 const REST = [-0.02, -0.05, -0.6];
 const LIFT = 0.07;                // how far it lifts off the cup before it moves
 const EYE_R = 0.05, EYE_Z = 0.03;
-const W0 = 1.25, WR = 2.2;        // revolutions a second: the outer band's whirl, the rotor
+const W0 = 1.0, WR = 2.2;         // revolutions a second: the outer band's whirl, the rotor
+const SLOW = 0.35;                // the frame's slow turn before the whirl, as a share of the whirl's rate
 const RIPPLE = 1 / 30;            // each band grows this long after the one outside it
 // the script's times (seconds on the frozen clock)
-const UNLOCK = 0.3, CREEP = 0.9, LUNGE = 1.35, G1 = 1.72, G2 = 2.04, G3 = 2.36, WHIRL = 3.9;
-const STOP = 5.3, HOLD = 5.37, HOLD_T = 0.42, SHUT = 6.0, BACK = 6.2, DROP = 6.84;
+const UNLOCK = 0.3, CREEP = 0.9, LUNGE = 1.35, G1 = 1.75, G2 = 2.05, G3 = 2.35, WHIRL = 4.2;
+const STOP = 5.6, HOLD = 5.66, HOLD_T = 0.42, SHUT = 6.32, BACK = 6.52, DROP = 7.02;
+const CUT = 0.05;                 // a cut: three frames, most of it in the first
+const TIP = 0.5;                  // how far the whirl's axis leans towards the viewer, radians
 
 export default {
   name: 'The armillary',
-  presentFor: 7.8,
+  presentFor: DROP + HOLD_T + 0.03,
   replayFrom: 0.12,
 
   build(kit) {
@@ -219,12 +225,12 @@ export default {
     const tick = (at, k = 0.3) => ({ at, cue: ['tick', { strength: k, bulk: 0.15, minor: true }] });
     const script = makeBeats({
       init: { rock: 0, lift: 0, fly: 0, shove: 0, face: 0, grow: 0, shrink: 0, turn: 0, a1: 0, yaw: 0, pitch: 0, w0: 0, wr: 0, wz: 0,
-        foldA: 0, foldB: 0, lock: 0, eye: 0, dil: 0, jolt: 0, near: 0, b0: 0, b1: 0 },
+        foldA: 0, foldB: 0, lock: 0, eye: 0, dil: 0, jolt: 0, near: 0, b0: 0, b1: 0, tip: 0 },
       beats: [
         // in the cup: it starts to rock, the core looks round, the second band unlocks, the rotor spins up
         { at: 0, dur: 0.25, how: 'lunge', set: { rock: 1 } },
         look(0.02, -0.5, 0.12),
-        { at: UNLOCK, dur: 0.08, how: 'snap', set: { a1: 0.5 }, cue: ['creak', { strength: 0.5, bulk: 0.5 }], cueAt: 0.03 },
+        { at: UNLOCK, dur: CUT, how: 'lunge', set: { a1: 0.5 }, cue: ['creak', { strength: 0.5, bulk: 0.5 }] },
         { at: 0.36, dur: 0.5, how: 'jhk', set: { turn: 0.5 } },
         { at: 0.4, dur: 0.7, how: 'strike', set: { wr: 1 } },
         tick(0.46, 0.25), tick(0.62, 0.3), tick(0.74, 0.35),
@@ -234,45 +240,49 @@ export default {
         { at: CREEP, dur: LUNGE - CREEP, how: 'creep', set: { fly: 0.2 } },
         { at: 0.95, dur: 0.2, how: 'smooth', set: { shove: 1 }, cue: ['creak', { strength: 0.4, bulk: 0.4, minor: true }], cueAt: 0.1 },
         { at: 1.15, dur: 0.2, how: 'smooth', set: { shove: 0 } },
-        { at: LUNGE, dur: 0.3, how: 'lunge', set: { fly: 1 }, cue: ['thud', { strength: 0.6, bulk: 0.6 }] },
+        { at: LUNGE, dur: 0.4, how: 'lunge', set: { fly: 1 }, cue: ['thud', { strength: 0.6, bulk: 0.6 }] },
         { at: LUNGE, dur: 0.4, how: 'smooth', set: { face: 1 } },
         look(1.4, 0, 0),
+        // out of the door the frame tips towards the viewer and begins to turn, slow and even, and does not
+        // stop turning until the lock
+        { at: G1, dur: 0.6, how: 'smooth', set: { w0: SLOW, tip: 1 }, cue: ['creak', { strength: 0.5, bulk: 0.8, minor: true }], cueAt: 0.3 },
         // it grows in three cuts (each band a beat behind the one outside it) and the razors flick upright
-        { at: G1, dur: 0.14, how: 'lunge', set: { grow: 1 }, cue: ['snap', { strength: 0.45, bulk: 0.5 }] },
-        { at: G2, dur: 0.14, how: 'lunge', set: { grow: 2 }, cue: ['snap', { strength: 0.55, bulk: 0.65 }] },
-        { at: G3, dur: 0.14, how: 'lunge', set: { grow: 3 }, cue: ['snap', { strength: 0.7, bulk: 0.8 }] },
+        { at: G1, dur: CUT, how: 'lunge', set: { grow: 1 }, cue: ['snap', { strength: 0.45, bulk: 0.5 }] },
+        { at: G2, dur: CUT, how: 'lunge', set: { grow: 2 }, cue: ['snap', { strength: 0.55, bulk: 0.65 }] },
+        { at: G3, dur: CUT, how: 'lunge', set: { grow: 3 }, cue: ['snap', { strength: 0.7, bulk: 0.8 }] },
         { at: 2.2, dur: 0.09, how: 'snap', set: { foldA: 1 }, cue: ['snap', { strength: 0.4, bulk: 0.2, minor: true }], cueAt: 0.03 },
         { at: 2.22, dur: 0.7, how: 'strike', set: { wz: 1 } },
         { at: 2.52, dur: 0.09, how: 'snap', set: { foldB: 1 }, cue: ['snap', { strength: 0.35, bulk: 0.15, minor: true }], cueAt: 0.03 },
-        // heavy turns of the frame while the core looks across the calendar and up at it
-        look(2.6, -0.55, 0.2),
-        { at: 2.75, dur: 0.5, how: 'jhk', set: { turn: 1.5 }, cue: ['creak', { strength: 0.5, bulk: 0.8 }], cueAt: 0.27 },
+        // the second band tips the other way while the core looks across the calendar and up at it
+        look(2.62, -0.55, 0.2),
+        { at: 3.0, dur: 0.7, how: 'smooth', set: { a1: -0.5 }, cue: ['creak', { strength: 0.45, bulk: 0.6 }], cueAt: 0.25 },
         look(3.15, -0.15, 0.42),
-        { at: 3.25, dur: 0.45, how: 'jhk', set: { a1: -0.5 }, cue: ['creak', { strength: 0.45, bulk: 0.6 }], cueAt: 0.25 },
-        { at: 3.7, dur: 0.4, how: 'jhk', set: { turn: 2.5 }, cue: ['creak', { strength: 0.5, bulk: 0.8 }], cueAt: 0.22 },
-        look(3.75, 0, 0),
+        look(3.8, 0, 0),
         // the outer bands whirl about the core
-        { at: WHIRL, dur: 0.9, how: 'strike', set: { w0: 1 } },
+        { at: WHIRL, dur: 0.25, how: 'strike', set: { w0: 1 }, cue: ['creak', { strength: 0.7, bulk: 0.9 }], cueAt: 0.1 },
         { at: WHIRL + 0.05, dur: 0.5, how: 'smooth', set: { a1: 0.3 } },
-        // everything locks flat, facing the viewer; the eye opens; dead still
+        // everything locks flat in one cut, facing the viewer; the eye opens; dead still
         { at: STOP, dur: 0.01, how: 'cut', set: { w0: 0, wr: 0, wz: 0 } },
-        { at: STOP, dur: HOLD - STOP, how: 'snap', set: { lock: 1, eye: 1, foldA: 0, foldB: 0 }, cue: ['snap', { strength: 0.9, bulk: 0.9 }], cueAt: 0.02 },
+        { at: STOP, dur: CUT, how: 'lunge', set: { lock: 1, eye: 1, foldA: 0, foldB: 0, tip: 0 }, cue: ['snap', { strength: 0.9, bulk: 0.9 }] },
         { at: HOLD, hold: HOLD_T },
-        // it jolts at the viewer, then the frame begins to turn again while the eye stays on them
-        { at: HOLD, dur: 0.07, how: 'snap', set: { jolt: 1, dil: 1 }, cue: ['snap', { strength: 0.75, bulk: 0.8 }], cueAt: 0.02 },
+        // each band cracks larger in turn, from the eye outwards; the frame begins to turn again and it looms
+        // while the eye stays on the viewer
+        { at: HOLD, dur: CUT, how: 'lunge', set: { jolt: 1 }, cue: ['snap', { strength: 0.75, bulk: 0.8 }], cueAt: 0.01 },   // after the hold, not before it
+        { at: HOLD, dur: 0.07, how: 'snap', set: { dil: 1 } },
+        { at: HOLD, dur: 0.65, how: 'smooth', set: { near: 1 }, cue: ['creak', { strength: 0.35, bulk: 0.6, minor: true }], cueAt: 0.3 },
+        { at: HOLD, dur: 0.7, how: 'smooth', set: { b0: 0.12 } },
+        { at: HOLD, dur: 0.5, how: 'smooth', set: { b1: 1 } },
         { at: HOLD + 0.08, dur: 0.02, how: 'cut', set: { a1: 0 } },
-        { at: HOLD + 0.08, dur: 0.55, how: 'creep', set: { near: 1, b0: 0.08 }, cue: ['creak', { strength: 0.35, bulk: 0.6, minor: true }], cueAt: 0.2 },
-        { at: HOLD + 0.08, dur: 0.5, how: 'smooth', set: { b1: 1 } },
         // the eye shuts, it shrinks (the inner bands first), and it is snatched back through the door
-        { at: SHUT, dur: 0.06, how: 'snap', set: { eye: 0, dil: 0 }, cue: ['snap', { strength: 0.5, bulk: 0.3 }], cueAt: 0.02 },
-        { at: SHUT + 0.08, dur: 0.14, how: 'lunge', set: { shrink: 0.5 }, cue: ['snap', { strength: 0.5, bulk: 0.6 }] },
-        { at: SHUT + 0.3, dur: 0.14, how: 'lunge', set: { shrink: 1 }, cue: ['snap', { strength: 0.45, bulk: 0.45 }] },
-        { at: SHUT + 0.1, dur: 0.6, how: 'smooth', set: { b0: 1, b1: 0 } },
-        { at: BACK, dur: 0.5, how: 'strike', set: { fly: 0, jolt: 0, near: 0 } },
+        { at: SHUT, dur: 0.06, how: 'snap', set: { eye: 0, dil: 0 }, cue: ['tick', { strength: 0.5, bulk: 0.3, minor: true }], cueAt: 0.02 },
+        { at: SHUT + 0.08, dur: CUT, how: 'lunge', set: { shrink: 0.5 }, cue: ['snap', { strength: 0.5, bulk: 0.6 }] },
+        { at: SHUT + 0.3, dur: CUT, how: 'lunge', set: { shrink: 1 }, cue: ['snap', { strength: 0.45, bulk: 0.45 }] },
+        { at: SHUT + 0.1, dur: 0.6, how: 'smooth', set: { b0: 0, b1: 0 } },
+        { at: BACK, dur: DROP - BACK, how: 'strike', set: { fly: 0, near: 0 } },
         { at: BACK, dur: 0.45, how: 'smooth', set: { face: 0, lock: 0 } },
-        // it drops into the cup and rocks down like a coin
-        { at: DROP - 0.12, dur: 0.12, how: 'strike', set: { lift: 0 }, cue: ['thud', { strength: 0.8, bulk: 0.8 }], cueAt: 0.12 },
-        tick(DROP + 0.14, 0.4), tick(DROP + 0.27, 0.35), tick(DROP + 0.38, 0.3), tick(DROP + 0.47, 0.25), tick(DROP + 0.55, 0.2),
+        { at: BACK + 0.3, dur: 0.02, how: 'cut', set: { jolt: 0 } },
+        // it drops into the cup at the end of the same move and is dead still
+        { at: DROP - 0.14, dur: 0.14, how: 'strike', set: { lift: 0 }, cue: ['thud', { strength: 0.8, bulk: 0.8 }], cueAt: 0.14 },
       ],
     });
     const clock = M.freeze(script.holds.map(([at, f]) => [at, f, 0]));
@@ -281,7 +291,7 @@ export default {
     const integral = (ch) => { const a = new Float64Array(NT); for (let i = 1; i < NT; i++) a[i] = a[i - 1] + 0.5 * (script.get(ch, (i - 1) * DT) + script.get(ch, i * DT)) * DT; return a; };
     const tab = (a, t) => { const f = Math.max(0, Math.min(NT - 1.001, t / DT)), i = Math.floor(f); return a[i] + (a[i + 1] - a[i]) * (f - i); };
     const I0 = integral('w0'), IR = integral('wr'), IZ = integral('wz');
-    const TURN_END = 2.5;
+    const TURN_END = 0.5;
     // each lands on a whole number of its own symmetry when it stops, so the stop is flat and the rest is the static form
     const whole = (raw, unit) => (Math.round(raw / unit) * unit) / (raw || 1);
     const K0 = (Math.round((W0 * I0[NT - 1] * TAU + HALF_PI * TURN_END) / TAU) * TAU - HALF_PI * TURN_END) / I0[NT - 1];
@@ -324,8 +334,8 @@ export default {
         probe: () => [0.9, 3.0, 5.1].map((a) => { v1.set(b.R * Math.cos(a), b.R * Math.sin(a), 0).applyQuaternion(qRz[i]).multiplyScalar(sc[b.host]).add(pRz[i]); return [v1.x, v1.y, v1.z, b.w * sc[b.host]]; }) })),
     ];
     root.userData.parts = [
-      ...BANDS.map((b, k) => ({ name: NAMES[k], objects: k === 3 && eye ? [skin, eye.group] : [skin],
-        probe: () => [...(k === 3 ? [[P.x, P.y, P.z, 0.06 * sc[3]]] : []), ...PA[k].map((a) => rim(Q[k], sc[k], b.R, a, 0.5 * b.th * sc[k]))] })),
+      ...BANDS.map((b, k) => ({ name: NAMES[k], group: 'wheel', objects: k === 3 && eye ? [skin, eye.group] : [skin],
+        probe: () => PA[k].map((a) => rim(Q[k], sc[k], b.R, a, 0.5 * b.th * sc[k])) })),
       ...(D10 ? [] : spinners),
     ];
     root.userData.exempt = D10 ? [{ name: 'rotor and razors', why: 'Decision D10: the rotor and the two razors spin as rigid parts, several turns a second; the motion checks read a fast even spin as roughness, so they measure the four bands and leave these out',
@@ -358,8 +368,7 @@ export default {
         stage.toward(stage.cam.pos.length() - (RB * SBIG + 0.3), OUT);
         stage.safe(OUT, RB * SBIG, OUT);
         const SF = Math.min(SBIG, stage.maxScale(OUT, RB)) * stage.fitView(OUT, RB);
-        const jolt = g('jolt'), L = g('lock'), face = g('face');
-        const big = SF * (0.88 + 0.12 * jolt);
+        const L = g('lock'), face = g('face');
 
         // ---- where it is: in the cup, lifted, along the stage's route through the door, floating
         const fly = g('fly');
@@ -367,22 +376,21 @@ export default {
         stage.route(fly, IN, OUT, P);
         const hang = sm(clamp01((P.z - 0.3) / 0.8));
         toCam.subVectors(stage.cam.pos, P).normalize();
-        P.addScaledVector(toCam, 0.4 * jolt + 0.15 * g('near'));
+        P.addScaledVector(toCam, 0.5 * g('near'));
         P.x += 0.06 * hang * wave(ct, 3.1, 0.1) - 0.14 * g('shove'); P.y += 0.05 * hang * wave(ct, 2.3, 0.4); P.z += 0.04 * hang * wave(ct, 2.7, 0.2);
         // it keeps off the walls and shoulders the folded boards as a whole
         if (P.z < 0.45 && (fly > 0 || g('shove') > 0)) kit.keepOut(P, RB * S0, presenting ? 0.7 : 0);
 
-        // ---- size: each band grows a beat after the one outside it, and shrinks a beat before it
+        // ---- size: each band grows a beat after the one outside it; after the stop each cracks larger a
+        // beat after the one inside it, and they shrink in the same order
         for (let k = 0; k < 4; k++) {
           const gk = g('grow', ct - k * RIPPLE) / 3, sk = g('shrink', ct - (3 - k) * RIPPLE);
-          sc[k] = lerp(lerp(S0, big, gk), S0, sk);
+          sc[k] = lerp(lerp(S0, SF * (0.8 + 0.2 * g('jolt', ct - (3 - k) * RIPPLE)), gk), S0, sk);
         }
 
-        // ---- the rock in the cup: at the start as it wakes, at the end like a coin running down
-        const e = ct - DROP;
-        const ampE = e > 0 ? 0.09 * Math.exp(-2.0 * e) * Math.min(1, e / 0.04) * live : 0, ph = e > 0 ? TAU * (2.4 * e + 1.5 * e * e) : 0;
+        // ---- the rock in the cup as it wakes
         const rk = g('rock') * live;
-        const rz = 0.05 * rk * Math.sin(TAU * 1.6 * ct) + ampE * Math.sin(ph), rx = 0.03 * rk * Math.sin(TAU * 1.6 * ct + 1.1) + 0.6 * ampE * Math.sin(ph + 1.3);
+        const rz = 0.15 * rk * Math.sin(TAU * 1.2 * ct), rx = 0.09 * rk * Math.sin(TAU * 1.2 * ct + 1.1);
         qRock.setFromAxisAngle(Z, rz).multiply(qa.setFromAxisAngle(X, rx));
         if (rz !== 0 || rx !== 0) P.sub(CUP).applyQuaternion(qRock).add(CUP);
         const rocking = Math.abs(rz) + Math.abs(rx);
@@ -393,6 +401,7 @@ export default {
         qB.copy(qI).slerp(qCam, face * lerp(0.55, 1, L));
         const free = hang * (1 - L);
         qB.multiply(qa.setFromAxisAngle(X, 0.1 * free * wave(ct, 2.9, 0))).multiply(qa.setFromAxisAngle(Z, 0.08 * free * wave(ct, 3.7, 0.3)));
+        qB.multiply(qa.setFromAxisAngle(X, TIP * g('tip')));
         qB.premultiply(qRock);
 
         // ---- where the core looks: out of the door, then at the viewer, turned aside by the script's
@@ -407,7 +416,7 @@ export default {
 
         // ---- the gimbal: the two outer angles are scripted, the two inner ones are solved for the aim
         const b0 = g('b0');
-        const a0 = ct < HOLD ? HALF_PI * g('turn') + K0 * tab(I0, ct) : (b0 >= 1 ? 0 : TAU * b0);
+        const a0 = ct < HOLD ? HALF_PI * g('turn') + K0 * tab(I0, ct) : TAU * b0;
         const a1 = g('a1') * (1 - L) * live + 0.35 * g('b1') + 0.3 * wl;
         Q[0].copy(qB).multiply(qa.setFromAxisAngle(Y, a0));
         Q[1].copy(Q[0]).multiply(qa.setFromAxisAngle(X, a1));
@@ -449,16 +458,17 @@ export default {
         if (presenting && kit.interior) {
           if (rocking > 0.004) kit.interior.touch(CUP, Math.min(1, 6 * rocking), 0.12);
           if (fly > 0 && P.z < -0.05) kit.interior.touch(P, 0.6, RB * S0);
+          if (ct >= DROP && ct < DROP + 0.1) kit.interior.touch(CUP, 1, 0.14);
         }
 
         // ---- sound: the script's cues, and a held grind while the outer bands whirl
         if (sounding && pct >= 0) {
           script.cues(pct, ct, say);
           const whirl = g('w0');
-          if (whirl > 0.05) kit.cue('scrape', { p: P, strength: 0.12 + 0.22 * whirl, bulk: 0.5 });
+          if (whirl > SLOW + 0.05) kit.cue('scrape', { p: P, strength: 0.12 + 0.22 * whirl, bulk: 0.5 });
         }
         if (!staticPose && !woke) prevT = t;
-        probe = { ct, fly, big, SF, sc0: sc[0], out: [OUT.x, OUT.y, OUT.z], p: [P.x, P.y, P.z], a0, a1, a2, a3 };
+        probe = { ct, fly, SF, sc0: sc[0], out: [OUT.x, OUT.y, OUT.z], p: [P.x, P.y, P.z], a0, a1, a2, a3 };
       },
       look(s) {
         const a = follow.update(Math.max(-1, Math.min(1, s.pointer.x)), Math.max(-0.8, Math.min(0.8, s.pointer.y)), s);
