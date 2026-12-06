@@ -1,0 +1,97 @@
+# Day 4: The present
+
+**The idea:** a proper little Christmas present with a bow flies out of a cracked hole, grows, unties itself
+and unwraps into a horrible geometric crown full of eyes, while tendrils shoot out and grapple the calendar.
+
+Door: 1x1. Room: red papered wall with a cracked hole (unchanged). Code: `public/js/horrors/day04.js` on
+master; WIP 039ff6d on r6-b. Material panel, presentFor 4.4, replayFrom 2.55.
+
+## Robin's words
+
+- 2026-12-05-142805 +94s to +110s: *"little Christmas present that kind of unwraps into this horrible,
+  terrifying geometric form"*, the ribbon unties, *"inside should be just eyes. loads of eyes"*, tendrils
+  *"snake around on the outside ... if some of the doors are open it snakes inside of the other rooms"*,
+  *"emerge from ... a broken cracked hole in the wall"*.
+- 2026-12-05-153145: *"a proper little present with the bow around it"*.
+- 2026-12-05-223307 +109s to +176s (frame 223500, door 4): *"I want more of it"*, *"the present to be bigger"*,
+  *"pops out and grows three times in size"*; *"opens up very kind of jerkily"*; *"unfolds several times ...
+  a cube, but it unfolds in a way that is unnatural"*; *"feelers ... slap out ... the thing in the movie"*,
+  *"shoot out and attach to surfaces ... grappling hooks"*, *"maybe 10, 20 ... hitting the surfaces around
+  it"*; *"the present has to fly out of the door, and it comes back in, and then when it folds back up, it
+  just goes into present form"*; *"a ribbon around it which ties and unties"*; *"as it's static ... hovering
+  in the space, rotating soft, slowly when you move the mouse over it"*.
+
+## What must exist
+
+### Anatomy
+
+- **The box.** A cube of six panels (lid, four walls, base), red paper with a printed pattern, hinged at the
+  edges. Each wall is not one panel but a fold chain: 3 to 4 panels hinged end to end, so a wall unfolds
+  "several times" into far more paper than the box holds. The crown is the unfolded state: every fold at a
+  wrong angle, hard planes, no curves. Hinges are rigid rotations, one solver per wall chain.
+- **Ribbon and bow.** A gold ribbon both ways round the box (two closed strips that follow the box faces),
+  a knot and two bow loops on top, two tails. The bow is a short chain per loop so it can pull through. The
+  ribbon can untie (loops pull through, knot slips, strips slide off) and tie again in reverse.
+- **The knot of eyes.** 20 to 30 shared eyes packed in a ball inside, more set on the inner faces of the
+  walls. Different sizes. They open in a cascade, glance, then all turn on the viewer at once.
+- **Feelers (grappling tendrils).** 12 to 16 limbs (Robin: "maybe 10, 20"), each a chain of 12 to 16 points,
+  thin, with a hooked tip and an eye or a barb. They are limbs with lead and lag (the r6-b lesson): the tip
+  leads, the root follows, one solver per feeler. Tips that land stick to the surface they hit.
+- **The cord.** One thick flesh chain from the base of the box back into the hole, always attached.
+- **The wall.** The cracked hole and broken plaster are room dressing and stay as they are.
+
+### Static state
+
+The closed present at its gift size, bow tied, hovering just off the floor of the room, turning slowly. The
+cord runs back into the hole. Feelers fully inside. (Robin: "hovering in the space, rotating".)
+
+### Presentation (beat script; proposed 6 to 7 s, clamped to 9)
+
+| t (s) | beat |
+|---|---|
+| 0.00 | The plaster gives in three frames (crumble); the present noses out of the hole on its cord. |
+| 0.30 to 0.90 | It flies out of the door (Robin: "fly out of the door") on a curved track to a point in front of the calendar, growing to 3x as it comes (Robin: "pops out and grows three times"). Stops dead. |
+| 0.90 to 1.40 | The bow loops pull through in two cuts; the knot slips; the ribbon slides off and falls, hanging from the cord. |
+| 1.40 to 2.40 | The unfolding, in held steps, several times (Robin): lid flips, each wall drops open, then its fold chain keeps opening panel after panel into the crown. Each step is a fast hinge move and a hold, never a smooth blend. |
+| 1.80 to 2.60 | The eyes open in a cascade as the walls fall and swell outward; they glance, then all turn on the viewer at once. |
+| 2.40 to 3.40 | The grapple: feelers shoot out in quick succession, each tip slapping onto a surface (the calendar face, a neighbouring door's frame, the sill) and sticking. Where a neighbouring door is open, a feeler goes in (kit.neighbours()). |
+| 3.40 to 4.60 | Held: the crown hangs in front of the calendar on its stretched feelers, which flex as it breathes; one feeler taps. |
+| 4.60 | Dead stop 0.4 s. |
+| 5.00 onward | Return (Robin: "it comes back in, and then when it folds back up, it just goes into present form"): feelers let go and whip back in held steps; the crown folds up in reverse; the ribbon ties itself back round; it shrinks and flies back through the door into the room. |
+
+Size: Robin asked for 3x. r6-b's hand-over recommends opening at 1.6 to 2x, or keeping 3x with crown paths
+that never pass through the calendar's front or the boards. Outside the room the size is free; the crown
+must not intersect the solid front. Nothing passes through the boards.
+
+### Mouse-over and click
+
+- Woken (static): the present turns slowly towards the pointer, a little faster than its idle turn (Robin:
+  "rotating soft, slowly when you move the mouse over it"); the bow loops lift a little.
+- Click: replay from the fly-out (0.3 s), starting from the hovering present.
+
+### Light
+
+Emissive only: the eyes' glints, a faint glow from inside the box as the lid lifts, the gold ribbon's sheen
+from the room's existing light. No run-time light.
+
+### Sound cues
+
+- crumble at the hole (0.0).
+- snap at the fly-out's stop.
+- tick per bow cut.
+- creak for each unfolding step (panel material); thud on the last.
+- wet at the eye cascade.
+- snap for each feeler landing (a few a second at most; group them).
+- scrape on the return.
+
+## Keep and drop
+
+- **Keep from 039ff6d:** the timing skeleton, the flight tracks, the hovering static state and look() spin,
+  the ribbon tie and untie, aimFeeler and the surface probes.
+- **Drop:** feelers as straight rays; they become limbs with lead and lag. Any crown path that passes through
+  the calendar front (r6-b failed the clip check on 112 frames). Aim for about 9 snaps in total, not 20 cues.
+
+## Open questions for Robin
+
+- 3x the whole way, or 3x closed and 1.6 to 2x once the crown opens (so it stays clear of the front)?
+- Do feelers into open neighbouring rooms stay as they are, or grapple the calendar face only?
