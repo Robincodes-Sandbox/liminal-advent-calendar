@@ -240,6 +240,10 @@ export default {
     // Robin, same note: "A bit bigger as well, it can be a bit bigger than two kind of zones out in space"
     //   D69 its size out of the box: about 1.45 times as big once out, and further out in front (alt: as it was)
     const BIG = FIG && chosen('D69');
+    // Robin, same note: "a little figure of height, sort of suspended in space, really going quite bright"
+    // (the coordinator reads "of height" as "of light")
+    //   D70 its light: glows all over, whiter, with a stronger halo; no light added (alt: a rim glow)
+    const BRIGHT = FIG && chosen('D70');
     const HOLD = FIG ? [[2.85, 0.4, 0]] : [];
     const clock = M.freeze(HOLD);
     const LIFT = 2.45, STOP = 2.85, REL = 2.86, RET_F = 3.0, HEAD_AT = 1.32;
@@ -305,10 +309,12 @@ export default {
         leg = [0, 1].map(() => rig.rod(3, { radius: prof([[0, 0.0095], [0.33, 0.0066], [0.66, 0.0046], [1, 0.0024]]), rings: 3, cap: 'point', capLen: 0.3, jointed: true }));
       }
       const glowU = uniform(0), haloU = uniform(0);
-      const figMat = kit.mat('#E9E7EE', { rough: 0.55 });
+      const figMat = kit.mat(BRIGHT ? '#F2F0F6' : '#E9E7EE', { rough: 0.55 });
       {
         const rim = float(1).sub(abs(dot(normalView, normalize(positionView.negate())))).pow(1.4);
-        figMat.emissiveNode = color('#F1ECFF').mul(glowU.mul(rim.mul(0.8).add(0.2))).mul(float(1).sub(U.grey));
+        // (D70: lit from inside, the whole body glowing and the rim most)
+        if (BRIGHT) figMat.emissiveNode = color('#F3EEFF').mul(glowU.mul(rim.mul(0.6).add(0.7))).mul(float(1).sub(U.grey));
+        else figMat.emissiveNode = color('#F1ECFF').mul(glowU.mul(rim.mul(0.8).add(0.2))).mul(float(1).sub(U.grey));
       }
       const skin = rig.build(figMat);
       skin.frustumCulled = false;
@@ -471,7 +477,7 @@ export default {
       halo.position.copy(fig.centre).lerp(SP[3], 0.5);
       halo.scale.setScalar(0.62 * R);
       if (halo.parent) { halo.updateMatrixWorld(); halo.lookAt(camWorld); }
-      glowU.value = fig.glow; haloU.value = 0.34 * fig.glow;
+      glowU.value = fig.glow; haloU.value = (BRIGHT ? 0.65 : 0.34) * fig.glow;
       skin.visible = head.visible = halo.visible = true;
     }
     // where its head looks, as [yaw, pitch] in figure space, for a point in the root
@@ -607,6 +613,7 @@ export default {
         let fed = 0;
         for (const m of FEED) fed += M.snap(tt, fedAt(m), 0.034, 2);
         glow = (rep ? lerp(0.18, 0.3, SM(t0, 0.6, tt)) : 0.3 * SM(t0, 0.9, tt)) + 0.11 * fed + 0.45 * SM(LIFT, LIFT + 0.2, tt) - 0.3 * SM(REL, REL + 0.3, tt);
+        if (BRIGHT) glow = Math.min(0.9, glow + 0.25 * SM(t0, 0.9, tt) * (1 - SM(RET_F, RET_F + 1, tt)));   // (D70) brighter while it is out, never blown out
         if (tt > RET_F) {
           // back into the box, folding as it goes
           const ur = SM(RET_F, RET_F + 1.05, tt);
