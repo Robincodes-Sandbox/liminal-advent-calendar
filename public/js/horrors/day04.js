@@ -36,6 +36,7 @@
  * 3x closed and smaller once the crown opens (alt). No light at run time: the glow inside is emissive. */
 
 import { makeEyes } from './eye.js';
+import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { makeRig } from '../entities/rig.js';
 import { makeBeats } from '../entities/beats.js';
 import { makeChains } from '../entities/chains.js';
@@ -375,9 +376,9 @@ export default {
         sp: makeSprings(FN * 3, { omega }),
         T: new THREE.Vector3(), B: [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()], inside: false, n: null,
         d: new THREE.Vector3(), side: new THREE.Vector3(), slide: new THREE.Vector3(), nrm: new THREE.Vector3(),
-        at: VOLLEY[slot] + 0.017 * ((j * 5) % 3), rel: REL + RSTEP * ((j + 1) % 2) + 0.008 * (j % 3), wdT: 0.95 - 0.15 * ((j + 1) % 2),
+        at: VOLLEY[slot] + 0.017 * ((j * 5) % 3), rel: REL + RSTEP * ((j + 1) % 2) + 0.008 * (j % 3) + (j === OUTER && chosen('D28') ? 0.25 : 0), wdT: 0.95 - 0.15 * ((j + 1) % 2),
         ph: M.hash(f, 51), ph2: M.hash(f, 52), per: 0.9 + 0.8 * M.hash(f, 53), sn: M.hash(f, 54) < 0.5 ? -1 : 1, us: new Float32Array(FN),
-        e: 0, girth: 0, gripped: false,
+        e: 0, girth: 0, gripped: false, gk: 1,
         W: [], gm: new Float32Array(FN).fill(1), rl: new Float32Array(FN), rk: new Float32Array(FN), s: new Float32Array(FN),
         fx: null, trail: 0, uBez: 1, spreadK: 0, grip: false, tap: 0, nLeg: 0, np: 0, chain: null,
         shown: true,   // so the first frame lays the rod down hidden
@@ -389,8 +390,11 @@ export default {
     // the growths' knots: where a spreading feeler stopped, its flesh swells into a knot on the boards with a
     // bud beside it (two to a stop, up to WP stops on each of the ten that spread over the face)
     const WP = 14, NBUD = OUTER * 32;
-    const budGeo = new THREE.IcosahedronGeometry(1, 1);
-    { const pa = budGeo.attributes.position, bv = new THREE.Vector3(); for (let i = 0; i < pa.count; i++) { bv.fromBufferAttribute(pa, i); const k = 1 + 0.18 * Math.sin(bv.x * 7.1 + 1.3) * Math.sin(bv.y * 6.3) * Math.cos(bv.z * 5.7 + 0.4); pa.setXYZ(i, bv.x * k, bv.y * k, bv.z * k * 0.55); } budGeo.computeVertexNormals(); }
+    // (D28: welded and finer, so the knots shade round like flesh rather than showing their facets)
+    const FLUID = chosen('D28');
+    let budGeo = new THREE.IcosahedronGeometry(1, FLUID ? 3 : 1);
+    if (FLUID) { budGeo.deleteAttribute('normal'); budGeo.deleteAttribute('uv'); budGeo = mergeVertices(budGeo); }
+    { const pa = budGeo.attributes.position, bv = new THREE.Vector3(); for (let i = 0; i < pa.count; i++) { bv.fromBufferAttribute(pa, i); const k = FLUID ? 1 + 0.16 * Math.sin(bv.x * 3.1 + 1.3) * Math.sin(bv.y * 2.7 + 0.5) * Math.cos(bv.z * 2.3 + 0.4) + 0.05 * Math.sin(bv.x * 7.3 + bv.y * 5.1) : 1 + 0.18 * Math.sin(bv.x * 7.1 + 1.3) * Math.sin(bv.y * 6.3) * Math.cos(bv.z * 5.7 + 0.4); pa.setXYZ(i, bv.x * k, bv.y * k, bv.z * k * 0.55); } budGeo.computeVertexNormals(); }
     const buds = kit.instanced(budGeo, MAT.make('wet', tint(blend(PALETTE.redDark, PALETTE.purple, 0.38), 0.24), { rough: 0.3 }), NBUD);
     buds.frustumCulled = false;
     root.add(buds);
@@ -565,13 +569,13 @@ export default {
         ...[0, 1, 2, 3].map((i) => step(P3 + 0.014 * ((i * 2) % 4), `b${i}`, 1, i === 0 ? ['thud', { strength: 0.65, bulk: 0.7 }] : null)),
         { at: P3, dur: STEP, how: 'lunge', set: { crown: 1 } },
         { at: CASCADE, cue: ['wet', { strength: 0.4, bulk: 0.3 }] },
-        ...VOLLEY.map((at, v) => ({ at: at + 0.035, cue: ['snap', { strength: 0.45 + 0.05 * v, bulk: 0.4 }] })),
+        ...VOLLEY.map((at, v) => ({ at: at + 0.035, cue: [chosen('D28') ? 'wet' : 'snap', { strength: 0.45 + 0.05 * v, bulk: 0.4 }] })),
         // the growths creeping on over the boards, wet
         { at: 3.55, cue: ['wet', { strength: 0.3, bulk: 0.35, minor: true }] },
         { at: 5.25, cue: ['wet', { strength: 0.35, bulk: 0.4, minor: true }] },
         { at: TAP + 0.18, cue: ['tick', { strength: 0.3, bulk: 0.1 }] },
         { at: HOLD, hold: HOLD_T, cue: ['creak', { strength: 0.25, bulk: 0.4, minor: true }] },
-        { at: REL, cue: ['snap', { strength: 0.5, bulk: 0.5 }] },
+        { at: REL, cue: [chosen('D28') ? 'wet' : 'snap', { strength: 0.5, bulk: 0.5 }] },
         ...[0, 1].map((k) => ({ at: REL + RSTEP * k + 0.125, cue: ['tick', { strength: 0.3, bulk: 0.2, minor: true }] })),
         // the return: the crown folds up smoothly in reverse, the ribbon ties itself round again
         { at: FOLD, dur: 0.3, how: 'smooth', set: { crown: 0, b0: 0, b1: 0, b2: 0, b3: 0 }, cue: ['creak', { strength: 0.3, bulk: 0.3, minor: true }] },
@@ -603,6 +607,7 @@ export default {
 
     // scratch
     const v1 = new THREE.Vector3(), v2 = new THREE.Vector3(), v3 = new THREE.Vector3(), g = new THREE.Vector3();
+    const upW = new THREE.Vector3();
     const HOV = new THREE.Vector3(0.1, Math.max(FLOOR + H + 0.14, -0.27), -0.62);
     const IN = new THREE.Vector3(HOLE.x, HOLE.y + 0.03, -D - 0.12);
     const OUT = new THREE.Vector3(), Pr = new THREE.Vector3(), Pl = new THREE.Vector3();
@@ -886,9 +891,20 @@ export default {
         // (drawn back at an even pace, the long growths too, and in before the box flies home; the ones let go
         // second are pulled in a little faster to catch up)
         const wd = (u) => 0.35 * sm(u) + 0.65 * u;
+        // (D28: the same reach thrown out softly over a third of a second and settled, and let go with an
+        // easing in rather than a jerk)
+        const outF = (x) => sm(Math.sqrt(clamp01(x)));
+        const inF = (u) => (u < 0.12 ? 1.1364 * u * u / 0.24 : u < 0.88 ? 1.1364 * (u - 0.06) : 1 - 1.1364 * (1 - u) * (1 - u) / 0.24);
         const reachAt = (fe, x) => {
           let e = 0;
           const tt = x - fe.at;
+          if (FLUID) {
+            if (tt > 0) e = tt < 0.32 ? 1.05 * outF(tt / 0.32) : tt < 0.72 ? 1 + 0.05 * (1 - sm((tt - 0.32) / 0.4)) : 1;
+            // (the two long ones inside take turns: the boards' one is drawn in quickly, the room's one after it)
+            const tr = x - fe.rel, dur = fe.tg.j >= OUTER ? (fe.tg.j === OUTER ? 0.75 : 0.6) : 0.24 + fe.wdT;
+            if (tr > 0) e = Math.max(0, 1 - inF(clamp01(tr / dur)));
+            return e;
+          }
           if (tt > 0) e = tt < 0.07 ? 1.06 * M.ease.lunge(tt / 0.07) : tt < 0.25 ? 1 + 0.06 * (1 - sm((tt - 0.07) / 0.18)) : 1;
           const tr = x - fe.rel;
           if (tr > 0) e = tr < 0.04 ? lerp(1, 0.82, M.ease.lunge(tr / 0.04)) : 0.82 * (1 - wd(clamp01((tr - 0.04) / fe.wdT)));
@@ -899,10 +915,12 @@ export default {
         const bodyAt = (fe, x) => {
           const tt = x - fe.at;
           if (tt <= 0 || x > fe.rel) return reachAt(fe, x);
+          if (FLUID) return tt < 0.32 ? 0.86 * outF(tt / 0.32) : 0.86 + 0.14 * sm(clamp01((tt - 0.32) / 0.4));
           return tt < 0.07 ? 0.86 * M.ease.lunge(tt / 0.07) : 0.86 + 0.14 * sm(clamp01((tt - 0.07) / 0.35));
         };
         const LEAD = 0.1;   // the tip leads: the root end's reach is this much behind it
-        baseC.set(0, -H - TH, 0).applyMatrix4(Mb);
+        baseC.set(0, FLUID ? -H + 0.004 : -H - TH, 0).applyMatrix4(Mb);
+        upW.set(0, 1, 0).applyQuaternion(Q);
         feelCollar.r = 1.1 * H * sc + 0.06;
         let nbud = 0;
         // while the clock is held nothing is recomputed: solving again from the last solution would creep
@@ -929,15 +947,18 @@ export default {
           v1.subVectors(fe.T, P).applyQuaternion(qa.copy(Q).invert());
           const ang = Math.atan2(v1.z, v1.x);
           const B = fe.B, hold = sm(clamp01((ct - fe.at - 0.25) / 0.3)) * live;
-          B[0].set(Math.cos(ang) * 0.8 * H, -H - TH, Math.sin(ang) * 0.8 * H).applyMatrix4(Mb);
+          // (D28: on the floor inside, where it can be seen to come from, and up out of the box from there)
+          B[0].set(Math.cos(ang) * 0.8 * H, FLUID ? -H + 0.004 : -H - TH, Math.sin(ang) * 0.8 * H).applyMatrix4(Mb);
           B[3].copy(fe.T);
           if (outer) {
             // out past the crown's edge, swung to one side, then over and down onto the face: a hook
             const Rc = CR * sc * 1.05;
-            B[1].copy(P).addScaledVector(fe.d, Rc).addScaledVector(fe.side, 0.3 * sc); B[1].z = P.z - 0.15 * sc;
+            B[1].copy(P).addScaledVector(fe.d, Rc).addScaledVector(fe.side, 0.3 * sc);
+            if (FLUID) B[1].addScaledVector(upW, 0.3 * sc); else B[1].z = P.z - 0.15 * sc;
             B[2].copy(fe.T).addScaledVector(fe.d, 0.45).addScaledVector(fe.side, -0.2); B[2].z = Math.max(fe.T.z, 0) + 0.7;
           } else {
-            B[1].subVectors(B[0], P).normalize().multiplyScalar(0.45 * sc).add(B[0]); B[1].z -= 0.25 * sc;
+            B[1].subVectors(B[0], P).normalize().multiplyScalar(0.45 * sc).add(B[0]);
+            if (FLUID) B[1].addScaledVector(upW, 0.3 * sc); else B[1].z -= 0.25 * sc;
             B[2].copy(fe.T); B[2].z = Math.max(fe.T.z, 0) + 0.45;
           }
           // the way it has gone: the throw from the crown's base onto the boards (a curve), then the legs it has
@@ -1032,8 +1053,9 @@ export default {
           fe.fx = fx;
           for (let i = 0; i < FN; i++) fe.pts[i].set(fx[i * 3], fx[i * 3 + 1], fx[i * 3 + 2]);
           fe.pts[0].copy(fe.goal[0]);
-          fe.grip = e >= 0.999 && ct < fe.rel && tap === 0;
-          if (fe.grip) fe.pts[FN - 1].copy(fe.goal[FN - 1]);
+          fe.grip = e >= 0.999 && ct < fe.rel && tap === 0 && (!FLUID || ct - fe.at > 0.72);
+          fe.gk = FLUID ? sm(clamp01((ct - fe.at - 0.72) / 0.25)) : 1;   // (D28: the hold taken up, not jumped to)
+          if (fe.grip) fe.pts[FN - 1].lerp(fe.goal[FN - 1], fe.gk);
           fe.tap = tap; fe.nLeg = nLeg; fe.np = np; fe.trail = Ltot - Lbez;
           fe.uBez = Ltot > 1e-6 ? Lbez / Ltot : 1; fe.spreadK = spread ? live * (1 - sm(clamp01((ct - fe.rel) / 0.15))) : 0;
           // the knots where it stopped and went on (not where the tip is), and a bud beside each; drawn back in
@@ -1076,7 +1098,7 @@ export default {
           const fe = feelers[f];
           if (!fe.chain.on) continue;
           if (feelSame) { if (fe.grip && fe.tg.side === 'boards') kit.touch(fe.pts[FN - 1], 0.25 + 0.1 * wave(ct, 0.7, fe.ph)); continue; }
-          if (fe.grip) fe.pts[FN - 1].copy(fe.goal[FN - 1]);
+          if (fe.grip) fe.pts[FN - 1].lerp(fe.goal[FN - 1], fe.gk);
           kit.keepOutChain(fe.pts, fe.rk, FN, { from: 1, passes: 2, press: presenting && fe.tg.side === 'boards' ? 0.6 : 0, through: through.length ? through : null });
           const grip = fe.grip;
           // where a hook lands: the boards give under it, the room's things are knocked
