@@ -405,12 +405,13 @@ export default {
         const s = i / NS;
         figAt(s, c); figAt(Math.min(1, s + 0.01), c2); tan.copy(c2).sub(figAt(Math.max(0, s - 0.01), front)).normalize();
         front.set(0, -tan.z, tan.y);
-        const wx = tab(s, WX), wf = tab(s, WF), wb = tab(s, WB);
+        const wx = tab(s, WX) * SLIM, wf = tab(s, WF) * SLIM, wb = tab(s, WB) * SLIM;
         const robe = smooth(0.62, 0.3, s) * smooth(0.0, 0.12, s);          // where the cloth hangs in folds
         const hood = smooth(0.74, 0.8, s) * smooth(0.96, 0.9, s);          // where the hood stands open
         const arms = smooth(0.44, 0.52, s) * smooth(0.64, 0.57, s);        // the forearms crossed on the chest
         for (let j = 0; j <= NT; j++) {
           const th = (j / NT) * 2 * Math.PI, cs = Math.cos(th), sn = Math.sin(th), a = Math.abs(th > Math.PI ? th - 2 * Math.PI : th);
+      const SLIM = 0.8;   // (at full width it stood as wide as the stem's cheeks and read as a sack hung on the bow)
           const fold = Math.cos(8 * th + 2.6 * s + 0.9 * Math.sin(3 * th));   // eight folds, swept round as they fall
           const hollow = hood * smooth(0.95, 0.35, a);
           const sleeve = arms * smooth(1.5, 0.5, a) * (0.5 + 0.5 * Math.cos(2.2 * (a - 0.4) + 9 * (s - 0.54)));
@@ -429,7 +430,22 @@ export default {
       g.setIndex(idx); g.computeVertexNormals();
       // the seam's two columns share a place: give them one normal
       { const N = g.attributes.normal; for (let i = 0; i <= NS; i++) { const a = i * (NT + 1), b = a + NT, x = N.getX(a) + N.getX(b), y = N.getY(a) + N.getY(b), z = N.getZ(a) + N.getZ(b), l = Math.hypot(x, y, z) || 1; N.setXYZ(a, x / l, y / l, z / l); N.setXYZ(b, x / l, y / l, z / l); } }
-      const figMat = kit.mat(kit.blend(kit.blend(PALETTE.ink, PALETTE.bone, 0.3), PALETTE.greenDark, 0.1), { under: kit.blend(PALETTE.ink, PALETTE.greenDark, 0.22), rough: 0.9 });
+      /* It is carved out of the ship's own oak and has weathered with it: dark timber with the grain running
+       * down the figure, bleached by salt where the carving stands proud, black and weedy in the folds and in
+       * the hollow of the hood. (Bone-pale, as first built, it read as a grey sack.) uv is (round, along) and
+       * the grain is drawn on a ring round the spine, so there is no seam. */
+      const figMat = kit.mat('#46392D', { under: '#12110E', rough: 0.9 });
+      {
+        const greyedF = (c) => { const l = luminance(c); return blendN(c, vec3(l.mul(0.42).add(0.36), l.mul(0.42).add(0.37), l.mul(0.42).add(0.39)), kit.uniforms.grey); };
+        const nzF = (x, y, z) => mx_noise_float(vec3(x, y, z)).mul(0.5).add(0.5);
+        const ang = texUV().x.mul(Math.PI * 2), cx = ang.cos(), sx = ang.sin(), along = texUV().y, deep = attribute('under', 'float');
+        const grain = nzF(cx.mul(9), sx.mul(9), along.mul(1.6));
+        let col = color('#4C3F31').mul(grain.mul(0.55).add(0.66));
+        col = blendN(col, color('#8C8472'), smoothstep(0.45, 0.85, nzF(cx.mul(2.2), sx.mul(2.2), along.mul(5).add(3))).mul(float(1).sub(deep)).mul(0.5));   // salt
+        col = blendN(col, color('#2C4636'), smoothstep(0.35, 0.7, nzF(cx.mul(3), sx.mul(3), along.mul(7).add(11))).mul(smoothstep(0.7, 0.2, along)).mul(0.55));   // weed, low on the robe
+        col = blendN(col, color('#0D0C0A'), smoothstep(0.2, 0.85, deep));
+        figMat.colorNode = greyedF(col);
+      }
       ship.add(kit.mesh(g, figMat));
     } else {
       const st = hullPt(1, 0.0, V(0, 0, 0)), head = V(0, st.y - 0.02, st.z + 0.03);
