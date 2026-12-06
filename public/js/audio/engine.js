@@ -188,8 +188,8 @@ export function makeEngine(ctx, { seed = 7, bank = {}, mix = {} } = {}) {
   if (M.stem === 'score') M.fx = -200;
   if (M.stem === 'fx') { M.score = -200; M.motif = -200; }
   const rand = rng(seed);
-  // D90 the timed motifs
-  const SCORE = chosen('D90');
+  // D90 the timed motifs, D93 the heavy doors
+  const SCORE = chosen('D90'), HEAVY = chosen('D93');
   const pickR = (a, b) => a + rand() * (b - a);
 
   // master: bed and effects into a limiter, then the on/off gain
@@ -762,6 +762,7 @@ export function makeEngine(ctx, { seed = 7, bank = {}, mix = {} } = {}) {
     const r = rng(day * 7919 + 13), dr = (a, b) => a + r() * (b - a);
     const hinge = Math.floor(r() * 4), rate = dr(0.6, 0.75) * pickR(0.97, 1.03), from = dr(0.1, 1.2);
     const STOP = 1.18; // FOLD_TIME, less the frame between the fold starting and this call
+    if (HEAVY) return heavy(at, pan, k, day, r, dr, STOP);
     play('door-strain', at, { pick: Math.floor(r() * 2), gain: dB(-11) * k, pan, rate: dr(0.7, 0.85) * pickR(0.95, 1.05), lp: 2400, send: 0.1 });
     play('hinge-creak', at + 0.01, { pick: hinge, gain: dB(-24) * k, pan, rate, from, len: 0.24, fadeIn: 0.02, fadeOut: 0.1, lp: 2400, hp: 160, send: 0.12 });
     const s = ctx.createBufferSource(); s.buffer = creakBuffer(day); s.playbackRate.value = pickR(0.97, 1.03);
@@ -858,6 +859,23 @@ export function makeEngine(ctx, { seed = 7, bank = {}, mix = {} } = {}) {
     const B = buses.get(day), P = perf.get(day);
     if (P) P.hushed = true;
     if (B && SCORE) { drop(B.mo, at + 0.5, 0.8); drop(B.tail, at + 0.5, 0.8); B.hushed = true; }
+  }
+
+  /** D93: a heavier door. The bolt drawn on the jolt, a long low groan under the swing (the recorded oak door
+   *  slowed, over the synthesised stick-slip creak, which still follows the fold's jolt and catch), the door
+   *  slamming into its stop with a sub under it, and the groan of the boards settling after. */
+  function heavy(at, pan, k, day, r, dr, STOP) {
+    play('door-unbolt', at, { pick: Math.floor(r() * 2), gain: dB(-9) * k, pan, rate: dr(0.8, 0.92), lp: 3200, send: 0.08 });
+    play('door-strain', at + 0.02, { pick: Math.floor(r() * 2), gain: dB(-14) * k, pan, rate: dr(0.65, 0.75), lp: 2000, send: 0.1 });
+    play('door-groan', at + 0.1, { pick: Math.floor(r() * 2), gain: dB(-8) * k, pan, rate: dr(0.72, 0.8), len: STOP - 0.1, fadeIn: 0.05, fadeOut: 0.12, lp: 2200, send: 0.14 });
+    const s = ctx.createBufferSource(); s.buffer = creakBuffer(day); s.playbackRate.value = pickR(0.97, 1.03);
+    const lo = ctx.createBiquadFilter(); lo.type = 'lowpass'; lo.frequency.value = 1100;
+    const g = ctx.createGain(); g.gain.value = dB(-8) * k; s.connect(lo).connect(g); out(g, pan, 0.16);
+    s.start(at); s.stop(at + 1.4);
+    play('door-slam', at + STOP - 0.01, { pick: Math.floor(r() * 2), gain: dB(-4) * k, pan, rate: dr(0.8, 0.9), lp: 3000, send: 0.22 });
+    play('door-thud', at + STOP, { gain: dB(-8) * k, pan, rate: dr(0.7, 0.8), lp: 1600, send: 0.18 });
+    thud(at + STOP, dB(-9) * k, pan, 38, 0.7);
+    play('door-groan', at + STOP + dr(0.3, 0.45), { pick: Math.floor(r() * 2), gain: dB(-17) * k, pan, rate: dr(0.55, 0.62), from: 0.35, len: 0.8, fadeIn: 0.06, fadeOut: 0.4, lp: 1400, send: 0.2 });
   }
 
   return { ctx, start, stop, scene, move, cue, contact, fold, motif, perform, hush, notes, master, meter, limiter, bank };

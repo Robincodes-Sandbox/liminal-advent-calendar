@@ -5,7 +5,7 @@
  * otherwise (Safari).
  */
 
-const ORDER = ['knock', 'door-strain', 'hinge-creak', 'door-thud', 'thud', 'tick', 'press', 'creak', 'latch', 'wet-click',
+const ORDER = ['knock', 'door-strain', 'hinge-creak', 'door-thud', 'door-unbolt', 'door-groan', 'door-slam', 'thud', 'tick', 'press', 'creak', 'latch', 'wet-click',
   'sucker', 'flesh-slap', 'bubble', 'squelch', 'stalk', 'stem-snap', 'panel-clack', 'bone-click', 'slither', 'gurgle', 'eye-pop', 'shriek', 'wail', 'chitter', 'drown', 'rust-scrape', 'scratch',
   'grit', 'drip', 'hull-groan', 'thunder', 'sub-rumble', 'sea-hull', 'drone-hold', 'drone-music', 'far-rumble', 'roar'];
 
