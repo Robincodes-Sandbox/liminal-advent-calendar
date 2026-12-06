@@ -11,6 +11,7 @@
  * o.pick (variant), o.group (for k.cancel), o.fx (the entity's voice bus, not the motif's), o.dirty (through a
  * soft distortion). Pitches are rates: k.r(n) is n semitones, n = 0.5 a quarter-tone.
  */
+import { chosen } from '../entities/decisions.js';
 
 const r = (n) => 2 ** (n / 12);
 // a cue must be this far after the last note of the same kind to sound again
@@ -107,14 +108,23 @@ export const SCORES = {
   },
 
   // The moths with the figure: an alto flute, a breathy flutter note on each moth reaching the figure,
-  // turning round a small set of pitches.
+  // turning round a small set of pitches. The figure's wail is D91.
   6: {
     gain: 2,
-    names: ['inst-flute'],
+    names: ['inst-flute', 'figure-wail'],
     cue(P, name, s, at, k) {
       if (name === 'tick' && gap(P, 't', at, 0.15)) {
         const step = [0, 3, 1, 4, 2, 5, 1][P.n++ % 7];
         k.note(P, 'inst-flute', at, { rate: r(step), level: -10 + 10 * (s - 0.2) });
+      }
+      if (!chosen('D91')) return;
+      // the figure lifts its arms (the lift cue, the day's first snap) and wails through the release and the
+      // letting go; if the lift is missed, the release (the day's only thud) starts it. Keyed to the cues, so it
+      // follows the script's clock wherever the lift falls (D80 moves it)
+      if ((name === 'snap' || name === 'thud') && !P.wailed) {
+        P.wailed = true;
+        k.note(P, 'figure-wail', at, { fx: true, pick: 0, rate: r(-1), len: 2.3, fadeIn: 0.06, fadeOut: 0.9, level: -3 });
+        k.note(P, 'figure-wail', at + 0.07, { fx: true, pick: 1, rate: r(-1.6), len: 2.1, fadeIn: 0.1, fadeOut: 0.9, level: -11 });
       }
     },
   },
