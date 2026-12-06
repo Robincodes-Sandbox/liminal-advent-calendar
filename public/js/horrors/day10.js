@@ -1,61 +1,56 @@
-/* Day 10: the tide, now a sea, in the bottom long door. Storm-grey water heaves up in the cavity in
- * crossing swells with sharp crests, pours over the sill and runs down the face of the calendar to
- * its bottom edge in a lobed sheet. Three silver fish, half see-through, ride the flow out of the box
- * and down the falls, wriggling hard against it, a row of pale lights down each flank; halfway through
- * a great charcoal tail fluke rises out of the falling water, lifts towards the viewer and slaps back
- * down in a burst of spray. Then the tide goes out, back up over the sill. Everything in black and
- * white (Robin, 5 Dec). Static form: a still, shallow pool across the tray floor with one fin in it. */
+/* Day 10: the tide. A storm-grey sea heaves up in the bottom long door in crossing swells with sharp crests,
+ * rolls over the sill and pours down the face of the calendar to its bottom edge in a racing, lobed sheet.
+ * Three silver fish, half see-through, a row of pale lights down each flank, ride it out of the box: over the
+ * lip, down the falls, round at the bottom and back up against the flow, each swimming in its own way. A
+ * charcoal tail rises out of the top of the calendar, lifts towards the viewer and slaps the face in a burst
+ * of spray (Decision D1); everything stops dead; then the tide goes out, back over the sill, the fish with it.
+ * Black and white throughout, silver on the fish. Static form: a still, shallow pool with one fin in it.
+ *
+ * Robin's notes (docs/entities/day10.md):
+ * - 2026-12-05-223307: "a full ocean", "undulating ... stormy", "grey stormy sea ... black and white": the sea is
+ *   a sum of three Gerstner waves (sharp crests, flat troughs), slate and ink, white foam, no colour but silver.
+ * - "those are quite regular shapes, I want them to wriggle like fish": each fish is a carangiform body wave
+ *   (amplitude growing towards the tail; Lighthill 1960, Videler 1993, as in entities/swim.js) laid along its
+ *   path segment by segment, so the body keeps its length however hard it bends. One beats fast and steady,
+ *   one slow and hard with two C-start startles (Domenici and Blake, "The kinematics and performance of fish
+ *   fast-start swimming", J Exp Biol 200, 1997: a C bend in a few hundredths of a second, then the tail flicks
+ *   back), one glides with one startle.
+ * - "silvery and translucent": a silver skin with a strong rim, see-through by day 2's refraction backdrop.
+ * - 2026-12-05-233423: "turbulent racing": foam streaks and ripples racing down the falls, the lobed front
+ *   edge shifting. "Get rid of that tail, actually" then "Have that tail coming out at the top": D1, the tail
+ *   now rises out of the top of the calendar (alt: no tail, the slam comes from the foot of the falls).
+ * - "Still takes a little bit to load": every grid is built once at build time; a frame only writes it.
+ * - The ocean to the horizon and the crashing sound are the room and the sound, both frozen this round.
+ *
+ * The script is one list of beats on the performance's own clock (ct), and the sounds are keyed to it: wet as
+ * it rolls over the sill and at each startle, thud at the slap. Every pose is a function of ct, so the dead
+ * stop holds the sea, the fish and the spray together. The settle and a replay blend everything by `live`
+ * towards the static pose, which is the same function at live 0. */
+import { makeRig } from '../entities/rig.js';
+import { makeBeats } from '../entities/beats.js';
+import { makeMaterials, refract } from '../entities/materials.js';
+import { makeSurface, gerstner } from '../entities/surface.js';
+import { float, color, attribute } from 'three/tsl';
 
-const NU = 64;          // columns across the sheet
-const NV = 96;          // rows along the flow
-const BACKS = 3;
-const LIGHTS = 6;       // per back
-const DROPS = 72;
-
-/* Several tubes in one geometry, one draw call. Same as day 9's. */
-function tubes(kit, material, { count, segments, radial }) {
-  const { THREE } = kit;
-  const rows = segments + 1, cols = radial + 1, per = rows * cols;
-  const pos = new Float32Array(count * per * 3), nor = new Float32Array(count * per * 3), uvs = new Float32Array(count * per * 2);
-  const index = [];
-  for (let c = 0; c < count; c++) for (let i = 0; i < rows; i++) for (let j = 0; j < cols; j++) {
-    const v = c * per + i * cols + j;
-    uvs[v * 2] = j / radial; uvs[v * 2 + 1] = i / segments;
-    if (i < segments && j < radial) { const a = v, b = a + cols; index.push(a, b, a + 1, b, b + 1, a + 1); }
+/* Fritsch-Carlson monotone cubic through (xs, ys): never overshoots, so a fish never swims backwards between
+ * two keys (Fritsch and Carlson, "Monotone piecewise cubic interpolation", SIAM J. Numer. Anal. 17, 1980). */
+function monotone(xs, ys) {
+  const n = xs.length, d = [], m = new Array(n).fill(0);
+  for (let i = 0; i < n - 1; i++) d.push((ys[i + 1] - ys[i]) / (xs[i + 1] - xs[i]));
+  for (let i = 1; i < n - 1; i++) m[i] = d[i - 1] * d[i] <= 0 ? 0 : (d[i - 1] + d[i]) / 2;
+  m[0] = d[0]; m[n - 1] = d[n - 2];
+  for (let i = 0; i < n - 1; i++) {
+    if (d[i] === 0) { m[i] = 0; m[i + 1] = 0; continue; }
+    const a = m[i] / d[i], b = m[i + 1] / d[i], h = a * a + b * b;
+    if (h > 9) { const k = 3 / Math.sqrt(h); m[i] = k * a * d[i]; m[i + 1] = k * b * d[i]; }
   }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.BufferAttribute(pos, 3).setUsage(THREE.DynamicDrawUsage));
-  g.setAttribute('normal', new THREE.BufferAttribute(nor, 3).setUsage(THREE.DynamicDrawUsage));
-  g.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
-  g.setIndex(index);
-  const m = kit.mesh(g, material);
-  m.frustumCulled = false;
-  const T = [], N = [], B = [], q = new THREE.Quaternion();
-  for (let i = 0; i < rows; i++) { T.push(new THREE.Vector3()); N.push(new THREE.Vector3()); B.push(new THREE.Vector3()); }
-  const cs = [], sn = [];
-  for (let j = 0; j < cols; j++) { cs.push(Math.cos((j / radial) * Math.PI * 2)); sn.push(Math.sin((j / radial) * Math.PI * 2)); }
-  m.set = (c, P, R, up) => {
-    for (let i = 0; i < rows; i++) {
-      const a = P[Math.max(0, i - 1)], b = P[Math.min(segments, i + 1)];
-      T[i].subVectors(b, a); if (T[i].lengthSq() < 1e-14) T[i].set(1, 0, 0); T[i].normalize();
-    }
-    N[0].copy(up).addScaledVector(T[0], -up.dot(T[0]));
-    if (N[0].lengthSq() < 1e-8) N[0].set(0, 0, 1).addScaledVector(T[0], -T[0].z);
-    N[0].normalize(); B[0].crossVectors(T[0], N[0]);
-    for (let i = 1; i < rows; i++) {
-      q.setFromUnitVectors(T[i - 1], T[i]);
-      N[i].copy(N[i - 1]).applyQuaternion(q).addScaledVector(T[i], -N[i].dot(T[i])).normalize();
-      B[i].crossVectors(T[i], N[i]);
-    }
-    for (let i = 0; i < rows; i++) for (let j = 0; j < cols; j++) {
-      const k = (c * per + i * cols + j) * 3, cc = cs[j], s = sn[j];
-      const nx = N[i].x * cc + B[i].x * s, ny = N[i].y * cc + B[i].y * s, nz = N[i].z * cc + B[i].z * s;
-      pos[k] = P[i].x + nx * R[i]; pos[k + 1] = P[i].y + ny * R[i]; pos[k + 2] = P[i].z + nz * R[i];
-      nor[k] = nx; nor[k + 1] = ny; nor[k + 2] = nz;
-    }
+  return (x) => {
+    if (x <= xs[0]) return ys[0];
+    if (x >= xs[n - 1]) return ys[n - 1];
+    let i = 0; while (x > xs[i + 1]) i++;
+    const h = xs[i + 1] - xs[i], t = (x - xs[i]) / h, t2 = t * t, t3 = t2 * t;
+    return (2 * t3 - 3 * t2 + 1) * ys[i] + (t3 - 2 * t2 + t) * h * m[i] + (-2 * t3 + 3 * t2) * ys[i + 1] + (t3 - t2) * h * m[i + 1];
   };
-  m.done = () => { g.attributes.position.needsUpdate = true; g.attributes.normal.needsUpdate = true; };
-  return m;
 }
 
 export default {
@@ -64,416 +59,576 @@ export default {
   replayFrom: 0,
 
   build(kit) {
-    const { THREE, PALETTE, ease, smooth, clamp01, lerp, cavity } = kit;
-    const M = kit.motion;
-    const V = (x, y, z) => new THREE.Vector3(x, y, z);
-    const r = kit.rng(1010);
+    const { THREE, PALETTE, smooth, clamp01, lerp, cavity, motion: M } = kit;
+    const TAIL = false;   // the tail out of the top of the calendar comes with Decision D1
+    const W2 = cavity.w / 2, D = cavity.d;
     const root = new THREE.Group();
-    const floorY = -cavity.h / 2, halfW = cavity.w / 2 - 0.03;
-    const zBack = -cavity.d + 0.04;
+    const r = kit.rng(1010);
+    const V = (x, y, z) => new THREE.Vector3(x, y, z);
 
-    // A grey sea in black and white (Robin, 5 Dec): storm-grey water lit from within enough to read
-    // in the dark, white foam, silver fish you can half see through, a charcoal tail.
-    const waterMat = kit.mat('#6B6D70', { rough: 0.2, metal: 0.2, print: 'rows', printScale: 40, side: 'double', emissive: 0.14, glow: '#8C9096' });
-    const foamMat = kit.mat('#F1F1EC', { rough: 0.45, emissive: 0.25, glow: '#FFFFFF' });
-    const finMat = kit.mat('#B7BCC2', { rough: 0.22, metal: 0.6, print: 'hatch', printScale: 30 });
-    const backMat = kit.mat('#2B2C2F', { rough: 0.45, print: 'dots', printScale: 14 });
-    const fishMat = kit.mat('#CDD3D9', { rough: 0.15, metal: 0.65, opacity: 0.6, side: 'double', print: 'dots', printScale: 26, emissive: 0.12, glow: '#E4EAF0' });
-    const lightMat = kit.mat('#EEF3F6', { rough: 0.4, emissive: 1.0 });
-    const sprayMat = kit.mat('#D2D4D6', { rough: 0.5, transient: true });
-
-    // The water: one sheet laid along a profile (pool surface, over the sill, down the face).
-    const cols = NU + 1, rows = NV + 1;
-    const wPos = new Float32Array(rows * cols * 3), wNor = new Float32Array(rows * cols * 3), wUv = new Float32Array(rows * cols * 2);
-    const wIdx = [];
-    for (let i = 0; i < NV; i++) for (let j = 0; j < NU; j++) { const a = i * cols + j, b = a + cols; wIdx.push(a, b, a + 1, b, b + 1, a + 1); }
-    const wGeo = new THREE.BufferGeometry();
-    wGeo.setAttribute('position', new THREE.BufferAttribute(wPos, 3).setUsage(THREE.DynamicDrawUsage));
-    wGeo.setAttribute('normal', new THREE.BufferAttribute(wNor, 3).setUsage(THREE.DynamicDrawUsage));
-    wGeo.setAttribute('uv', new THREE.BufferAttribute(wUv, 2).setUsage(THREE.DynamicDrawUsage));
-    wGeo.setIndex(wIdx);
-    const water = kit.mesh(wGeo, waterMat);
-    water.frustumCulled = false;
-    root.add(water);
-
-    // Profile state, written each frame. s runs from the back of the pool to the tip of the fall.
-    const pf = { level: 0, zEnd: 0, rl: 0, L: 0 };
-    const segA = () => pf.zEnd - zBack, segB = () => pf.rl * Math.PI * 0.5;
-    /** Point and normal on the profile at distance s (with a fall of length Lx): writes p, n, tg. */
-    function profile(s, Lx, p, n, tg) {
-      const a = segA(), b = segB();
-      if (s <= a || b <= 1e-6 && Lx <= 1e-6) {
-        p.set(0, pf.level, zBack + Math.min(s, a)); n.set(0, 1, 0); tg.set(0, 0, 1);
-        return 0;
-      }
-      if (s <= a + b) {
-        const f = (s - a) / pf.rl;
-        p.set(0, pf.level - pf.rl + pf.rl * Math.cos(f), pf.zEnd + pf.rl * Math.sin(f));
-        n.set(0, Math.cos(f), Math.sin(f)); tg.set(0, -Math.sin(f), Math.cos(f));
-        return 1;
-      }
-      const d = Math.min(s - a - b, Lx);
-      p.set(0, pf.level - pf.rl - d, pf.zEnd + pf.rl); n.set(0, 0, 1); tg.set(0, -1, 0);
-      return 2;
-    }
-
-    // Foam along the leading edge.
-    const bead = tubes(kit, foamMat, { count: 1, segments: NU, radial: 6 });
-    root.add(bead);
-    const BP = Array.from({ length: cols }, () => V(0, 0, 0)), BR = new Float32Array(cols);
-
-    // Backs: a long low hump each, with a fin and lights, riding the flow.
-    const humpGeo = new THREE.SphereGeometry(1, 24, 10, 0, Math.PI * 2, 0, Math.PI / 2);
-    const humps = kit.instanced(humpGeo, backMat, BACKS + 1);   // the last is the pool creature's back
-    const finShape = new THREE.Shape();
-    finShape.moveTo(0.05, 0);
-    finShape.bezierCurveTo(0.05, 0.07, 0.0, 0.13, -0.09, 0.17);
-    finShape.bezierCurveTo(-0.06, 0.11, -0.09, 0.04, -0.15, 0);
-    finShape.lineTo(0.05, 0);
-    const finGeo = new THREE.ExtrudeGeometry(finShape, { depth: 0.012, bevelEnabled: true, bevelThickness: 0.007, bevelSize: 0.007, bevelSegments: 2, curveSegments: 14 });
-    finGeo.translate(0, 0, -0.006);
-    const fins = kit.instanced(finGeo, finMat, BACKS + 1);   // the last one is the pool fin, kept in the static
-    const lights = kit.instanced(new THREE.SphereGeometry(1, 10, 8), lightMat, BACKS * LIGHTS);
-    // the backs are fish now: a tapering body that wriggles from side to side as it rides the flow
-    const FSEG = 14;
-    const fish = tubes(kit, fishMat, { count: BACKS, segments: FSEG, radial: 10 });
-    const FP = Array.from({ length: FSEG + 1 }, () => V(0, 0, 0)), FRad = new Float32Array(FSEG + 1);
-    root.add(humps, fins, lights, fish);
-    const backs = [];
-    for (let b = 0; b < BACKS; b++) backs.push({ x: [-0.55, 0.15, 0.6][b], t0: [0.3, 0.85, 1.4][b], s0: cavity.d * 0.55, speed: r.range(0.72, 0.8), len: r.range(0.28, 0.34), wob: r.range(0, 6.28) });
-
-    // The tail: a stock rising out of the fall and a two-lobed fluke on the end.
-    const flukeShape = new THREE.Shape();
-    flukeShape.moveTo(0, -0.03);
-    flukeShape.bezierCurveTo(0.09, -0.01, 0.22, 0.04, 0.36, 0.2);
-    flukeShape.bezierCurveTo(0.27, 0.21, 0.12, 0.15, 0, 0.1);
-    flukeShape.bezierCurveTo(-0.12, 0.15, -0.27, 0.21, -0.36, 0.2);
-    flukeShape.bezierCurveTo(-0.22, 0.04, -0.09, -0.01, 0, -0.03);
-    const flukeGeo = new THREE.ExtrudeGeometry(flukeShape, { depth: 0.02, bevelEnabled: true, bevelThickness: 0.012, bevelSize: 0.012, bevelSegments: 3, curveSegments: 20 });
-    flukeGeo.translate(0, 0, -0.01);
-    const fluke = kit.mesh(flukeGeo, finMat);
-    const stock = tubes(kit, backMat, { count: 1, segments: 17, radial: 12 });
-    root.add(fluke, stock);
-    const SP = Array.from({ length: 18 }, () => V(0, 0, 0)), SR = new Float32Array(18);
-    const TAIL_X = 0.28;
-
-    // Spray: a burst at the sill as the tide comes over, and one where the fluke slaps down.
-    const drops = kit.instanced(new THREE.IcosahedronGeometry(1, 1), sprayMat, DROPS);
-    root.add(drops);
-    const dropInfo = [];
-    for (let i = 0; i < DROPS; i++) {
-      const surge = i < 32;
-      dropInfo.push({
-        surge, t0: surge ? r.range(0.12, 0.45) : r.range(3.05, 3.2),
-        x: surge ? r.range(-halfW * 0.9, halfW * 0.9) : r.range(-0.25, 0.25),
-        v: surge ? V(r.range(-0.2, 0.2), r.range(0.6, 1.2), r.range(0.4, 0.9)) : V(r.range(-0.9, 0.9), r.range(0.5, 1.6), r.range(0.3, 1.0)),
-        size: r.range(0.012, 0.026),
-      });
-    }
-
-    // Live timing.
-    // The water is the bulk: it moves on smooth time, but in surges (a lunge, a short hold, a creep),
-    // never an even ease. The fall's front comes down the face in three pushes and goes back up in jerks.
-    const LEVEL = M.track([[0, 0.03], [0.18, 0.15, 'lunge'], [0.3, 0.16], [0.55, 0.21, 'lunge'], [3.7, 0.2, 'creep'], [4.6, 0.07, 'creep']]);
-    const levelAt = (t) => floorY + LEVEL(t);
-    const FALL = M.track([[0.1, 0], [0.32, 0.34, 'lunge'], [0.48, 0.36], [0.68, 0.62, 'lunge'], [0.86, 0.64], [1.1, 0.84, 'lunge'],
-      [3.35, 0.86, 'creep'], [3.42, 0.6, 'snap'], [3.7, 0.56, 'creep'], [3.78, 0.3, 'snap'], [4.1, 0.26, 'creep'], [4.5, 0, 'lunge']]);
-    // the bottom door: the fall pours off the bottom edge of the box towards the sea below
-    const fallAt = (t) => FALL(t);
-    const PUSHES = [0.1, 0.48, 0.86];                 // where each push of the fall starts (a wet cue)
-    const SWELL = M.track([[0, 0], [0.2, 0.26, 'lunge'], [0.5, 0.2, 'creep'], [0.95, 0, 'smooth'], [2.95, 0], [3.1, 0.06, 'lunge'], [3.55, 0, 'creep']]);
-    const swellAt = (t) => SWELL(t);
-    const TAIL_UP = 1.95, SLAP = 2.92, SLAP_DUR = 0.11;
-    const tailOut = (t) => M.ease.lunge((t - TAIL_UP) / 0.45) * (1 - smooth(SLAP + SLAP_DUR + 0.04, 3.62, t));
-    // the tail lifts heavily, hangs dead still at the top, then slaps down in one strike
-    const LIFT = M.track([[TAIL_UP, 0.1], [TAIL_UP + 0.5, 0.9, 'creep'], [TAIL_UP + 0.62, 0.95], [SLAP - 0.12, 1.35, 'lunge'], [SLAP, 1.38]]);
-    // after the slap the tail rebounds off the water and wags down as it sinks
-    const recoil = (u) => (u > 0 ? 0.32 * Math.sin(u * 13) * Math.exp(-u * 4.5) : 0);
-    const tailAngle = (t) => (t < SLAP ? LIFT(t) : lerp(1.38, -0.55, M.ease.strike((t - SLAP) / SLAP_DUR)) + recoil(t - SLAP - SLAP_DUR));
-    /* The one dead stop: with the fluke at the top, everything (water, backs, tail) stops for 0.3 s; the
-     * rest of the performance then runs a little quicker to end on time. Everything runs on this clock. */
-    const H0 = SLAP - 0.12, HL = 0.3, TE = 4.6, HA = 0.08;            // the clock eases into and out of the stop over HA
-    const HK = (TE - H0 + HA / 2) / (TE - H0 - HL - HA / 2), HC = H0 - HA / 2;
-    const ramp = (x) => HA * (x * x * x - (x * x * x * x) / 2);   // integral of a smoothstep over HA, x in 0..1
-    const clock = (t) => {
-      if (t < H0 - HA) return t;
-      if (t < H0) { const x = (t - H0 + HA) / HA; return H0 - HA + HA * x - ramp(x); }
-      if (t < H0 + HL) return HC;
-      if (t < H0 + HL + HA) return HC + HK * ramp((t - H0 - HL) / HA);
-      return HC + HK * (HA / 2 + t - H0 - HL - HA);
-    };
-
-    // Static state.
-    const S_LEVEL = floorY + 0.1, S_ZEND = -0.11;
-    const HIDE = V(0, floorY + 0.01, -cavity.d * 0.6);
-    const poolFinStatic = { x: 0.3, z: -cavity.d * 0.42, yaw: 1.2 };
-
-    const p = V(0, 0, 0), n = V(0, 0, 0), tg = V(0, 0, 0), X = V(0, 0, 0), e3 = V(0, 0, 0), tmp = V(0, 0, 0);
-    const da = V(0, 0, 0), db = V(0, 0, 0), dn = V(0, 0, 0), up = V(0, 0, 1);
-    const m4 = new THREE.Matrix4(), m5 = new THREE.Matrix4(), sc = V(1, 1, 1), qq = new THREE.Quaternion();
-    const Lcol = new Float32Array(cols);
-
-    const FM = 0.05, FR = 0.12;   // FR: the run-in behind the stack, so the edge eases round it as the boards sink
-    let fb = null, z0 = 0, x1 = 0, stillZ0 = NaN, stillX1 = NaN, fsrNow = 0;   // a replay starts on the stack where the still pool last saw it
-    function rebuildWater(t, live) {
-      fb = kit.fold || null;
-      if (fb) { const k = stillZ0 === stillZ0 ? fsrNow : 0; z0 = k ? lerp(fb.z0, stillZ0, k) : fb.z0; x1 = k ? lerp(fb.x1, stillX1, k) : fb.x1; }
-      for (let j = 0; j < cols; j++) {
-        const u = j / NU, xn = u * 2 - 1;
-        Lcol[j] = pf.L * (1 - 0.22 * xn * xn) * (1 + 0.07 * Math.sin(u * Math.PI * 7 + t * 1.3) + 0.04 * Math.sin(u * 19 - t * 2));
-      }
-      for (let i = 0; i < rows; i++) {
-        const v = i / NV;
-        for (let j = 0; j < cols; j++) {
-          const u = j / NU, xn = u * 2 - 1;
-          const total = segA() + segB() + Lcol[j];
-          const s = v * total;
-          const seg = profile(s, Lcol[j], p, n, tg);
-          let x = xn * halfW;
-          let h = 0;
-          if (live > 0) {
-            // a storm: long rolling swells crossing each other, chop on top, and the crests pinched sharp
-            if (seg === 0) {
-              const w1 = Math.sin(5.2 * s - 3.9 * t + 2.3 * x), w2 = Math.sin(7.7 * s - 5.6 * t - 3.4 * x + 1.3);
-              const crest = 1 - Math.abs(Math.sin(4.1 * s - 3.2 * t + 1.7 * x + 0.6));
-              // as deep as the water allows: a shallow pool can't trough through the floor
-              const deep = smooth(0.02, 0.17, pf.level - floorY);
-              h = deep * (0.04 * w1 + 0.024 * w2 + 0.03 * crest * crest * crest - 0.012 + 0.008 * Math.sin(19 * s - 12 * t + 7 * x));
-            } else h = 0.011 * (0.6 * Math.sin(9 * s - 7 * t + 3 * x) + 0.4 * Math.sin(14 * s - 10 * t - 5 * x + 1.3));
-            if (seg === 0) h += swellAt(t) * Math.exp(-(x * x) / 0.45) * Math.exp(-((p.z + 0.4) ** 2) / 0.12);
-            if (seg === 2) {
-              const d = s - segA() - segB();
-              x *= 1 - 0.1 * smooth(0, 1, d);
-              h -= 0.05 * smooth(0.75, 1, Math.abs(xn));
-              h += 0.025 * smooth(Lcol[j] - 0.12, Lcol[j], d);   // the leading lip thickens
-            }
-            h *= live;
-          }
-          const k = (i * cols + j) * 3;
-          let wx = x + n.x * h, wz = p.z + n.z * h;
-          // the folded boards stand in the front corner: the water runs round them, not through; while
-          // they still span the opening (the first frames of the fold) it stays behind them
-          let wy = p.y + n.y * h;
-          if (fb && fb.x1 + FM >= halfW - 0.02) { if (wz > fb.z0 - FM) { wz = fb.z0 - FM; wy = Math.max(wy, floorY + 0.03); } }
-          else if (fb && wz < fb.z1 + FM && wx < x1 + FM) wx = lerp(wx, x1 + FM, smooth(z0 - FM - FR, z0 - FM, wz));
-          wPos[k] = wx; wPos[k + 1] = wy; wPos[k + 2] = wz;
-          const ku = (i * cols + j) * 2;
-          wUv[ku] = u; wUv[ku + 1] = (s - t * 0.55) * 7;
+    // ---- Where the calendar is, for the tail: its outer box in this door's units, and where on the face the
+    // fluke lands, a little above the middle of the view (day constants where the lab has no calendar)
+    const cb = kit.calendar();
+    const cal = cb ? { ...cb } : { x0: -3.96, x1: 5.12, y0: -1.077, y1: 5.69, z0: -1.71, z1: 0.096 };
+    const XT = 0.675;
+    let Ys = 2.7;
+    {
+      const c = kit.camera();
+      if (c) {
+        const pos = V(...c.position), fwd = V(...c.target).sub(pos).normalize();
+        const right = fwd.clone().cross(V(0, 1, 0)).normalize(), up = right.clone().cross(fwd).normalize();
+        const ray = fwd.clone().addScaledVector(up, Math.tan((c.fov * Math.PI) / 360) * 0.35);
+        if (Math.abs(ray.z) > 1e-4) {
+          const k = (cal.z1 - pos.z) / ray.z;
+          if (k > 0) Ys = pos.y + ray.y * k;
         }
       }
-      for (let i = 0; i < rows; i++) for (let j = 0; j < cols; j++) {
-        const i0 = Math.max(0, i - 1), i1 = Math.min(rows - 1, i + 1), j0 = Math.max(0, j - 1), j1 = Math.min(cols - 1, j + 1);
-        const a0 = (i0 * cols + j) * 3, a1 = (i1 * cols + j) * 3, b0 = (i * cols + j0) * 3, b1 = (i * cols + j1) * 3;
-        da.set(wPos[a1] - wPos[a0], wPos[a1 + 1] - wPos[a0 + 1], wPos[a1 + 2] - wPos[a0 + 2]);
-        db.set(wPos[b1] - wPos[b0], wPos[b1 + 1] - wPos[b0 + 1], wPos[b1 + 2] - wPos[b0 + 2]);
-        dn.crossVectors(da, db);
-        if (dn.lengthSq() < 1e-16) dn.set(0, 1, 0);
-        dn.normalize();
-        const k = (i * cols + j) * 3; wNor[k] = dn.x; wNor[k + 1] = dn.y; wNor[k + 2] = dn.z;
-      }
-      wGeo.attributes.position.needsUpdate = true; wGeo.attributes.normal.needsUpdate = true; wGeo.attributes.uv.needsUpdate = true;
-      // foam bead along the last row
-      for (let j = 0; j < cols; j++) {
-        const k = (NV * cols + j) * 3;
-        BP[j].set(wPos[k] - wNor[k] * 0.004, wPos[k + 1], wPos[k + 2]);
-        const xn = (j / NU) * 2 - 1;
-        BR[j] = (0.018 + 0.006 * Math.sin(j * 1.7 + t * 3) * live) * (1 - 0.6 * xn ** 8);
-      }
-      bead.set(0, BP, BR, up);
-      bead.done();
+      Ys = Math.max(0.9, Math.min(cal.y1 - 1.6, Ys));
     }
+    const FLOOR = cal.y0 + 0.02;   // the falls stop at the calendar's bottom edge
 
-    /** Basis for something riding the sheet at (x, s): up = normal, forward = tangent. */
-    function rideAt(x, s, Lx) {
-      profile(s, Lx, p, n, tg);
-      p.x = x;
-      X.crossVectors(n, tg).normalize();
-    }
+    // ---- The script, on the performance's clock (ct). Present ends at ct 4.3 (4.6 with the dead stop).
+    const T1 = cal.y1, Z0 = cal.z0, Z1 = cal.z1;
+    const P = (x, y, z) => [x, y, z];
+    // the tail's control points, root to tip: hidden behind the top, risen behind it, over, down the face
+    // (the camera sits below the calendar's top, so the tail is seen coming over the top of the frame)
+    const HID = { b: P(XT - 0.1, T1 - 0.7, Z0 - 0.42), c: P(XT, T1 - 0.45, Z0 - 0.45), d: P(XT + 0.05, T1 - 0.3, Z0 - 0.55), tip: P(XT + 0.1, T1 - 0.2, Z0 - 0.65) };
+    const UPB = { b: P(XT - 0.1, T1 + 0.3, Z0 - 0.42), c: P(XT, T1 + 0.7, Z0 - 0.3), d: P(XT + 0.05, T1 + 1.1, Z0 - 0.2), tip: P(XT + 0.1, T1 + 1.5, Z0 + 0.2) };
+    const OVER = { b: P(XT - 0.1, T1 + 0.45, Z0 - 0.38), c: P(XT, T1 + 0.55, Z1 - 0.2), d: P(XT + 0.05, T1 + 0.3, Z1 + 0.7), tip: P(XT + 0.1, T1 - 0.2, Z1 + 1.0) };
+    const DOWN = { b: P(XT - 0.1, T1 + 0.45, Z0 - 0.35), c: P(XT, T1 + 0.5, Z1 - 0.05), d: P(XT + 0.05, T1 - 0.4, Z1 + 0.65), tip: P(XT + 0.1, Ys + 0.6, Z1 + 0.8) };
+    const LIFT = { b: P(XT - 0.1, T1 + 0.48, Z0 - 0.32), c: P(XT, T1 + 0.58, Z1 - 0.05), d: P(XT + 0.05, T1 - 0.6, Z1 + 0.9), tip: P(XT + 0.1, Ys + 1.2, Z1 + 1.7) };
+    const SLAP = { b: P(XT - 0.1, T1 + 0.45, Z0 - 0.35), c: P(XT, T1 + 0.5, Z1 - 0.15), d: P(XT + 0.05, T1 - 0.45, Z1 + 0.7), tip: P(XT + 0.1, Ys, Z1 + 0.25) };
+    // The tail's path is one curve in time through its poses, not a beat per pose: a heavy muscular limb
+    // carries its speed from one pose into the next (cubic Hermite, Catmull-Rom tangents), and each point
+    // passes a pose a little after the one nearer the root, so the bend travels out along the tail. It hits
+    // the face at speed (the last tangent carries the approach) and peels off from rest after the hold.
+    const TAIL_LAG = 0.035;
+    const TAIL_IN = [[2.15, HID], [2.33, UPB], [2.5, OVER], [2.68, DOWN], [2.8, LIFT], [2.89, SLAP]];
+    const TAIL_OUT = [[2.94, SLAP], [3.16, OVER], [3.4, UPB], [3.62, HID]];
+    const hermite = (keys, carry) => {
+      const n = keys.length, m = keys.map((k, i) => {
+        const a = keys[Math.max(0, i - 1)], b = keys[Math.min(n - 1, i + 1)];
+        if (i === 0 || (i === n - 1 && !carry)) return [0, 0, 0];
+        return k[1].map((_, c) => (b[1][c] - a[1][c]) / (b[0] - a[0]));
+      });
+      return (t, out) => {
+        if (t <= keys[0][0]) { for (let c = 0; c < 3; c++) out[c] = keys[0][1][c]; return out; }
+        if (t >= keys[n - 1][0]) { for (let c = 0; c < 3; c++) out[c] = keys[n - 1][1][c]; return out; }
+        let i = 0; while (keys[i + 1][0] < t) i++;
+        const [t0, p0] = keys[i], [t1, p1] = keys[i + 1], h = t1 - t0, x = (t - t0) / h, x2 = x * x, x3 = x2 * x;
+        for (let c = 0; c < 3; c++) out[c] = (2 * x3 - 3 * x2 + 1) * p0[c] + (x3 - 2 * x2 + x) * h * m[i][c] + (-2 * x3 + 3 * x2) * p1[c] + (x3 - x2) * h * m[i + 1][c];
+        return out;
+      };
+    };
+    const tailPath = ['b', 'c', 'd', 'tip'].map((k, i) => {
+      const keyed = (list) => list.filter(([, pose]) => pose[k]).map(([t, pose]) => [t - (3 - i) * TAIL_LAG, pose[k]]);
+      const kin = keyed(TAIL_IN), split = TAIL_OUT[0][0] - (3 - i) * TAIL_LAG;
+      // out of the hold from wherever this point stopped
+      const into = hermite(kin, true), out = hermite([[split, kin.at(-1)[1]], ...keyed(TAIL_OUT).filter(([t]) => t > split)], false);
+      return (t, o) => (t < split ? into(t, o) : out(t, o));
+    });
+    const SLAP_AT = 2.9, HOLD_AT = 2.94, HOLD = 0.3;
+    const CSTART = [[1, 0.45, -1], [1, 2.1, 1], [2, 1.7, 1]];   // [fish, ct, which way]
+    const script = makeBeats({
+      init: { level: -0.36, gain: 0.15, front: 0, roll: 0, pour: 0 },
+      beats: [
+        // the heave: the water rises and the swell gets up, and its front edge comes forward to the lip
+        { at: 0, dur: 0.78, how: 'smooth', set: { level: -0.22, gain: 1 } },
+        { at: 0.1, dur: 0.68, how: 'creep', set: { front: 1 } },
+        // it rolls over the sill in a surge, then pours down the face to the bottom edge
+        { at: 0.78, dur: 0.05, how: 'strike', set: { roll: 1 } },
+        { at: 0.8, cue: ['wet', { strength: 0.7, bulk: 0.9, at: 'lip' }] },
+        { at: 0.84, dur: 0.8, how: 'lunge', set: { pour: 1 } },
+        // the fish's startles
+        ...CSTART.map(([f, at]) => ({ at: at + 0.02, cue: ['wet', { strength: 0.22, bulk: 0.08, at: f }] })),
+        // the flick back out of the C, a smaller slap
+        ...CSTART.map(([f, at]) => ({ at: at + 0.1, cue: ['wet', { strength: 0.12, bulk: 0.05, at: f }] })),
+        ...(TAIL ? [{ at: 2.62, cue: ['wet', { strength: 0.45, bulk: 0.5, at: 'tail' }] }] : []),
+        { at: SLAP_AT, cue: ['thud', { strength: 0.9, bulk: 1, at: TAIL ? 'slap' : 'foot' }] },
+        { at: HOLD_AT, hold: HOLD },
+        // the tide goes out: the sheet draws back up, over the sill, and the pool settles
+        { at: 3.1, dur: 0.8, how: 'creep', set: { pour: 0 } },
+        { at: 3.1, dur: 1.2, how: 'smooth', set: { level: -0.36 } },
+        { at: 3.4, dur: 0.9, how: 'creep', set: { gain: 0.15 } },
+        { at: 3.9, dur: 0.15, how: 'creep', set: { roll: 0 } },
+        { at: 4.0, dur: 0.3, how: 'creep', set: { front: 0 } },
+      ],
+    });
+    const clock = M.freeze(script.holds.map(([at, f]) => [at, f, 0]));
+    const TAIL_ON = [2.15, 3.7];
 
+    // ---- Materials. Black and white, silver on the fish; the foam and the fish lights are emissive white that
+    // fades as it greys, so nothing lights its neighbours.
+    const MAT = makeMaterials(kit);
+    const lit = float(1).sub(kit.uniforms.grey);
+    const seaMat = MAT.make('wet', kit.blend(PALETTE.ink, PALETTE.slate, 0.4), { side: 'double', under: kit.blend(PALETTE.paper, PALETTE.grey, 0.25), rough: 0.42, rim: 0.12, rimPow: 3 });
+    seaMat.emissiveNode = color(PALETTE.paper).mul(attribute('under', 'float').mul(0.3)).mul(lit);
+    const silver = kit.blend(PALETTE.paper, PALETTE.grey, 0.4);
+    const fishMat = refract(kit, MAT.make('metal', silver, { metal: 0.35, rough: 0.2, rim: 1.1, rimPow: 2, side: 'double' }), { bend: 0.035, tint: [0.88, 0.9, 0.94], alpha: 0.6 });
+    const lightMat = kit.mat(PALETTE.paper, { emissive: 1.3, glow: PALETTE.paper, rough: 0.4 });
+    const sprayMat = kit.mat(PALETTE.paper, { emissive: 0.55, glow: PALETTE.paper, rough: 0.3 });
 
-    // Sound, at the moments that carry weight.
-    const cp = V(0, 0, 0);
-    let prevT = -1;
-    function cues(t, live) {
-      const prev = prevT; prevT = t;
-      if (live <= 0 || !(t > prev)) return;
-      const passed = (at) => prev < at && t >= at;
-      if (passed(0.02)) kit.cue('wet', { p: cp.set(0, levelAt(0.2), -0.35), strength: 0.6, bulk: 0.9 });
-      for (const at of PUSHES) if (passed(at + 0.03)) kit.cue('wet', { p: cp.set(0, levelAt(at), 0.06), strength: 0.45, bulk: 0.7 });
-      for (const B of backs) if (passed(B.t0 + 0.08)) kit.cue('tick', { p: cp.set(B.x, levelAt(B.t0), -0.3), strength: 0.2, bulk: 0.25 });
-      if (passed(TAIL_UP + 0.05)) kit.cue('creak', { p: cp.set(TAIL_X, levelAt(2) - 0.4, 0.1), strength: 0.4, bulk: 0.7 });
-      if (passed(SLAP + SLAP_DUR)) {
-        kit.cue('snap', { p: cp.set(TAIL_X, levelAt(3) - 0.2, 0.3), strength: 0.9, bulk: 0.8 });
-        kit.cue('wet', { p: cp, strength: 0.8, bulk: 0.9 });
-      }
-      if (passed(3.42) || passed(3.78)) kit.cue('wet', { p: cp.set(0, levelAt(3.5) - 0.3, 0.07), strength: 0.3, bulk: 0.6 });
-    }
-
-    // woken: the fin turns on the spot to face the pointer and the pool lifts a little round it
-    const finAim = kit.follow({ hold: 0.4, cut: 0.8, rate: 1.2 });
-    const woke = { on: false, wake: 0, yaw: 0 }, held = { wake: 0, yaw: 0 };
-    let aimX = 0, prevAim = -1;
-    let stillLevel = NaN, stillFold = null;
-
-    // For the motion lab: the water's leading edge, each back, the tail with its fluke as one limb, and the pool fin.
-    const backStore = new Float32Array(BACKS * 8), finStore = new Float32Array(4), flukeStore = new Float32Array(12);
-    const at4 = (A, i) => [A[i * 4], A[i * 4 + 1], A[i * 4 + 2], A[i * 4 + 3]];
-    root.userData.parts = [
-      { name: 'water', objects: [water, bead], probe: () => [10, 32, 54].map((j) => [BP[j].x, BP[j].y, BP[j].z, BR[j]]) },
-      ...Array.from({ length: BACKS }, (_, b) => ({ name: 'back' + b, group: 'backs', objects: [fish, fins, lights], probe: () => [at4(backStore, b * 2), at4(backStore, b * 2 + 1)] })),
-      // the fluke is the tail's tip: one limb, so its tips are the last probes
-      { name: 'tail', objects: [stock, fluke], probe: () => [...[0, 4, 8, 12, 17].map((i) => [SP[i].x, SP[i].y, SP[i].z, SR[i]]), at4(flukeStore, 0), at4(flukeStore, 1)] },
-      { name: 'poolfin', objects: [fins, humps], probe: () => [at4(finStore, 0)] },
+    // ---- The sea: one surface. Rows 0..IP are the pool, back to front; then the roll over the lip; then the
+    // falls down the face. Columns run across the door.
+    const COLS = 40, ROWS = 64, IP = 34, NR = 8, NF = ROWS - IP - NR;
+    const sea = makeSurface(kit, seaMat, { cols: COLS, rows: ROWS });
+    const C = COLS + 1;
+    const foam = new Float32Array(C * (ROWS + 1));
+    const foamAttr = new THREE.BufferAttribute(foam, 1).setUsage(THREE.DynamicDrawUsage);
+    sea.mesh.geometry.setAttribute('under', foamAttr);
+    sea.mesh.castShadow = false;
+    root.add(sea.mesh);
+    const WAVES = [
+      { dir: [0.3, 1], len: 0.55, amp: 0.035, speed: 0.7, steep: 0.7 },
+      { dir: [-0.8, 0.6], len: 0.33, amp: 0.02, speed: 0.55, steep: 0.6, phase: 1.3 },
+      { dir: [1, 0.2], len: 0.21, amp: 0.012, speed: 0.45, steep: 0.5, phase: 2.1 },
     ];
-    const hideStore = (A, i) => { A[i * 4] = HIDE.x; A[i * 4 + 1] = HIDE.y; A[i * 4 + 2] = HIDE.z; A[i * 4 + 3] = 0; };
-    const putStore = (A, i, v, rad) => { A[i * 4] = v.x; A[i * 4 + 1] = v.y; A[i * 4 + 2] = v.z; A[i * 4 + 3] = rad; };
+    const wave = gerstner(WAVES);
+    // under the surface a wave's orbits shrink as exp(-k d) (Airy, deep water: Lamb, "Hydrodynamics", 1932,
+    // art. 229), so a fish a few centimetres down rides the long swell and hardly feels the short chop
+    const FISH_D = 0.06;
+    const waveDeep = gerstner(WAVES.map((w) => ({ ...w, amp: w.amp * Math.exp((-2 * Math.PI / w.len) * FISH_D) })));
+    const wA = { x: 0, y: 0, z: 0 }, wB = { x: 0, y: 0, z: 0 };
+    const RR = 0.12;                               // the roll's radius over the lip
+    const frontX = new Float32Array(C), frontY = new Float32Array(C);
+    const pinch = (z, f) => (f ? smooth(f.z0 - 0.17, f.z0 - 0.05, z) * (1 - smooth(f.z1 + 0.05, f.z1 + 0.12, z)) : 0);
+    // early in the door's fold the stack still spans most of the opening; the sea keeps a sliver at the right wall
+    const xminAt = (z, f) => Math.min(W2 - 0.03, lerp(-W2 + 0.01, (f ? f.x1 : -W2) + 0.05, pinch(z, f)));
+    // the woken ripple, about a point in the pool under the pointer
+    const rip = { a: 0, x: 0, z: 0, t: 0 };
+    const surfY = (x, z, L, gain, live, ct, o, fn = wave) => {
+      // the still sea (t 0) and the running one, blended by live; at either end only one is needed
+      if (live >= 1) { fn(x, z, ct, wB, gain); o.x = wB.x; o.y = L + wB.y; o.z = wB.z; }
+      else if (live <= 0) { fn(x, z, 0, wA, gain); o.x = wA.x; o.y = L + wA.y; o.z = wA.z; }
+      else {
+        fn(x, z, 0, wA, gain); fn(x, z, ct, wB, gain);
+        o.x = lerp(wA.x, wB.x, live); o.y = L + lerp(wA.y, wB.y, live); o.z = lerp(wA.z, wB.z, live);
+      }
+      if (rip.a > 0) { const d = Math.hypot(x - rip.x, z - rip.z); o.y += rip.a * Math.sin(d * 38 - rip.t * 7) * Math.exp(-3 * d) * smooth(0, 0.05, rip.t * 0.6 - d * 0.5 + 0.05); }
+      return o;
+    };
+    const lobe = (x, ct) => 0.5 + 0.25 * Math.sin(x * 7.3 + ct * 2.1) + 0.25 * Math.sin(x * 3.1 - ct * 1.3 + 0.7);
+    const SW = { level: 0, gain: 0, front: 0, roll: 0, pour: 0, live: 0, ct: 0 };
+    const sw = { x: 0, y: 0, z: 0 };
+    function writeSea() {
+      const { level: L, gain, front, roll, pour, live, ct } = SW, f = kit.fold;
+      const zf = lerp(-0.11, 0.02, front);
+      const zb = -D + 0.04;
+      const ra = roll * Math.PI / 2, zfa = zf + RR * Math.sin(ra);
+      const tr = live * ct;
+      sea.write((i, j, u, v, out) => {
+        const k = i * C + j;
+        if (i <= IP) {
+          const z0 = lerp(zb, zf, i / IP), xm = xminAt(z0, f), x0 = lerp(xm, W2 - 0.01, u);
+          surfY(x0, z0, L, gain, live, ct, sw);
+          // the sideways and fore-and-aft drift fades out at the walls, so the sea never leaves the box
+          const e = smooth(0, 0.1, Math.min(x0 - xm, W2 - 0.01 - x0, z0 - zb, zf - z0));
+          out.set(x0 + sw.x * e, sw.y, z0 + sw.z * e);
+          // foam on the crests, more as the swell gets up, and a line along the front edge
+          const crest = clamp01((sw.y - L) / (0.06 * Math.max(gain, 0.15)) - 0.35);
+          foam[k] = clamp01(crest * crest * 1.6 * smooth(0.2, 1, gain) + smooth(IP - 3, IP, i) * 0.35 * front);
+          if (i === IP) { frontX[j] = x0; frontY[j] = sw.y; }
+          return;
+        }
+        const x = frontX[j], y0 = frontY[j];
+        if (i <= IP + NR) {
+          // the roll: a quarter circle over the lip, as far round as `roll`
+          const a = ((i - IP) / NR) * ra;
+          out.set(x, y0 - RR + RR * Math.cos(a), zf + RR * Math.sin(a));
+          foam[k] = clamp01(0.5 * roll * (0.6 + 0.4 * Math.sin(x * 23 + tr * 5)));
+          return;
+        }
+        // the falls: straight down the face from the end of the roll to the lobed front edge, rippled and racing
+        const q = (i - IP - NR) / NF;
+        const ya = y0 - RR + RR * Math.cos(ra);
+        const yEnd = lerp(-0.49, FLOOR + 0.07 * lobe(x, tr), pour);
+        const y = lerp(ya, Math.min(ya, yEnd), q);
+        const race = (ya - y) * 9 - tr * 7.5;
+        const rr = (ya - y) * 9 - tr * 3.2;   // the ripples on the face roll slower than the foam races
+        const zr = pour * (0.012 * Math.sin(rr * 2.2 + x * 9) + 0.006 * Math.sin(rr * 3.1 - x * 14 + 1.1)) * smooth(0, 0.3, q);
+        out.set(x + 0.006 * pour * Math.sin(rr * 1.3 + x * 5), y, zfa + zr + 0.025 * pour * q * q);
+        const streak = Math.pow(0.5 + 0.5 * Math.sin(x * 29 + 2.5 * Math.sin(x * 9)), 3);
+        const run = 0.5 + 0.5 * Math.sin(race * 0.5 + x * 5);
+        foam[k] = clamp01(pour * (0.85 * streak * run + 0.5 * smooth(0.8, 1, q)));
+      });
+      sea.done();
+      foamAttr.needsUpdate = true;
+    }
 
-    const self = {
+    // ---- The fish's path: a closed loop through the pool, over the lip, down the falls, round and back.
+    // Pool points take their height from the water (level + wave + a depth under it); the falls points are
+    // fixed on the face. Lane cx sets where across the door each fish swims.
+    const LANES = [-0.45, 0.15, 0.75];
+    const POOL = 9;   // a y meaning "in the pool"
+    const loop = (cx) => [
+      [cx + 0.1, POOL, -0.55], [cx - 0.05, POOL, -0.3], [cx - 0.1, -0.25, 0.04], [cx - 0.1, -0.47, 0.2], [cx - 0.08, -0.74, 0.21],
+      [cx + 0.04, -0.94, 0.21], [cx + 0.15, -0.76, 0.21], [cx + 0.14, -0.48, 0.2], [cx + 0.12, -0.25, 0.04], [cx + 0.16, POOL, -0.32],
+      [cx + 0.2, POOL, -0.78], [cx + 0.05, POOL, -1.05], [cx - 0.12, POOL, -0.92],
+    ];
+    const NP = 8, FLEN = 0.56, SEG = FLEN / (NP - 1), FR = 0.066;
+    // radius along the body, u from the tail (0) to the snout (1)
+    const fishR = (u) => FR * (u < 0.68 ? 0.15 + 0.85 * Math.pow(Math.sin((Math.PI / 2) * (u / 0.68)), 0.8) : 1 - 0.45 * ((u - 0.68) / 0.32) ** 2);
+    // [tail-beat Hz, tail amplitude, phase, static depth, static fin]
+    const CHAR = [[3.2, 0.032, 0, -0.05, 0.075], [1.7, 0.05, 1.9, -0.075, 0.008], [1.25, 0.024, 4.1, -0.075, 0.008]];
+    // burst and coast: a fish beats its tail in bursts and glides straight between them (Videler and Weihs,
+    // "Energetic advantages of burst-and-coast swimming of fish at high speeds", J. Exp. Biol. 97, 1982).
+    // [from, to, depth] glides a fish, staggered so no two beat and glide together; every fish glides home at the end.
+    const COAST = [[[3.55, 4.1, 0.95], [4.35, 99, 1]], [[-1, 0.45, 0.95], [2.95, 3.6, 0.95], [4.2, 99, 1]], [[0.45, 0.95, 0.95], [4.0, 99, 1]]];
+    // a wriggle (Robin: "wriggle like fish"): the whole body bows into a slow C and straightens, head and tail
+    // swinging together, half a second each, between the beats; [ct, which way]
+    const WRIGGLE = [[], [[1.15, -1]], [[1.05, 1], [1.55, -1], [2.1, 1], [2.55, -1]]];
+    const KEYS = [   // [ct, distance past the start (under 1) or control point (1 and up, fractions between)]; 13 is a lap
+      [[0, 0], [0.3, 0.07], [0.9, 2], [1.8, 5], [2.7, 8], [2.95, 9], [3.3, 10], [3.55, 11], [4.1, 11], [4.5, 13]],
+      [[0, 0], [0.45, 0], [1.0, 2], [1.8, 5], [2.6, 8], [2.95, 10], [3.6, 10], [4.6, 13]],
+      [[0, 0], [0.3, 0.05], [0.5, 0.06], [0.95, 0.06], [1.5, 2], [2.45, 5], [3.2, 8], [3.45, 9], [4.4, 13]],
+    ];
+    const rig = makeRig(kit, { radial: 10 });
+    const fish = LANES.map((cx, f) => {
+      const pts = loop(cx).map(([x, y, z]) => V(x, y === POOL ? -0.3 : y, z));
+      const curve = new THREE.CatmullRomCurve3(pts, true, 'centripetal');
+      curve.arcLengthDivisions = 1200;
+      const Lp = curve.getLength(), K = pts.length, STEP = 60;
+      // arc length at each control point (the curve's parameter puts point k at k / K), scaled to the curve's own
+      const at = [0], q0 = V(0, 0, 0), q1 = V(0, 0, 0);
+      curve.getPoint(0, q0);
+      let acc = 0;
+      for (let k = 0; k < K; k++) {
+        for (let n = 1; n <= STEP; n++) { curve.getPoint((k + n / STEP) / K, q1); acc += q1.distanceTo(q0); q0.copy(q1); }
+        at.push(acc);
+      }
+      for (let k = 0; k <= K; k++) at[k] *= Lp / acc;
+      const keys = KEYS[f];
+      const go = monotone(keys.map((x) => x[0]), keys.map(([, k]) => (k < 1 ? k : lerp(at[Math.floor(k)], at[Math.ceil(k)], k % 1))));
+      const c = CHAR[f];
+      const o = {
+        f, curve, Lp, go, c, hz: c[0], amp: c[1], ph: c[2],
+        base: Array.from({ length: NP }, () => V(0, 0, 0)), p: Array.from({ length: NP }, () => V(0, 0, 0)),
+        nrm: Array.from({ length: NP }, () => V(0, 1, 0)), rodPts: Array.from({ length: NP }, () => V(0, 0, 0)),
+        dSt: [V(0, 0, 0), V(0, 0, 0)], dAc: [V(1, 0, 0)], cSt: [V(0, 0, 0), V(0, 0, 0), V(0, 0, 0)], cAc: [V(1, 0, 0), V(1, 0, 0)],
+        coast: COAST[f], wriggle: WRIGGLE[f], fin: 0, cstart: CSTART.filter(([g]) => g === f).map(([, t, d]) => [t, d]),
+      };
+      o.body = rig.rod(10, { radius: fishR, rings: 2, side: 10, cap: 'round', capLen: 0.5,
+        toward: (T, u, out) => out.crossVectors(o.nrm[Math.min(NP - 1, Math.round((1 - u) * (NP - 1)))], T) });
+      o.dorsal = rig.blade(1, { length: 0.06, width: (u) => 0.028 * (1 - u) + 0.002, rows: 3, across: 4 });
+      o.caudal = rig.blade(2, { length: 0.09, width: (u) => 0.01 + 0.055 * Math.pow(u, 1.3), rows: 4, across: 4 });
+      return o;
+    });
+    const fishSkin = rig.build(fishMat);
+    fishSkin.castShadow = false;
+    root.add(fishSkin);
+    // the lights down each flank: five a side a fish
+    const LIGHTS = 5;
+    const lightMesh = kit.instanced(new THREE.SphereGeometry(1, 6, 4), lightMat, fish.length * LIGHTS * 2);
+    lightMesh.castShadow = false; lightMesh.frustumCulled = false;
+    root.add(lightMesh);
+
+    // ---- The tail (D1): a thick charcoal rod out of the top of the calendar with a broad fluke at its end
+    let tail = null;
+    if (TAIL) {
+      const trig = makeRig(kit, { radial: 12 });
+      const tailMat = MAT.make('wet', kit.blend(PALETTE.ink, PALETTE.slate, 0.65), { rim: 0.9, rimPow: 2.5, rough: 0.3, side: 'double' });
+      const A = V(XT - 0.15, T1 - 1.2, Z0 - 0.48);   // behind the calendar, a rod's radius clear of its back
+      tail = {
+        pts: [A, V(0, 0, 0), V(0, 0, 0), V(0, 0, 0), V(0, 0, 0)],
+        rod: trig.rod(16, { radius: (u) => 0.09 + 0.25 * Math.pow(1 - u, 0.9), rings: 2, cap: 'round', capLen: 0.3 }),
+        // a whale's fluke: two lobes swept back from the tip, broad at the root and pointed, with the notch
+        // between them, so it reads as a tail and not a paddle
+        lobes: [-1, 1].map((side) => ({ side, blade: trig.blade(2, { length: 0.62, width: (u) => 0.17 * Math.pow(1 - u, 0.75) + 0.006, rows: 8, across: 6 }),
+          stations: [V(0, 0, 0), V(0, 0, 0), V(0, 0, 0)], across: [V(1, 0, 0), V(1, 0, 0)] })),
+        probe: Array.from({ length: 7 }, () => [0, 0, 0, 0]), rig: trig,
+      };
+      tail.skin = trig.build(tailMat);
+      tail.skin.visible = false;
+      tail.skin.frustumCulled = false;
+      root.add(tail.skin);
+    }
+
+    // ---- Spray: a burst where the fluke lands (at the foot of the falls without it), and drops thrown up
+    // where the falls break at the bottom
+    const BURST = 45, FOOT = 25, DROPS = BURST + FOOT;
+    const sprayMesh = kit.instanced(new THREE.SphereGeometry(1, 6, 4), sprayMat, DROPS);
+    sprayMesh.castShadow = false; sprayMesh.frustumCulled = false;
+    root.add(sprayMesh);
+    const SPRAY_AT = TAIL ? V(XT + 0.1, Ys - 0.3, Z1 + 0.25) : V(0.2, FLOOR + 0.05, 0.2);
+    const drops = Array.from({ length: DROPS }, (_, i) => ({
+      burst: i < BURST, v: V(r.range(-1.6, 1.6), r.range(0.4, 2.4), r.range(0.6, 2)), size: r.range(0.012, 0.03),
+      x: r.range(-0.7, 1.0), ph: r.range(0, 0.5), life: r.range(0.4, 0.65),
+    }));
+    // the slap's drops are thrown out of a tail as wide as a door, so they are bigger and last a little longer
+    for (const d of drops) if (d.burst) { d.size *= 1.7; d.life *= 1.3; }
+    const mtx = new THREE.Matrix4(), qI = new THREE.Quaternion(), sc = V(1, 1, 1), dp = V(0, 0, 0);
+    // the slam, for the motion lab: the burst read as a limb, from where it lands out to three of its own drops,
+    // slower to fastest, so the fast drops lead and the slow ones follow
+    const byRise = drops.slice(0, BURST).map((d, i) => [d.v.y, i]).sort((a, b) => a[0] - b[0]).map(([, i]) => i);
+    const SLAM = [0, ...[0.4, 0.7, 1].map((k) => byRise[Math.round(k * (BURST - 1))])];
+    const slamProbe = SLAM.map(() => [SPRAY_AT.x, SPRAY_AT.y, SPRAY_AT.z, 0]);
+    function writeSpray(ct, live, on) {
+      for (let i = 0; i < DROPS; i++) {
+        const d = drops[i];
+        let age = -1;
+        if (on && d.burst) age = ct - SLAP_AT;
+        else if (on && ct > 1.6 + d.ph && ct < 3.4) age = (ct - 1.6 - d.ph) % 0.5;
+        const k = d.burst ? SLAM.indexOf(i, 1) : -1;
+        if (age < 0 || age > d.life || live <= 0) {
+          mtx.compose(SPRAY_AT, qI, sc.setScalar(1e-5)); sprayMesh.setMatrixAt(i, mtx);
+          if (k > 0) slamProbe[k][3] = 0;   // gone: hidden where it was, so the probe never jumps
+          continue;
+        }
+        if (d.burst) dp.copy(SPRAY_AT).addScaledVector(d.v, age);
+        else dp.set(d.x, FLOOR + 0.06, 0.18).addScaledVector(d.v, age * 0.45);
+        dp.y -= 4.5 * age * age;
+        if (dp.z < 0.02) dp.z = 0.02;
+        mtx.compose(dp, qI, sc.setScalar(d.size * live * (1 - age / d.life)));
+        sprayMesh.setMatrixAt(i, mtx);
+        if (k > 0) { const q = slamProbe[k]; q[0] = dp.x; q[1] = dp.y; q[2] = dp.z; q[3] = d.size * live * (1 - age / d.life); }
+      }
+      slamProbe[0][3] = slamProbe.some((q, k) => k > 0 && q[3] > 0) ? 0.03 : 0;
+      sprayMesh.instanceMatrix.needsUpdate = true;
+    }
+
+    // ---- Posing a fish: its head at arc length s on its path, the body laid back along the path one segment
+    // at a time, each segment turned off the path by the body wave's slope (and a startle's bend), so the
+    // body keeps its length however hard it bends.
+    const tA = V(0, 0, 0), tB = V(0, 0, 0), lat = V(0, 0, 0), dir = V(0, 0, 0), up = V(0, 1, 0), Zv = V(0, 0, 1);
+    const tmp = V(0, 0, 0), wv = { x: 0, y: 0, z: 0 };
+    const poolW = (z) => smooth(0.08, -0.1, z);
+    // in the pool a fish rides the water at its own depth; the whole body heaves with the water at its middle,
+    // since a stiff body averages the orbits along it rather than bending to each one
+    function onPath(o, s, out, heave, depth) {
+      o.curve.getPointAt((((s % o.Lp) + o.Lp) % o.Lp) / o.Lp, out);
+      const w = poolW(out.z);
+      if (w > 0) out.y = lerp(out.y, heave + depth, w);
+      return out;
+    }
+    // a C-start: the body snaps into a C in two hundredths of a second, then straightens and the tail flicks back
+    function cBend(o, ct) {
+      let b = 0;
+      for (const [at, d] of o.cstart) {
+        const x = ct - at;
+        if (x < 0) continue;
+        b += d * (x < 0.034 ? x / 0.034 : 1 - 1.25 * smooth(0.034, 0.16, x) + 0.25 * smooth(0.16, 0.3, x));
+      }
+      return b;
+    }
+    function bow(o, ct) { let b = 0; for (const [at, d] of o.wriggle) { const u = (ct - at) / 0.6; if (u > 0 && u < 1) b += d * 64 * (u * (1 - u)) ** 3; } return b; }
+    function cSurge(o, ct) { let s = 0; for (const [at] of o.cstart) s += 0.09 * smooth(0, 0.3, ct - at); return s; }
+    function beating(o, ct) {
+      let g = 1;
+      for (const [a, b, d] of o.coast) g = Math.min(g, 1 - d * smooth(a, a + 0.15, ct) * (1 - smooth(b, b + 0.2, ct)));
+      return g;
+    }
+    function poseFish(o, s, ct, live, L, gain, depth) {
+      o.curve.getPointAt((((s - 0.5 * FLEN) % o.Lp + o.Lp) % o.Lp) / o.Lp, tB);
+      const heave = surfY(tB.x, tB.z, L, gain, live, ct, wv, waveDeep).y;
+      for (let i = 0; i < NP; i++) {
+        onPath(o, s - i * SEG, o.base[i], heave, depth);
+        o.nrm[i].copy(Zv).lerp(up, poolW(o.base[i].z)).normalize();
+      }
+      const bend = 2.6 * live;
+      const om = 2 * Math.PI * o.hz, k = 2 * Math.PI, g = beating(o, ct);
+      const bw = 1.4 * live * bow(o, ct);
+      o.p[0].copy(o.base[0]);
+      for (let i = 1; i < NP; i++) {
+        tA.subVectors(o.base[i - 1], o.base[i]);
+        if (tA.lengthSq() < 1e-10) tA.set(0, 0, 1);
+        tA.normalize();
+        const x = (i - 0.5) / (NP - 1);
+        const Ax = g * o.amp * (0.1 + 0.9 * x * x), dA = g * o.amp * 1.8 * x;
+        const slope = (Ax * k * Math.cos(k * x - om * ct + o.ph) + dA * Math.sin(k * x - om * ct + o.ph)) / FLEN;
+        // the C travels from the head down the body, so the tail curls last and flicks back last
+        const phi = live * Math.atan(slope) + bend * x * cBend(o, ct - 0.06 * x) + bw * (x - 0.5);
+        lat.crossVectors(o.nrm[i], tA);
+        dir.copy(tA).multiplyScalar(Math.cos(phi)).addScaledVector(lat, Math.sin(phi));
+        o.p[i].copy(o.p[i - 1]).addScaledVector(dir, -SEG);
+      }
+    }
+
+    // ---- The parts, for the motion lab and tools/motion/: each fish head to tail, the tail root to tip, the
+    // falls (its lip, middle and foot) and a point on the swell.
+    let probe = {};
+    const PROBE = {};
+    root.userData.probe = () => probe;
+    const JP = 26, falls = [V(0, 0, 0), V(0, 0, 0), V(0, 0, 0)], swell = V(0, 0, 0);
+    root.userData.parts = [
+      ...fish.map((o, f) => ({ name: `fish ${f + 1}`, group: 'fish', objects: [fishSkin],
+        probe: () => o.p.map((p, i) => [p.x, p.y, p.z, fishR(1 - i / (NP - 1))]) })),
+      ...(tail ? [{ name: 'tail', objects: [tail.skin], probe: () => tail.probe }] : []),
+      { name: 'slam', objects: [sprayMesh], probe: () => slamProbe },
+      { name: 'falls', objects: [sea.mesh], probe: () => falls.map((p) => [p.x, p.y, p.z, 0.02]) },
+      { name: 'swell', objects: [sea.mesh], probe: () => [[swell.x, swell.y, swell.z, 0.02]] },
+    ];
+
+    // ---- Sound: the script's cues, one budget, so it never chatters (as day 3)
+    const heard = { t: -1e9, ct: -1e9, minor: -1e9, last: {}, recent: [] };
+    let nowT = 0;
+    function cue(name, o, minor = false, must = false) {
+      const last = heard.last[name];
+      if (!must && last !== undefined && nowT - last < 4 / 60 && nowT >= last) return;
+      heard.last[name] = nowT;
+      if (name === 'scrape') { kit.cue(name, o); return; }
+      while (heard.recent.length && heard.recent[0] < nowT - 1) heard.recent.shift();
+      const n = heard.recent.length, big = must || name === 'thud' || name === 'snap' || name === 'creak';
+      if (minor && (nowT - heard.minor < 9 / 60 || n >= 4)) return;
+      if (!big && n >= 7) return;
+      if (big && !must && n >= 8) return;
+      if (minor) heard.minor = nowT;
+      heard.recent.push(nowT);
+      kit.cue(name, o);
+    }
+    const slapP = V(XT + 0.1, Ys - 0.3, Z1 + 0.25);
+    const scriptCue = (name, o) => {
+      const p = o.at === 'lip' ? falls[0] : o.at === 'foot' ? falls[2] : o.at === 'slap' ? slapP : o.at === 'tail' ? (tail ? tail.pts[4] : slapP) : fish[o.at].p[0];
+      cue(name, { p, strength: o.strength, bulk: o.bulk }, !!o.minor, !o.minor);
+    };
+
+    // ---- Waking: the pool ripples out from under the pointer, and the finned fish turns and cuts across
+    const finAim = kit.follow({ hold: 0.3, cut: 0.75, rate: 1.4 });
+    const head0 = V(0, 0, 0), fwd0 = V(0, 0, 0);
+    fish[0].curve.getPointAt(0, head0);
+    fish[0].curve.getTangentAt(0, fwd0);
+    let woke = null, lastPull = null, pull = null;
+    const replayPull = { wake: 0, yaw: 0, ds: 0, rx: 0, rz: 0, rt: 0 };
+    const q = new THREE.Quaternion(), at = V(0, 0, 0), at2 = V(0, 0, 0);
+    const LK = [0, 0, 0];
+
+    function poseTail(ct, live, staticPose) {
+      const on = !staticPose && live > 0 && ct >= TAIL_ON[0] && ct <= TAIL_ON[1];
+      tail.skin.visible = on;
+      // hidden, the probes still follow the hidden pose (radius 0), so nothing jumps when it shows; parked, it
+      // is posed once and left
+      if (!on && tail.parked) return;
+      tail.parked = !on;
+      for (let i = 0; i < 4; i++) tail.pts[i + 1].fromArray(tailPath[i](ct, LK));
+      tail.rod.set(tail.pts);
+      // the fluke: each lobe out from the tip, swept back at 50 degrees and curving out to 70 at its point,
+      // in the plane across the tail
+      const fr = tail.rod.frameAt(1);
+      dir.copy(fr.t);
+      lat.crossVectors(dir, Zv);
+      if (lat.lengthSq() < 1e-6) lat.set(1, 0, 0);
+      lat.normalize();
+      tmp.crossVectors(dir, lat);   // the fluke plane's normal
+      for (const lb of tail.lobes) {
+        lb.stations[0].copy(fr.p).addScaledVector(dir, -0.04);
+        for (let k = 0; k < 2; k++) {
+          const a = (k ? 70 : 50) * Math.PI / 180;
+          at2.copy(dir).multiplyScalar(Math.cos(a)).addScaledVector(lat, lb.side * Math.sin(a));
+          lb.stations[k + 1].copy(lb.stations[k]).addScaledVector(at2, 0.31);
+          lb.across[k].crossVectors(tmp, at2).normalize();
+        }
+        lb.blade.set(lb.stations, lb.across);
+      }
+      tail.rig.update();
+      for (let i = 0; i < 7; i++) { const g = tail.rod.frameAt(i / 6), p = tail.probe[i]; p[0] = g.p.x; p[1] = g.p.y; p[2] = g.p.z; p[3] = on ? g.r : 0; }
+    }
+
+    return {
       root,
       update(s) {
-        const isStatic = s.phase === 'static';
-        const t = isStatic ? 0 : clock(s.t);
-        // the settle drains the water back to the still pool; a replay rises out of the pool it was
-        const fsr = isStatic ? 0 : (s.fromStatic || 0);
-        const live = 1 - Math.max(smooth(0, 1, s.settle), fsr), k = 1 - live;
-        fsrNow = fsr; if (isStatic && kit.fold) { stillZ0 = kit.fold.z0; stillX1 = kit.fold.x1; }
-        if (isStatic) { held.wake = woke.on ? woke.wake : 0; held.yaw = woke.on ? woke.yaw : 0; }
-        const wk = woke.on ? woke.wake : held.wake * fsr, wy = woke.on ? woke.yaw : held.yaw * fsr;
+        // the settle: an even withdrawal, ending exactly on the static form. A replay runs it the other way:
+        // it starts on the form that was on screen at the click (fromStatic 1) and comes out of it.
+        const staticPose = s.phase === 'static';
+        const fs = staticPose ? 0 : (s.fromStatic || 0);
+        const live = staticPose ? 0 : Math.min(1 - M.ease.creep(s.settle), 1 - fs);
+        if (staticPose && !woke) lastPull = null;
+        pull = woke;
+        if (!woke && fs > 0 && lastPull && s.fromWake > 0) {
+          const R = replayPull; pull = R;
+          R.wake = s.fromWake * fs; R.yaw = lastPull.yaw * fs; R.ds = lastPull.ds * fs;
+          R.rx = lastPull.rx; R.rz = lastPull.rz; R.rt = lastPull.rt;
+        }
+        const t = staticPose ? 0 : s.t, ct = clock(t);
+        nowT = t;
 
-        // the tail leans its fluke towards the pointer
-        const ax = s.pointerNow ? Math.max(-0.3, Math.min(0.3, s.pointerNow.x - TAIL_X)) : 0;
-        if (isStatic || prevAim < 0 || s.t < prevAim) aimX = ax; else aimX += (ax - aimX) * (1 - Math.exp(-(s.t - prevAim) * 6));
-        prevAim = isStatic ? -1 : s.t;
+        // the sea
+        const st = (ch, v0) => lerp(v0, script.get(ch, ct), live);
+        SW.level = st('level', -0.36); SW.gain = st('gain', 0.15); SW.front = st('front', 0);
+        SW.roll = st('roll', 0); SW.pour = st('pour', 0); SW.live = live; SW.ct = ct;
+        rip.a = pull ? 0.012 * pull.wake : 0;
+        if (pull) { rip.x = pull.rx; rip.z = pull.rz; rip.t = pull.rt; }
+        writeSea();
+        sea.at(IP + NR, JP, falls[0]); sea.at(IP + NR + (NF >> 1), JP, falls[1]); sea.at(ROWS, JP, falls[2]);
+        sea.at(18, 18, swell);
 
-        pf.level = lerp(S_LEVEL, levelAt(t), live) + 0.008 * wk;
-        pf.zEnd = lerp(S_ZEND, 0, live);
-        pf.rl = 0.07 * live * (1 - 0.6 * smooth(3.8, 4.6, t));
-        pf.L = fallAt(t) * live;
-        // the bulk (level, fall) on smooth time; the surface's ripples on twos
-        // the still pool only needs building again when the wake lifts it
-        if (!(live <= 0 && pf.level === stillLevel && kit.fold === stillFold)) rebuildWater(t, live);
-        stillLevel = live <= 0 ? pf.level : NaN; stillFold = kit.fold;
-        cues(t, live);
-
-        // backs
-        for (let b = 0; b < BACKS; b++) {
-          const B = backs[b];
-          const tb = t;
-          const age = tb - B.t0, dur = 1.9;
-          const e = live > 0 ? Math.sin(Math.PI * clamp01(age / dur)) : 0;
-          m4.compose(HIDE, qq.identity(), sc.set(1e-5, 1e-5, 1e-5));
-          humps.setMatrixAt(b, m4);
-          if (e <= 0.001) {
-            fins.setMatrixAt(b, m4);
-            for (let l = 0; l < LIGHTS; l++) lights.setMatrixAt(b * LIGHTS + l, m4);
-            for (let i = 0; i <= FSEG; i++) { FP[i].copy(HIDE); FP[i].x += i * 1e-3; FRad[i] = 0.0005; }
-            fish.set(b, FP, FRad, up);
-            hideStore(backStore, b * 2); hideStore(backStore, b * 2 + 1);
-            continue;
+        // the fish
+        const L = SW.level, gain = SW.gain;
+        for (const o of fish) {
+          const sl = o.go(ct) + cSurge(o, ct);
+          const d = ((-sl % o.Lp) + 1.5 * o.Lp) % o.Lp - 0.5 * o.Lp;   // the short way home to the start
+          poseFish(o, sl + (1 - live) * d, ct, live, L, gain, lerp(o.c[3], -0.035, live));
+          o.fin = lerp(o.c[4], 0.06, live);
+          if (o.f === 0 && pull) {
+            // turn about the head and cut forward across the pool
+            q.setFromAxisAngle(up, pull.yaw);
+            for (let i = 1; i < NP; i++) o.p[i].sub(o.p[0]).applyQuaternion(q).add(o.p[0]);
+            tmp.subVectors(o.p[0], o.p[1]).setY(0).normalize();
+            for (let i = 0; i < NP; i++) o.p[i].addScaledVector(tmp, pull.ds);
+            o.fin += 0.03 * pull.wake;
           }
-          const sAlong = B.s0 + Math.max(0, age) * B.speed;
-          const Lx = pf.L * (1 - 0.22 * (B.x / halfW) ** 2);
-          rideAt(B.x + Math.sin(age * 2.2 + B.wob) * 0.05 + Math.sin(t * 7.3 + b * 2.1) * 0.003, Math.min(sAlong, segA() + segB() + Lx - 0.2), Lx);
-          const rad = 0.058 * e, rise = lerp(-0.06, 0.012, e), FL = B.len * 1.9 * (0.7 + 0.3 * e);
-          p.addScaledVector(n, rise);
-          // the wave runs head to tail and grows towards the tail, quick, like a fish holding station in a current
-          for (let i = 0; i <= FSEG; i++) {
-            const f = i / FSEG, w = Math.sin(f * 7.5 - t * 11 - B.wob) * (0.012 + 0.075 * f * f) * (0.4 + 0.6 * e);
-            FP[i].copy(p).addScaledVector(tg, (0.42 - f) * FL).addScaledVector(X, w);
-            FRad[i] = rad * (f < 0.22 ? Math.pow(Math.sin((f / 0.22) * Math.PI / 2), 0.6) : 1 - 0.9 * Math.pow((f - 0.22) / 0.78, 1.3)) + 0.0004;
-          }
-          fish.set(b, FP, FRad, up);
-          const hgt = rad;
-          putStore(backStore, b * 2, p, 0.07 * e);
-          // fin on the crown, swept back: shape x runs against the flow
-          e3.crossVectors(tg, n).negate();
-          tmp.copy(tg).negate();
-          m5.makeBasis(tmp, n, e3.crossVectors(tmp, n));
-          m5.scale(sc.set(1.35 * e, 1.35 * e, 1));
-          m5.setPosition(tmp.copy(FP[5]).addScaledVector(n, hgt * 0.8));
-          fins.setMatrixAt(b, m5);
-          putStore(backStore, b * 2 + 1, tmp.set(0.09, 0.17, 0).applyMatrix4(m5), 0.03 * e);
-          for (let l = 0; l < LIGHTS; l++) {
-            const side = l % 2 ? 1 : -1, fi = 3 + Math.floor(l / 2) * 3;
-            const ls = 0.011 * e * (0.8 + 0.15 * (1 + Math.sin(t * 5.1 + l * 1.9 + b * 3)));
-            tmp.copy(FP[fi]).addScaledVector(X, side * FRad[fi] * 0.85).addScaledVector(n, FRad[fi] * 0.35);
-            m4.compose(tmp, qq.identity(), sc.set(ls, ls, ls));
-            lights.setMatrixAt(b * LIGHTS + l, m4);
+          for (let i = 0; i < NP; i++) kit.keepOut(o.p[i], fishR(1 - i / (NP - 1)) + 0.004, 0);
+          // the rod runs tail to head
+          for (let i = 0; i < NP; i++) o.rodPts[i].copy(o.p[NP - 1 - i]);
+          o.body.set(o.rodPts, { across: () => 0.9 });
+          // the dorsal fin: up out of the back, swept towards the tail
+          const fd = o.body.frameAt(0.6), n = o.nrm[3];
+          o.dAc[0].copy(fd.x);
+          o.dSt[0].copy(fd.p).addScaledVector(n, fd.r * 0.8);
+          o.dSt[1].copy(o.dSt[0]).addScaledVector(n, Math.max(0.004, o.fin)).addScaledVector(fd.t, -0.5 * o.fin);
+          o.dorsal.set(o.dSt, o.dAc);
+          // the tail fin: on past the last point, spread mostly across the body so it reads from above
+          dir.subVectors(o.p[NP - 1], o.p[NP - 2]).normalize();
+          lat.crossVectors(o.nrm[NP - 1], dir).normalize().addScaledVector(o.nrm[NP - 1], 0.5).normalize();
+          o.cSt[0].copy(o.p[NP - 1]); o.cSt[1].copy(o.p[NP - 1]).addScaledVector(dir, 0.045); o.cSt[2].copy(o.p[NP - 1]).addScaledVector(dir, 0.09);
+          o.cAc[0].copy(lat); o.cAc[1].copy(lat);
+          o.caudal.set(o.cSt, o.cAc);
+        }
+        rig.update();
+        // the lights down each flank
+        let li = 0;
+        for (const o of fish) {
+          for (let k = 0; k < LIGHTS; k++) {
+            const fr = o.body.frameAt(0.25 + 0.13 * k);
+            for (const sd of [-1, 1]) {
+              dp.copy(fr.p).addScaledVector(fr.x, sd * fr.r * 0.74);
+              mtx.compose(dp, qI, sc.setScalar(0.0065 + 0.0015 * Math.sin(k)));
+              lightMesh.setMatrixAt(li++, mtx);
+            }
           }
         }
+        lightMesh.instanceMatrix.needsUpdate = true;
 
-        // the pool fin: circles the pool while live, stands still in the static
-        {
-          const ang = t * 1.6;
-          const lx = lerp(poolFinStatic.x, Math.cos(ang) * 0.55, live);
-          const lz = lerp(poolFinStatic.z, -cavity.d * 0.55 + Math.sin(ang) * 0.25, live);
-          const yaw = lerp(poolFinStatic.yaw + wy, -ang, live);
-          const vis = lerp(1, smooth(0.0, 0.3, t) * (1 - smooth(1.0, 1.4, t)) + smooth(3.4, 4.2, t), live);
-          tg.set(Math.sin(yaw), 0, Math.cos(yaw)); n.set(0, 1, 0);
-          tmp.copy(tg).negate();
-          m5.makeBasis(tmp, n, e3.crossVectors(tmp, n));
-          const fs = lerp(1.5, 1.4, live) * Math.max(1e-5, clamp01(vis));
-          m5.scale(sc.set(fs, fs, 1));
-          m5.setPosition(tmp.set(lx, pf.level + 0.025 * fs, lz));
-          fins.setMatrixAt(BACKS, m5);
-          putStore(finStore, 0, tmp.set(-0.09, 0.17, 0).applyMatrix4(m5), 0.05 * fs);
-          X.crossVectors(n, tg);
-          m4.makeBasis(X, n, tg); m4.scale(sc.set(0.1 * fs, 0.04 * fs, 0.22 * fs)); m4.setPosition(tmp.set(lx, pf.level - 0.01, lz));
-          humps.setMatrixAt(BACKS, m4);
-        }
-        fish.done();
-        humps.instanceMatrix.needsUpdate = true; fins.instanceMatrix.needsUpdate = true; lights.instanceMatrix.needsUpdate = true;
+        if (tail) poseTail(ct, live, staticPose);
+        writeSpray(ct, live, !staticPose);
 
-        // the tail
-        const out = live > 0 ? tailOut(t) : 0;
-        if (out <= 0.001) {
-          for (let i = 0; i < 18; i++) { SP[i].copy(HIDE); SP[i].x += i * 1e-3; SR[i] = 0.0005; }
-          stock.set(0, SP, SR, up);
-          fluke.position.copy(HIDE); fluke.scale.setScalar(1e-5);
-          for (let i = 0; i < 3; i++) hideStore(flukeStore, i);
-        } else {
-          const base = V(TAIL_X, pf.level - pf.rl - 0.42, pf.zEnd + pf.rl - 0.02);
-          const len = 0.62 * out;
-          tmp.copy(base);
-          for (let i = 0; i < 18; i++) {
-            // the thick root is late; the fluke end leads (motion.mass)
-            const f = i / 17, ms = M.mass(1 - f, { lag: 0.06 }), a = tailAngle(t - ms.lag) * f * f * 1.1;
-            if (i > 0) tmp.add(e3.set(Math.sin(t * 3 + f * 2) * 0.004 + aimX * 0.09 * f * f, Math.sin(a), Math.cos(a)).multiplyScalar(len / 17));
-            SP[i].copy(tmp);
-            SR[i] = (0.055 - 0.03 * f) * (0.4 + 0.6 * out) * smooth(0, 0.08, out);   // to nothing as it goes, no bead left at the base
-          }
-          stock.set(0, SP, SR, up);
-          tg.subVectors(SP[17], SP[15]).normalize();
-          X.set(1, 0, 0).addScaledVector(tg, -tg.x).normalize();
-          e3.crossVectors(X, tg);
-          m4.makeBasis(X, tg, e3);
-          fluke.quaternion.setFromRotationMatrix(m4);
-          fluke.position.copy(SP[17]).addScaledVector(tg, -0.02);
-          fluke.scale.setScalar(1.25 * out);
-          fluke.updateMatrix();
-          for (let i = 0; i < 3; i++) putStore(flukeStore, i, tmp.set([0, 0.36, -0.36][i], [0.06, 0.2, 0.2][i], 0).applyMatrix4(fluke.matrix), 0.05 * out);
+        // the water presses on the folded boards and the back wall while it heaves
+        if (!staticPose && live > 0) {
+          const f = kit.fold;
+          if (f) kit.touch(at.set(f.x1, L, 0.5 * (f.z0 + f.z1)), 0.4 * live * gain);
+          if (kit.interior) kit.interior.touch(at2.set(0.2, L, -D + 0.02), 0.5 * live * gain, 0.3);
         }
-        stock.done();
 
-        // spray
-        for (let i = 0; i < DROPS; i++) {
-          const d = dropInfo[i], age = t - d.t0, life = d.surge ? 0.75 : 0.85;
-          if (live <= 0 || age <= 0 || age > life) { m4.compose(HIDE, qq.identity(), sc.set(1e-5, 1e-5, 1e-5)); drops.setMatrixAt(i, m4); continue; }
-          if (d.surge) tmp.set(d.x, levelAt(d.t0) + 0.02, 0.04);
-          else tmp.set(TAIL_X + d.x, levelAt(3.1) - 0.07 - 0.42 + 0.35, 0.3);
-          tmp.addScaledVector(d.v, age); tmp.y -= 2.6 * age * age;
-          const sz = d.size * Math.sin(Math.PI * clamp01(age / life)) * 1.4;
-          m4.compose(tmp, qq.identity(), sc.set(sz, sz, sz));
-          drops.setMatrixAt(i, m4);
+        // sound: the script's beats
+        const sound = !woke && !staticPose && s.settle < 1 && s.dt > 0 && t > heard.t;
+        if (sound && heard.t > -1e8) script.cues(heard.ct, ct, scriptCue);
+        if (!woke) {
+          if (t < heard.t || (heard.t <= -1e8 && !staticPose)) { heard.minor = -1e9; heard.last = {}; heard.recent.length = 0; }
+          heard.t = staticPose || s.settle >= 1 ? -1e9 : t;
+          heard.ct = ct;
+          probe = PROBE; PROBE.ct = ct; PROBE.live = live; PROBE.level = L; PROBE.pour = SW.pour; PROBE.roll = SW.roll; PROBE.Ys = Ys;
         }
-        drops.instanceMatrix.needsUpdate = true;
       },
+
+      // The static form re-posed every frame with the pointer's pull added, so it ends exactly there.
       look(s) {
-        const g = finAim.update(Math.max(-0.9, Math.min(0.9, (s.pointer.x - poolFinStatic.x) * 0.9)), 0, s);
-        woke.on = true; woke.wake = s.wake; woke.yaw = -g.yaw;
-        try { self.update({ phase: 'static', settle: 1, t: 0 }); } finally { woke.on = false; }
+        const rx = Math.max(-W2 + 0.1, Math.min(W2 - 0.1, s.pointer.x));
+        const rz = Math.max(-D + 0.1, Math.min(-0.05, -0.35 + s.pointer.y * 0.6));
+        let yaw = Math.atan2(rx - head0.x, rz - head0.z) - Math.atan2(fwd0.x, fwd0.z);
+        while (yaw > Math.PI) yaw -= 2 * Math.PI;
+        while (yaw < -Math.PI) yaw += 2 * Math.PI;
+        const a = finAim.update(Math.max(-1.3, Math.min(1.3, yaw)), 0, s);
+        woke = { wake: s.wake, yaw: a.yaw, ds: 0.12 * smooth(0.1, 1, s.wake), rx, rz, rt: s.t };
+        try { this.update({ phase: 'static', settle: 1, t: 0, dt: s.dt }); } finally { lastPull = woke; woke = null; }
       },
     };
-    return self;
   },
 };
