@@ -93,6 +93,20 @@ None of its own. Bone catches the room's existing light. No run-time light.
 - snap at the flip.
 - scrape as it is pulled back in.
 
+## Checks on the hole (lab and page, 6 Dec evening, D66 chosen)
+
+- Motion standards: 25 of 25 pass, and the same on the other side (`?decide=D66:alt`). Every figure is the
+  same on both sides but one: the forearm's bend range reads 0.21 with the hole against 0.46 without,
+  because the bones now start behind the wall and the stretch of them in the hole is straight. 7 snaps, 6
+  cued; roughness median 0.34, 90th percentile 0.39; reversals 3.0%; one dead stop of 21 frames at 6.07 s.
+- Clipping: 0 hits; with waking, 0 hits, and the static pose after waking and sleeping is the same to the
+  last digit. The hole is declared (`root.userData.through`), so the bones in it are not counted as passing
+  through the wall. Chains: 0 frames with a chain inside another.
+- Gate (replay, hover, open all, no console errors): desk, portrait and WebGL2 with no fails and no errors.
+  Frame time on the desk p50 16.8 ms, p95 25.8; portrait p50 8.5, p95 17.7; WebGL2 p50 17, p95 50, the long
+  frames only while the door opens.
+- Frames: `docs/rounds/r7/shots/day07/hole-before-*.jpg`, `hole-after-*.jpg` and `hole-strip.jpg`.
+
 ## Keep and drop
 
 - **Keep from 9e83269:** the beat order (creep, search right, back and closer, flip, search left, glass taps),
