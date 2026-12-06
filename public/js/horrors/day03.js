@@ -40,6 +40,7 @@ import { makeChains } from '../entities/chains.js';
 import { chosen } from '../entities/decisions.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { Fn, uniform, positionLocal, positionPrevious, normalLocal, cos, sin, vec3, float, uv, color, dot, normalView, positionView, normalize, abs } from 'three/tsl';
+import { time as tslTime, attribute as tAttr, fract as tFract, mix as tMix, smoothstep as tSmooth, mx_noise_float as tNoise, max as tMax, length as tLen, clamp as tClamp } from 'three/tsl';
 
 const STALKS = 11;
 const OUTER = 8, INNER = 6;
@@ -82,6 +83,13 @@ export default {
     // as it was. ?decide=D42:alt is day 3 at its old size.)
     const BIG = chosen('D42');
     const GROW_TO = 3, GROW_OUT = 0.25;   // the size it swells to, and how far out the bud goes for each size
+    // (Decision D43, same note: "a snowy scene inside ... a brighter way to put it". In force: the papered room is
+    // drifted with snow, banked against the walls and half burying the chair, snow falling through it, and one
+    // bare white bulb near the ceiling. No light is added: the bulb is its own glow, and what it casts is baked
+    // into the snow's emission, falling off with distance and facing. The snow falls in its vertex shader on the
+    // renderer's clock, and the frost creeps out to the door once the boards have folded past it, so the CPU sets
+    // one uniform a frame and nothing more. ?decide=D43:alt is the room as it was.)
+    const SNOW = chosen('D43');
     // Each tentacle: its length (against the eyed stalk's), how much its weight hangs it, how far and how fast
     // its two travelling bends swing (the stiff ones barely, the loose ones a lot), how hard and how fast its
     // thin end lashes (a wave run out along it, so the point trails the root), and whether it carries a light.
@@ -994,9 +1002,150 @@ export default {
     const spring = (x, w, z) => { if (x <= 0) return 0; const wd = w * Math.sqrt(1 - z * z), e = Math.exp(-z * w * x); return 1 - e * (Math.cos(wd * x) + (z * w / wd) * Math.sin(wd * x)); };
     const peels = new Float32Array(petals.length);
 
+    // D43: the snow room. Horror units, every mesh but the light's untransformed, so positionLocal is the room.
+    // The door's boards fold into the front of the box (to 0.36 deep, the full height) and stack against the
+    // left of the opening (to x -0.35), so nothing is ever where the stack lies (NX, ZC), and everything in
+    // front of ZC is drawn back behind it, in its vertex shader, until the boards are stacked: then the frost
+    // creeps out to the door (snowFront, the one uniform the CPU sets).
+    const snowFront = SNOW ? uniform(0) : null;
+    const NX = -0.31, ZC = -0.39;
+    if (SNOW) root.add(snowRoom());
+    function snowRoom() {
+      const g = new THREE.Group();
+      g.name = 'snow-room';
+      const w2 = cavity.w / 2, h2 = cavity.h / 2, IN = 0.008, zB = -cavity.d + IN, zF = -0.004;
+      const w = w2 - IN, h = h2 - IN;
+      const ss = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+      const LIGHT = new THREE.Vector3(-0.2, h2 - 0.13, -0.62), L = vec3(LIGHT.x, LIGHT.y, LIGHT.z);
+      const drawBack = (P) => { const dz = tMax(P.z.sub(ZC), 0); return vec3(P.x, P.y, P.z.sub(dz.mul(float(1).sub(snowFront)))); };
+      const drawBackCPU = (i, v) => { const dz = Math.max(v.z - ZC, 0); v.z -= dz * (1 - snowFront.value); return v; };
+      // what the light casts: a fill falling off with distance, more on the faces turned to it
+      const cast = (P, n) => {
+        const toL = L.sub(P), dist = tLen(toL);
+        const fall = float(1).div(float(1).add(dist.div(0.42).pow(2)));
+        return float(0.17).add(fall.mul(tMax(dot(n, toL.div(dist)), 0).mul(1.9).add(0.45)));
+      };
+      const snowMat = (grain) => {
+        const m = new THREE.MeshStandardNodeMaterial({ roughness: 0.92, metalness: 0 });
+        m.positionNode = drawBack(positionLocal);
+        const k = cast(positionLocal, normalLocal), v = tNoise(positionLocal.mul(grain)).mul(0.5).add(0.5);
+        const col = tMix(color('#AEBBCB'), color('#FFFFFF'), tClamp(k.mul(0.9).add(v.mul(0.12)), 0, 1));
+        m.colorNode = col;
+        m.emissiveNode = col.mul(k).mul(0.85);
+        return m;
+      };
+      // a sheet of nu x nv cells, (u, v) in 0..1 to a point, facing n; cells touching the stack's place dropped
+      const sheet = (nu, nv, at, n, height = null) => {
+        const P = [], I = [];
+        for (let j = 0; j <= nv; j++) for (let i = 0; i <= nu; i++) {
+          const p = at(i / nu, j / nv);
+          if (height) p[1] += height(p[0], p[2]);
+          P.push(...p);
+        }
+        const out = (k) => P[k * 3] < NX && P[k * 3 + 2] > ZC;
+        for (let j = 0; j < nv; j++) for (let i = 0; i < nu; i++) {
+          const a = j * (nu + 1) + i, b = a + 1, c = a + nu + 1, d = c + 1;
+          if ([a, b, c, d].some(out)) continue;
+          I.push(a, c, b, b, c, d);
+        }
+        const geo = new THREE.BufferGeometry();
+        geo.setAttribute('position', new THREE.Float32BufferAttribute(P, 3));
+        // wound to face n
+        const t = new THREE.Triangle(), tn = new THREE.Vector3(), pa = geo.attributes.position;
+        t.setFromAttributeAndIndices(pa, I[0], I[1], I[2]).getNormal(tn);
+        if (tn.dot(n) < 0) for (let k = 0; k < I.length; k += 3) { const x = I[k + 1]; I[k + 1] = I[k + 2]; I[k + 2] = x; }
+        geo.setIndex(I);
+        geo.computeVertexNormals();
+        return geo;
+      };
+      const mesh = (geo, grain) => {
+        const m = new THREE.Mesh(geo, snowMat(grain));
+        m.receiveShadow = true;
+        m.userData.vertexAt = drawBackCPU;   // for tools/clip.mjs (ENTITY-SYSTEM.md, "Shader-posed meshes")
+        return m;
+      };
+      const V = (x, y, z) => new THREE.Vector3(x, y, z);
+      // rime over the back, the side walls (the left only behind the stack) and the ceiling; the paper, the
+      // picture and the chair still stand proud of it
+      const back = mesh(sheet(1, 1, (u, v) => [-w + 2 * w * u, -h + 2 * h * v, zB], V(0, 0, 1)), 9);
+      const right = mesh(sheet(1, 1, (u, v) => [w, -h + 2 * h * v, zB + (zF - zB) * u], V(-1, 0, 0)), 9);
+      const left = mesh(sheet(1, 1, (u, v) => [-w, -h + 2 * h * v, zB + (ZC - zB) * u], V(1, 0, 0)), 9);
+      const ceil = mesh(sheet(50, 64, (u, v) => [-w + 2 * w * u, h, zB + (zF - zB) * v], V(0, -1, 0)), 9);
+      // the drift: banked against the side and back walls, mounded round the chair to half its seat, thinning
+      // to a crust at the door
+      const chair = kit.interior?.prop('chair')?.p;
+      const cx = chair ? chair.x : 0.15, cz = chair ? chair.z : zB + 0.42 * (zF - zB);
+      const seat = chair ? Math.max(0.05, chair.y + h2) : 0.24;
+      const drift = mesh(sheet(56, 64, (u, v) => [-w + 2 * w * u, -h, zB + (zF - zB) * v], V(0, 1, 0), (x, z) => {
+        const d = 0.03 + 0.008 * Math.sin(x * 23 + 1.3) * Math.sin(z * 13 + 0.4) + 0.006 * Math.sin(x * 41 - z * 29)
+          + 0.15 * Math.exp(-(w - Math.abs(x)) / 0.085) + 0.19 * Math.exp(-(z - zB) / 0.11)
+          + seat * 0.55 * Math.exp(-((x - cx) ** 2 + (z - cz) ** 2) / (2 * 0.085 * 0.085));
+        return 0.012 + (Math.min(d, 0.45) - 0.012) * ss(zF, zF - 0.16, z);
+      }), 14);
+      // the light: a bare bulb on a short flex, far brighter than the bloom's threshold
+      const bulbMat = new THREE.MeshBasicNodeMaterial();
+      bulbMat.colorNode = vec3(9, 9, 8.6);
+      const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.038, 20, 14), bulbMat);
+      bulb.position.copy(LIGHT);
+      const flexLen = h2 - IN - (LIGHT.y + 0.03);
+      const flex = new THREE.Mesh(new THREE.CylinderGeometry(0.004, 0.004, flexLen, 6), new THREE.MeshStandardNodeMaterial({ color: 0x24211E, roughness: 0.8 }));
+      flex.position.set(LIGHT.x, LIGHT.y + 0.03 + flexLen / 2, LIGHT.z);
+      const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.013, 0.017, 0.026, 12), flex.material);
+      cap.position.set(LIGHT.x, LIGHT.y + 0.036, LIGHT.z);
+      // falling snow: one mesh of small octahedra, each placed by its vertex shader on the renderer's clock
+      // (x, z, phase, fall speed; sway rate), wrapping from the ceiling into the drift, grown in and out. Those
+      // in front of ZC wait behind it, unseen, until the frost has crept forward.
+      const fr = kit.rng(343), N = 240, SW = 0.018, yTop = h2 - 0.03, yBot = -h2 + 0.02, span = yTop - yBot;
+      const ZW = ZC - 0.035;
+      const oct = new THREE.OctahedronGeometry(1, 0).attributes.position, nv = oct.count;
+      const pos = new Float32Array(N * nv * 3), fa = new Float32Array(N * nv * 4), fb = new Float32Array(N * nv);
+      for (let k = 0; k < N; k++) {
+        const z0 = fr.range(zB + 0.04, zF - 0.05), x0 = fr.range(z0 > ZC - 0.06 ? NX + 0.04 : -(w2 - 0.05), w2 - 0.05);
+        const ph = fr.range(0, 1), sp = fr.range(0.06, 0.13), size = fr.range(0.009, 0.019), sw = fr.range(0.6, 1.4);
+        for (let j = 0; j < nv; j++) {
+          const i = k * nv + j;
+          pos[i * 3] = oct.getX(j) * size; pos[i * 3 + 1] = oct.getY(j) * size; pos[i * 3 + 2] = oct.getZ(j) * size;
+          fa.set([x0, z0, ph, sp], i * 4); fb[i] = sw;
+        }
+      }
+      const fg = new THREE.BufferGeometry();
+      fg.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+      fg.setAttribute('flakeA', new THREE.BufferAttribute(fa, 4));
+      fg.setAttribute('flakeB', new THREE.BufferAttribute(fb, 1));
+      const A = tAttr('flakeA', 'vec4'), B = tAttr('flakeB', 'float');
+      const f = tFract(A.z.add(tslTime.mul(A.w).div(span)));
+      const front = A.y.greaterThan(ZW).select(snowFront, float(1));
+      const grow = tSmooth(0, 0.05, f).mul(float(1).sub(tSmooth(0.93, 1, f))).mul(front);
+      const zs = A.y.add(cos(tslTime.mul(B.mul(0.8)).add(A.z.mul(9.1))).mul(SW * 0.7));
+      const centre = vec3(A.x.add(sin(tslTime.mul(B).add(A.z.mul(6.283))).mul(SW)), float(yTop).sub(f.mul(span)),
+        A.y.greaterThan(ZW).select(zs.sub(ZW).mul(snowFront).add(ZW), zs));
+      const fm = new THREE.MeshBasicNodeMaterial();
+      fm.positionNode = centre.add(positionLocal.mul(grow));
+      // the nearer the light, the more a flake glints
+      fm.colorNode = vec3(1, 1, 1).mul(float(1.1).add(float(2.4).div(float(1).add(tLen(centre.sub(L)).div(0.25).pow(2)))));
+      const flakes = new THREE.Mesh(fg, fm);
+      flakes.frustumCulled = false;
+      // for tools/clip.mjs: the same placement on the CPU
+      flakes.userData.vertexAt = (i, v) => {
+        const t = tslTime.value ?? 0, x0 = fa[i * 4], z0 = fa[i * 4 + 1], ph = fa[i * 4 + 2], sp = fa[i * 4 + 3], sw = fb[i];
+        const F = z0 > ZW ? snowFront.value : 1;
+        const u = ph + t * sp / span, fu = u - Math.floor(u), gr = ss(0, 0.05, fu) * (1 - ss(0.93, 1, fu)) * F;
+        const zs = z0 + Math.cos(t * sw * 0.8 + ph * 9.1) * SW * 0.7;
+        v.set(x0 + Math.sin(t * sw + ph * 6.283) * SW + pos[i * 3] * gr, yTop - fu * span + pos[i * 3 + 1] * gr,
+          (z0 > ZW ? ZW + (zs - ZW) * F : zs) + pos[i * 3 + 2] * gr);
+        return v;
+      };
+      g.add(back, right, left, ceil, drift, flex, cap, bulb, flakes);
+      return g;
+    }
     return {
       root,
       update(s) {
+        // D43: the frost creeps out to the door once the boards are stacked, and is drawn back the moment they move
+        if (snowFront) {
+          const f = kit.fold, stacked = !f || (f.x1 < NX - 0.004 && f.z0 > ZC + 0.02);
+          snowFront.value = !stacked ? 0 : s.phase === 'static' ? 1 : Math.min(1, snowFront.value + (s.dt || 0) / 0.4);
+        }
         // the settle: an even withdrawal, ending exactly on the static form. A replay runs it the other way: it
         // starts on the form that was on screen at the click (fromStatic 1, already eased) and comes out of it.
         const staticPose = s.phase === 'static';
