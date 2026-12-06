@@ -91,7 +91,9 @@ export default {
         P([[-0.35, -0.36, 'R'], [-0.36, -0.4, -1.12], [-0.25, -0.41, -0.92], [-0.05, -0.42, -0.86], [0.15, -0.43, -0.92], [0.3, -0.44, -1.02], [0.38, -0.45, -0.9], [0.32, -0.42, -0.78], [0.22, -0.34, -0.8]]),
         // out: up out of the window in a long arc that comes over at the viewer
         // (D76: reared up out of the window and over the top of the calendar, the club hanging over the frame)
-        D76 ? P([[-0.35, -0.36, 'R'], [-0.38, -0.3, -1.05], [-0.46, -0.12, -0.7], [-0.46, 0.12, -0.32], [-0.36, 0.34, 0.1], [-0.16, 0.74, 0.42], [0.16, 1.04, 0.56], [0.48, 1.08, 0.5], [0.66, 0.84, 0.46]])
+        // (and tall, the club raised: hung over the frame already, the hook that follows was a third of the old one's
+        // travel on screen and no longer read as a strike)
+        D76 ? P([[-0.35, -0.36, 'R'], [-0.38, -0.3, -1.05], [-0.46, -0.12, -0.7], [-0.46, 0.12, -0.32], [-0.36, 0.34, 0.1], [-0.2, 0.78, 0.42], [0.04, 1.16, 0.58], [0.36, 1.36, 0.56], [0.66, 1.3, 0.5]])
           : P([[-0.35, -0.36, 'R'], [-0.38, -0.3, -1.05], [-0.42, -0.12, -0.72], [-0.36, 0.12, -0.38], [-0.22, 0.28, -0.02], [0.0, 0.44, 0.34], [0.26, 0.46, 0.6], [0.44, 0.28, 0.78], [0.38, 0.08, 0.9]]),
         // hooked: up through the top of the opening, over the frame, the tip curled down onto the face
         // (D76: further over, the club flat on the face above the window)
@@ -126,6 +128,15 @@ export default {
     // the thin one feels its way to the door and knocks on it, drawing back a little between knocks
     const reachC = M.track([[0.15, 0], [1.5, 1, 'creep'], [1.9, 0.78, 'creep'], [STOP, 1.1, 'strike'], [2.75, 0.8, 'creep'], [C_KNOCK, 1.12, 'snap'], [3.6, 0.9, 'creep'], [END, 0.3, 'creep']]);
     const reach = [reachA, reachB, reachC];
+    /* D76: the way out. Straight from rest to these poses the outer points crossed the face's plane at the
+     * lip, or beside the opening and so through the panel, and what keeps them out moved them a seventh of
+     * the window's height in one frame. Between rest and out the outer points now swing in towards the middle
+     * of the window and forward (nothing at either pose), so they leave through the opening and then rise. */
+    if (D76) {
+      const via = (v, w) => w.map((k) => v.clone().multiplyScalar(k));
+      T[0].via = via(new THREE.Vector3(0, -0.2, 0.14), [0, 0, 0, 0, 0.5, 1, 1, 1, 1]);
+      T[1].via = via(new THREE.Vector3(-0.14, 0, 0.1), [0, 0, 0, 0, 0, 0.3, 0.5, 1]);
+    }
     // the tip goes first and the rest follows it, as if it were pulled (motion.lead)
     const spread = [0.32, 0.28, 0.36];
 
@@ -162,9 +173,11 @@ export default {
     root.add(suckers);
 
     // a pose, v of the way along the tentacle's poses, into out
-    const between = (poses, v, j, out) => {
+    const between = (poses, v, j, out, via) => {
       const top = poses.length - 1, x = Math.max(0, Math.min(top, v)), i = Math.min(top - 1, Math.floor(x));
-      return out.lerpVectors(poses[i][j], poses[i + 1][j], x - i);
+      out.lerpVectors(poses[i][j], poses[i + 1][j], x - i);
+      if (via && x < 1) out.addScaledVector(via[j], Math.sin(Math.PI * x) ** 2);
+      return out;
     };
     // the control points through a curve, down to N + 1 points
     const resample = (t, out) => { t.curve.points = t.ctl; for (let i = 0; i <= N; i++) t.curve.getPoint(i / N, out[i]); };
@@ -217,7 +230,7 @@ export default {
       const tr = reach[i];
       for (let j = 0; j < t.K; j++) {
         const u = j / (t.K - 1);
-        between(t.poses, tr((c - M.lead(u, spread[i], 'tip'))), j, t.ctl[j]);
+        between(t.poses, tr((c - M.lead(u, spread[i], 'tip'))), j, t.ctl[j], t.via);
       }
       resample(t, t.pts);
       // it is never quite still: a slow writhe down its length, and the tip yanked now and then
