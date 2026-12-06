@@ -17,7 +17,7 @@ The open questions in README.md were decided by the coordinator on that basis.
 | D3 | 9 | Real cast light and shadows vs the crash | Faked: emissive, the dim hook, a light decal on the surfaces it faces, a soft contact-shadow quad. No light is added at run time | One shared shadowless point light created at startup and switched on for day 9 |
 | D4 | 4 | Present size | 3x the whole way, out of its room and floating in front of the calendar | 3x closed, 1.6-2x once the crown opens |
 | D5 | 14-24 | Which leave the room and grow | Each spec's proposal stands | Per day: stays in its room (one key per day, D5.14 ... D5.24) |
-| D6 | 17 | Diver or "the hole" | Keep the diver | "The hole" from HORRORS.md |
+| D6 | 17 | Diver or "the hole" | Robin decided, 6 Dec: keep the diver, the creature inside an ominous squid whose tentacles hang down limply (day17.md) | The walking six-legged diver of 12a9abc |
 | D7 | 20 | Wings | They bend along their spars with the skeletal physics | Stiff wings as accepted in #72 |
 | D8 | all | Entities outside the room on a phone (portrait, #81) | Scaled to keep the whole entity inside the viewport while out of the room | Same size as desktop, allowed to leave the frame |
 | D9 | 7 | Motion checks on the fingers | Checks measure the five main fingers; grown sub-fingers are exempt and declared by the entity | Every finger measured |
