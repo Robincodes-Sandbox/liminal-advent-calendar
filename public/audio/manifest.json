@@ -1756,6 +1756,668 @@
           }
         }
       ]
+    },
+    "inst-bass": {
+      "prompt": "one single plucked low note on a double bass, snap pizzicato, the string slapping hard against the fingerboard, dry close studio recording, solo instrument, no music",
+      "use": "motif day 1: snap pizzicato",
+      "loop": false,
+      "lazy": true,
+      "request": {
+        "duration_seconds": 1.5,
+        "prompt_influence": 0.6,
+        "loop": false,
+        "model_id": "eleven_text_to_sound_v2"
+      },
+      "generated": 2,
+      "pick": "1 a short snap at 110 Hz, 2 rings longer at 93 Hz",
+      "variants": [
+        {
+          "i": 1,
+          "file": "inst-bass-1",
+          "raw": "tools/audio/raw/inst-bass-1.mp3",
+          "rawSha256": "eda158e0fa7bdb8f26b7be5e4ffc3237a9a6f907cdcd7a9fdb35fc5c29375126",
+          "bytes": {
+            "webm": 3479,
+            "mp3": 7802
+          }
+        },
+        {
+          "i": 2,
+          "file": "inst-bass-2",
+          "raw": "tools/audio/raw/inst-bass-2.mp3",
+          "rawSha256": "2ee77d7deac02c7e80bf9007c8894a901681a11d50fed8b350e46703d15e806a",
+          "bytes": {
+            "webm": 3302,
+            "mp3": 7149
+          }
+        }
+      ]
+    },
+    "inst-bassbow": {
+      "prompt": "one long low bowed note on a double bass sliding slowly downward in pitch, sul ponticello, rough and grainy, dry close recording, solo instrument, no music",
+      "use": "motif day 1: bowed slide under the scrapes",
+      "loop": false,
+      "lazy": true,
+      "request": {
+        "duration_seconds": 3,
+        "prompt_influence": 0.6,
+        "loop": false,
+        "model_id": "eleven_text_to_sound_v2"
+      },
+      "generated": 2,
+      "pick": "1 holds 2.5 s at 92 Hz",
+      "variants": [
+        {
+          "i": 1,
+          "file": "inst-bassbow-1",
+          "raw": "tools/audio/raw/inst-bassbow-1.mp3",
+          "rawSha256": "56117af63205dd4e28a6cc6e65c9fbb0527440801f407412bf635f814f483698",
+          "bytes": {
+            "webm": 7101,
+            "mp3": 15117
+          }
+        }
+      ]
+    },
+    "inst-tuba": {
+      "prompt": "one short low flutter-tongued note on a tuba, a buzzing rolling blurt, dry close studio recording, solo instrument, no music",
+      "use": "motif day 2: flutter-tongued blurt",
+      "loop": false,
+      "lazy": true,
+      "request": {
+        "duration_seconds": 1.2,
+        "prompt_influence": 0.6,
+        "loop": false,
+        "model_id": "eleven_text_to_sound_v2"
+      },
+      "generated": 2,
+      "pick": "2 starts in 6 ms at 87 Hz; 1 starts 143 ms late",
+      "variants": [
+        {
+          "i": 2,
+          "file": "inst-tuba-2",
+          "raw": "tools/audio/raw/inst-tuba-2.mp3",
+          "rawSha256": "e3718cfa32e5e040373fb4cf1dc11ab92c710deee5f71f284ed21c538df0913a",
+          "bytes": {
+            "webm": 2686,
+            "mp3": 6366
+          }
+        }
+      ]
+    },
+    "inst-violin": {
+      "prompt": "one single plucked harmonic on a violin, glassy, high, ringing, dry close studio recording, solo instrument, no music",
+      "use": "motif day 3: pizzicato harmonic",
+      "loop": false,
+      "lazy": true,
+      "request": {
+        "duration_seconds": 1.5,
+        "prompt_influence": 0.6,
+        "loop": false,
+        "model_id": "eleven_text_to_sound_v2"
+      },
+      "generated": 2,
+      "pick": "both clean, 882 and 469 Hz",
+      "variants": [
+        {
+          "i": 1,
+          "file": "inst-violin-1",
+          "raw": "tools/audio/raw/inst-violin-1.mp3",
+          "rawSha256": "2e6261a559765710acbfe2add3ead308bb65669ec35c06f2851cbd0e9323b23d",
+          "bytes": {
+            "webm": 3598,
+            "mp3": 7802
+          }
+        },
+        {
+          "i": 2,
+          "file": "inst-violin-2",
+          "raw": "tools/audio/raw/inst-violin-2.mp3",
+          "rawSha256": "93021e297ea30602a8fec44fb4dedea8cfcb4e9cbd37e8c9c181e204a2cd0af6",
+          "bytes": {
+            "webm": 3479,
+            "mp3": 7802
+          }
+        }
+      ]
+    },
+    "inst-violinhold": {
+      "prompt": "one held high violin harmonic note, glassy and airy flautando bowing, thin, steady, dry close recording, solo instrument, no music",
+      "use": "motif day 3: held harmonic",
+      "loop": false,
+      "lazy": true,
+      "request": {
+        "duration_seconds": 3,
+        "prompt_influence": 0.6,
+        "loop": false,
+        "model_id": "eleven_text_to_sound_v2"
+      },
+      "generated": 2,
+      "pick": "1 starts in 87 ms at 1050 Hz; 2 starts 437 ms late",
+      "variants": [
+        {
+          "i": 1,
+          "file": "inst-violinhold-1",
+          "raw": "tools/audio/raw/inst-violinhold-1.mp3",
+          "rawSha256": "0026fe3c0cebbf1903c7f24a0dcf2e98d01b0b90ad84fc14593c75bc930b53b3",
+          "bytes": {
+            "webm": 7747,
+            "mp3": 15378
+          }
+        }
+      ]
+    },
+    "inst-piano": {
+      "prompt": "one single low note on a prepared piano with screws between the strings, a muted metallic plucked thunk, dry close studio recording, solo, no music",
+      "use": "motif day 4: prepared piano",
+      "loop": false,
+      "lazy": true,
+      "request": {
+        "duration_seconds": 1.5,
+        "prompt_influence": 0.6,
+        "loop": false,
+        "model_id": "eleven_text_to_sound_v2"
+      },
+      "generated": 2,
+      "pick": "1 is an unpitched thunk, quiet (peak -31 dBFS); 2 near silent",
+      "variants": [
+        {
+          "i": 1,
+          "file": "inst-piano-1",
+          "raw": "tools/audio/raw/inst-piano-1.mp3",
+          "rawSha256": "01edf99e3ca68aefcee3aace39ed65bec8c580ab5bbfe853b22734048dd8282e",
+          "bytes": {
+            "webm": 3328,
+            "mp3": 6757
+          }
+        }
+      ]
+    },
+    "inst-trombone": {
+      "prompt": "one sustained low trombone note swelling from quiet to loud and fading again, slightly rough tone, dry close studio recording, solo instrument, no music",
+      "use": "motif day 5: swelling trombone",
+      "loop": false,
+      "lazy": true,
+      "request": {
+        "duration_seconds": 2.5,
+        "prompt_influence": 0.6,
+        "loop": false,
+        "model_id": "eleven_text_to_sound_v2"
+      },
+      "generated": 2,
+      "pick": "2 starts in 31 ms at 110 Hz; 1 starts 388 ms late",
+      "variants": [
+        {
+          "i": 2,
+          "file": "inst-trombone-2",
+          "raw": "tools/audio/raw/inst-trombone-2.mp3",
+          "rawSha256": "d93accdb030ad29b384a979e1a6f828fa3b6ef5422ee6fb39906e3e63ec02fd4",
+          "bytes": {
+            "webm": 5845,
+            "mp3": 12113
+          }
+        }
+      ]
+    },
+    "inst-flute": {
+      "prompt": "one short breathy flutter-tongued note on an alto flute, airy, low register, dry close studio recording, solo instrument, no music",
+      "use": "motif day 6: alto flute flutter",
+      "loop": false,
+      "lazy": true,
+      "request": {
+        "duration_seconds": 1.2,
+        "prompt_influence": 0.6,
+        "loop": false,
+        "model_id": "eleven_text_to_sound_v2"
+      },
+      "generated": 2,
+      "pick": "1 starts at once at 276 Hz; 2 starts 253 ms late",
+      "variants": [
+        {
+          "i": 1,
+          "file": "inst-flute-1",
+          "raw": "tools/audio/raw/inst-flute-1.mp3",
+          "rawSha256": "1f8fb206d496619ae98e57108793c7c3d6975f3d0864da47529d5fee0ac2e602",
+          "bytes": {
+            "webm": 2909,
+            "mp3": 5974
+          }
+        }
+      ]
+    },
+    "figure-wail": {
+      "prompt": "a long high wordless human wail, one thin voice crying out and sliding slowly down in pitch, mournful, dry, no music, no words, no reverb",
+      "use": "day 6: the figure wails as it lifts its arms (D91)",
+      "loop": false,
+      "lazy": true,
+      "request": {
+        "duration_seconds": 2.5,
+        "prompt_influence": 0.6,
+        "loop": false,
+        "model_id": "eleven_text_to_sound_v2"
+      },
+      "generated": 3,
+      "pick": "1 and 3 are steady high cries (882 and 848 Hz, pitch confidence 0.96); 2 is rougher",
+      "variants": [
+        {
+          "i": 1,
+          "file": "figure-wail-1",
+          "raw": "tools/audio/raw/figure-wail-1.mp3",
+          "rawSha256": "b02b90a41875dc9754fe1a05304ce18b71fc6ac9927d2948ba98d399d226990d",
+          "bytes": {
+            "webm": 6412,
+            "mp3": 12766
+          }
+        },
+        {
+          "i": 3,
+          "file": "figure-wail-3",
+          "raw": "tools/audio/raw/figure-wail-3.mp3",
+          "rawSha256": "55fb0b7987b6b9301d3d7d070a274fce9fe7e0d9729f2edb89a18227619bf96a",
+          "bytes": {
+            "webm": 6969,
+            "mp3": 12766
+          }
+        }
+      ]
+    },
+    "inst-drum": {
+      "prompt": "one dry hit on a large frame drum, a deep skin thump with a short slap, close, dry, no reverb, single hit",
+      "use": "motif day 7: frame drum",
+      "loop": false,
+      "lazy": true,
+      "request": {
+        "duration_seconds": 0.6,
+        "prompt_influence": 0.6,
+        "loop": false,
+        "model_id": "eleven_text_to_sound_v2"
+      },
+      "generated": 3,
+      "pick": "quiet (peaks -33 and -36 dBFS), 3 is pitched at 114 Hz; 2 is quieter still",
+      "variants": [
+        {
+          "i": 1,
+          "file": "inst-drum-1",
+          "raw": "tools/audio/raw/inst-drum-1.mp3",
+          "rawSha256": "b133cb7eaf241735e09fc9a1a3018d827eb34db0a87312971b7d40f37ddf33db",
+          "bytes": {
+            "webm": 1268,
+            "mp3": 1794
+          }
+        },
+        {
+          "i": 3,
+          "file": "inst-drum-3",
+          "raw": "tools/audio/raw/inst-drum-3.mp3",
+          "rawSha256": "446dfe104bd3f0fda0671b5ed91a909d6b9ea4a58a760090abacf7b6e57c7ffc",
+          "bytes": {
+            "webm": 1224,
+            "mp3": 1664
+          }
+        }
+      ]
+    },
+    "inst-tom": {
+      "prompt": "one dry staccato hit on a low floor tom, muffled and short, close, no reverb, single hit",
+      "use": "motif day 7: low tom",
+      "loop": false,
+      "lazy": true,
+      "request": {
+        "duration_seconds": 0.6,
+        "prompt_influence": 0.6,
+        "loop": false,
+        "model_id": "eleven_text_to_sound_v2"
+      },
+      "generated": 2,
+      "pick": "1 at 93 Hz, peak -36 dBFS",
+      "variants": [
+        {
+          "i": 1,
+          "file": "inst-tom-1",
+          "raw": "tools/audio/raw/inst-tom-1.mp3",
+          "rawSha256": "df5ecc84fd964beabfa71a6b6458c4e210b00e21056b82429c6fc96adb311036",
+          "bytes": {
+            "webm": 1291,
+            "mp3": 1925
+          }
+        }
+      ]
+    },
+    "inst-trumpet": {
+      "prompt": "one long held trumpet note played with a straight mute, slightly out of tune, thin and nasal, dry close studio recording, solo instrument, no music",
+      "use": "motif day 8: muted trumpet",
+      "loop": false,
+      "lazy": true,
+      "request": {
+        "duration_seconds": 3,
+        "prompt_influence": 0.6,
+        "loop": false,
+        "model_id": "eleven_text_to_sound_v2"
+      },
+      "generated": 2,
+      "pick": "1 starts in 2 ms at 232 Hz, holds 2.8 s",
+      "variants": [
+        {
+          "i": 1,
+          "file": "inst-trumpet-1",
+          "raw": "tools/audio/raw/inst-trumpet-1.mp3",
+          "rawSha256": "9a3d698e9ab02e89722b1eb60b8ae2d4ae2a8f511995b46401a9a1f19ba6207e",
+          "bytes": {
+            "webm": 8318,
+            "mp3": 15378
+          }
+        }
+      ]
+    },
+    "inst-vibes": {
+      "prompt": "one bowed vibraphone note swelling slowly, a pure ringing metallic tone, dry close recording, solo instrument, no music",
+      "use": "motif day 9: bowed vibraphone",
+      "loop": false,
+      "lazy": true,
+      "request": {
+        "duration_seconds": 3,
+        "prompt_influence": 0.6,
+        "loop": false,
+        "model_id": "eleven_text_to_sound_v2"
+      },
+      "generated": 2,
+      "pick": "1 swells in 225 ms at 223 Hz",
+      "variants": [
+        {
+          "i": 1,
+          "file": "inst-vibes-1",
+          "raw": "tools/audio/raw/inst-vibes-1.mp3",
+          "rawSha256": "664e5addd32c05d6b1a8b5c2cee16712a7eed5c09204a8cc51de45eadc685c3b",
+          "bytes": {
+            "webm": 7411,
+            "mp3": 14725
+          }
+        }
+      ]
+    },
+    "inst-crotale": {
+      "prompt": "one struck crotale, a small bright antique cymbal ringing one pure high note, dry, single hit, no music",
+      "use": "motif day 9: crotale",
+      "loop": false,
+      "lazy": true,
+      "request": {
+        "duration_seconds": 2,
+        "prompt_influence": 0.6,
+        "loop": false,
+        "model_id": "eleven_text_to_sound_v2"
+      },
+      "generated": 2,
+      "pick": "2 rings 1 s at 613 Hz",
+      "variants": [
+        {
+          "i": 2,
+          "file": "inst-crotale-2",
+          "raw": "tools/audio/raw/inst-crotale-2.mp3",
+          "rawSha256": "37b26bbf001721823c9ee685796d2ceed84031ba0d07456b7d86a87b48e1627c",
+          "bytes": {
+            "webm": 4971,
+            "mp3": 10415
+          }
+        }
+      ]
+    },
+    "inst-bassoon": {
+      "prompt": "one short low staccato note on a contrabassoon, reedy and buzzing, dry close studio recording, solo instrument, no music",
+      "use": "motif day 10: contrabassoon",
+      "loop": false,
+      "lazy": true,
+      "request": {
+        "duration_seconds": 1,
+        "prompt_influence": 0.6,
+        "loop": false,
+        "model_id": "eleven_text_to_sound_v2"
+      },
+      "generated": 2,
+      "pick": "1 at 83 Hz; 2 is up at 416 Hz",
+      "variants": [
+        {
+          "i": 1,
+          "file": "inst-bassoon-1",
+          "raw": "tools/audio/raw/inst-bassoon-1.mp3",
+          "rawSha256": "7f7c43d544c9fe31ab4663b950bfe4b5baf40a32122ea10749bcae836fbf804e",
+          "bytes": {
+            "webm": 2651,
+            "mp3": 5451
+          }
+        }
+      ]
+    },
+    "inst-marimba": {
+      "prompt": "one soft mallet note on a low marimba, warm wooden tone, dry close recording, single note, no music",
+      "use": "motif day 11: soft marimba",
+      "loop": false,
+      "lazy": true,
+      "request": {
+        "duration_seconds": 1.5,
+        "prompt_influence": 0.6,
+        "loop": false,
+        "model_id": "eleven_text_to_sound_v2"
+      },
+      "generated": 2,
+      "pick": "66 Hz and 350 Hz",
+      "variants": [
+        {
+          "i": 1,
+          "file": "inst-marimba-1",
+          "raw": "tools/audio/raw/inst-marimba-1.mp3",
+          "rawSha256": "83824905844a75aaa886214db42bb7e63826fc28eef2cc9abdeac035841013c2",
+          "bytes": {
+            "webm": 3720,
+            "mp3": 7802
+          }
+        },
+        {
+          "i": 2,
+          "file": "inst-marimba-2",
+          "raw": "tools/audio/raw/inst-marimba-2.mp3",
+          "rawSha256": "4eb5913cf6bc0ec7452fee5826ccdb4fec0f1e27c4a6a5950b7f75fc212a6e99",
+          "bytes": {
+            "webm": 3483,
+            "mp3": 7802
+          }
+        }
+      ]
+    },
+    "inst-accordion": {
+      "prompt": "one breath of an accordion holding a dissonant cluster chord, the bellows swelling in and out once, dry close recording, solo instrument, no music",
+      "use": "motif day 12: accordion breath",
+      "loop": false,
+      "lazy": true,
+      "request": {
+        "duration_seconds": 2,
+        "prompt_influence": 0.6,
+        "loop": false,
+        "model_id": "eleven_text_to_sound_v2"
+      },
+      "generated": 2,
+      "pick": "2 louder, 1.0 s breath",
+      "variants": [
+        {
+          "i": 2,
+          "file": "inst-accordion-2",
+          "raw": "tools/audio/raw/inst-accordion-2.mp3",
+          "rawSha256": "703de09d9cec8b584a67245776b61e6ec698e41452d4d9a0cd30ebc82781f489",
+          "bytes": {
+            "webm": 4523,
+            "mp3": 9500
+          }
+        }
+      ]
+    },
+    "inst-harp": {
+      "prompt": "one single plucked note on a concert harp, warm and ringing, dry close studio recording, solo instrument, no music",
+      "use": "motif day 13: harp note (D92)",
+      "loop": false,
+      "lazy": true,
+      "request": {
+        "duration_seconds": 2.5,
+        "prompt_influence": 0.6,
+        "loop": false,
+        "model_id": "eleven_text_to_sound_v2"
+      },
+      "generated": 3,
+      "pick": "310 Hz and 66 Hz, ring about 1 s",
+      "variants": [
+        {
+          "i": 1,
+          "file": "inst-harp-1",
+          "raw": "tools/audio/raw/inst-harp-1.mp3",
+          "rawSha256": "5071dc76b8e87700cd4947fae98664db1409eccfa5ecb5ccd83e050585a99957",
+          "bytes": {
+            "webm": 5960,
+            "mp3": 12766
+          }
+        },
+        {
+          "i": 3,
+          "file": "inst-harp-3",
+          "raw": "tools/audio/raw/inst-harp-3.mp3",
+          "rawSha256": "456997087e313491e1c4105f736676aa18c4dd7b6889c539611882a9180ef210",
+          "bytes": {
+            "webm": 5958,
+            "mp3": 12766
+          }
+        }
+      ]
+    },
+    "inst-choir": {
+      "prompt": "a choir holding one soft sustained ah chord, warm, many voices, dry, no instruments, no words",
+      "use": "motif day 13: choir (D92)",
+      "loop": false,
+      "lazy": true,
+      "request": {
+        "duration_seconds": 4,
+        "prompt_influence": 0.6,
+        "loop": false,
+        "model_id": "eleven_text_to_sound_v2"
+      },
+      "generated": 2,
+      "pick": "1 holds 3.8 s at 131 Hz; 2 is quieter",
+      "variants": [
+        {
+          "i": 1,
+          "file": "inst-choir-1",
+          "raw": "tools/audio/raw/inst-choir-1.mp3",
+          "rawSha256": "c315a63025654648a9d46fe6af9f4b0a04d32c8f3bce64e75655d6fdc9ff12e9",
+          "bytes": {
+            "webm": 10290,
+            "mp3": 20472
+          }
+        }
+      ]
+    },
+    "door-unbolt": {
+      "prompt": "a heavy iron bolt drawn back and a thick latch clunking open on a massive old oak door, metal on metal, close, dry, single movement",
+      "use": "door opening (D93): the bolt drawn",
+      "loop": false,
+      "lazy": false,
+      "request": {
+        "duration_seconds": 0.8,
+        "prompt_influence": 0.6,
+        "loop": false,
+        "model_id": "eleven_text_to_sound_v2"
+      },
+      "generated": 3,
+      "pick": "2 and 3 start within 52 ms; 1 starts 92 ms late",
+      "variants": [
+        {
+          "i": 2,
+          "file": "door-unbolt-2",
+          "raw": "tools/audio/raw/door-unbolt-2.mp3",
+          "rawSha256": "c96b73c89280fd41275e3b4f8d2862a2c7b34ed193a94abdd90dcbc446d69583",
+          "bytes": {
+            "webm": 4090,
+            "mp3": 6078
+          }
+        },
+        {
+          "i": 3,
+          "file": "door-unbolt-3",
+          "raw": "tools/audio/raw/door-unbolt-3.mp3",
+          "rawSha256": "6b4891e18699cf5a48d4f48d79f808c619efb1fc96c1598ef962257e0c1d8acc",
+          "bytes": {
+            "webm": 3921,
+            "mp3": 5712
+          }
+        }
+      ]
+    },
+    "door-groan": {
+      "prompt": "a massive heavy oak door swinging slowly open, one long low groaning creak of old iron hinges under great weight, close, dry, no reverb",
+      "use": "door opening (D93): the long creak under weight",
+      "loop": false,
+      "lazy": false,
+      "request": {
+        "duration_seconds": 1.4,
+        "prompt_influence": 0.6,
+        "loop": false,
+        "model_id": "eleven_text_to_sound_v2"
+      },
+      "generated": 3,
+      "pick": "both run 0.95 s, about 180 Hz",
+      "variants": [
+        {
+          "i": 1,
+          "file": "door-groan-1",
+          "raw": "tools/audio/raw/door-groan-1.mp3",
+          "rawSha256": "2f1977cb83e44dc4c24b1244c49f7ffd6a09ecb1aec44581eb4304e30b547f9f",
+          "bytes": {
+            "webm": 6906,
+            "mp3": 10101
+          }
+        },
+        {
+          "i": 2,
+          "file": "door-groan-2",
+          "raw": "tools/audio/raw/door-groan-2.mp3",
+          "rawSha256": "8e22df7240e75b2774f045aa4b22ef836bd796883eb90997e6ae044780e5c24d",
+          "bytes": {
+            "webm": 8421,
+            "mp3": 10101
+          }
+        }
+      ]
+    },
+    "door-slam": {
+      "prompt": "a massive heavy oak door swinging open and slamming hard against a stone wall, one huge deep impact and a rattle of iron, close, dry, single impact",
+      "use": "door opening (D93): the door hitting its stop",
+      "loop": false,
+      "lazy": false,
+      "request": {
+        "duration_seconds": 1.2,
+        "prompt_influence": 0.6,
+        "loop": false,
+        "model_id": "eleven_text_to_sound_v2"
+      },
+      "generated": 3,
+      "pick": "both strong; 3 is 13 dB quieter",
+      "variants": [
+        {
+          "i": 1,
+          "file": "door-slam-1",
+          "raw": "tools/audio/raw/door-slam-1.mp3",
+          "rawSha256": "6cfb3f32aeabe00af0a263aec449b10aa4811c5f2dcb5bd7fd1668c256392fea",
+          "bytes": {
+            "webm": 5666,
+            "mp3": 8821
+          }
+        },
+        {
+          "i": 2,
+          "file": "door-slam-2",
+          "raw": "tools/audio/raw/door-slam-2.mp3",
+          "rawSha256": "5bf5836cc5a5ae7b07f50e88fd9a905c8f5983acbe4dcc1c52eacff921ff2f65",
+          "bytes": {
+            "webm": 5569,
+            "mp3": 8821
+          }
+        }
+      ]
     }
   }
 }

@@ -554,5 +554,297 @@
       2
     ],
     "pick": "1 is swell with one far voice at 7 s, 2 has five short far cries over it; both under -24 dB RMS"
+  },
+  {
+    "name": "inst-bass",
+    "variants": 2,
+    "lazy": true,
+    "use": "motif day 1: snap pizzicato",
+    "duration": 1.5,
+    "influence": 0.6,
+    "text": "one single plucked low note on a double bass, snap pizzicato, the string slapping hard against the fingerboard, dry close studio recording, solo instrument, no music",
+    "ship": [
+      1,
+      2
+    ],
+    "pick": "1 a short snap at 110 Hz, 2 rings longer at 93 Hz"
+  },
+  {
+    "name": "inst-bassbow",
+    "variants": 2,
+    "lazy": true,
+    "use": "motif day 1: bowed slide under the scrapes",
+    "duration": 3,
+    "influence": 0.6,
+    "text": "one long low bowed note on a double bass sliding slowly downward in pitch, sul ponticello, rough and grainy, dry close recording, solo instrument, no music",
+    "ship": [
+      1
+    ],
+    "pick": "1 holds 2.5 s at 92 Hz"
+  },
+  {
+    "name": "inst-tuba",
+    "variants": 2,
+    "lazy": true,
+    "use": "motif day 2: flutter-tongued blurt",
+    "duration": 1.2,
+    "influence": 0.6,
+    "text": "one short low flutter-tongued note on a tuba, a buzzing rolling blurt, dry close studio recording, solo instrument, no music",
+    "ship": [
+      2
+    ],
+    "pick": "2 starts in 6 ms at 87 Hz; 1 starts 143 ms late"
+  },
+  {
+    "name": "inst-violin",
+    "variants": 2,
+    "lazy": true,
+    "use": "motif day 3: pizzicato harmonic",
+    "duration": 1.5,
+    "influence": 0.6,
+    "text": "one single plucked harmonic on a violin, glassy, high, ringing, dry close studio recording, solo instrument, no music",
+    "ship": [
+      1,
+      2
+    ],
+    "pick": "both clean, 882 and 469 Hz"
+  },
+  {
+    "name": "inst-violinhold",
+    "variants": 2,
+    "lazy": true,
+    "use": "motif day 3: held harmonic",
+    "duration": 3,
+    "influence": 0.6,
+    "text": "one held high violin harmonic note, glassy and airy flautando bowing, thin, steady, dry close recording, solo instrument, no music",
+    "ship": [
+      1
+    ],
+    "pick": "1 starts in 87 ms at 1050 Hz; 2 starts 437 ms late"
+  },
+  {
+    "name": "inst-piano",
+    "variants": 2,
+    "lazy": true,
+    "use": "motif day 4: prepared piano",
+    "duration": 1.5,
+    "influence": 0.6,
+    "text": "one single low note on a prepared piano with screws between the strings, a muted metallic plucked thunk, dry close studio recording, solo, no music",
+    "ship": [
+      1
+    ],
+    "pick": "1 is an unpitched thunk, quiet (peak -31 dBFS); 2 near silent"
+  },
+  {
+    "name": "inst-trombone",
+    "variants": 2,
+    "lazy": true,
+    "use": "motif day 5: swelling trombone",
+    "duration": 2.5,
+    "influence": 0.6,
+    "text": "one sustained low trombone note swelling from quiet to loud and fading again, slightly rough tone, dry close studio recording, solo instrument, no music",
+    "ship": [
+      2
+    ],
+    "pick": "2 starts in 31 ms at 110 Hz; 1 starts 388 ms late"
+  },
+  {
+    "name": "inst-flute",
+    "variants": 2,
+    "lazy": true,
+    "use": "motif day 6: alto flute flutter",
+    "duration": 1.2,
+    "influence": 0.6,
+    "text": "one short breathy flutter-tongued note on an alto flute, airy, low register, dry close studio recording, solo instrument, no music",
+    "ship": [
+      1
+    ],
+    "pick": "1 starts at once at 276 Hz; 2 starts 253 ms late"
+  },
+  {
+    "name": "figure-wail",
+    "variants": 3,
+    "lazy": true,
+    "use": "day 6: the figure wails as it lifts its arms (D91)",
+    "duration": 2.5,
+    "influence": 0.6,
+    "text": "a long high wordless human wail, one thin voice crying out and sliding slowly down in pitch, mournful, dry, no music, no words, no reverb",
+    "ship": [
+      1,
+      3
+    ],
+    "pick": "1 and 3 are steady high cries (882 and 848 Hz, pitch confidence 0.96); 2 is rougher"
+  },
+  {
+    "name": "inst-drum",
+    "variants": 3,
+    "lazy": true,
+    "use": "motif day 7: frame drum",
+    "duration": 0.6,
+    "influence": 0.6,
+    "text": "one dry hit on a large frame drum, a deep skin thump with a short slap, close, dry, no reverb, single hit",
+    "ship": [
+      1,
+      3
+    ],
+    "pick": "quiet (peaks -33 and -36 dBFS), 3 is pitched at 114 Hz; 2 is quieter still"
+  },
+  {
+    "name": "inst-tom",
+    "variants": 2,
+    "lazy": true,
+    "use": "motif day 7: low tom",
+    "duration": 0.6,
+    "influence": 0.6,
+    "text": "one dry staccato hit on a low floor tom, muffled and short, close, no reverb, single hit",
+    "ship": [
+      1
+    ],
+    "pick": "1 at 93 Hz, peak -36 dBFS"
+  },
+  {
+    "name": "inst-trumpet",
+    "variants": 2,
+    "lazy": true,
+    "use": "motif day 8: muted trumpet",
+    "duration": 3,
+    "influence": 0.6,
+    "text": "one long held trumpet note played with a straight mute, slightly out of tune, thin and nasal, dry close studio recording, solo instrument, no music",
+    "ship": [
+      1
+    ],
+    "pick": "1 starts in 2 ms at 232 Hz, holds 2.8 s"
+  },
+  {
+    "name": "inst-vibes",
+    "variants": 2,
+    "lazy": true,
+    "use": "motif day 9: bowed vibraphone",
+    "duration": 3,
+    "influence": 0.6,
+    "text": "one bowed vibraphone note swelling slowly, a pure ringing metallic tone, dry close recording, solo instrument, no music",
+    "ship": [
+      1
+    ],
+    "pick": "1 swells in 225 ms at 223 Hz"
+  },
+  {
+    "name": "inst-crotale",
+    "variants": 2,
+    "lazy": true,
+    "use": "motif day 9: crotale",
+    "duration": 2,
+    "influence": 0.6,
+    "text": "one struck crotale, a small bright antique cymbal ringing one pure high note, dry, single hit, no music",
+    "ship": [
+      2
+    ],
+    "pick": "2 rings 1 s at 613 Hz"
+  },
+  {
+    "name": "inst-bassoon",
+    "variants": 2,
+    "lazy": true,
+    "use": "motif day 10: contrabassoon",
+    "duration": 1,
+    "influence": 0.6,
+    "text": "one short low staccato note on a contrabassoon, reedy and buzzing, dry close studio recording, solo instrument, no music",
+    "ship": [
+      1
+    ],
+    "pick": "1 at 83 Hz; 2 is up at 416 Hz"
+  },
+  {
+    "name": "inst-marimba",
+    "variants": 2,
+    "lazy": true,
+    "use": "motif day 11: soft marimba",
+    "duration": 1.5,
+    "influence": 0.6,
+    "text": "one soft mallet note on a low marimba, warm wooden tone, dry close recording, single note, no music",
+    "ship": [
+      1,
+      2
+    ],
+    "pick": "66 Hz and 350 Hz"
+  },
+  {
+    "name": "inst-accordion",
+    "variants": 2,
+    "lazy": true,
+    "use": "motif day 12: accordion breath",
+    "duration": 2,
+    "influence": 0.6,
+    "text": "one breath of an accordion holding a dissonant cluster chord, the bellows swelling in and out once, dry close recording, solo instrument, no music",
+    "ship": [
+      2
+    ],
+    "pick": "2 louder, 1.0 s breath"
+  },
+  {
+    "name": "inst-harp",
+    "variants": 3,
+    "lazy": true,
+    "use": "motif day 13: harp note (D92)",
+    "duration": 2.5,
+    "influence": 0.6,
+    "text": "one single plucked note on a concert harp, warm and ringing, dry close studio recording, solo instrument, no music",
+    "ship": [
+      1,
+      3
+    ],
+    "pick": "310 Hz and 66 Hz, ring about 1 s"
+  },
+  {
+    "name": "inst-choir",
+    "variants": 2,
+    "lazy": true,
+    "use": "motif day 13: choir (D92)",
+    "duration": 4,
+    "influence": 0.6,
+    "text": "a choir holding one soft sustained ah chord, warm, many voices, dry, no instruments, no words",
+    "ship": [
+      1
+    ],
+    "pick": "1 holds 3.8 s at 131 Hz; 2 is quieter"
+  },
+  {
+    "name": "door-unbolt",
+    "variants": 3,
+    "use": "door opening (D93): the bolt drawn",
+    "duration": 0.8,
+    "influence": 0.6,
+    "text": "a heavy iron bolt drawn back and a thick latch clunking open on a massive old oak door, metal on metal, close, dry, single movement",
+    "ship": [
+      2,
+      3
+    ],
+    "pick": "2 and 3 start within 52 ms; 1 starts 92 ms late"
+  },
+  {
+    "name": "door-groan",
+    "variants": 3,
+    "use": "door opening (D93): the long creak under weight",
+    "duration": 1.4,
+    "influence": 0.6,
+    "text": "a massive heavy oak door swinging slowly open, one long low groaning creak of old iron hinges under great weight, close, dry, no reverb",
+    "ship": [
+      1,
+      2
+    ],
+    "pick": "both run 0.95 s, about 180 Hz"
+  },
+  {
+    "name": "door-slam",
+    "variants": 3,
+    "use": "door opening (D93): the door hitting its stop",
+    "duration": 1.2,
+    "influence": 0.6,
+    "text": "a massive heavy oak door swinging open and slamming hard against a stone wall, one huge deep impact and a rattle of iron, close, dry, single impact",
+    "ship": [
+      1,
+      2
+    ],
+    "pick": "both strong; 3 is 13 dB quieter"
   }
 ]
