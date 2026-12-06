@@ -42,7 +42,7 @@ import { makeXPBD } from '../entities/xpbd.js';
 import { makeStrands } from '../entities/strands.js';
 import { makeMaterials } from '../entities/materials.js';
 import { makeSurface, gerstner } from '../entities/surface.js';
-import { float, color, attribute } from 'three/tsl';
+import { float, color, attribute, vec3, luminance, smoothstep, fract, hash, fwidth, mx_noise_float, uv as texUV, mix as blendN, abs as absN, floor as floorN } from 'three/tsl';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 export default {
@@ -115,7 +115,99 @@ export default {
     const seaMat = MAT.make('wet', kit.blend(PALETTE.ink, PALETTE.greenDark, 0.4), { side: 'double', rough: 0.32, rim: 0.14, rimPow: 3 });
     seaMat.emissiveNode = color(PALETTE.paper).mul(attribute('under', 'float').mul(0.34)).mul(lit)
       .add(color(kit.blend(PALETTE.greenDark, PALETTE.paper, 0.35)).mul(lit.mul(0.1).add(0.06)));
-    const dropMat = kit.mat(PALETTE.paper, { emissive: 0.5, glow: PALETTE.paper, rough: 0.3 });
+    const D72 = chosen('D72');
+    const dropMat = D72 ? kit.mat(kit.blend(PALETTE.greenDark, PALETTE.paper, 0.5), { emissive: 0.1, glow: PALETTE.paper, rough: 0.2, opacity: 0.75 })
+      : kit.mat(PALETTE.paper, { emissive: 0.5, glow: PALETTE.paper, rough: 0.3 });
+    // D72: what the ship is made of, drawn from each mesh's own uv so it rides the ship through the growth.
+    // Each colour is greyed by the door exactly as kit.mat greys its own (the same mix, the same uniform).
+    if (D72) {
+      const greyed = (c) => { const l = luminance(c); return blendN(c, vec3(l.mul(0.42).add(0.36), l.mul(0.42).add(0.37), l.mul(0.42).add(0.39)), kit.uniforms.grey); };
+      const nz = (x, y, z) => mx_noise_float(vec3(x, y, z)).mul(0.5).add(0.5);
+      const crisp = (edge, x) => { const w = fwidth(x).mul(0.75).max(1e-5); return smoothstep(float(edge).sub(w), float(edge).add(w), x); };
+      const line = (f, half) => float(1).sub(crisp(half, absN(fract(f).sub(0.5)).mul(-1).add(0.5)));   // 1 on the line between whole numbers of f
+      const TAR = color('#100E0C'), SALT = color('#B9B4A3'), WEED = color('#2C4636'), RUST = color('#4A2A1C');
+      {   // the hull: uv (stern to bow, port sheer through the keel to starboard sheer); wl is the height above the waterline
+        const U = texUV().x, up = absN(texUV().y.mul(2).sub(1)), wl = attribute('wl', 'float');
+        const pw = up.mul(22), pid = floorN(pw);                                   // 22 strakes from keel to sheer
+        const run = U.mul(5).add(hash(pid.add(8192)).mul(3)), plank = floorN(run);   // each strake's planks butt at their own places
+        const tone = hash(pid.mul(37).add(plank).add(8192)).mul(0.4).add(0.72);
+        const grain = nz(U.mul(6), pw.mul(8), pid.add(3));
+        let col = color('#4D4237').mul(tone).mul(grain.mul(0.4).add(0.76));
+        const above = smoothstep(0.0, 0.035, wl.add(nz(U.mul(11), 0.5, 2).sub(0.5).mul(0.03)));   // the waterline, uneven
+        // topsides: bleached towards the sheer, what is left of a red strake under it, salt in the grain
+        const top = smoothstep(0.74, 0.95, up);
+        col = blendN(col, color('#877E6C').mul(grain.mul(0.3).add(0.8)), top.mul(0.5));
+        const paint = smoothstep(0.80, 0.82, up).mul(smoothstep(0.915, 0.895, up)).mul(crisp(0.5, nz(U.mul(34), pw.mul(4), 8)));
+        col = blendN(col, color('#7A382B'), paint.mul(0.75));
+        col = blendN(col, SALT, crisp(0.62, nz(U.mul(70), pw.mul(6), 5)).mul(0.22).mul(above));
+        // the wale: two heavy strakes, black with tar; below it the tar thins towards the water
+        const wale = smoothstep(0.70, 0.71, up).mul(smoothstep(0.80, 0.79, up));
+        col = blendN(col, color('#1B1815').mul(grain.mul(0.5).add(0.75)), wale.mul(0.85));
+        col = blendN(col, col.mul(0.55), smoothstep(0.7, 0.3, up).mul(above).mul(0.8));
+        // rust weeping down from the sheer and the ports: narrow runs at their own places, each from its own height
+        const sx = U.mul(70), sid = floorN(sx), h0 = hash(sid.add(9000)).mul(0.4).add(0.58);
+        const weep = smoothstep(0.62, 0.9, hash(sid.add(8200))).mul(smoothstep(0.5, 0.2, absN(fract(sx).sub(0.5)))).mul(smoothstep(h0, h0.sub(0.03), up)).mul(smoothstep(h0.sub(0.42), h0.sub(0.05), up));
+        col = blendN(col, RUST, weep.mul(0.6));
+        // below the water: weed and slime, barnacles in drifts
+        const wet = float(1).sub(above);
+        col = blendN(col, WEED.mul(nz(U.mul(30), pw.mul(2.2), 4).mul(0.7).add(0.6)), wet.mul(0.82));
+        const barn = crisp(0.66, nz(U.mul(150), pw.mul(13), 6)).mul(smoothstep(0.35, 0.6, nz(U.mul(9), pw.mul(0.8), 7)));
+        col = blendN(col, SALT.mul(0.8), barn.mul(wet).mul(0.55));
+        col = blendN(col, SALT, smoothstep(0.012, 0.0, absN(wl.sub(0.03))).mul(nz(U.mul(40), 1.5, 9)).mul(0.3));   // the tide line
+        // seams between strakes and the butts in each, payed with tar
+        const butt = line(run, float(0.014)).mul(float(1).sub(line(pw, float(0.02))));
+        col = blendN(col, TAR, line(pw, float(0.07)).mul(0.9).max(butt.mul(0.8)));
+        hullMat.colorNode = greyed(col);
+        hullMat.roughnessNode = blendN(float(0.42), float(0.86), above);
+      }
+      {   // the deck: planks fore and aft, grey with weather, green where the wet lies
+        const f = texUV().x, u = texUV().y;
+        const bw = f.mul(13), bid = floorN(bw);
+        let col = color('#5F584B').mul(hash(bid.add(8192)).mul(0.36).add(0.74)).mul(nz(bw.mul(7), u.mul(5), bid).mul(0.36).add(0.78));
+        col = blendN(col, WEED, smoothstep(0.5, 0.78, nz(f.mul(5), u.mul(4), 12)).mul(0.6));
+        col = blendN(col, TAR, line(bw, float(0.06)).mul(0.85).max(line(u.mul(3).add(hash(bid.add(8300)).mul(2)), float(0.012)).mul(0.7)));
+        deckMat.colorNode = greyed(col);
+      }
+      {   // masts, bowsprit and yard: uv (round, foot to snapped end)
+        const a = texUV().x, y = texUV().y;
+        const grain = nz(a.mul(26), y.mul(2.2), 15);
+        let col = color('#43392E').mul(grain.mul(0.5).add(0.68));
+        col = blendN(col, TAR, crisp(0.7, nz(a.mul(15), y.mul(1.1), 17)).mul(0.7));                      // long checks
+        const raw = smoothstep(0.82, 0.97, y.add(nz(a.mul(9), 0.5, 19).sub(0.5).mul(0.16)));           // the snapped end, torn pale
+        col = blendN(col, color('#9A8B70').mul(nz(a.mul(40), y.mul(3), 21).mul(0.5).add(0.65)), raw.mul(0.9));
+        const band = (at) => smoothstep(0.02, 0.016, absN(y.sub(at)));
+        const iron = band(0.2).max(band(0.56));
+        col = blendN(col, color('#17171A').mul(nz(a.mul(12), y.mul(60), 23).mul(0.4).add(0.8)), iron);
+        col = blendN(col, RUST, smoothstep(0.07, 0.0, absN(y.sub(0.15))).max(smoothstep(0.07, 0.0, absN(y.sub(0.51)))).mul(float(1).sub(iron)).mul(nz(a.mul(20), y.mul(4), 25)).mul(0.7));
+        sparMat.colorNode = greyed(col);
+        sparMat.roughnessNode = blendN(float(0.9), float(0.55), iron);
+      }
+      {   // the sails: uv (across the yard, head to foot); `sail` is which rag, so no two tear alike
+        const x = texUV().x, y = texUV().y, o = attribute('sail', 'float').mul(13.7);
+        const px = x.mul(4), pid = floorN(px);
+        let col = color('#8F8A78').mul(hash(pid.add(o).add(8192)).mul(0.14).add(0.9));
+        // stains: mildew from the foot up, brown runs down from the yard
+        const mildew = smoothstep(0.38, 0.72, nz(x.mul(5).add(o), y.mul(6), 31).mul(0.75).add(y.mul(0.35)));
+        col = blendN(col, color('#49523F'), mildew.mul(0.6));
+        const runs = smoothstep(0.55, 0.85, nz(x.mul(28).add(o), y.mul(1.4), 33)).mul(smoothstep(0.75, 0.0, y));
+        col = blendN(col, color('#6B573C'), runs.mul(0.5));
+        // the cloths sewn edge to edge, the reef band and its points, a doubled hem at the head
+        const reef = smoothstep(0.3, 0.31, y).mul(smoothstep(0.37, 0.36, y));
+        col = blendN(col, col.mul(0.8), reef.max(smoothstep(0.05, 0.04, y)));
+        const point = smoothstep(0.37, 0.375, y).mul(smoothstep(0.47, 0.44, y)).mul(line(x.mul(8).add(0.5), float(0.06)));
+        col = blendN(col, color('#37332A'), line(px, float(0.035)).mul(0.7).max(point.mul(0.85)));
+        // torn: the foot in tongues, holes, the sides frayed; darker and wet along every tear
+        const tear = nz(x.mul(4.2).add(o), 0.5, 41).pow(1.6).mul(0.5).add(nz(x.mul(19).add(o), 2.5, 43).mul(0.08)).add(0.02);
+        const foot = y.sub(float(1).sub(tear));                                // above 0: torn away
+        const holeN = nz(x.mul(5).add(o), y.mul(4.2), 45).sub(0.7).mul(smoothstep(0.15, 0.3, y));   // above 0: a hole
+        const fray = nz(y.mul(26).add(o), 9.1, 47).mul(0.04).mul(smoothstep(0.05, 0.4, y));
+        const sideD = absN(x.sub(0.5)).sub(float(0.5).sub(fray));              // above 0: frayed off
+        const gone = foot.max(holeN.mul(0.5)).max(sideD);
+        col = blendN(col, col.mul(0.5), smoothstep(-0.05, 0.0, gone));
+        sailMat.colorNode = greyed(col);
+        sailMat.maskNode = gone.lessThan(0);
+      }
+    }
 
     // ---- The hull, in the ship's own frame (bow +z, up +y, waterline y 0). A table of offsets: per station u
     // (0 stern, 1 bow) the half-breadth, keel and sheer; the section between them a rounded vee with a little
@@ -147,10 +239,10 @@ export default {
       return false;
     };
     const hullGeo = (inset, skipHoles) => {
-      const pos = [], uv = [], idx = [], p = V(0, 0, 0);
+      const pos = [], uv = [], idx = [], wl = [], p = V(0, 0, 0);   // wl: each vertex's height above the waterline (D72's surface reads it)
       for (let i = 0; i <= NU; i++) for (let j = 0; j <= NV; j++) {
         hullPt(i / NU, (j / NV) * 2 - 1, p, inset);
-        pos.push(p.x, p.y, p.z); uv.push(i / NU, j / NV);
+        pos.push(p.x, p.y, p.z); uv.push(i / NU, j / NV); wl.push(p.y);
       }
       for (let i = 0; i < NU; i++) for (let j = 0; j < NV; j++) {
         if (skipHoles && holeAt(i, j)) continue;
@@ -159,13 +251,14 @@ export default {
       }
       // the transom: a flat stern from sheer to keel
       const base = pos.length / 3;
-      for (let j = 0; j <= NV; j++) { hullPt(0, (j / NV) * 2 - 1, p, inset); pos.push(p.x, p.y, p.z); uv.push(0.5 + p.x, j / NV); }
-      hullPt(0, 0, p, inset); pos.push(0, sheer(0), p.z); uv.push(0.5, 1);
+      for (let j = 0; j <= NV; j++) { hullPt(0, (j / NV) * 2 - 1, p, inset); pos.push(p.x, p.y, p.z); uv.push(0.5 + p.x, j / NV); wl.push(p.y); }
+      hullPt(0, 0, p, inset); pos.push(0, sheer(0), p.z); uv.push(0.5, 1); wl.push(sheer(0));
       const top = base + NV + 1;
       for (let j = 0; j < NV; j++) idx.push(base + j, top, base + j + 1);
       const g = new THREE.BufferGeometry();
       g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
       g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+      g.setAttribute('wl', new THREE.Float32BufferAttribute(wl, 1));
       g.setIndex(idx); g.computeVertexNormals();
       return g;
     };
@@ -595,23 +688,27 @@ export default {
     const GP = RIG.map(() => Array.from({ length: RP }, () => V(0, 0, 0))), GRAD = RIG.map(() => new Array(RP).fill(0));
     // the sails: a ribbon each, its width laid along the yard, its foot torn
     const sailGeo = new THREE.BufferGeometry();
-    const sailPos = new Float32Array(SAILS.length * SP * 2 * 3), sailUV = [], sailIdx = [];
+    const NC = D72 ? 5 : 2;   // vertices across the yard (D72: five, so the cloth bellies)
+    const sailPos = new Float32Array(SAILS.length * SP * NC * 3), sailUV = [], sailIdx = [], sailNo = [];
     SAILS.forEach((s, k) => {
-      const o = k * SP * 2;
-      for (let i = 0; i < SP; i++) { sailUV.push(0, i / (SP - 1), 1, i / (SP - 1)); }
-      for (let i = 0; i < SP - 1; i++) { const a = o + 2 * i; sailIdx.push(a, a + 2, a + 1, a + 1, a + 2, a + 3); }
+      const o = k * SP * NC;
+      for (let i = 0; i < SP; i++) for (let c = 0; c < NC; c++) { sailUV.push(c / (NC - 1), i / (SP - 1)); sailNo.push(k); }
+      for (let i = 0; i < SP - 1; i++) for (let c = 0; c < NC - 1; c++) { const a = o + NC * i + c; sailIdx.push(a, a + NC, a + 1, a + 1, a + NC, a + NC + 1); }
     });
     sailGeo.setAttribute('position', new THREE.BufferAttribute(sailPos, 3).setUsage(THREE.DynamicDrawUsage));
     sailGeo.setAttribute('uv', new THREE.Float32BufferAttribute(sailUV, 2));
+    sailGeo.setAttribute('sail', new THREE.Float32BufferAttribute(sailNo, 1));
     sailGeo.setIndex(sailIdx);
     const sailMesh = kit.mesh(sailGeo, sailMat);
     sailMesh.frustumCulled = false;
     root.add(sailMesh);
     const SPTS = SAILS.map(() => Array.from({ length: SP }, () => V(0, 0, 0)));
-    const yardDir = V(0, 0, 0), sv = V(0, 0, 0);
+    const yardDir = V(0, 0, 0), sv = V(0, 0, 0), belly = V(0, 0, 0);
 
     // ---- Water shed off the bow as it rises: drops born on the forefoot over the lunge and the jolts
-    const ND = 36, dropMesh = kit.instanced(new THREE.SphereGeometry(1, 6, 4), dropMat, ND);
+    const dropGeo = new THREE.SphereGeometry(1, D72 ? 8 : 6, D72 ? 6 : 4);
+    if (D72) { const P = dropGeo.attributes.position; for (let k = 0; k < P.count; k++) { const y = P.getY(k), n = y > 0 ? 1 - 0.8 * y ** 1.5 : 1; P.setXYZ(k, P.getX(k) * n, y > 0 ? y * 1.5 : y, P.getZ(k) * n); } dropGeo.computeVertexNormals(); }   // a tail above, round below
+    const ND = 36, dropMesh = kit.instanced(dropGeo, dropMat, ND);
     root.add(dropMesh);
     const DROPS = Array.from({ length: ND }, (_, k) => ({
       tb: k < 22 ? 2.5 + 0.5 * (k / 22) + 0.02 * r() : k < 30 ? 2.93 + 0.12 * r() : 4.65 + 0.15 * r(),
@@ -631,7 +728,7 @@ export default {
         if (gone) { dropMesh.setMatrixAt(k, PARK); continue; }
         kit.keepOut(dp, o.s);
         const g = o.s * (0.65 + 0.35 * warp(dp));
-        dmx.compose(dp, qI, dsc.set(g, g * (1.4 + 2 * clamp01(age * 3)), g));
+        dmx.compose(dp, qI, dsc.set(g, g * (D72 ? 1.1 + 0.7 * clamp01(age * 3) : 1.4 + 2 * clamp01(age * 3)), g));
         dropMesh.setMatrixAt(k, dmx);
       }
       dropMesh.instanceMatrix.needsUpdate = true;
@@ -727,11 +824,15 @@ export default {
           for (let i = 0; i < SP; i++) { const q = 3 * (sl.o + i); P[i].set(lerp(KIN[q], X[q], mix), lerp(KIN[q + 1], X[q + 1], mix), lerp(KIN[q + 2], X[q + 2], mix)); }
           for (let i = 0; i < SP; i++) {
             const f = i / (SP - 1), w = sl.w * (1 - 0.45 * f) * (i === SP - 1 ? 0.6 + 0.4 * Math.sin(k * 3.1) : 1);
-            for (const side of [0, 1]) {
-              sv.copy(P[i]).addScaledVector(yardDir, (side ? 0.5 : -0.5) * w + (i === SP - 1 && side ? -0.02 : 0));
+            // (D72) the cloth bellies off the plane of the yard and the fall, most in its middle, and creases
+            if (NC > 2) belly.copy(P[Math.min(SP - 1, i + 1)]).sub(P[Math.max(0, i - 1)]).cross(yardDir).normalize();
+            for (let c = 0; c < NC; c++) {
+              const side = c / (NC - 1);
+              sv.copy(P[i]).addScaledVector(yardDir, (side - 0.5) * w + (i === SP - 1 ? -0.02 * side : 0));
+              if (NC > 2) sv.addScaledVector(belly, w * (0.2 * Math.sin(Math.PI * side) * Math.sin(Math.PI * Math.min(1, 1.2 * f)) ** 0.7 + 0.03 * f * Math.sin(9 * side + 2.1 * i + 1.7 * k)));
               kit.keepOut(sv, 0.004);
               warp(sv);
-              const q = ((k * SP + i) * 2 + side) * 3;
+              const q = ((k * SP + i) * NC + c) * 3;
               sailPos[q] = sv.x; sailPos[q + 1] = sv.y; sailPos[q + 2] = sv.z;
             }
             warp(at.copy(P[i]));
