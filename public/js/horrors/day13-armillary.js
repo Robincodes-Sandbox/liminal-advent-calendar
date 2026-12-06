@@ -362,8 +362,9 @@ export default {
         stage.view();
 
         // ---- where it may float and how large: on the line from the door to the viewer, in front of the
-        // face by its own size, and no larger than the stage allows (D62: about 1.5 door widths in radius,
-        // 1.7 at the jolt; or the 5 Dec 1.2)
+        // face by its own size, and no larger than the stage allows (D62: measured in the lab the outer
+        // band is 1.36 door widths in radius out of the door and 1.70 after the jolt; the alternative is
+        // 1.09 and 1.37)
         const SBIG = D62 ? 4.2 : 3.18;
         stage.toward(stage.cam.pos.length() - (RB * SBIG + 0.3), OUT);
         stage.safe(OUT, RB * SBIG, OUT);

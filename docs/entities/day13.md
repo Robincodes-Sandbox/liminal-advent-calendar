@@ -1,83 +1,107 @@
-# Day 13: The wheels
+# Day 13: The armillary
 
-**The idea:** wheels within wheels: five burnished metal rings pinned like a gimbal, their rims full of
-different eyes, two razor-fine blades whirling between them, a biblical angel at twice the size.
+**The idea:** wheels within wheels: four heavy bronze bands hung one inside the next like a gimbal, a steel
+rotor and two razors spinning between them, one eye in the hub that stays shut until the whole thing locks
+flat on you. It comes out of the door and stands about three door widths across.
 
-Door: 1x1. Room: blue-grey institutional paint (unchanged). Code: `public/js/horrors/day13.js`, af81789.
-Material metal, presentFor 7.4, replayFrom 0.12.
+Door: 1x1. Room: blue-grey institutional paint, chair and bulb (frozen, unchanged). Code:
+`public/js/horrors/day13-armillary.js`, chosen by decision D60 in `public/js/horrors/day13.js`; the day as it
+stood on 5 Dec is `public/js/horrors/day13-gimbal.js`, untouched, at `?decide=D60:alt`. Material metal,
+presentFor 7.47, replayFrom 0.12.
 
 ## Robin's words
 
-All from 2026-12-05-223307 +551s to +557s (frame 224207, door 13), all answered in af81789:
+- 2026-12-05-223307 +551s to +557s (door 13): *"This thing, I like this thing ... make it really metallic"*;
+  *"Make some of the rings spin incredibly fast ... a couple of very fine rings that look extremely sharp"*;
+  *"make it twice as big when it comes out"*; *"Think like Biblical Angel ... That level of terror"*.
+- 2026-12-06-162956 +317s to +321s: *"13, I think we [re]work 13. The concept's good"*.
+- Same note, +36s, of the whole calendar: *"I think there's just too many eyeballs in all of this"*.
 
-- *"This thing, I like this thing. Give that three more seconds, make it really metallic, almost like two more
-  series of rings, more eyes kind of darting around"*.
-- *"Make some of the rings spin incredibly fast ... it would get chopped off ... a couple of very fine rings that
-  look extremely sharp"*.
-- *"Click on it, make it come out, make it twice as big when it comes out"*; *"different eyes on each level"*;
-  *"Think like Biblical Angel ... That level of terror"*.
+## What changed on 6 Dec, and why
 
-## What must exist
+- **Eyes: 113 down to 1** (D61). The reading of "too many eyeballs" as "far fewer, and not what the piece
+  leans on" is the coordinator's and the builder's, not Robin's words. The one eye is in the hub, lidded in
+  dark bronze so it reads as a boss, and opens only for the dead stop.
+- **Weight carries it.** Five thin rims became four thick bands of rectangular section with cut corners,
+  pins and a turned stand. It moves in two ways only: slow, even turning, and cuts of three frames.
+- **Scale** (D62). The outer band is 0.27 door widths in radius on its stand, 1.36 out of the door and 1.70
+  after the jolt (measured in the lab from the band's rim probes).
+- **Built on the entity system** like days 4, 6, 8 and 12: one beat script (`entities/beats.js`), one rig and
+  one skin (`entities/rig.js`), one spring for the core's aim (`entities/spring.js`), the stage for where and
+  how large (`entities/stage.js`), materials from `entities/materials.js`.
 
-### Anatomy (hard shell and rings)
+## What exists
 
-- **Rings.** Five nested rings, each a torus with a flattened, bevelled cross-section, pinned to the one
-  outside it on a pin axis (a gimbal). Each keeps to its own shell of radius, so whatever the angles nothing
-  passes through anything else. One rotation per ring; rigid.
-- **Blades.** Two fine toothed blades, very thin rings with a knife edge and teeth, folded flat between rings
-  until they flick up. Each stands across the pin axis of the ring inside it and spins in its own plane.
-- **Eyes.** Rims full of eyes, instanced, a different kind on each ring (Robin: "different eyes on each
-  level"): for example round and staring, slit and darting, many small and blinking in waves. The middle eye
-  at the centre is the shared eye (eye.js).
-- **Surface.** Burnished metal: high metalness, low roughness, anisotropic streaks along each ring, engraved
-  bands. Blades brighter and sharper-edged.
+### Anatomy (rigid solids on bones)
+
+- **Bands.** Four, radius 0.43, 0.345, 0.27 and 0.2 wheel units, each pinned to the one outside it on an axis
+  at right angles to the last. Their shells do not overlap, so no band can meet another at any angle.
+- **Gimbal, solved.** The outer two angles are scripted. The inner two are whatever points the core where it
+  is looking, so the core holds its aim while the frame turns round it.
+- **Rotor.** A spoked steel wheel in the innermost band, 2.2 turns a second.
+- **Razors.** Two thin toothed steel rings, folded flat against the bands until they flick upright and spin.
+- **Eye.** The shared eye (`horrors/eye.js`), one, in the hub. D61 alt: a bronze cap and no eye.
+- **Stand.** A turned stand with a cup, in the room.
 
 ### Static state
 
-The rings locked flat on the tray floor, blades folded, every eye shut.
+On its stand, the four bands concentric in one upright plane facing the door, razors folded, rotor still, the
+eye shut.
 
-### Presentation (7.4 s)
+### Presentation (7.47 s, of which 0.42 s is the dead stop)
 
-| t (s) | beat |
-|---|---|
-| 0.30 | Snaps up onto its edge; the outer ring swings side-on. |
-| 0.36 to 0.86 | Creeps back against the folded boards, scraping them. |
-| 0.55 to 0.80 | The inner four unlock onto their own axes one after another. |
-| 0.86 to 1.00 | Lunges out of the door. |
-| 1.10, 1.42, 1.76 | Grows in three snaps to twice its old size (Robin: "twice as big when it comes out"). |
-| 1.50, 1.62 | The blades flick up across the rings and start to spin. |
-| 1.10 to 5.70 | Hangs in front of the calendar, swaying; the heavy outer rings turn on their own clocks; the inner three spin up one after another until they whirl (2.75, 2.90, 3.60); eyes open in no order, each ring's eyes darting in their own way. |
-| 5.70 | Everything stops dead, whirling rings and blades included; every eye turns on the viewer, pupils wide. |
-| 6.10 | A jolt; the eyes shut. |
-| 6.45 to 7.40 | Shrinks and is snatched back in; blades fold; rings lock flat one after another; it drops (7.02) and rattles down like a coin. |
+Times are on the script's clock, which freezes for the dead stop.
+
+| t (s) | beat | cue |
+|---|---|---|
+| 0.00 | Rocks in its cup. | |
+| 0.30 | The second band unlocks in one cut; the core looks round the room while the frame turns about it. | creak, three ticks |
+| 0.55 | Lifts off the stand. | |
+| 0.90 to 1.35 | Creeps to the door and shoulders the folded boards. | creak |
+| 1.35 | Lunges out of the door. | thud |
+| 1.75, 2.05, 2.35 | Grows in three cuts, the outer band first and each inner one two frames behind. From 1.75 the frame tips towards the viewer and turns, slow and even, and does not stop until the lock. | snap on each |
+| 2.20, 2.52 | The razors flick upright and spin. | snap (minor) |
+| 3.00 | The second band tips the other way; the core looks across the calendar and up at it. | creak |
+| 4.20 | The outer bands spin up and whirl about the core, which holds its aim. | creak, scrape while it whirls |
+| 5.60 | Everything locks flat in one cut, facing the viewer. The eye opens. | snap |
+| 5.66 | Dead stop, 0.42 s. | |
+| 5.66 (after the stop) | Each band cracks a quarter larger, from the eye outwards, two frames apart. It looms towards the viewer; the frame turns a little. | snap, creak (minor) |
+| 6.32 | The eye shuts. | tick |
+| 6.40, 6.62 | Shrinks in two cuts. | snap on each |
+| 6.52 to 7.02 | Snatched back through the door; drops dead into its cup. | thud |
 
 ### Mouse-over and click
 
-- Woken: the lids part a little and the middle eye opens and follows the pointer.
+- Woken: the second band tips, the core turns towards the pointer and the eye opens a slit.
 - Click: replay from 0.12.
 
-### Light
+### Light and sound
 
-Metal reflects the room's environment; the blades may carry a thin emissive edge so they read as sharp.
-No run-time light.
+No run-time light. No new sounds: creak, tick, thud, snap and scrape from the existing set, each keyed to a
+beat in the same script.
 
-### Sound cues
+## Checks (lab, 6 Dec)
 
-- snap at 0.30, and at each of the three growth snaps.
-- scrape on the boards (0.36 to 0.86).
-- tick for each ring unlocking.
-- metal creak as the inner rings spin up (one, not per frame).
-- thud at the dead stop; crumble or tick in the coin rattle.
-
-## Keep and drop
-
-- **Keep from af81789:** the whole beat script, the nesting rule, the different eyes per ring, the size growth.
-- **Change:** the fast spin. With a whirling ring the lab reports failures on J1 to J3 (smoothness) and S7/S8
-  (lulls, longest hold): a probe on a fast-spinning rim reads as rough, stepped motion. Spin the ring's texture and teeth in the shader (a UV
-  rotation along the ring) while the mesh turns slowly, or give the lab a "spinning part" class it leaves out
-  of J and S checks.
-
-## Open questions for Robin
-
-- Spin in the shader, or should the motion checks exempt spinning parts? (A decision for Robin or the
-  coordinator; both look the same on screen.)
+- Motion standards: no fails among the 25 (24 scored, S24 is information only). The old day, measured the
+  same evening at `?decide=D60:alt`, fails 7: S7, S8, S14, S15, J1, J2, J3. 9 snaps, 8 cued; roughness median
+  0.28, 90th percentile 0.32, reversals 2.8%; dead stop 24 frames at 5.68 s; 20 cues, at most 5 in any second.
+- The uncued snap is the outer band at 6.2 s, arriving 6 frames after the core in the jolt's ripple. The
+  second band's step between them is under its own threshold, so the analyser reads two events and the one
+  snap cue covers the first.
+- The four bands are declared one group, `wheel` (docs/MOTION.md, "Parts and groups"): they are one
+  concentric body and move together by design, so they are not scored against each other for counterpoint.
+  Ungrouped, S15 read 42% over 12 pairs against the 75% asked for.
+- The rotor and razors are exempt from the motion checks (D10): a rim going round several times a second
+  reads as roughness however even the spin. They are still tested for clipping. Measured with the rest
+  (`?decide=D10:alt`) there are still no fails: J1 0.32, J2 0.63.
+- The other sides: `?decide=D61:alt` (no eye) no fails; `?decide=D62:alt` (three quarters the size) one
+  fail, J1 printed as 0.35 against a limit of 0.35 (just over before rounding), and 7 snaps. `?decide=D60:alt` gives the old day's probes
+  exactly: 35,706 coordinates over 541 frames compared with the day at commit 7c37d1b, largest difference 0.
+- Clipping: 0 hits in 620 frames; with waking, 0 hits in 1,053 frames.
+- Neighbouring frames: the stepped scene recording (564 frames at 60 a second) has no frame where the frame
+  after next is closer than the next one, so nothing on it alternates.
+- Cost of one update in the lab, both measured back to back on a loaded machine: 0.44 ms mean (p95 0.9)
+  against 0.34 ms (p95 0.9) for the old day; at four times CPU throttle 1.41 ms against 1.36 ms. In the page
+  the frame time is level: desk p50 16.6 ms against 17.4 ms for the old day, p95 25.1 against 33.4.
+- Gate (replay, hover, open all, no console errors): desk, portrait and WebGL2 all clean. Frames in
+  `docs/rounds/r7/shots/day13/`.
