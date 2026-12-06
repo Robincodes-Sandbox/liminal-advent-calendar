@@ -23,7 +23,7 @@ const END = 4.9;           // most of the way in again; the settle takes the res
 const B_LET = 4.15;        // the right one lets go of the face
 const C_KNOCK = 2.95;      // the thin one's second knock on the door
 
-const N = 12;              // bones down each tentacle
+const N0 = 12;             // bones down each tentacle (D75: 18, so the longer curves stay round)
 
 export default {
   name: 'The reach',
@@ -32,6 +32,9 @@ export default {
 
   build(kit) {
     const { THREE, clamp01, lerp, cavity, motion: M } = kit;
+    const D75 = chosen('D75');
+    const N = D75 ? 18 : N0;
+    const Q = Math.floor(N / 4), TIP = N / 4;     // the root's share of the points, and the tip's (3 of 12)
     const root = new THREE.Group();
     const W2 = cavity.w / 2, D = cavity.d;
     const ZR = -D - 0.1;   // the roots, behind the back of the box, in the space beyond it
@@ -70,7 +73,7 @@ export default {
 
     // Each tentacle: its poses (K points each, root first), its radius, which way its suckers face.
     const T = [
-      { name: 'big tentacle', r0: 0.14, r1: 0.01, sucks: 18, under: new THREE.Vector3(0.4, -1, -0.3).normalize(), poses: [
+      { name: 'big tentacle', r0: 0.14, r1: 0.01, sucks: 18, club: 0.3, under: new THREE.Vector3(0.4, -1, -0.3).normalize(), poses: [
         // rest: along the floor from the back in an S, the tip curled up
         P([[-0.35, -0.36, 'R'], [-0.36, -0.4, -1.12], [-0.25, -0.41, -0.92], [-0.05, -0.42, -0.86], [0.15, -0.43, -0.92], [0.3, -0.44, -1.02], [0.38, -0.45, -0.9], [0.32, -0.42, -0.78], [0.22, -0.34, -0.8]]),
         // out: up out of the window in a long arc that comes over at the viewer
@@ -78,7 +81,7 @@ export default {
         // hooked: up through the top of the opening, over the frame, the tip curled down onto the face
         P([[-0.35, -0.36, 'R'], [-0.38, -0.3, -1.05], [-0.4, -0.1, -0.7], [-0.33, 0.16, -0.36], [-0.24, 0.34, 0.0], [-0.14, 0.52, 0.22], [0.0, 0.64, 0.2], [0.13, 0.69, 0.09], [0.2, 0.61, 0.04]]),
       ] },
-      { name: 'right tentacle', r0: 0.095, r1: 0.008, sucks: 15, under: new THREE.Vector3(-1, -0.4, 0).normalize(), poses: [
+      { name: 'right tentacle', r0: 0.095, r1: 0.008, sucks: 15, blunt: 0.26, under: new THREE.Vector3(-1, -0.4, 0).normalize(), poses: [
         P([[0.62, -0.36, 'R'], [0.64, -0.41, -1.12], [0.76, -0.43, -0.98], [0.92, -0.44, -0.94], [0.98, -0.45, -0.8], [0.9, -0.45, -0.68], [0.8, -0.44, -0.72], [0.78, -0.4, -0.8]]),
         // out along the right wall and out of the opening
         P([[0.62, -0.36, 'R'], [0.7, -0.34, -1.0], [0.82, -0.28, -0.66], [0.9, -0.2, -0.3], [0.92, -0.14, 0.02], [0.95, -0.1, 0.18], [1.02, -0.1, 0.3], [1.1, -0.14, 0.34]]),
@@ -109,6 +112,16 @@ export default {
     const rig = makeRig(kit, { radial: 10 });
     for (const t of T) {
       t.rad = (u) => lerp(t.r0, t.r1, Math.pow(u, 0.85));
+      if (D75) {
+        /* D75: each arm has its own outline. The big one is a squid's tentacle: a stalk that thins to two
+         * fifths, then a club, flattened into a paddle (set()'s `across`), drawn out to a point. The right
+         * one is a heavy arm with a blunt taper. The thin one stays a whip. */
+        const club = t.club || 0;
+        if (club) {
+          t.rad = (u) => (lerp(t.r0, t.r0 * 0.38, kit.smooth(0, 0.65, u)) + t.r0 * club * Math.exp(-(((u - 0.84) / 0.1) ** 2))) * (1 - 0.85 * kit.smooth(0.88, 1, u));
+          t.flat = (u) => 1 - 0.5 * Math.exp(-(((u - 0.84) / 0.12) ** 2));
+        } else if (t.blunt) t.rad = (u) => lerp(t.r0, t.r0 * t.blunt, Math.pow(u, 0.9)) * (1 - 0.6 * kit.smooth(0.9, 1, u));
+      }
       t.rod = rig.rod(N, { radius: t.rad, rings: 2, cap: 'point', capLen: 0.5,
         toward: (_, __, out) => out.copy(t.under),
         under: (u, d) => (d.x > 0.35 ? 1 : d.x > 0.1 ? (d.x - 0.1) / 0.25 : 0) });
@@ -118,7 +131,7 @@ export default {
       t.rest = Array.from({ length: N + 1 }, () => new THREE.Vector3());
       t.curve = new THREE.CatmullRomCurve3(t.ctl, false, 'centripetal');
       // (the last two have room for the point of the tip, which runs on past the last bone)
-      t.R = Array.from({ length: N + 1 }, (_, i) => t.rad(i / N) * 1.08 + 0.012 + (i >= N - 1 ? 0.02 : 0));
+      t.R = Array.from({ length: N + 1 }, (_, i) => t.rad(i / N) * 1.08 + 0.012 + (i >= N - 1 ? 0.02 : 0) + (D75 && i === N - 2 ? 0.01 : 0));
     }
     const body = rig.build(skin);
     body.frustumCulled = false;
@@ -136,17 +149,27 @@ export default {
     // the control points through a curve, down to N + 1 points
     const resample = (t, out) => { t.curve.points = t.ctl; for (let i = 0; i <= N; i++) t.curve.getPoint(i / N, out[i]); };
     // the static form, worked out once
-    for (const t of T) { for (let j = 0; j < t.K; j++) t.ctl[j].copy(t.poses[0][j]); resample(t, t.rest); for (let i = 3; i <= N; i++) kit.keepOut(t.rest[i], t.R[i]); }
+    for (const t of T) { for (let j = 0; j < t.K; j++) t.ctl[j].copy(t.poses[0][j]); resample(t, t.rest); for (let i = Q; i <= N; i++) kit.keepOut(t.rest[i], t.R[i]); }
 
+    /* D75: it swells as it comes out. Nothing at the back of the box, where it rests (so the static form
+     * is its own size), and up to 1.6 times as thick in front of the face. The same factor goes to
+     * everything that knows its thickness: what keeps it off the lip and the face, the suckers, the probes. */
+    const gz = D75 ? (z) => 1 + 0.6 * kit.smooth(-0.45, 0.35, z) : () => 1;
+    for (const t of T) {
+      t.shape = D75 ? { girth: (u) => { const k = Math.min(N - 1, Math.floor(u * N)); return gz((t.pts[k].z + t.pts[k + 1].z) / 2); }, across: t.flat || null } : undefined;
+    }
+    const side = new THREE.Vector3();
     const Y = new THREE.Vector3(0, 1, 0), q = new THREE.Quaternion(), m4 = new THREE.Matrix4(), sc = new THREE.Vector3(), sp = new THREE.Vector3();
     const tw = new THREE.Vector3(), aim = new THREE.Vector3();
     const draw = () => {
       let k = 0;
       for (const t of T) {
-        t.rod.set(t.pts);
+        t.rod.set(t.pts, t.shape);
         for (let s = 0; s < t.sucks; s++) {
           const u = 0.3 + (0.66 * s) / (t.sucks - 1), f = t.rod.frameAt(u), rs = f.r * 0.34;
-          sp.copy(f.p).addScaledVector(f.x, f.r * 0.9);
+          sp.copy(f.p).addScaledVector(f.x, f.r * 0.9 * (t.flat ? t.flat(u) : 1));
+          // D75: two staggered rows, as on an arm, where there was one line of them
+          if (D75) sp.addScaledVector(side.crossVectors(f.t, f.x), f.r * 0.3 * (s % 2 ? 1 : -1));
           q.setFromUnitVectors(Y, f.x);
           m4.compose(sp, q, sc.set(rs, rs, rs));
           suckers.setMatrixAt(k++, m4);
@@ -176,13 +199,13 @@ export default {
         tw.addScaledVector(t.under, -0.05 * y * Math.max(0, (u - 0.6) / 0.4) * amp);
         t.pts[n].add(tw);
       }
-      for (let n = 3; n <= N; n++) kit.keepOut(t.pts[n], t.R[n], press * (n > N - 3 ? 1 : 0.4));
+      for (let n = Q; n <= N; n++) kit.keepOut(t.pts[n], t.R[n] * gz(t.pts[n].z), press * (n > N - TIP ? 1 : 0.4));
       return y;
     }
 
     root.userData.through = () => T.map((t) => ({ x: t.poses[0][0].x, y: t.poses[0][0].y, r: 0.24 }));
     root.userData.parts = T.map((t) => ({ name: t.name, objects: [body, suckers], probe: () =>
-      [0.35, 0.6, 0.8, 0.93, 1].map((u) => { const i = Math.round(u * N), p = t.pts[i]; return [p.x, p.y, p.z, Math.max(0.01, t.rad(u))]; }) }));
+      [0.35, 0.6, 0.8, 0.93, 1].map((u) => { const i = Math.round(u * N), p = t.pts[i]; return [p.x, p.y, p.z, Math.max(0.01, t.rad(u)) * gz(p.z)]; }) }));
 
     let probe = null;
     root.userData.probe = () => probe;
@@ -197,7 +220,7 @@ export default {
             for (const t of T) {
               aim.copy(woke.p).sub(t.pts[N]); const l = aim.length() || 1;
               for (let n = 2; n <= N; n++) { const w = ((n - 2) / (N - 2)) ** 2 * 0.13 * woke.wake; t.pts[n].addScaledVector(aim, w / l); t.pts[n].y += 0.04 * w / 0.13; }
-              for (let n = 3; n <= N; n++) kit.keepOut(t.pts[n], t.R[n]);
+              for (let n = Q; n <= N; n++) kit.keepOut(t.pts[n], t.R[n] * gz(t.pts[n].z));
             }
           }
           draw();
@@ -211,7 +234,7 @@ export default {
         T.forEach((t, i) => {
           const y = livePose(t, i, c, amp, press);
           if (set > 0) for (let n = 0; n <= N; n++) t.pts[n].lerp(t.rest[n], set);
-          if (set > 0) for (let n = 3; n <= N; n++) kit.keepOut(t.pts[n], t.R[n]);
+          if (set > 0) for (let n = Q; n <= N; n++) kit.keepOut(t.pts[n], t.R[n] * gz(t.pts[n].z));
           // a yank is heard as it lands
           if (s.settle < 1 && prevC >= 0 && Math.abs(y) > 0.2 && Math.abs(prevY[i]) < 0.05) say('tick', t.pts[N], 0.25 + 0.1 * i, 0.15);
           prevY[i] = y;
@@ -222,8 +245,8 @@ export default {
           const crossed = (at) => prevC < at && c >= at;
           if (crossed(A_AT + 0.05)) say('wet', T[0].pts[N], 0.3, 0.2);
           if (crossed(1.5)) say('creak', T[2].pts[N], 0.3, 0.2);
-          if (crossed(1.98)) say('thud', T[0].pts[N - 3], 0.8, 0.9);
-          if (crossed(STOP + 0.01)) say('snap', T[0].pts[N - 2], 1, 0.8);
+          if (crossed(1.98)) say('thud', T[0].pts[N - Q], 0.8, 0.9);
+          if (crossed(STOP + 0.01)) say('snap', T[0].pts[N - Math.round(N / 6)], 1, 0.8);
           if (crossed(2.5)) say('creak', T[0].pts[N], 0.5, 0.6);
           if (crossed(LET + 0.05)) say('wet', T[0].pts[N], 0.45, 0.4);
           if (crossed(2.02)) say('tick', T[2].pts[N], 0.35, 0.15);
