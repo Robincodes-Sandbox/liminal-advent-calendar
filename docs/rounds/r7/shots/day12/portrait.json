@@ -1,0 +1,43 @@
+{
+ "day": 12,
+ "mode": "portrait",
+ "fails": [],
+ "backend": "webgpu",
+ "presented": 10,
+ "after": {
+  "day": 12,
+  "phase": "static",
+  "t": 6.001,
+  "door": 1,
+  "lamp": 0.404,
+  "name": "The bloom",
+  "frozen": true,
+  "wake": 0,
+  "grey": 1,
+  "ready": true,
+  "foldAt": 0.6583999999999997,
+  "readyMs": 661,
+  "click": null,
+  "fx": {
+   "m": 0,
+   "a": 0,
+   "z": 0,
+   "lamp": 0
+  },
+  "contact": 0
+ },
+ "longFrames": [
+  "255ms opening@-0.0"
+ ],
+ "wake": 1,
+ "replay": "present",
+ "openall": [],
+ "frameTimes": {
+  "n": 600,
+  "p50": 16.8,
+  "p95": 33.4,
+  "max": 50
+ },
+ "errors": [],
+ "sheets": 2
+}
