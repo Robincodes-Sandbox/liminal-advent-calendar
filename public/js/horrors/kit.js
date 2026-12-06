@@ -86,8 +86,10 @@ function printMask(kind, scale) {
  * @param {() => object[]} [o.neighbours]  the doors round this one, in its horror units (contract, "Neighbours")
  * @param {() => object} [o.camera]  the camera as this door sees it, in its horror units: {position, target,
  *        fov, aspect} (docs/ENTITY-SYSTEM.md, "Staging"); null outside the calendar and the lab
+ * @param {() => object} [o.calendar]  the calendar's whole box in this door's horror units: {x0, x1, y0, y1, z0, z1}
+ *        (docs/ENTITY-SYSTEM.md, "Staging"); null outside the calendar
  */
-export function makeKit({ day, cavity, fold = null, touch = null, cue = null, neighbours = null, camera = null }) {
+export function makeKit({ day, cavity, fold = null, touch = null, cue = null, neighbours = null, camera = null, calendar = null }) {
   const u = {
     grey: uniform(0),      // 0 alive, 1 greyed static form; the lifecycle drives it
     dissolve: uniform(0),  // 0 to 1: transient parts are eaten away; the lifecycle drives it
@@ -361,6 +363,10 @@ export function makeKit({ day, cavity, fold = null, touch = null, cue = null, ne
     /* The camera in this door's horror units, read now ({position, target, fov, aspect}), or null. For an
      * entity that leaves its room (docs/ENTITY-SYSTEM.md, "Staging"); the object is reused, copy what you keep. */
     camera: () => (camera ? camera() : null),
+    /* The calendar's outer box in this door's horror units ({x0, x1, y0, y1, z0, z1}: its sides, top and bottom
+     * edges, back and the front of its face), or null outside the calendar. Beyond it there is nothing solid:
+     * an entity may rise past the top edge or behind the back (docs/ENTITY-SYSTEM.md, "Staging"). */
+    calendar: () => (calendar ? calendar() : null),
     touch: (p, pressure) => { if (kitApi.onTouch && pressure > 0) kitApi.onTouch(p, Math.min(1, pressure)); },
     onTouch: touch,
     /* A sound cue at a moment of motion (docs/HORROR-CONTRACT.md, "Sound"): kit.cue('tick', {p, strength, bulk}).

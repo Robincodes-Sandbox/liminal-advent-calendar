@@ -2,7 +2,8 @@
 //   node tools/motion/measure.mjs 1 2 3
 // For each day: the cavity (horror units), presentFor, the folded door's box over the horror's clock
 // (kit.fold, so keepOut and the hinge-side contact match the scene), and the camera as the opened
-// door is seen, in the door's horror units (so the lab's fixed camera has the scene's angle).
+// door is seen, in the door's horror units (so the lab's fixed camera has the scene's angle), and the
+// calendar's outer box in the same units (kit.calendar, for an entity that rises past its edges).
 import { chromium } from '/Users/robin/Projects/node_modules/playwright/index.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -43,12 +44,13 @@ for (const day of days) {
       step(1 / 60); n++;
       if (r.t >= 0) fold.push([+r.t.toFixed(4), ...['x0', 'x1', 'z0', 'z1'].map((k) => +r.foldBox[k].toFixed(4))]);
     }
-    return { cavity: r.kit.cavity, presentFor: r.presentFor, name: r.module.name, fold };
+    const c = r.kit.calendar ? r.kit.calendar() : null;
+    return { cavity: r.kit.cavity, presentFor: r.presentFor, name: r.module.name, fold, calendar: c && Object.fromEntries(Object.entries(c).map(([k, v]) => [k, +v.toFixed(4)])) };
   }, day);
   await page2.close();
   // keep the fold only where it changes, plus the last
   const fold = run.fold.filter((f, i, a) => i === 0 || i === a.length - 1 || f.slice(1).some((v, k) => v !== a[i - 1][k + 1]));
-  store[day] = { name: run.name, presentFor: run.presentFor, cavity: run.cavity, camera: cam, fold };
+  store[day] = { name: run.name, presentFor: run.presentFor, cavity: run.cavity, camera: cam, calendar: run.calendar, fold };
   console.log(`day ${day}: ${run.name}, presentFor ${run.presentFor}, fold keys ${fold.length}, camera ${JSON.stringify(cam)}`);
 }
 await browser.close();

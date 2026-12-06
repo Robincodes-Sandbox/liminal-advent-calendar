@@ -125,6 +125,13 @@ camera-safe zone and `maxScale(p, radius)` caps its size. `fitView(p, radius)` i
 keeps the whole body in the viewport on a narrow screen (1 when D8 is reverted). The camera comes from
 `kit.camera()`, live, in the door's horror units.
 
+`kit.calendar()` gives the calendar's outer box in the same units, `{ x0, x1, y0, y1, z0, z1 }`: its sides,
+bottom and top edges, the back and the front of the face (a little proud of it, for the frame's studs). Past
+any of those there is nothing solid, so an entity may rise above the top edge, hang off a side or pass behind
+the back without touching the calendar; `tools/clip.mjs` counts everything outside the box as open air. It
+is read live (the object is reused; copy what you keep) and is null outside the calendar. The lab gets the
+box `tools/motion/measure.mjs` recorded for the day.
+
 ## Decisions
 
 `docs/entities/DECISIONS.md` lists the questions Robin settled on 6 Dec 2026 (D1 to D12). Each one is a key in

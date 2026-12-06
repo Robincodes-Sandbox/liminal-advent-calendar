@@ -41,6 +41,7 @@ const kit = makeKit({
   touch: (p, pressure) => { if (rec.on) rec.touches.push([p.x, p.y, p.z, pressure]); },
   cue: (name, o) => { if (rec.on) rec.cues.push([name, o.strength ?? 0.5, o.bulk ?? 0.3, o.p ? o.p.x : 0, o.p ? o.p.y : 0, o.p ? o.p.z : 0]); },
   camera: () => ({ ...D.camera, aspect: 1280 / 800 }),
+  calendar: () => D.calendar || null,   // the calendar's outer box, where measure.mjs recorded it
 });
 kit.interior = { touch: (p, a) => { if (rec.on && a > 0) rec.interior++; }, prop: () => null };
 const mod = (await import(`../js/horrors/day${String(day).padStart(2, '0')}.js`)).default;
