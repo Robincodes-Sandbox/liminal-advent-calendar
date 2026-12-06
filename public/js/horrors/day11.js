@@ -38,12 +38,15 @@ const RIBS_PER_WHORL = 14;
 const RIB_WHORLS = 2.6;
 const ARMS = 7, A_ROWS = 22;
 const FLAT = 0.8;                    // the tube's cross-section is squashed side to side
-const PRESENT = 7.4;
+// D81 (Robin, 2026-12-06, note 214832: "11 moves too fast. We need to slow down"): the script runs on a clock
+// 1.35 times slower than the director's, so every beat keeps its place and takes 1.35 times as long.
+const SLOW = chosen('D81') ? 1.35 : 1;
+const PRESENT = 7.4 * SLOW;
 
 export default {
   name: 'The shell',
   presentFor: PRESENT,
-  replayFrom: 0.46,
+  replayFrom: 0.46 * SLOW,
 
   build(kit) {
     const { THREE, PALETTE, smooth, clamp01, lerp, cavity } = kit;
@@ -374,7 +377,9 @@ export default {
         { at: 6.6, cue: ['knock', { strength: 0.3, bulk: 0.25 }] },
         { at: YANK + 0.14, dur: HOME - YANK - 0.14, how: 'smooth', set: { pos: addV(SP, [SOFT ? 0.1 : 0, 0.03, 0.12]), tilt: [S_ROT[0], S_ROT[1]], roll: S_ROT[2] + TURN + 0.25 } },
         // it shrinks first, so it is small before it passes the lip and the folded boards
-        { at: YANK + 0.14, dur: 6.72 - YANK - 0.14, how: 'smooth', set: { scale: 0.31 } },
+        // D81: at the slower pace one more frame falls where a rib's tip catches the lip on the way in, and the
+        // shove (0.025 across, a frame, 4 px) reads as a blip. It is a tenth smaller through the opening
+        { at: YANK + 0.14, dur: 6.72 - YANK - 0.14, how: 'smooth', set: { scale: SLOW > 1 ? 0.275 : 0.31 } },
         { at: 6.72, dur: HOME - 6.72, how: 'smooth', set: { scale: 0.3 } },
         { at: HOME - 0.02, cue: ['thud', { strength: 0.55, bulk: 0.4 }] },
         { at: HOME, dur: SOFT ? 0.26 : 0.18, how: 'smooth', set: { pos: SP, scale: S_SCALE } },
@@ -510,10 +515,12 @@ export default {
       const w = i === 0 ? 400 : lerp(26, 6.5, Math.sqrt(f)) * lerp(0.85, 1.2, armInfo[a].front);
       for (let d = 0; d < 3; d++) omega[(a * A_ROWS + i) * 3 + d] = w;
     }
-    const springs = makeSprings(DIMS, { omega, step: 1 / 60, warm: 0.8 });
+    // (D81) the springs step on the script's clock: their step shrinks with it, so a frame at 60 a second is still one
+    // whole step (at 1/60 on the slowed clock one frame in four had none, and the arms stood still for it)
+    const springs = makeSprings(DIMS, { omega, step: 1 / 60 / SLOW, warm: 0.8 });
     // and the arms' mass against the shell's own moves: the same arms on springs in the horror's space, whose
     // lag behind their place (not the place itself) is added, part strength, to the arms above
-    const carried = makeSprings(DIMS, { omega, step: 1 / 60, warm: 0.8 });
+    const carried = makeSprings(DIMS, { omega, step: 1 / 60 / SLOW, warm: 0.8 });
     const CARRY = chosen('D18') ? 0.5 : 0.75;
     const gp = V(0, 0, 0), gq = new THREE.Quaternion(), gqi = new THREE.Quaternion(), gs = V(1, 1, 1), gm = new THREE.Matrix4();
     const AP = Array.from({ length: A_ROWS }, () => V(0, 0, 0));
@@ -574,7 +581,7 @@ export default {
       root,
       update(s) {
         const isStatic = s.phase === 'static' || s.settle >= 1;
-        const t = isStatic ? 0 : s.t;
+        const t = isStatic ? 0 : s.t / SLOW;
         const live = isStatic ? 0 : 1 - M.ease.smooth(s.settle || 0), k = 1 - live;
         const fs = isStatic ? 0 : (s.fromStatic || 0);
         const tc = isStatic ? 0 : still(t);
@@ -704,12 +711,12 @@ export default {
         }
 
         // sound: the script's cues; the second knock rattles the jars
-        if (fs < 0.9 && prevT >= 0) script.cues(prevT, s.t, (name, o) => {
+        if (fs < 0.9 && prevT >= 0) script.cues(prevT, s.t / SLOW, (name, o) => {
           const p = shell.position;
           kit.cue(name, { p, strength: o.strength, bulk: o.bulk });
           if (o.jars && kit.interior) { const j = kit.interior.prop?.('jars'); kit.interior.touch(j ? j.p : p, 0.9, 0.1); }
         });
-        prevT = s.t;
+        prevT = s.t / SLOW;
       },
 
       // Woken: the lid opens a crack, the eye looks out at the pointer, one arm tip shows.

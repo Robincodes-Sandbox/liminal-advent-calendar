@@ -296,7 +296,7 @@ export function makeDirector({ doors, onEvent = () => {}, compile = null, allowe
     r.module = mod;
     r.kit = kit;
     r.horror = h;
-    r.presentFor = Math.min(9, Math.max(3, mod.presentFor || 4));
+    r.presentFor = Math.min(10, Math.max(3, mod.presentFor || 4));
     if (inter) inter.mount();
     d.anchor.add(h.root);
   }
@@ -422,7 +422,7 @@ export function makeDirector({ doors, onEvent = () => {}, compile = null, allowe
   function cutStep(r, dt) {
     const c = r.cut;
     c.t += dt;
-    const x = clamp01((c.t + 1e-6) / CUT_TIME);
+    const x = clamp01((c.t + 1e-6) / (c.dur || CUT_TIME));
     cutApply(r, 1 - (1 - x) ** 3);   // fast, then stopped
     if (x < 1) return;
     r.cut = null;
@@ -714,6 +714,9 @@ export function makeDirector({ doors, onEvent = () => {}, compile = null, allowe
       if (r.phase === 'opening' && phase === 'present') onEvent({ type: 'present', day: r.day, name: r.module.name });
       r.phase = phase;
       pose(r, phase, r.t, dt);
+      // (D99) a horror may ask for the cut itself, at the end of its own performance: root.userData.cut = seconds
+      const ask = r.horror.root.userData.cut;
+      if (ask) { r.horror.root.userData.cut = 0; cut(r); if (r.cut) r.cut.dur = ask; }
       if (phase === 'static') { r.frozen = true; rest(r); }
     }
     // the whole box lurches with whatever moved inside it
