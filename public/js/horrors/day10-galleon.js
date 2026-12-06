@@ -73,7 +73,39 @@ export default {
     // ---- The script, on the performance's clock (ct). The ship's place: x, y (its waterline), z (its middle),
     // yaw (0: bow to the viewer), roll (+ to starboard), pitch (+ bow up); sea: how much the swell moves it.
     const S0 = { x: -0.09, y: SEA - 0.015, z: -0.64, yaw: 1.47, roll: -0.24, pitch: -0.05 };
-    const script = makeBeats({
+    // D85: the same performance carried with weight. Every move eases in and out: no linear creep that starts and
+    // stops in one frame, no lunge that leaves at full speed (0.10 of a unit on its first frame), the righting
+    // takes 0.7 s and the surge 0.8 s. And the ship comes home on the script, through the settle: astern through
+    // the opening first, then the turn, then the heel, where before every channel was blended in a straight
+    // line to the rest pose from the first frame of the settle, which dragged her sideways through the opening.
+    const D85 = chosen('D85');
+    const script = makeBeats(D85 ? {
+      init: { ...S0, sea: 0, gain: 0.55 },
+      beats: [
+        { at: 0.02, dur: 0.7, how: 'smooth', set: { roll: 0.05 }, cue: ['snap', { at: 'mid', strength: 0.8 }] },
+        { at: 0.0, dur: 1.1, how: 'smooth', set: { sea: 1, gain: 1 } },
+        { at: 0.32, dur: 1.25, how: 'smooth', set: { yaw: 0.3, z: -0.32, x: -0.02 }, cue: ['creak', { at: 'stern', strength: 0.7 }], cueAt: 0.2 },
+        { at: 0.74, dur: 0.84, how: 'smooth', set: { roll: -0.07 } },
+        { at: 1.2, dur: 0.45, how: 'smooth', set: { pitch: -0.1, y: SEA - 0.03 }, cue: ['wet', { at: 'bow', strength: 0.9 }], cueAt: 0.06 },
+        { at: 1.6, dur: 0.85, how: 'smooth', set: { z: -0.02, roll: -0.05 } },
+        { at: 1.65, dur: 0.6, how: 'smooth', set: { pitch: 0.03, y: SEA } },
+        { at: 2.45, dur: 0.8, how: 'smooth', set: { z: 0.68, x: -0.12, yaw: 0.45 }, cue: ['creak', { at: 'bow', strength: 1 }], cueAt: 0.1 },
+        { at: 2.45, dur: 0.48, how: 'smooth', set: { y: SEA + 0.07, pitch: 0.1 } },
+        { at: 2.93, dur: 0.4, how: 'smooth', set: { pitch: 0.02, y: SEA + 0.02 }, cue: ['thud', { at: 'bow', strength: 1 }], cueAt: 0.33 },
+        { at: 3.33, dur: 0.85, how: 'smooth', set: { pitch: 0.1, y: SEA + 0.06 } },
+        { at: 3.05, dur: 0.85, how: 'smooth', set: { roll: 0.02 } },
+        { at: 3.9, dur: 0.5, how: 'smooth', set: { roll: -0.1 }, cue: ['snap', { at: 'mid', strength: 0.9 }], cueAt: 0.4 },
+        { at: 4.4, dur: 0.7, how: 'smooth', set: { roll: 0.03 } },
+        { at: 4.5, dur: 0.45, how: 'smooth', set: { pitch: 0.02, y: SEA + 0.015 }, cue: ['wet', { at: 'bow', strength: 0.8 }], cueAt: 0.14 },
+        { at: 4.95, dur: 0.7, how: 'smooth', set: { pitch: 0.09, y: SEA + 0.05 } },
+        // home: astern from 5.3 s (she is still half out when the settle begins at 6.3), the turn from 6.55, the heel last
+        { at: 5.3, dur: 2.56, how: 'smooth', set: { z: S0.z, x: S0.x } },
+        { at: 6.3, dur: 1.5, how: 'smooth', set: { pitch: S0.pitch, y: S0.y } },
+        { at: 6.3, dur: 1.56, how: 'smooth', set: { sea: 0 } },
+        { at: 6.55, dur: 1.3, how: 'smooth', set: { yaw: S0.yaw } },
+        { at: 7.0, dur: 0.86, how: 'smooth', set: { roll: S0.roll } },
+      ],
+    } : {
       init: { ...S0, sea: 0, gain: 0.55 },
       beats: [
         { at: 0.02, dur: 0.3, how: 'smooth', set: { roll: 0.07 }, cue: ['snap', { at: 'mid', strength: 0.8 }] },
@@ -536,8 +568,10 @@ export default {
     const tP = V(0, 0, 0), Ax = V(1, 0, 0), Ay = V(0, 1, 0), Az = V(0, 0, 1);
     const tA = new THREE.Matrix4(), tB = new THREE.Matrix4(), SK = new THREE.Matrix4().makeScale(K, K, K);
     function placeAt(ct, live, pull, out) {
-      const g = (ch) => lerp(S0[ch], script.get(ch, ct), live);
-      const sea = live * script.get('sea', ct);
+      // (D85: through the settle the script itself brings her home, so the pose is not blended towards rest as well)
+      const lv = D85 ? (live > 0 ? 1 - fsNow : 0) : live;
+      const g = (ch) => lerp(S0[ch], script.get(ch, ct), lv);
+      const sea = lv * script.get('sea', ct);
       swell(ct, SW);
       SH.x = g('x'); SH.z = g('z');
       SH.y = g('y') + SW.heave * sea + (pull ? pull.lift : 0);
@@ -555,7 +589,7 @@ export default {
       tB.makeRotationFromQuaternion(qY); tA.premultiply(tB);
       tB.makeTranslation(SH.x, SH.y, SH.z); tA.premultiply(tB);
       // it fills the room at rest; it grows to K only once it has turned for the window, and shrinks back as it settles
-      const k = lerp(1, K, live * smooth(0.3, 1.4, ct));
+      const k = lerp(1, K, lv * smooth(0.3, 1.4, ct) * (D85 ? 1 - smooth(6.4, 7.8, ct) : 1));
       return out.copy(tA).multiply(SK.makeScale(k, k, k));
     }
     // the hull's outline for keeping it out of the calendar: points on the sheer, the bilge and the keel,
@@ -576,23 +610,29 @@ export default {
     // the window and stopped counting, which read as a jerky bob. Points out past the face fade from the test.
     const KEELS = []; for (let i = 0; i <= 24; i++) KEELS.push(hullPt(i / 24, 0, V(0, 0, 0)));
     const FLOOR = -H2 + 0.04, SOFT = 0.05;
+    const PUSH = [0, 0, 0, -1];   // how far the rigid keepOut moved the ship on the last call (0 where its path is clear), and which point asked for most
+    let fsNow = 0;
     function place(ct, live, pull, MS) {
       placeAt(ct, live, pull, MS);
+      PUSH[0] = PUSH[1] = PUSH[2] = 0; PUSH[3] = -1;
       let d = -1;
       for (const p of KEELS) { kp.copy(p).applyMatrix4(MS); d = Math.max(d, FLOOR - kp.y - 0.4 * smooth(0.0, 0.4, kp.z)); }
       MS.elements[13] += 0.5 * (d + Math.sqrt(d * d + SOFT * SOFT));
       // a rigid keepOut: the whole ship moves by the largest push any of its points needs, twice over
       for (let pass = 0; pass < 2; pass++) {
-        let x0 = 0, x1 = 0, y0 = 0, y1 = 0, z0 = 0, z1 = 0;
-        for (const [p, rr] of KEEP) {
+        let x0 = 0, x1 = 0, y0 = 0, y1 = 0, z0 = 0, z1 = 0, far = 1e-7;
+        for (let n = 0; n < KEEP.length; n++) {
+          const p = KEEP[n][0], rr = KEEP[n][1];
           kp.copy(p).applyMatrix4(MS); kq.copy(kp);
           kit.keepOut(kq, rr * K + 0.012);
           const dx = kq.x - kp.x, dy = kq.y - kp.y, dz = kq.z - kp.z;
+          if (pass === 0 && Math.abs(dx) + Math.abs(dy) + Math.abs(dz) > far) { far = Math.abs(dx) + Math.abs(dy) + Math.abs(dz); PUSH[3] = n; }
           x0 = Math.min(x0, dx); x1 = Math.max(x1, dx); y0 = Math.min(y0, dy); y1 = Math.max(y1, dy); z0 = Math.min(z0, dz); z1 = Math.max(z1, dz);
         }
         const sx = x0 + x1, sy = y0 + y1, sz = z0 + z1;
         if (Math.abs(sx) + Math.abs(sy) + Math.abs(sz) < 1e-7) break;
         MS.elements[12] += sx; MS.elements[13] += sy; MS.elements[14] += sz;
+        PUSH[0] += sx; PUSH[1] += sy; PUSH[2] += sz;
       }
       return MS;
     }
@@ -860,6 +900,7 @@ export default {
         const staticPose = s.phase === 'static';
         const fs = staticPose ? 0 : (s.fromStatic || 0);
         const live = staticPose ? 0 : Math.min(1 - M.ease.creep(s.settle), 1 - fs);
+        fsNow = fs;
         if (staticPose && !woke) lastPull = null;
         let pull = woke;
         if (!woke && fs > 0 && lastPull && s.fromWake > 0) {
@@ -871,6 +912,7 @@ export default {
         nowT = t;
 
         const Mx = place(ct, live, pull, MSH);
+        const pushed = Math.hypot(PUSH[0], PUSH[1], PUSH[2]);
         writeBody(Mx);
         Mx.decompose(pShip, qShip, sShip);
         const gain = lerp(0.55, script.get('gain', ct), live);
@@ -943,7 +985,7 @@ export default {
           if (t < heard.t || (heard.t <= -1e8 && !staticPose)) { heard.last = {}; heard.recent.length = 0; }
           heard.t = staticPose || s.settle >= 1 ? -1e9 : t;
           heard.ct = ct;
-          probe = { ct, live };
+          probe = { ct, live, pushed, pushedBy: PUSH[3], pushV: [PUSH[0], PUSH[1], PUSH[2]] };
         }
       },
 
