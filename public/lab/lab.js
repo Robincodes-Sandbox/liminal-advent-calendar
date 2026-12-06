@@ -292,5 +292,7 @@ window.__lab = {
   show: (i, o = {}) => { if (o.onion !== undefined) state.onion = o.onion; if (o.guides !== undefined) guides.visible = o.guides; state.playing = false; syncPlay(); show(i); },
   png: () => view.toDataURL('image/png'),
   solo: (k) => { state.solo = k; visibility(); },
+  // for timing a horror's own work per frame (its update, posed straight from the clock)
+  pose, horror: h, root: h.root,
 };
 document.body.classList.add('ready');

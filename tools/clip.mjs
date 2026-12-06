@@ -148,7 +148,9 @@ const out = await page.evaluate(async ({ day, dt, wake, surface }) => {
     if (inst >= 0) { o.getMatrixAt(inst, mi); if (Math.abs(mi.determinant()) < 1e-12) return; mw.multiply(mi); }
     if (world.length < nv * 3) { world = new Float32Array(nv * 3); hz = new Float32Array(nv * 3); loc = boards.map(() => new Float32Array(nv * 3)); }
     for (let i = 0; i < nv; i++) {
-      v.fromBufferAttribute(pos, i).applyMatrix4(mw);
+      v.fromBufferAttribute(pos, i);
+      if (o.isSkinnedMesh) o.applyBoneTransform(i, v);   // skinned on the GPU: pose it here the same way
+      v.applyMatrix4(mw);
       world[i * 3] = v.x; world[i * 3 + 1] = v.y; world[i * 3 + 2] = v.z;
       v.applyMatrix4(toH); hz[i * 3] = v.x; hz[i * 3 + 1] = v.y; hz[i * 3 + 2] = v.z;
       for (let b = 0; b < boards.length; b++) {
@@ -198,6 +200,7 @@ const out = await page.evaluate(async ({ day, dt, wake, surface }) => {
     const hits = new Map();
     for (const o of parts) {
       if (!o.visible) continue;
+      if (o.isSkinnedMesh) o.skeleton.update();
       if (o.isInstancedMesh) for (let i = 0; i < o.count; i++) checkMesh(o, i, hits);
       else checkMesh(o, -1, hits);
     }
@@ -210,6 +213,7 @@ const out = await page.evaluate(async ({ day, dt, wake, surface }) => {
       const g = o.geometry, p = g.attributes.position.array;
       all.push(Float32Array.from(g.drawRange.count === Infinity ? p : p.subarray(0, g.drawRange.count * 3)));
       if (o.isInstancedMesh) all.push(Float32Array.from(o.instanceMatrix.array));
+      if (o.isSkinnedMesh) { o.skeleton.update(); all.push(Float32Array.from(o.skeleton.boneMatrices)); }
       all.push(Float32Array.from(o.matrixWorld.elements));
     }
     return all;
