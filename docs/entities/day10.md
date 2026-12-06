@@ -38,6 +38,43 @@ the tide below, as landed (its own D1 alt still works under it). Code: `public/j
   `motif-drowning`, faint cries over a rough sea, 6 dB under the reeds. In a 30 s tape two cries land in the
   presentation, the windows with them sit 1.5 dB over the bed, peak -9.3 dB, nothing clipped.
 
+### Look pass (6 Dec, night): Decisions D71 to D73
+
+The appearance pass on days 1 to 13 (Robin, 2026-12-06: *"let's now focus entirely on getting the appearance
+of the entities for 1-13 finalised now"*). Three things read badly in the close-ups, and each is fixed under
+its own key. The motion, the path, the beats and the sound are not touched.
+
+- **D71, the figurehead.** The pale capsule-and-sphere figure hanging off the hull was the figurehead: three
+  primitives in the ribs' colour at the foot of the stem, below the keel line. It is now one lofted carving at
+  the stem head under the bowsprit: a robe in folds swept back along the stem, folded arms, a hood, a dark
+  hollow where the face was (no eyes). Dark weathered oak, bleached by salt where the carving stands proud,
+  black and weedy in the folds. The ship's keep-out outline keeps its two old points as well as the new
+  figure's, so the path is the same. `?decide=D71:alt` brings the primitives back.
+- **D72, hull, deck, spars and sails.** The surfaces are drawn in the materials from each mesh's own uv, so
+  they ride the ship: strakes with tarred seams and staggered butts, weed and barnacles below the waterline,
+  a black wale, bleached topsides with what is left of a red strake, rust under the sheer; a planked deck;
+  grained spars with iron bands and splintered ends; canvas sails in four sewn panels with a reef band, five
+  vertices across so they belly, torn at the foot and holed. The water shed off the bow is sea-coloured.
+  `?decide=D72:alt` brings back the flat colours, the printed stripes and the two-vertex sails.
+- **D73, ports, lantern and hold.** Each gunport is a framed opening with a lid propped above it and a dark
+  pane whose glow is graded, brightest low in the middle. The stern lantern is built (six panes in an iron
+  cage, cap, finial, foot). Where planking is stove in, the inner skin is the hold seen through the breach:
+  dark frames, a dim green in the bays between them, the ceiling planks' seams across it. `?decide=D73:alt`
+  brings back the bright boxes and the flat pale inner skin.
+
+The grey every surface takes at rest is made as before, from its own colour. Whether the resting grey stays
+is a question for Robin and is not touched here.
+
+### Checks (6 Dec, look pass)
+
+- Motion (tools/motion/run.mjs 10): 23 of 25 with D71 to D73 chosen and 23 of 25 with all three on alt, the
+  same two failing in both (S12 on 3 limbs of 7 against 5, S15 35% against 75%, as in the second pass below).
+  J1 0.24, J2 0.3, J3 1.1%, V2 15%, V3 -0.1, the same figures on both sides: the look pass moves nothing.
+- Clip (tools/clip.mjs 10): 0 frames with hits; with `--wake` 0, static restored exactly (difference 0).
+- Gate (tools/gate.mjs 10): desk, portrait and webgl pass, no errors. Frame time on desk p50 8.4 ms, p95
+  16.8 ms; with the three on alt p50 8.5 ms, p95 17.2 ms. Portrait p50 8.3 ms, webgl p50 16.7 ms.
+- Shots: `docs/rounds/r7/shots/day10/look-before-*.jpg` and `look-after-*.jpg`.
+
 ### Second pass (6 Dec, evening)
 
 Robin on the version above (voice note 2026-12-06-162956): *"I shouldn't see the background, I should just
