@@ -236,7 +236,8 @@ export function makeRig(kit, { radial = 10 } = {}) {
    * each of n chords of it, aims it down the chord and stretches it to the chord's length, so the skin
    * follows the curve on its axis and the GPU does the rest. Only the n bone matrices change per frame.
    * `radius(u)` is the radius at rest, u 0 at the root and 1 at the tip; set()'s `girth(u)` scales it
-   * across (an arm thinning as it stretches). Each bone's local x is turned towards `toward(T, u, out)`
+   * across (an arm thinning as it stretches) and `across(u)` scales its local x alone, flattening the tube
+   * (a fish's flank, an eel's body: x is the side `toward` turns it to). Each bone's local x is turned towards `toward(T, u, out)`
    * (a direction, made square to the chord; carried on from the bone before where there is none), so a
    * pale underside (`under(u, dirLocal)`, kit.mat's `under`) stays where the caller wants it.
    * frameAt(u) gives {p, t, x, r} on the posed rod, for hanging suckers, eyes or buds on it.
@@ -251,7 +252,7 @@ export function makeRig(kit, { radial = 10 } = {}) {
     const T = Array.from({ length: n }, () => new THREE.Vector3()), X = Array.from({ length: n }, () => new THREE.Vector3());
     const len = new Float32Array(n), G = new Float32Array(n).fill(1);
     const Zt = new THREE.Vector3(), M = new THREE.Matrix4(), q = new THREE.Quaternion();
-    function set(points, { girth = null } = {}) {
+    function set(points, { girth = null, across = null } = {}) {
       curve.points = points;
       for (let i = 0; i <= n; i++) curve.getPoint(i / n, S[i]);
       for (let k = 0; k < n; k++) {
@@ -270,7 +271,7 @@ export function makeRig(kit, { radial = 10 } = {}) {
         b.position.copy(S[k]);
         b.quaternion.setFromRotationMatrix(M.makeBasis(X[k], T[k], Zt));
         G[k] = girth ? girth((k + 0.5) / n) : 1;
-        b.scale.set(G[k], Math.max(1e-4, len[k]) / l, G[k]);
+        b.scale.set(G[k] * (across ? across((k + 0.5) / n) : 1), Math.max(1e-4, len[k]) / l, G[k]);
       }
     }
     const fr = { p: new THREE.Vector3(), t: new THREE.Vector3(), x: new THREE.Vector3(), r: 0 };
