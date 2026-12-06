@@ -1,11 +1,40 @@
-/* Day 9: the bell. A jellyfish bell fills on the tray floor in held frames, and eight small eyes round
- * its margin open one at a time, out of order, every one on the viewer. It leaves the box in three
- * contractions, each a squeeze that arrives at full force and a slow even release, the bell lurching
- * forward on each and dead still between. Its tendrils drag over the sill as it goes and slip off it one
- * by one, dropping to hang. One never comes free: it is tied to an iron ring at the back of the tray, and
- * when the bell has drifted as far as it allows, the bell is pulled up short, tilted all at once, and holds
- * there straining while the ring rattles. Static form: the bell deflated on the tray floor, eyes shut,
- * tendrils pooled round it, the one still tied to the ring. */
+/* Day 9: the bell. docs/entities/day09.md is the spec; this is its rebuild on the entity system.
+ *
+ * A see-through jellyfish bell fills on the tray floor in held frames, and eight small eyes round its margin
+ * open one at a time, out of order, every one on the viewer. It leaves the box in three contractions, each a
+ * squeeze that arrives at full force and a slow even release, the bell lurching forward on each. Its fronds
+ * drag over the sill and slip off it one by one, dropping to dangle down the calendar face. One never comes
+ * free: it is tied to an iron ring at the back of the tray, and when the bell has drifted as far as it
+ * allows it is pulled up short, tilted all at once, and holds there while the ring rattles. Then it bobs on
+ * the tie, as if under water, five seconds longer than you'd expect. Inside the skin is a dark cavity of
+ * purple gas with three sharp bands of light spiralling round it; when they light, the room dims and the
+ * calendar round the bell takes on its purple.
+ *
+ * Static form: the bell deflated on the tray floor, eyes shut, fronds pooled round it, the tied one running
+ * to the ring. Woken: one small pulse, two rim eyes open on the pointer, the fronds nearest it lift.
+ *
+ * Built from:
+ *  - the bell and the gas: one surface of revolution evaluated in the vertex shader from four numbers
+ *    (radius, height, squeeze, wrinkle), so the CPU writes four uniforms a frame, not 1,700 vertices. The
+ *    normal is the cross product of two finite differences of the same function, and last frame's four
+ *    numbers give positionPrevious for TRAA (ENTITY-SYSTEM.md, "Skinning and motion vectors");
+ *  - the skin: materials.js glass with refract() (day 2's backdrop) and a strong Fresnel rim;
+ *  - the gas: three nested shells of the same surface drawn from inside (back faces) with emissive purple
+ *    noise, the layered-shell volume the spec names;
+ *  - the fronds: strands.js, each point on a critically damped spring (spring.js) behind its kinematic
+ *    place, stiff at the root and slow at the tip, which is the drag of water; seek-safe, so a replay
+ *    matches a play-through;
+ *  - one beats script for the fill, the three contractions, the dim, the rings, the yank's dead stop and
+ *    every sound cue;
+ *  - the light: no light at run time (decision D3). The room dims through root.userData.dim; the bell, gas
+ *    and rings glow (emissive, so bloom carries it); a purple wash is added to the calendar face round the
+ *    bell with a point light's falloff on a plane; and a soft dark patch sits under it as its shadow. */
+import { Fn, uniform, attribute, positionLocal, positionPrevious, normalLocal, float, vec2, vec3, vec4, cos, sin, abs, pow, max, smoothstep, cross, normalize, color, dot, normalView, positionView, uv, mx_noise_float } from 'three/tsl';
+import { makeEyes } from './eye.js';
+import { makeBeats } from '../entities/beats.js';
+import { makeMaterials, refract } from '../entities/materials.js';
+import { makeSprings, followLeader } from '../entities/spring.js';
+import { makeStrands } from '../entities/strands.js';
 
 const TENDRILS = 16;
 const T_ROWS = 30;        // points per tendril
@@ -16,55 +45,14 @@ const COLS = 48;          // round the bell
 const PROWS = 18;         // apex to margin, per surface
 const PU = [0.8, 1.5, 2.15];  // the three contractions
 const YANK_AT = 3.45;     // the tie goes taut
-const HOLD = 0.42;        // everything stops dead after the yank, then it strains
-const PRESENT = 9;           // it bobs on, held by the tie, five seconds longer than you'd expect
-
-/* Several tubes in one geometry (one draw call), each swept through given points with a radius
- * per row. Frames carried along each tube from an up hint. Writes in place. */
-function tubes(kit, material, { count, segments, radial }) {
-  const { THREE } = kit;
-  const rows = segments + 1, cols = radial + 1, per = rows * cols;
-  const pos = new Float32Array(count * per * 3), nor = new Float32Array(count * per * 3), uvs = new Float32Array(count * per * 2);
-  const index = [];
-  for (let c = 0; c < count; c++) for (let i = 0; i < rows; i++) for (let j = 0; j < cols; j++) {
-    const v = c * per + i * cols + j;
-    uvs[v * 2] = j / radial; uvs[v * 2 + 1] = i / segments;
-    if (i < segments && j < radial) { const a = v, b = a + cols; index.push(a, b, a + 1, b, b + 1, a + 1); }
-  }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.BufferAttribute(pos, 3).setUsage(THREE.DynamicDrawUsage));
-  g.setAttribute('normal', new THREE.BufferAttribute(nor, 3).setUsage(THREE.DynamicDrawUsage));
-  g.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
-  g.setIndex(index);
-  const m = kit.mesh(g, material);
-  m.frustumCulled = false;
-  const T = [], N = [], B = [], q = new THREE.Quaternion();
-  for (let i = 0; i < rows; i++) { T.push(new THREE.Vector3()); N.push(new THREE.Vector3()); B.push(new THREE.Vector3()); }
-  const cs = [], sn = [];
-  for (let j = 0; j < cols; j++) { cs.push(Math.cos((j / radial) * Math.PI * 2)); sn.push(Math.sin((j / radial) * Math.PI * 2)); }
-  m.set = (c, P, R, up) => {
-    for (let i = 0; i < rows; i++) {
-      const a = P[Math.max(0, i - 1)], b = P[Math.min(segments, i + 1)];
-      T[i].subVectors(b, a); if (T[i].lengthSq() < 1e-14) T[i].set(0, -1, 0); T[i].normalize();
-    }
-    N[0].copy(up).addScaledVector(T[0], -up.dot(T[0]));
-    if (N[0].lengthSq() < 1e-8) N[0].set(1, 0, 0).addScaledVector(T[0], -T[0].x);
-    N[0].normalize(); B[0].crossVectors(T[0], N[0]);
-    for (let i = 1; i < rows; i++) {
-      q.setFromUnitVectors(T[i - 1], T[i]);
-      N[i].copy(N[i - 1]).applyQuaternion(q).addScaledVector(T[i], -N[i].dot(T[i])).normalize();
-      B[i].crossVectors(T[i], N[i]);
-    }
-    for (let i = 0; i < rows; i++) for (let j = 0; j < cols; j++) {
-      const k = (c * per + i * cols + j) * 3, cc = cs[j], s = sn[j];
-      const nx = N[i].x * cc + B[i].x * s, ny = N[i].y * cc + B[i].y * s, nz = N[i].z * cc + B[i].z * s;
-      pos[k] = P[i].x + nx * R[i]; pos[k + 1] = P[i].y + ny * R[i]; pos[k + 2] = P[i].z + nz * R[i];
-      nor[k] = nx; nor[k + 1] = ny; nor[k + 2] = nz;
-    }
-  };
-  m.done = () => { g.attributes.position.needsUpdate = true; g.attributes.normal.needsUpdate = true; };
-  return m;
-}
+const YS = YANK_AT + 0.034;
+const HOLD = 0.42;        // everything stops dead after the yank
+const PRESENT = 9;        // it bobs on, held by the tie, five seconds longer than you'd expect
+const LONG = 0.22;        // the dome lengthens by this much of its height at full squeeze
+const SHELLS = [0.86, 0.7, 0.54];   // the gas, as fractions of the bell's size about its middle
+const TETHER = 5;
+const PURPLE = '#9C5BFF';
+const POSE_HZ = 120;      // the pose table the trailing fronds read
 
 export default {
   name: 'The bell',
@@ -72,152 +60,268 @@ export default {
   replayFrom: 0,
 
   build(kit) {
-    const { THREE, PALETTE, ease, smooth, clamp01, lerp, cavity } = kit;
+    const { THREE, PALETTE, smooth, clamp01, lerp, cavity } = kit;
     const M = kit.motion;
     const V = (x, y, z) => new THREE.Vector3(x, y, z);
     const r = kit.rng(909);
     const root = new THREE.Group();
     const floorY = -cavity.h / 2, halfW = cavity.w / 2;
+    const lit = float(1).sub(kit.uniforms.grey);
+    const rimOf = (p) => float(1).sub(abs(dot(normalView, normalize(positionView.negate())))).pow(p);
 
-    // A glassy bell you see the inside through: a dark, swollen gut of purple gas with three blade-sharp
-    // rings of light turning in it (Robin, 5 Dec). The tendrils are the same glass, a little thicker.
-    const bellMat = kit.mat('#DCD0EE', { rough: 0.12, opacity: 0.28, print: 'dots', printScale: 26, side: 'double', emissive: 0.12, glow: '#B99CEB' });
-    const armMat = kit.mat('#E4DAF2', { rough: 0.3, opacity: 0.55, emissive: 0.1, glow: '#C7B0EE' });
-    const tendrilMat = kit.mat(kit.tint(PALETTE.purple, 0.4), { rough: 0.3, opacity: 0.6, emissive: 0.18, glow: '#9F7BE0' });
-    const glowMat = kit.mat('#F4ECFF', { rough: 0.3, emissive: 2.6, glow: '#D9BEFF' });
-    const gasMat = kit.mat('#1B1029', { rough: 0.95, opacity: 0.42, emissive: 0.5, glow: '#5A2C9C', side: 'double' });
-    const scleraMat = kit.mat(PALETTE.bone, { rough: 0.35 });
-    const pupilMat = kit.mat(PALETTE.ink, { rough: 0.3 });
+    /* ---- The script ---- */
+    const Q0 = [0.12, floorY + 0.02, -0.7], Q1 = [0.12, -0.2, -0.42], Q2 = [0.1, 0, 0.1], Q3 = [0.2, 0.5, 0.78], Q4 = [0.25, 0.7, 0.98];
+    const add = (a, b) => a.map((v, i) => v + b[i]), mixA = (a, b, k) => a.map((v, i) => v + (b[i] - v) * k);
+    const Q5 = add(Q4, [-0.02, -0.06, -0.08]), Q6 = add(Q5, [0.02, 0.02, 0.04]);
+    // between contractions it drifts on a little way, so it is never quite still
+    const Q0d = add(Q0, [0.01, 0.015, 0.03]), Q1d = mixA(Q1, Q2, 0.1), Q2d = mixA(Q2, Q3, 0.08);
+    const wet = ['wet', { strength: 0.7, bulk: 0.8, at: 'bell' }];
+    const script = makeBeats({
+      init: { fill: 0, grow: 0, c: 0, dim: 0, rings: 0, pos: Q0, rot: [0.05, 0] },
+      beats: [
+        { at: 0, dur: 0.75, how: 'lunge', set: { fill: 1 } },
+        // each squeeze arrives at full force, holds a moment and lets go evenly, done before the next
+        { at: PU[0], dur: 0.07, how: 'lunge', set: { c: 1 }, cue: wet },
+        { at: PU[0] + 0.15, dur: 0.5, how: 'smooth', set: { c: 0 } },
+        { at: PU[1], dur: 0.07, how: 'lunge', set: { c: 1 }, cue: wet },
+        { at: PU[1] + 0.15, dur: 0.48, how: 'smooth', set: { c: 0 } },
+        { at: PU[2], dur: 0.07, how: 'lunge', set: { c: 1 }, cue: wet },
+        { at: PU[2] + 0.15, dur: 0.95, how: 'smooth', set: { c: 0 } },
+        { at: PU[2], dur: 0.5, how: 'lunge', set: { grow: 1 } },
+        // the rings light and the room dims (Robin: "the ambient light dims"); they go out as it settles
+        { at: 1.5, dur: 0.3, how: 'lunge', set: { rings: 1 } },
+        { at: 1.5, dur: 0.6, how: 'smooth', set: { dim: 1 } },
+        { at: 8.4, dur: 0.6, how: 'step3', set: { rings: 0 } },
+        { at: 8.4, dur: 0.6, how: 'smooth', set: { dim: 0.45 } },
+        // the lurches: each contraction throws it forward, and it drifts on a little between
+        { at: 0, dur: PU[0], how: 'creep', set: { pos: Q0d, rot: [0.08, 0] } },
+        { at: PU[0], dur: 0.42, how: 'lunge', set: { pos: Q1, rot: [0.18, 0] } },
+        { at: PU[0] + 0.42, dur: PU[1] - PU[0] - 0.42, how: 'creep', set: { pos: Q1d, rot: [0.21, 0] } },
+        { at: PU[1], dur: 0.42, how: 'lunge', set: { pos: Q2, rot: [0.3, 0] } },
+        { at: PU[1] + 0.42, dur: PU[2] - PU[1] - 0.42, how: 'creep', set: { pos: Q2d, rot: [0.26, 0] } },
+        { at: PU[2], dur: 0.5, how: 'lunge', set: { pos: Q3, rot: [-0.12, 0.06] } },
+        { at: PU[2] + 0.5, dur: YANK_AT - PU[2] - 0.5, how: 'creep', set: { pos: Q4, rot: [-0.18, 0.08] } },
+        // pulled up short: tilted all at once, a spasm through the bell, and a dead stop
+        { at: YANK_AT, dur: YS - YANK_AT, how: 'snap', set: { pos: Q5, rot: [0.16, -0.4] } },
+        { at: YS, hold: HOLD, cue: ['creak', { strength: 0.6, bulk: 0.5, at: 'ring' }] },
+        { at: YS, dur: 0.03, how: 'lunge', set: { c: 0.55 } },
+        { at: YS + HOLD, dur: 0.4, how: 'smooth', set: { c: 0 } },
+        { at: YS + HOLD, dur: PRESENT - YS - HOLD, how: 'creep', set: { pos: Q6, rot: [0.2, -0.47] } },
+      ],
+    });
+    const still = M.freeze(script.holds.map(([at, dur]) => [at, dur, 0]));
+    // and back: the springs run on the stopped clock, so in the dead stop the fronds stop with the bell
+    const unstill = (tc) => { let r = tc; for (const [at, dur] of script.holds) if (r > at) r += dur; return r; };
 
-    // The bell: an outer and an inner surface of revolution joined at the margin, rebuilt from its shape.
-    const bell = new THREE.Group();
-    root.add(bell);
-    const rows = PROWS * 2, cols = COLS + 1;
-    const bPos = new Float32Array(rows * cols * 3), bNor = new Float32Array(rows * cols * 3), bUv = new Float32Array(rows * cols * 2);
-    const bIdx = [];
-    for (let i = 0; i < rows; i++) for (let j = 0; j < cols; j++) {
-      bUv[(i * cols + j) * 2] = j / COLS; bUv[(i * cols + j) * 2 + 1] = i / (rows - 1);
-      if (i < rows - 1 && j < COLS) { const a = i * cols + j, b = a + cols; bIdx.push(a, b, a + 1, b, b + 1, a + 1); }
-    }
-    const bGeo = new THREE.BufferGeometry();
-    bGeo.setAttribute('position', new THREE.BufferAttribute(bPos, 3).setUsage(THREE.DynamicDrawUsage));
-    bGeo.setAttribute('normal', new THREE.BufferAttribute(bNor, 3).setUsage(THREE.DynamicDrawUsage));
-    bGeo.setAttribute('uv', new THREE.BufferAttribute(bUv, 2));
-    bGeo.setIndex(bIdx);
-    const bellMesh = kit.mesh(bGeo, bellMat);
-    bellMesh.frustumCulled = false;
-    bell.add(bellMesh);
-    const cosT = [], sinT = [];
-    for (let j = 0; j < cols; j++) { const th = (j / COLS) * Math.PI * 2; cosT.push(Math.cos(th)); sinT.push(Math.sin(th)); }
-
-    /** A point on a bell of shape sh: phi 0 apex to 1 margin, j round, inner surface if inner. */
-    function surf(sh, phi, j, inner, out) {
+    /* ---- The bell's surface: one function on the CPU, the same in the shader ---- */
+    /** A point on a bell of shape sh: phi 0 apex to 1 margin, column j round, the inner surface if inner. */
+    const surf = (sh, phi, j, inner, out) => surfAt(sh, phi, (j / COLS) * Math.PI * 2, inner, out);
+    function surfAt(sh, phi, th, inner, out) {
       const { R, H, c, wr } = sh;
-      const th = (j / COLS) * Math.PI * 2;
       const lobe = 1 + 0.05 * Math.cos(th * 8) * phi * phi * phi + wr * 0.13 * Math.sin(th * 5 + phi * 4) * phi;
       // eight radial canals stand proud of the dome
       const canal = 0.022 * Math.pow(Math.abs(Math.cos(th * 4)), 14) * Math.sin(phi * Math.PI) * (1 - wr * 0.6);
       const flare = (1 - c) * 0.09 * smooth(0.7, 1, phi);
       const sp = Math.sin(phi * Math.PI * 0.5);
-      let rr = (R * sp * (1 - c * 0.3 * phi * phi) * lobe + flare * R) + canal * sp;
-      let yy = H * Math.pow(Math.cos(phi * Math.PI * 0.5), 0.8) - flare * 0.4 * H + wr * 0.03 * Math.sin(th * 7) * phi + canal * Math.cos(phi * 1.4);
-      if (inner) { const th2 = 0.055 * (1 - phi) + 0.01; rr -= th2 * 0.55; yy -= th2; }
-      return out.set(rr * cosT[j], yy, -rr * sinT[j]);
+      const th2 = inner ? 0.055 * (1 - phi) + 0.01 : 0;
+      const rr = R * sp * (1 - c * 0.3 * phi * phi) * lobe + flare * R + canal * sp - th2 * 0.55;
+      const yy = (H * Math.pow(Math.max(1e-5, Math.cos(phi * Math.PI * 0.5)), 0.8) - flare * 0.4 * H + wr * 0.03 * Math.sin(th * 7) * phi + canal * Math.cos(phi * 1.4) - th2) * (1 + LONG * c);
+      return out.set(rr * Math.cos(th), yy, -rr * Math.sin(th));
     }
-    const pv = V(0, 0, 0), da = V(0, 0, 0), db = V(0, 0, 0), dn = V(0, 0, 0);
-    function rebuildBell(sh) {
-      for (let i = 0; i < rows; i++) {
-        const inner = i >= PROWS;
-        const phi = inner ? 1 - (i - PROWS) / (PROWS - 1) : i / (PROWS - 1);
-        for (let j = 0; j < cols; j++) { surf(sh, phi, j % COLS, inner, pv); const k = (i * cols + j) * 3; bPos[k] = pv.x; bPos[k + 1] = pv.y; bPos[k + 2] = pv.z; }
-      }
-      for (let i = 0; i < rows; i++) for (let j = 0; j < cols; j++) {
-        const i0 = Math.max(0, i - 1), i1 = Math.min(rows - 1, i + 1);
-        const j0 = (j + COLS - 1) % COLS, j1 = (j + 1) % COLS;
-        const k0 = (i0 * cols + j) * 3, k1 = (i1 * cols + j) * 3, l0 = (i * cols + j0) * 3, l1 = (i * cols + j1) * 3;
-        da.set(bPos[k1] - bPos[k0], bPos[k1 + 1] - bPos[k0 + 1], bPos[k1 + 2] - bPos[k0 + 2]);
-        db.set(bPos[l1] - bPos[l0], bPos[l1 + 1] - bPos[l0 + 1], bPos[l1 + 2] - bPos[l0 + 2]);
-        dn.crossVectors(da, db);
-        if (dn.lengthSq() < 1e-14) dn.set(0, i < PROWS ? 1 : -1, 0);
-        dn.normalize();
-        const k = (i * cols + j) * 3; bNor[k] = dn.x; bNor[k + 1] = dn.y; bNor[k + 2] = dn.z;
-      }
-      bGeo.attributes.position.needsUpdate = true; bGeo.attributes.normal.needsUpdate = true;
+    const shapeU = () => ({ R: uniform(0.27), H: uniform(0.075), c: uniform(0), wr: uniform(1) });
+    const U = shapeU(), Up = shapeU();
+    const surfT = (u, phi, th, inner) => {
+      const lobe = float(1).add(cos(th.mul(8)).mul(phi.mul(phi).mul(phi)).mul(0.05)).add(u.wr.mul(0.13).mul(sin(th.mul(5).add(phi.mul(4)))).mul(phi));
+      const canal = pow(max(abs(cos(th.mul(4))), 1e-4), 14).mul(sin(phi.mul(Math.PI))).mul(float(1).sub(u.wr.mul(0.6))).mul(0.022);
+      const flare = float(1).sub(u.c).mul(smoothstep(0.7, 1, phi)).mul(0.09);
+      const sp = sin(phi.mul(Math.PI / 2));
+      const th2 = float(1).sub(phi).mul(0.055).add(0.01).mul(inner);
+      const rr = u.R.mul(sp).mul(float(1).sub(u.c.mul(0.3).mul(phi).mul(phi))).mul(lobe).add(flare.mul(u.R)).add(canal.mul(sp)).sub(th2.mul(0.55));
+      const yy = u.H.mul(pow(max(cos(phi.mul(Math.PI / 2)), 1e-5), 0.8)).sub(flare.mul(u.H).mul(0.4)).add(u.wr.mul(0.03).mul(sin(th.mul(7))).mul(phi))
+        .add(canal.mul(cos(phi.mul(1.4)))).sub(th2).mul(float(1).add(u.c.mul(LONG)));
+      return vec3(rr.mul(cos(th)), yy, rr.mul(sin(th)).negate());
+    };
+    /** The vertex: its place on the surface, scaled about the bell's middle for a gas shell, its normal from
+     *  two finite differences, and where it was last frame. */
+    const domeNode = () => Fn(() => {
+      const d = attribute('dome', 'vec4');
+      const phi = d.x, th = d.y, inner = d.z, k = d.w;
+      const mid = (u) => vec3(0, u.H.mul(0.42), 0);
+      const at = (u) => mid(u).add(surfT(u, phi, th, inner).sub(mid(u)).mul(k));
+      const pn = max(phi, 0.02), e = 0.012;
+      const p0 = surfT(U, pn, th, inner);
+      const n = normalize(cross(surfT(U, pn.add(e), th, inner).sub(p0), surfT(U, pn, th.add(e), inner).sub(p0))).mul(float(1).sub(inner.mul(2)));
+      normalLocal.assign(n);
+      positionPrevious.assign(at(Up));
+      return at(U);
+    })();
+    /** A grid over the surface: outer rows apex to margin, then (if inner) inner rows margin to apex, once per
+     *  shell scale. */
+    function domeGeometry(shells, inner) {
+      const rows = inner ? PROWS * 2 : PROWS, cols = COLS + 1, per = rows * cols;
+      const dome = new Float32Array(shells.length * per * 4), uvs = new Float32Array(shells.length * per * 2), idx = [];
+      shells.forEach((k, s) => {
+        for (let i = 0; i < rows; i++) for (let j = 0; j < cols; j++) {
+          const isIn = i >= PROWS, phi = isIn ? 1 - (i - PROWS) / (PROWS - 1) : i / (PROWS - 1), v = s * per + i * cols + j;
+          dome.set([phi, (j / COLS) * Math.PI * 2, isIn ? 1 : 0, k], v * 4);
+          uvs[v * 2] = j / COLS; uvs[v * 2 + 1] = i / (rows - 1);
+          if (i < rows - 1 && j < COLS) { const a = v, b = a + cols; idx.push(a, b, a + 1, b, b + 1, a + 1); }
+        }
+      });
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(shells.length * per * 3), 3));
+      g.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(shells.length * per * 3), 3));
+      g.setAttribute('dome', new THREE.BufferAttribute(dome, 4));
+      g.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
+      g.setIndex(idx);
+      return g;
     }
 
-    // Inside: a churn of dark purple gas, and three rings of light with a blade's edge (a three-sided
-    // section, so they catch the light like a cutting edge) spiralling down through it.
-    const RINGS = 3, GAS = 9;
-    const glows = kit.instanced(new THREE.TorusGeometry(1, 0.016, 3, 72), glowMat, RINGS);
-    const gas = kit.instanced(new THREE.SphereGeometry(1, 16, 12), gasMat, GAS);
-    const gasInfo = Array.from({ length: GAS }, (_, g) => ({ a: r.range(0, 6.28), w: r.range(0.25, 0.6) * r.sign(), h: r.range(0.25, 0.75), d: r.range(0.1, 0.42), s: r.range(0.26, 0.4), ph: r.range(0, 6.28) }));
-    bell.add(gas);
-    // its own light: a strong purple from the mouth of the bell that throws the tendrils' shadows down the
-    // calendar as it comes out. Redrawn a few times a second, and only while it is lit.
-    const purple = new THREE.PointLight('#9C5BFF', 0, 4.2, 1.4);
-    purple.castShadow = true;
-    purple.shadow.mapSize.set(256, 256);
-    purple.shadow.bias = -0.004;
-    purple.shadow.autoUpdate = false;
-    root.add(purple);
-    let shadowTick = 0;
-    const eyeGeo = new THREE.SphereGeometry(1, 14, 10), discGeo = new THREE.CircleGeometry(1, 18);
-    const sclera = kit.instanced(eyeGeo, scleraMat, RIM_EYES), pupils = kit.instanced(discGeo, pupilMat, RIM_EYES);
-    bell.add(glows, sclera, pupils);
-    // the eyes open out of order, one at a time; the fifth is the one that looks elsewhere
-    const OPEN_ORDER = [3, 6, 0, 5, 1, 7, 2, 4], ODD = 5;
-    const eyeJ = Array.from({ length: RIM_EYES }, (_, e) => Math.round(((e + 0.5) / RIM_EYES) * COLS) % COLS);
+    /* ---- Materials ---- */
+    const MAT = makeMaterials(kit);
+    const dimU = uniform(0), gasU = uniform(0), ringU = uniform(0);
+    // the skin: much more translucent (Robin), the frame behind bent through it, a strong rim that glows
+    // purple as the room dims
+    const skinMat = MAT.make('glass', '#DCD0EE', { rough: 0.1, opacity: 0.22, rim: 1.6, rimPow: 2.4 });
+    refract(kit, skinMat, { bend: 0.035, tint: [0.86, 0.8, 1.0], alpha: 0.92, greyClear: 0.5 });
+    skinMat.emissiveNode = color('#B99CEB').mul(rimOf(2.4).mul(dimU.mul(0.9).add(0.12))).mul(lit);
+    skinMat.positionNode = domeNode();
+    // the gas: dark, churning purple, seen from inside each shell
+    const gasMat = kit.mat('#1B1029', { rough: 0.95, opacity: 0.5 });
+    gasMat.side = THREE.BackSide;
+    {
+      const T = kit.uniforms.time;
+      const churn = mx_noise_float(positionLocal.mul(7).add(vec3(0, T.mul(0.35), T.mul(-0.2)))).mul(0.5).add(0.5);
+      const swirl = mx_noise_float(positionLocal.mul(3.1).add(vec3(T.mul(0.17), 0, 0))).mul(0.5).add(0.5);
+      gasMat.emissiveNode = color('#7B3FD6').mul(churn.mul(swirl).pow(1.6).mul(2.2).add(0.08)).mul(gasU).mul(lit);
+    }
+    gasMat.positionNode = domeNode();
+    // the rings: blade-bright at both edges of a thin band (Robin: "look sharp ... might damage you")
+    const ringMat = kit.mat('#F4ECFF', { rough: 0.3, side: 'double' });
+    ringMat.emissiveNode = color('#D9BEFF').mul(pow(abs(uv().y.mul(2).sub(1)), 5).mul(5).add(1.4)).mul(ringU).mul(lit);
+    const tendrilMat = MAT.make('glass', kit.tint(PALETTE.purple, 0.4), { rough: 0.3, opacity: 0.58, rim: 0.9, rimPow: 2 });
+    tendrilMat.emissiveNode = color('#9F7BE0').mul(rimOf(2).mul(0.6).add(0.12)).mul(gasU.mul(0.6).add(0.3)).mul(lit);
+    const armMat = MAT.make('glass', '#E4DAF2', { rough: 0.3, opacity: 0.5, rim: 1, rimPow: 2 });
+    armMat.emissiveNode = color('#C7B0EE').mul(rimOf(2).mul(0.5).add(0.1)).mul(gasU.mul(0.6).add(0.3)).mul(lit);
 
-    // Tendrils from the margin, frilled arms from under the middle: tubes drawn through rope paths.
-    const tend = tubes(kit, tendrilMat, { count: TENDRILS, segments: T_ROWS - 1, radial: 5 });
-    const arms = tubes(kit, armMat, { count: ARMS, segments: A_ROWS - 1, radial: 9 });
-    root.add(tend, arms);
-    const TETHER = 5;
+    /* ---- Meshes ---- */
+    const bell = new THREE.Group();
+    root.add(bell);
+    const skin = kit.mesh(domeGeometry([1], true), skinMat);
+    const gas = new THREE.Mesh(domeGeometry(SHELLS, false), gasMat);
+    // the clip check's copy of domeNode (ENTITY-SYSTEM.md, "Shader-posed meshes"): this frame's shape
+    const ush = { R: 0, H: 0, c: 0, wr: 0 };
+    for (const m of [skin, gas]) {
+      m.frustumCulled = false;
+      const d = m.geometry.attributes.dome.array;
+      m.userData.vertexAt = (i, v) => {
+        ush.R = U.R.value; ush.H = U.H.value; ush.c = U.c.value; ush.wr = U.wr.value;
+        const k = d[i * 4 + 3], my = ush.H * 0.42;
+        surfAt(ush, d[i * 4], d[i * 4 + 1], d[i * 4 + 2], v);
+        return v.set(v.x * k, my + (v.y - my) * k, v.z * k);
+      };
+    }
+    gas.renderOrder = -1;
+    const RINGS = 3;
+    const rings = kit.instanced(new THREE.CylinderGeometry(1, 1, 1, 96, 1, true), ringMat, RINGS);
+    rings.castShadow = false;
+    rings.frustumCulled = false;
+    bell.add(gas, skin, rings);
+    const eyes = makeEyes(kit, RIM_EYES, { pupil: 'slit', seed: 909, palette: { skin: '#CDBFE6' } });
+    eyes.group.traverse((o) => { o.frustumCulled = false; });
+    bell.add(eyes.group);
+    const tend = makeStrands(kit, tendrilMat, { count: TENDRILS, rows: T_ROWS, radial: 5 });
+    const arms = makeStrands(kit, armMat, { count: ARMS, rows: A_ROWS, radial: 8 });
+    root.add(tend.mesh, arms.mesh);
+
+    // The light it casts, faked. A purple wash added to the calendar face round the bell, falling off as a
+    // point light's does on a plane (Lambert's cosine over the square of the distance, z^3 / (d^2 + z^2)^1.5),
+    // and a soft dark patch under it. Both keep off the opening itself, and are drawn only while it is out.
+    const w2 = cavity.w / 2, h2 = cavity.h / 2;
+    const lightAt = uniform(new THREE.Vector3(0, 0, 1)), lightK = uniform(0), shadeK = uniform(0), shadeAt = uniform(new THREE.Vector2());
+    const FACE = 4.5;
+    const faceXY = positionLocal.xy;
+    const offOpening = float(1).sub(smoothstep(-0.015, 0.015, float(w2).sub(abs(faceXY.x))).mul(smoothstep(-0.015, 0.015, float(h2).sub(abs(faceXY.y)))));
+    // only on the panel (kit.face): a rounded rectangle, softened over a few hundredths; in the lab, anywhere
+    // the disc below allows
+    const FC = kit.face();
+    const onFace = FC
+      ? (() => {
+        const c = vec2((FC.x0 + FC.x1) / 2, (FC.y0 + FC.y1) / 2), hs = vec2((FC.x1 - FC.x0) / 2 - FC.r, (FC.y1 - FC.y0) / 2 - FC.r);
+        const q = max(abs(faceXY.sub(c)).sub(hs), vec2(0, 0));
+        return float(1).sub(smoothstep(FC.r - 0.03, FC.r, q.length()));
+      })()
+      : float(1);
+    // and gone before the quad's edge, wherever the panel runs on past it
+    const mask = offOpening.mul(onFace).mul(float(1).sub(smoothstep(FACE * 0.3, FACE * 0.49, faceXY.length())));
+    const washMat = kit.mat('#000000', { rough: 1, opacity: 0.999 });
+    washMat.blending = THREE.AdditiveBlending;
+    {
+      const d = faceXY.sub(lightAt.xy), z = max(lightAt.z, 0.12);
+      const fall = z.mul(z).mul(z).div(pow(dot(d, d).add(z.mul(z)), 1.5));
+      // added as it is, with none of the room's lighting on the quad itself
+      washMat.outputNode = vec4(color(PURPLE).mul(fall.mul(lightK).mul(mask)).mul(lit), 1);
+    }
+    const shadeMat = kit.mat('#05030A', { rough: 1, opacity: 0.999 });
+    {
+      const d = faceXY.sub(shadeAt).mul(vec2(1, 1.8));
+      shadeMat.opacityNode = float(1).sub(smoothstep(0, 0.55, d.length().div(max(lightAt.z.mul(0.4).add(0.2), 0.2)))).mul(shadeK).mul(mask).mul(lit);
+    }
+    const quad = (m, z) => {
+      const q = new THREE.Mesh(new THREE.PlaneGeometry(FACE, FACE, 1, 1), m);
+      q.position.z = z; q.castShadow = false; q.receiveShadow = false; q.frustumCulled = false; q.visible = false;
+      q.raycast = () => {};
+      root.add(q);
+      return q;
+    };
+    const shade = quad(shadeMat, 0.004), wash = quad(washMat, 0.006);
+
+    /* ---- The ropes ---- */
     const ropes = [];
     for (let k = 0; k < TENDRILS; k++) {
       const j = k === TETHER ? 14 : Math.round(((k + 0.5) / TENDRILS) * COLS) % COLS;
       ropes.push({ kind: 'tendril', k, j, rows: T_ROWS, L: r.range(1.25, 1.75), rad: r.range(0.008, 0.012), ph: r.range(0, 6.28), curl: r.sign() * r.range(0.6, 1.1), spread: r.range(-0.7, 0.7), yank: r() < 0.3 });
     }
     for (let k = 0; k < ARMS; k++) ropes.push({ kind: 'arm', k, a: (k / ARMS) * Math.PI * 2 + 0.4, rows: A_ROWS, L: r.range(0.62, 0.8), rad: 0.03, ph: r.range(0, 6.28), curl: r.sign() * 0.7, spread: r.range(-0.4, 0.4), yank: false });
+    const tieRope = ropes[TETHER];
+    // how far round the bell towards the viewer a rope hangs (0 behind, 1 in front; the arms in between)
+    for (const rope of ropes) rope.front = rope.kind === 'arm' ? 0.5 : (1 - Math.sin((rope.j / COLS) * Math.PI * 2)) / 2;
+    let off = 0;
+    for (const rope of ropes) { rope.off = off; off += rope.rows * 3; }
+    const DIMS = off;
+    // the drag of water: the root follows at once, the tip slowly (a time constant near a fifth of a second);
+    // the tie, fast along its length (a fiftieth of a second), so a jerk at the bell travels down it to the ring
+    const omega = new Array(DIMS);
+    for (const rope of ropes) for (let i = 0; i < rope.rows; i++) {
+      const f = i / (rope.rows - 1), isArm = rope.kind === 'arm';
+      // the fronds on the viewer's side of the bell answer a little sooner than those behind (the front leads)
+      const front = rope.front;
+      const w = i === 0 || (rope === tieRope && i === rope.rows - 1) ? 400 : rope === tieRope ? 45 : lerp(isArm ? 24 : 30, isArm ? 8 : 5, Math.sqrt(f)) * lerp(0.8, 1.2, front);
+      for (let d = 0; d < 3; d++) omega[rope.off + i * 3 + d] = w;
+    }
+    const springs = makeSprings(DIMS, { omega, step: 1 / 60, warm: 0.8 });
 
     /* ---- The performance as pure functions of t ---- */
-    const Q = [V(0.12, floorY + 0.02, -0.7), V(0.12, -0.2, -0.42), V(0.1, 0.0, 0.1), V(0.2, 0.5, 0.78), V(0.25, 0.7, 0.98)];
-    const Q5 = Q[4].clone().add(V(-0.02, -0.06, -0.08)), Q6 = Q5.clone().add(V(0.02, 0.02, 0.04));
-    // between contractions it drifts on a little way, so it is never quite still
-    const Qd = [Q[1].clone().lerp(Q[2], 0.1), Q[2].clone().lerp(Q[3], 0.08)], Q0d = Q[0].clone().add(V(0.01, 0.015, 0.03));
-    const YS = YANK_AT + 0.034;
-    const axis = (k) => M.track([[0, Q[0][k]], [PU[0], Q0d[k], 'creep'], [PU[0] + 0.42, Q[1][k], 'lunge'], [PU[1], Qd[0][k], 'creep'], [PU[1] + 0.42, Q[2][k], 'lunge'],
-      [PU[2], Qd[1][k], 'creep'], [PU[2] + 0.5, Q[3][k], 'lunge'], [YANK_AT, Q[4][k], 'creep'], [YS, Q5[k], 'snap'], [YS + HOLD, Q5[k]], [PRESENT, Q6[k], 'creep']]);
-    const PX = axis('x'), PY = axis('y'), PZ = axis('z');
-    const RX = M.track([[0, 0.05], [PU[0], 0.08, 'creep'], [PU[0] + 0.42, 0.18, 'lunge'], [PU[1], 0.21, 'creep'], [PU[1] + 0.42, 0.3, 'lunge'], [PU[2], 0.26, 'creep'],
-      [PU[2] + 0.5, -0.12, 'lunge'], [YANK_AT, -0.18, 'creep'], [YS, 0.16, 'snap'], [YS + HOLD, 0.16], [PRESENT, 0.2, 'creep']]);
-    const RZ = M.track([[0, 0], [PU[2], 0], [PU[2] + 0.5, 0.06, 'lunge'], [YANK_AT, 0.08], [YS, -0.4, 'snap'], [YS + HOLD, -0.4], [PRESENT, -0.47, 'creep']]);
-    const GROW = M.track([[PU[2], 0], [PU[2] + 0.5, 1, 'lunge']]);
-    /** A clock that stops for the hold after the yank: the sway, the glances and the strain run on it. */
-    const still = (t) => t - clamp01((t - YS) / HOLD) * HOLD;
-    /** The squeeze: arrives at full force, holds a moment, lets go evenly. A spasm when it is pulled up. */
-    const squeeze = (t) => {
-      let c = 0;
-      for (const p of PU) {
-        const x = t - p;
-        if (x < 0) continue;
-        c = Math.max(c, x < 0.07 ? M.ease.lunge(x / 0.07) : x < 0.15 ? 1 : 1 - smooth(0, 1, (x - 0.15) / 0.95));   // a quick beat, a long slow release
-      }
-      const y = t - YS;
-      if (y >= 0) c = Math.max(c, 0.55 * (y < HOLD ? 1 : 1 - clamp01((y - HOLD) / 0.4)));
-      return c;
-    };
+    const sv = [0, 0, 0], rv = [0, 0];
     const eu = new THREE.Euler();
     function poseAt(t, p, q) {
-      p.set(PX(t), PY(t), PZ(t));
-      q.setFromEuler(eu.set(RX(t), 0, RZ(t)));
+      script.get('pos', t, sv); script.get('rot', t, rv);
+      p.set(sv[0], sv[1], sv[2]);
+      q.setFromEuler(eu.set(rv[0], 0, rv[1]));
     }
-    /** The bell's shape at t: it fills fast and slows, then grows once more as it rises. */
+    // the trailing fronds look up where the bell was hundreds of times a frame; they read a table
+    const NT = Math.ceil(PRESENT * POSE_HZ) + 2, PT = new Float32Array(NT * 3);
+    for (let f = 0; f < NT; f++) { script.get('pos', f / POSE_HZ, sv); PT.set(sv, f * 3); }
+    const posFast = (t, out) => {
+      const x = Math.max(0, Math.min(NT - 1.001, t * POSE_HZ)), f = Math.floor(x), u = x - f, a = f * 3;
+      return out.set(PT[a] + (PT[a + 3] - PT[a]) * u, PT[a + 1] + (PT[a + 4] - PT[a + 1]) * u, PT[a + 2] + (PT[a + 5] - PT[a + 2]) * u);
+    };
+    /** The bell's shape at t: it fills in held frames, fast then slower, and grows once more as it rises. */
     function shapeAt(t, sh) {
-      const fill = M.ease.lunge(t / 0.75), grow = GROW(t);
+      const fill = script.get('fill', t < 0.8 ? Math.floor(t * 12) / 12 : t), grow = script.get('grow', t);
       sh.R = 0.2 + 0.13 * fill + 0.15 * grow;
       sh.H = 0.05 + 0.23 * fill + 0.11 * grow;
-      sh.c = squeeze(t);
+      sh.c = script.get('c', t);
       sh.wr = 0;
       return sh;
     }
@@ -227,20 +331,16 @@ export default {
     const anchor = () => (kit.interior?.prop ? kit.interior.prop('ring')?.p : null) ?? ANCHOR0;
     const fy = (rad) => floorY + rad + 0.004;
     const stackX = () => (kit.fold ? kit.fold.x1 : -0.35);
-
-    /* A rope from the root: in the box it falls to the floor and trails; out of the box it runs back over
-     * the sill and trails on the floor inside, until its tail is drawn out and it slips off and hangs. Keys
-     * written into K, returns the count. */
     const K = Array.from({ length: 8 }, () => V(0, 0, 0));
-    const C1 = V(0, 0, 0), C2 = V(0, 0, 0), F = V(0, 0, 0), dir = V(0, 0, 0);
+    const C1 = V(0, 0, 0), C2 = V(0, 0, 0), F = V(0, 0, 0);
     function sillPoints(Rt, rad) {
       const cx = Math.max(stackX() + rad + 0.03, Math.min(halfW - rad - 0.03, Rt.x));
       C1.set(cx, fy(rad), rad * 1.3 + 0.004);
       C2.set(cx, fy(rad), -0.03);
     }
-    /* Three keys along the floor, kept in a box-shaped patch of floor clear of the face and the boards: deep in
-     * the tray while the bell is inside, or up to the sill right of the boards once it hangs over it. */
-    function floorRun(K, n, from, a, curl, rem, rad, sill) {
+    /* Three keys along the floor, kept in a patch clear of the face and the boards: deep in the tray while the
+     * bell is inside, or up to the sill right of the boards once it hangs over it. */
+    function floorRun(n, from, a, curl, rem, rad, sill) {
       let x = from.x, z = from.z, h = a;
       const x0 = (sill ? Math.max(-halfW, stackX()) : -halfW) + rad + 0.03, x1 = halfW - rad - 0.03;
       const z0 = -cavity.d + rad + 0.03, z1 = sill ? -0.03 : -0.36;
@@ -252,11 +352,12 @@ export default {
       }
       return n;
     }
-    /** Over the sill: how much rope is left past it (negative once the tail has been drawn out). */
     function overRem(Rt, rope, L) {
       sillPoints(Rt, rope.rad);
       return L - Rt.distanceTo(C1) - C1.distanceTo(C2);
     }
+    /** In the box a rope falls to the floor and trails; out of it, it runs back over the sill and trails on
+     *  the floor inside until its tail is drawn out. -1 once it hangs free. */
     function ropeKeys(Rt, rope, L, centre, free) {
       let n = 0;
       K[n++].copy(Rt);
@@ -265,19 +366,19 @@ export default {
         let rem = L;
         if (Rt.y > y) { F.set(Rt.x, y, Rt.z); rem -= Rt.y - y; K[n++].copy(F); } else F.copy(Rt);
         const a = Math.atan2(Rt.z - centre.z, Rt.x - centre.x) * 0.6 - Math.PI / 2 * 0.4 + rope.spread * 0.3;
-        return floorRun(K, n, F, a, rope.curl * 0.5, Math.max(0, rem), rope.rad, false);
+        return floorRun(n, F, a, rope.curl * 0.5, Math.max(0, rem), rope.rad, false);
       }
       if (!free) {
         const rem = overRem(Rt, rope, L);
-        if (rem > 0) { K[n++].copy(C1); K[n++].copy(C2); return floorRun(K, n, C2, -Math.PI / 2 + rope.spread, rope.curl * 0.4, rem, rope.rad, true); }
+        if (rem > 0) { K[n++].copy(C1); K[n++].copy(C2); return floorRun(n, C2, -Math.PI / 2 + rope.spread, rope.curl * 0.4, rem, rope.rad, true); }
       }
-      return -1;   // hanging free
+      return -1;
     }
-    /** Sample n points at even arc length along keys K[0..m), out to length L. */
+    /** n points at even arc length along keys K[0..m), out to length L. */
     function sampleKeys(m, L, P, n) {
       let total = 0;
       for (let i = 0; i < m - 1; i++) total += K[i].distanceTo(K[i + 1]);
-      L = Math.min(L, total);   // a run cut short by the walls makes the rope shorter, never longer than its keys
+      L = Math.min(L, total);
       let seg = 0, segStart = 0, segLen = K[1].distanceTo(K[0]);
       for (let i = 0; i < n; i++) {
         const s = (L * i) / (n - 1);
@@ -286,34 +387,32 @@ export default {
         P[i].copy(K[seg]).lerp(K[seg + 1], Math.min(1, u));
       }
     }
-
-    // When does each rope slip off the sill? Found once, from the bare performance, at 60 a second.
-    const shTmp = { R: 0, H: 0, c: 0, wr: 0 }, pT = V(0, 0, 0), qT = new THREE.Quaternion(), mT = new THREE.Matrix4(), one = V(1, 1, 1);
     const rootAt = (rope, sh, mat, out) => (rope.kind === 'arm'
       ? out.set(Math.cos(rope.a) * 0.06, sh.H * 0.15, -Math.sin(rope.a) * 0.06).applyMatrix4(mat)
       : surf(sh, 0.98, rope.j, false, out).applyMatrix4(mat));
+
+    // When does each rope slip off the sill? Found once from the bare performance at 60 a second. The tie is
+    // exactly as long as the way from the bell, over the sill, to the ring at the moment it goes taut.
     const tieLen = { L: 0 };
     {
-      const Rt = V(0, 0, 0);
+      const shT = { R: 0, H: 0, c: 0, wr: 0 }, pT = V(0, 0, 0), qT = new THREE.Quaternion(), mT = new THREE.Matrix4(), one = V(1, 1, 1), Rt = V(0, 0, 0);
       for (const rope of ropes) rope.slipAt = Infinity;
       for (let f = 0; f <= PRESENT * 60; f++) {
         const t = f / 60;
-        poseAt(t, pT, qT); shapeAt(t, shTmp); mT.compose(pT, qT, one);
+        poseAt(t, pT, qT); shapeAt(t, shT); mT.compose(pT, qT, one);
         for (const rope of ropes) {
-          if (rope.k === TETHER && rope.kind === 'tendril') continue;
-          if (rope.slipAt < Infinity) continue;
-          rootAt(rope, shTmp, mT, Rt);
+          if (rope === tieRope || rope.slipAt < Infinity) continue;
+          rootAt(rope, shT, mT, Rt);
           if (Rt.z >= 0 && overRem(Rt, rope, rope.L) <= 0) rope.slipAt = t;
         }
       }
-      // the tie is exactly as long as the way from the bell, over the sill, to the ring at the moment it goes taut
-      poseAt(YANK_AT, pT, qT); shapeAt(YANK_AT, shTmp); mT.compose(pT, qT, one);
-      surf(shTmp, 0.98, ropes[TETHER].j, false, Rt).applyMatrix4(mT);
-      sillPoints(Rt, ropes[TETHER].rad);
+      poseAt(YANK_AT, pT, qT); shapeAt(YANK_AT, shT); mT.compose(pT, qT, one);
+      surf(shT, 0.98, tieRope.j, false, Rt).applyMatrix4(mT);
+      sillPoints(Rt, tieRope.rad);
       tieLen.L = Rt.distanceTo(C1) + C1.distanceTo(C2) + C2.distanceTo(ANCHOR0);
     }
 
-    /* ---- The static form: deflated on the floor, tendrils curled round it, the tie run to the ring ---- */
+    /* ---- The static form ---- */
     const SB = V(0.06, floorY + 0.073, -cavity.d * 0.55);
     const sq = new THREE.Quaternion().setFromEuler(new THREE.Euler(0.12, 0.3, -0.05));
     const SHAPE0 = { R: 0.27, H: 0.075, c: 0, wr: 1 };
@@ -330,8 +429,7 @@ export default {
       for (let i = 0; i < rope.rows; i++) {
         const f = i / (rope.rows - 1);
         let p;
-        if (rope.k === TETHER) {
-          // from the margin straight back to the ring, a little slack in it
+        if (rope === tieRope) {
           const m = V(SB.x + Math.cos(a0) * 0.27, floorY + 0.012, SB.z - Math.sin(a0) * 0.27 * 0.9);
           p = m.lerp(ANCHOR0, f); p.x += Math.sin(Math.PI * f) * 0.04; p.y = floorY + 0.012;
         } else {
@@ -344,38 +442,192 @@ export default {
       }
       return pts;
     });
+    const staticRopes = new Float64Array(DIMS);
+    ropes.forEach((rope, n) => { for (let i = 0; i < rope.rows; i++) staticRopes.set(staticP[n][i].toArray(), rope.off + i * 3); });
 
-    /* ---- Per-frame state ---- */
-    const bp = V(0, 0, 0), bq = new THREE.Quaternion(), sh = { R: 0, H: 0, c: 0, wr: 0 }, tmp = V(0, 0, 0), tmp2 = V(0, 0, 0), fwd = V(0, 0, 1);
-    const m4 = new THREE.Matrix4(), sc = V(1, 1, 1), qe = new THREE.Quaternion(), Z = V(0, 0, 1);
-    const rimLocal = V(0, 0, 0), Rt = V(0, 0, 0), push = V(0, 0, 0), best = V(0, 0, 0);
-    const VIEW = V(0, 0.3, 8), invBell = new THREE.Matrix4(), lagP = V(0, 0, 0), lagQ = new THREE.Quaternion();
-    const PB = Array.from({ length: T_ROWS }, () => V(0, 0, 0)), PS = Array.from({ length: T_ROWS }, () => V(0, 0, 0)), RB = new Float32Array(T_ROWS);
+    /* ---- The bell at a moment: pose and shape, with the settle, the strain, the bob and the walls ---- */
     const retract = [V(0, 0, 0), V(0.1, 0.0, 0.08), V(0.12, -0.28, -0.6)];
-    const eyeAim = kit.follow({ hold: 0.35, cut: 0.75, rate: 1.4 });
-    const woke = { on: false, wake: 0, at: V(0, 0, 0) };
-    let ropesAtRest = false, prevRopeT = -1, prevT = -1, prevSqz = 0, tieDrawn = 0, tieLenNow = 0, lastTick = -1, lastScrape = -1, scrapeAcc = 0, lastAimT = -1, lastSlip = -1;
-    const prevYk = new Float32Array(ropes.length), heldOpen = new Float32Array(RIM_EYES), heldLook = new Float32Array(RIM_EYES);
-    const held = { wake: 0, at: V(0, 0, 0) }, aimAt = V(0, 0.3, 8), want = V(0, 0, 0), aimT = V(0, 0, 0), perp = V(0, 0, 0);
-    /** Ticks are kept apart, so a run of them never chatters. */
-    const tick = (t, p, strength, bulk) => { if (t - lastTick < 0.14) return; lastTick = t; kit.cue('tick', { p, strength, bulk }); };
-    const prevOpen = new Float32Array(RIM_EYES), prevGl = new Float32Array(RIM_EYES), prevRem = new Float32Array(ropes.length);
+    const qe = new THREE.Quaternion(), tmp = V(0, 0, 0), push = V(0, 0, 0), best = V(0, 0, 0), one = V(1, 1, 1);
     const bellPts = [];
     for (let e = 0; e < 12; e++) bellPts.push({ j: Math.round((e / 12) * COLS) % COLS, phi: 0.98 });
     bellPts.push({ j: 0, phi: 0 });
+    /** st: { t, sK (settle), live, down, isStatic, breath, pulse }. Writes p, q, sh and the matrix m. */
+    function bellAt(st, p, q, sh, m) {
+      const { t, sK, live, down } = st;
+      poseAt(t, p, q);
+      shapeAt(t, sh);
+      // settle: drawn back into the box along the way it came, then deflated
+      const back = smooth(0.25, 0.8, sK);
+      if (back > 0) {
+        retract[0].copy(p);
+        const f = back * 2, i = Math.min(1, Math.floor(f)), u = f - i;
+        p.copy(retract[i]).lerp(retract[Math.min(2, i + 1)], back >= 1 ? 1 : u);
+        q.slerp(qe.identity(), back);
+        const g = 1 - Math.min(1, back * 2);
+        sh.R = lerp(0.33, sh.R, g); sh.H = lerp(0.28, sh.H, g); sh.c *= g;
+      }
+      if (down > 0) {
+        p.lerp(SB, down); q.slerp(sq, down);
+        sh.R = lerp(sh.R, SHAPE0.R, down); sh.H = lerp(sh.H, SHAPE0.H, down); sh.c = lerp(sh.c, 0, down); sh.wr = down;
+      }
+      // after the dead stop it strains against the tie a moment, then gives up and bobs, as if under water:
+      // a slow rise on each soft pulse, a sink between, a lean that lags behind
+      if (t >= YS + HOLD) {
+        const u = t - YS - HOLD, amp = 0.005 * Math.min(1, u * 6) * (1 - smooth(0.6, 1.8, u)) * live;
+        p.x += Math.sin(u * 31) * Math.sin(u * 4.3 + 1) * amp; p.y += Math.cos(u * 23) * amp * 0.8;
+        const b = smooth(0.4, 1.8, u) * live, ph = (u * Math.PI * 2) / 2.7;
+        p.y += 0.06 * b * Math.sin(ph); p.x += 0.025 * b * Math.sin(ph * 0.63 + 1.1); p.z += 0.02 * b * Math.sin(ph * 0.41);
+        sh.c = Math.max(sh.c, 0.4 * b * Math.pow(Math.max(0, Math.sin(ph + 0.9)), 3));
+        q.multiply(qe.setFromEuler(eu.set(0.08 * b * Math.sin(ph - 0.8), 0, 0.06 * b * Math.sin(ph * 0.63 + 0.2))));
+      }
+      if (st.isStatic) { p.copy(SB); q.copy(sq); Object.assign(sh, SHAPE0); }
+      sh.H += st.breath; sh.c = Math.max(sh.c, st.pulse);
+      // the margin and crown stay off the walls, the lip and the folded boards: the whole bell gives way to
+      // the deepest press
+      for (let pass = 0; pass < 2; pass++) {
+        m.compose(p, q, one);
+        best.set(0, 0, 0);
+        for (const b of bellPts) {
+          surf(sh, b.phi, b.j, false, push).applyMatrix4(m);
+          tmp.copy(push);
+          kit.keepOut(push, 0.045);
+          push.sub(tmp);
+          if (push.lengthSq() > best.lengthSq()) best.copy(push);
+        }
+        if (best.lengthSq() < 1e-12) break;
+        p.add(best);
+      }
+      m.compose(p, q, one);
+    }
 
-    // For the motion lab: the bell, three rim eyes, and eight ropes as limbs.
+    /* ---- The ropes at a moment, written into out (the springs' goal) ---- */
+    const PB = Array.from({ length: T_ROWS }, () => V(0, 0, 0)), PS = Array.from({ length: T_ROWS }, () => V(0, 0, 0));
+    const Rt = V(0, 0, 0), lagP = V(0, 0, 0), perp = V(0, 0, 0), dv = V(0, 0, 0);
+    const tie = { len: 0 };
+    function ropesAt(st, bp, sh, mat, out) {
+      const { t, sK, live, down } = st;
+      const tc = still(t), shorten = smooth(0, 0.35, sK), A = anchor();
+      for (let n = 0; n < ropes.length; n++) {
+        const rope = ropes[n], isArm = rope.kind === 'arm', P = PB, rowsN = rope.rows;
+        const L = rope.L * (1 - 0.7 * shorten);
+        rootAt(rope, sh, mat, Rt);
+        if (down >= 1) {
+          for (let i = 0; i < rowsN; i++) P[i].copy(staticP[n][i]);
+        } else if (rope === tieRope) {
+          // from the margin (over the sill when out) to the ring; its slack lies on the floor in an S
+          let m = 0;
+          K[m++].copy(Rt);
+          if (Rt.z >= 0) { sillPoints(Rt, rope.rad); K[m++].copy(C1); K[m++].copy(C2); } else K[m++].set(Rt.x, fy(rope.rad), Rt.z);
+          K[m++].copy(A);
+          let len = 0;
+          for (let i = 0; i < m - 1; i++) len += K[i].distanceTo(K[i + 1]);
+          sampleKeys(m, len, P, rowsN);
+          tie.len = len;
+          const slack = Math.max(0, tieLen.L - len), lastFloor = m - 2;
+          if (slack > 0) {
+            const run = K[lastFloor].distanceTo(A), amp = Math.min(0.12, Math.sqrt(slack * run) * 0.35), s0 = len - run;
+            for (let i = 0; i < rowsN; i++) {
+              const sAt = (len * i) / (rowsN - 1);
+              if (sAt <= s0) continue;
+              const u = (sAt - s0) / (len - s0);
+              P[i].x += Math.sin(u * Math.PI * 2) * Math.sin(u * Math.PI) * amp;
+            }
+          } else {
+            // taut: it trembles on held frames between the bell and the sill
+            for (let i = 1; i < rowsN - 1; i++) { const u = i / (rowsN - 1); P[i].y += Math.sin(Math.floor(tc * 24) / 24 * 29 + i * 0.7) * 0.004 * Math.sin(u * Math.PI) * live; }
+          }
+          if (down > 0) for (let i = 0; i < rowsN; i++) P[i].lerp(staticP[n][i], down);
+        } else {
+          const free = t >= rope.slipAt || (sK > 0 && overRem(Rt, rope, L) <= 0);
+          const m = ropeKeys(Rt, rope, L, bp, free);
+          if (m > 0) {
+            sampleKeys(m, L, P, rowsN);
+            // what lies on the floor writhes, a little more towards the tip
+            const wa = 0.022 * live * smooth(0, 0.4, t);
+            if (wa > 0) for (let i = 1; i < rowsN - 1; i++) {
+              if (P[i].y > fy(rope.rad) + 0.01) continue;
+              const f = i / (rowsN - 1);
+              perp.set(P[i - 1].z - P[i + 1].z, 0, P[i + 1].x - P[i - 1].x);
+              const l = perp.length(); if (l < 1e-6) continue;
+              P[i].addScaledVector(perp, (wa * f * Math.sin(tc * (isArm ? 3.1 : 4.3) + rope.ph + f * 5)) / l);
+            }
+          } else {
+            // hanging: down from the root, trailing where the bell was a moment ago, the tip latest; a frond
+            // that has slipped off pays out, dropping on down the face of the calendar (Robin: "dangle down")
+            const Lh = isArm ? L : L * (1 + 1.2 * (rope.slipAt < Infinity ? smooth(rope.slipAt, rope.slipAt + 2.2, tc) : 1) * (1 - shorten));
+            const swing = rope.slipAt < Infinity ? M.ease.smooth(clamp01((tc - rope.slipAt) / 0.5)) : 1;
+            sillPoints(Rt, rope.rad);
+            const yk = rope.yank ? M.yank(tc, 300 + n, { every: 1.2, chance: 0.6, hit: 0.034, hold: 0.25, back: 0.6, from: 2.4 }) * 0.18 : 0;
+            for (let i = 0; i < rowsN; i++) {
+              const f = i / (rowsN - 1);
+              const lag = M.lead(1 - f, 0.25, 'tip', n) + f * (0.14 + 0.08 * (1 - rope.front));
+              posFast(Math.max(0, tc - lag), lagP);
+              P[i].copy(Rt).add(dv.copy(lagP).sub(bp).multiplyScalar(f * 0.8 * (1 - sK)));
+              P[i].y -= Lh * f;
+              P[i].x += (Math.sin(tc * 1.7 + rope.ph + f * 2) * 0.05 + yk) * f;
+              P[i].z += Math.cos(tc * 1.3 + rope.ph + f * 1.6) * 0.03 * f;
+            }
+            // below the sill or beside the opening it hangs in front of the calendar, never back through it
+            // (the trail behind a bell coming out of the room would otherwise point the tip into the floor)
+            for (let i = 1; i < rowsN; i++) if (P[i].y < floorY || Math.abs(P[i].x) > halfW) P[i].z = Math.max(P[i].z, rope.rad + 0.03);
+            if (swing < 1) {
+              // slipping off: it swings from where it lay over the sill down to hanging
+              K[0].copy(Rt); K[1].copy(C1); K[2].copy(C2); K[3].copy(C2).add(dv.copy(C2).sub(C1));
+              sampleKeys(4, L, PS, rowsN);
+              for (let i = 0; i < rowsN; i++) P[i].lerp(PS[i], 1 - swing);
+            }
+          }
+          if (down > 0) for (let i = 0; i < rowsN; i++) P[i].lerp(staticP[n][i], down);
+        }
+        for (let i = 0, o = rope.off; i < rowsN; i++, o += 3) { out[o] = P[i].x; out[o + 1] = P[i].y; out[o + 2] = P[i].z; }
+      }
+    }
+
+    /* ---- The springs' goal at any time: the whole performance re-posed at tt ---- */
+    const frame = { fs: 0, settleFor: 1.6 };
+    const gst = { t: 0, sK: 0, live: 1, down: 0, isStatic: false, breath: 0, pulse: 0 };
+    const gp = V(0, 0, 0), gq = new THREE.Quaternion(), gsh = { R: 0, H: 0, c: 0, wr: 0 }, gm = new THREE.Matrix4();
+    const goal = (tt, g) => {
+      gst.t = Math.min(Math.max(0, tt), PRESENT);
+      gst.sK = tt <= PRESENT ? 0 : clamp01((tt - PRESENT) / frame.settleFor);
+      gst.live = 1 - Math.max(gst.sK, frame.fs);
+      gst.down = Math.max(frame.fs, smooth(0.78, 1, gst.sK));
+      bellAt(gst, gp, gq, gsh, gm);
+      ropesAt(gst, gp, gsh, gm, g);
+    };
+    const springGoal = (tc, g) => goal(unstill(tc), g);
+
+    /* ---- Per-frame state ---- */
+    const bp = V(0, 0, 0), bq = new THREE.Quaternion(), sh = { R: 0, H: 0, c: 0, wr: 0 };
+    const VIEW = V(0, 0.3, 8), Z = V(0, 0, 1), sock = V(0, 0, 0), rest = V(0, 0, 0), rimLocal = V(0, 0, 0), aimW = V(0, 0, 0), want = V(0, 0, 0);
+    const OPEN_ORDER = [3, 6, 0, 5, 1, 7, 2, 4], ODD = 5;
+    const eyeJ = Array.from({ length: RIM_EYES }, (_, e) => Math.round(((e + 0.5) / RIM_EYES) * COLS) % COLS);
+    const eyeAim = kit.follow({ hold: 0.35, cut: 0.75, rate: 1.4 });
+    const woke = { on: false, wake: 0, at: V(0, 0, 0) }, held = { wake: 0, at: V(0, 0, 0) };
+    const heldOpen = new Float32Array(RIM_EYES), heldLook = new Float32Array(RIM_EYES);
+    const P = Array.from({ length: T_ROWS }, () => V(0, 0, 0)), RB = new Float32Array(T_ROWS), RK = new Float32Array(T_ROWS);
+    const Q = Array.from({ length: T_ROWS }, () => V(0, 0, 0)), G = springs.g;
+    let linkOff = 0;
+    const linkMax = (i) => { const o = linkOff + i * 3; return Math.hypot(G[o] - G[o - 3], G[o + 1] - G[o - 2], G[o + 2] - G[o - 1]) * 1.15 + 0.004; };
+    const wokeRopes = new Float64Array(DIMS);
+    const m4 = new THREE.Matrix4(), sc = V(1, 1, 1), qr = new THREE.Quaternion();
+    const st = { t: 0, sK: 0, live: 1, down: 0, isStatic: false, breath: 0, pulse: 0 };
+    const SH = ['R', 'H', 'c', 'wr'];
+    let prevT = -1, lastStamp = NaN, tieDrawn = 0;
+
+    // For the motion lab: the bell, three rim eyes, five fronds, the tie and two arms.
     const store = ropes.map((rope) => new Float32Array(rope.rows * 4));
-    const eyeStore = new Float32Array(RIM_EYES * 4), bellStore = new Float32Array(3 * 4);
+    const bellStore = new Float32Array(3 * 4);
     const ropeProbe = (n, rows) => () => rows.map((i) => [store[n][i * 4], store[n][i * 4 + 1], store[n][i * 4 + 2], store[n][i * 4 + 3]]);
     const TR = [0, 6, 12, 18, 24, 29], AR = [0, 5, 10, 15, 21];
     root.userData.parts = [
-      { name: 'bell', objects: [bellMesh, glows], probe: () => [0, 1, 2].map((i) => [bellStore[i * 4], bellStore[i * 4 + 1], bellStore[i * 4 + 2], bellStore[i * 4 + 3]]) },
-      { name: 'eyes', objects: [sclera, pupils], probe: () => [0, 3, 6].map((e) => [eyeStore[e * 4], eyeStore[e * 4 + 1], eyeStore[e * 4 + 2], eyeStore[e * 4 + 3]]) },
-      ...[0, 3, 8, 11, 14].map((n) => ({ name: 'tendril' + n, group: 'tendrils', objects: [tend], probe: ropeProbe(n, TR) })),
-      { name: 'tie', group: 'tendrils', objects: [tend], probe: ropeProbe(TETHER, TR) },
-      ...[0, 2].map((k) => ({ name: 'arm' + k, group: 'arms', objects: [arms], probe: ropeProbe(TENDRILS + k, AR) })),
+      { name: 'bell', objects: [skin, gas, rings], probe: () => [0, 1, 2].map((i) => [bellStore[i * 4], bellStore[i * 4 + 1], bellStore[i * 4 + 2], bellStore[i * 4 + 3]]) },
+      ...[0, 3, 6].flatMap((e) => eyes.at(e).parts(root, `eye ${e + 1}`)),
+      ...[0, 3, 8, 11, 14].map((n) => ({ name: 'tendril' + n, group: 'tendrils', objects: [tend.mesh], probe: ropeProbe(n, TR) })),
+      { name: 'tie', group: 'tendrils', objects: [tend.mesh], probe: ropeProbe(TETHER, TR) },
+      ...[0, 2].map((k) => ({ name: 'arm' + k, group: 'arms', objects: [arms.mesh], probe: ropeProbe(TENDRILS + k, AR) })),
     ];
+    root.userData.dim = 0;
 
     const self = {
       root,
@@ -383,282 +635,161 @@ export default {
         const isStatic = s.phase === 'static' || s.settle >= 1;
         const sK = isStatic ? 1 : s.settle;
         const t = isStatic ? 0 : Math.min(s.t, PRESENT);
-        // a replay starts from the held form and blends out of it as it begins to fill
         const fs = isStatic ? 0 : (s.fromStatic || 0);
+        if (s.phase === 'settle' && s.settle > 0.02 && s.settle < 1) frame.settleFor = Math.max(0.2, (s.t - PRESENT) / s.settle);
+        frame.fs = fs;
         const live = 1 - Math.max(sK, fs);
         const tc = still(t);
         const cueing = !isStatic && s.phase === 'present';
-        const passed = (at) => cueing && prevT >= 0 && prevT < at && s.t >= at;
+        const newFrame = isStatic || s.t !== lastStamp;
+        lastStamp = s.t;
 
-        // settle: the ropes draw up, the bell backs into the box along the way it came, then deflates
-        const shorten = smooth(0, 0.35, sK);
-        const back = smooth(0.25, 0.8, sK);
-        const down = isStatic ? 1 : Math.max(fs, smooth(0.78, 1, sK));
-
-        poseAt(t, bp, bq);
-        shapeAt(t, sh);
-        if (back > 0) {
-          retract[0].copy(bp);
-          const f = back * 2, i = Math.min(1, Math.floor(f)), u = f - i;
-          bp.copy(retract[i]).lerp(retract[Math.min(2, i + 1)], back >= 1 ? 1 : u);
-          bq.slerp(qe.identity(), back);
-          const g = 1 - Math.min(1, back * 2);
-          sh.R = lerp(0.33, sh.R, g); sh.H = lerp(0.28, sh.H, g); sh.c *= g;
-        }
-        if (down > 0) {
-          bp.lerp(SB, down); bq.slerp(sq, down);
-          sh.R = lerp(sh.R, SHAPE0.R, down); sh.H = lerp(sh.H, SHAPE0.H, down); sh.c = lerp(sh.c, 0, down); sh.wr = down;
-        }
-        if (isStatic) { bp.copy(SB); bq.copy(sq); Object.assign(sh, SHAPE0); }
-        if (woke.on) sh.H += 0.035 * woke.wake;   // it draws a little breath under the pointer
+        // the bell
         if (isStatic) { held.wake = woke.on ? woke.wake : 0; if (woke.on) held.at.copy(woke.at); }
-        else if (fs > 0) sh.H += 0.035 * held.wake * fs;
-
-        // the yank: once the hold is over it strains against the tie, a shudder that comes and goes
-        if (!isStatic && t >= YS + HOLD) {
-          const u = t - YS - HOLD, amp = 0.005 * Math.min(1, u * 6) * (1 - smooth(0.6, 1.8, u)) * live;
-          bp.x += Math.sin(u * 31) * Math.sin(u * 4.3 + 1) * amp; bp.y += Math.cos(u * 23) * amp * 0.8;
-          // then it gives up straining and bobs, as if under water: a slow rise on each soft pulse, a sink
-          // between, a lean that lags behind, on and on
-          const b = smooth(0.4, 1.8, u) * live, ph = (u * Math.PI * 2) / 2.7;
-          bp.y += 0.06 * b * Math.sin(ph); bp.x += 0.025 * b * Math.sin(ph * 0.63 + 1.1); bp.z += 0.02 * b * Math.sin(ph * 0.41);
-          sh.c = Math.max(sh.c, 0.4 * b * Math.pow(Math.max(0, Math.sin(ph + 0.9)), 3));
-          bq.multiply(qe.setFromEuler(eu.set(0.08 * b * Math.sin(ph - 0.8), 0, 0.06 * b * Math.sin(ph * 0.63 + 0.2))));
-        }
+        const wk = woke.on ? woke.wake : held.wake * fs;
+        st.t = t; st.sK = sK; st.live = live; st.isStatic = isStatic;
+        st.down = isStatic ? 1 : Math.max(fs, smooth(0.78, 1, sK));
+        // woken: one small pulse as it wakes, and a breath held under the pointer
+        st.breath = 0.025 * wk; st.pulse = woke.on ? 0.3 * Math.sin(Math.PI * clamp01(woke.wake)) : 0;
+        bellAt(st, bp, bq, sh, m4);
         bell.position.copy(bp); bell.quaternion.copy(bq);
-        // keep the bell's margin, eyes and crown off the walls, the lip and the folded boards: the whole bell
-        // gives way to the deepest press, and where the boards push it they give too
-        for (let pass = 0; pass < 2; pass++) {
-          bell.updateMatrix();
-          best.set(0, 0, 0);
-          for (const b of bellPts) {
-            surf(sh, b.phi, b.j, false, push).applyMatrix4(bell.matrix);
-            tmp.copy(push);
-            kit.keepOut(push, 0.045, isStatic ? 0 : 0.5 * live);
-            push.sub(tmp);
-            if (push.lengthSq() > best.lengthSq()) best.copy(push);
-          }
-          if (best.lengthSq() < 1e-12) break;
-          bell.position.add(best);
+        bell.updateMatrix(); bell.updateMatrixWorld(true);
+        for (const k of SH) {
+          if (newFrame) Up[k].value = U[k].value;
+          U[k].value = sh[k];
+          if (isStatic && !woke.on) Up[k].value = sh[k];
         }
-        bell.updateMatrix();
-        invBell.copy(bell.matrix).invert();
-        rebuildBell(sh);
         for (let i = 0; i < 3; i++) {
           surf(sh, i ? 0.98 : 0, i === 2 ? COLS / 2 : 0, false, tmp).applyMatrix4(bell.matrix);
           bellStore[i * 4] = tmp.x; bellStore[i * 4 + 1] = tmp.y; bellStore[i * 4 + 2] = tmp.z; bellStore[i * 4 + 3] = i ? 0.05 : sh.R * 0.5;
         }
 
-        // the rings: each spirals down from the crown to the margin, tilted on an axis that wanders round,
-        // and is gone at the margin before it starts again at the crown; only while it is alive
-        const tr = isStatic ? 0 : s.t;
-        for (let g = 0; g < RINGS; g++) {
-          const u = (((tr * 0.32 + g / RINGS) % 1) + 1) % 1, show = Math.sqrt(Math.max(0, Math.sin(Math.PI * u))) * live * smooth(0.7, 1.4, tr) * smooth(0.1, 0.2, sh.H);
-          const yr = sh.H * (0.78 - 0.62 * u), rr = 0.78 * sh.R * Math.sqrt(Math.max(0, 1 - (yr / Math.max(1e-3, sh.H)) ** 2)) * (1 - 0.25 * sh.c);
-          const spin = tr * 2.4 + (g * Math.PI * 2) / RINGS, tilt = 0.38 * smooth(0.12, 0.26, sh.H);
-          qe.setFromEuler(eu.set(Math.PI / 2 + tilt * Math.cos(spin), spin * 0.5, tilt * Math.sin(spin)));
-          const gs = Math.max(1e-5, rr * show);
-          m4.compose(tmp.set(0.04 * Math.cos(spin) * sh.R, yr, 0.04 * Math.sin(spin) * sh.R), qe, sc.set(gs, gs, Math.max(1e-5, show * (0.6 + 0.4 * rr / 0.3))));
-          glows.setMatrixAt(g, m4);
-        }
-        glows.instanceMatrix.needsUpdate = true;
-        // the gas: soft dark lobes turning slowly round inside the dome, swelling with the squeeze
-        for (let g = 0; g < GAS; g++) {
-          const G = gasInfo[g], a = G.a + G.w * (isStatic ? 0 : s.t), rr = G.d * sh.R;
-          const gsz = G.s * sh.R * (1 + 0.15 * sh.c + 0.08 * Math.sin((isStatic ? 0 : s.t) * 1.3 + G.ph)) * lerp(0.35, 1, live);
-          m4.compose(tmp.set(Math.cos(a) * rr, sh.H * G.h * (1 - 0.3 * sh.c), -Math.sin(a) * rr), qe.identity(), sc.set(gsz, gsz * 0.8 * Math.max(0.3, sh.H / 0.3), gsz));
-          gas.setMatrixAt(g, m4);
-        }
-        gas.instanceMatrix.needsUpdate = true;
-        // the light comes up as the bell leaves the box, from just under its mouth
-        const outK = smooth(-0.35, 0.35, bell.position.z) * live * (isStatic ? 0 : 1);
-        purple.intensity = 9 * outK * (1 + 0.25 * sh.c);
-        root.userData.dim = outK;   // and the room darkens round it (doors.js dim, main.js)
-        bell.updateMatrix(); purple.position.set(0, -0.04, 0).applyMatrix4(bell.matrix);
-        if (purple.intensity > 0.01 && (shadowTick++ % 3 === 0)) purple.shadow.needsUpdate = true;
+        // the light: the dim, the gas, the rings, the wash on the face; all gone as it settles
+        const fade = live * (1 - smooth(0, 0.4, sK));
+        const dim = script.get('dim', t) * fade, ringsOn = script.get('rings', t) * fade;
+        const outK = smooth(-0.35, 0.35, bp.z) * fade;
+        root.userData.dim = dim;
+        dimU.value = dim;
+        gasU.value = (0.35 + 0.65 * dim) * Math.max(fade, 0.25 * wk) * (1 + 0.3 * sh.c);
+        ringU.value = ringsOn;
+        lightAt.value.set(bp.x, bp.y + sh.H * 0.4, Math.max(0, bp.z));
+        lightK.value = 1.25 * outK * (0.35 + 0.65 * dim) * (1 + 0.25 * sh.c);
+        shadeK.value = 0.5 * outK * dim;
+        shadeAt.value.set(bp.x + 0.04, bp.y - sh.H - 0.18 - 0.25 * Math.max(0, bp.z));
+        wash.visible = lightK.value > 1e-3;
+        shade.visible = shadeK.value > 1e-3;
 
-        // rim eyes: open one at a time, each snapping onto the viewer; then quick small jumps, and the odd
-        // one keeps looking back into the box until the yank snaps it round
-        // the eyes look where the pointer meets the opening, seen from the front; at the viewer without one
+        // the rings: each spirals down from the crown to the margin on an axis that wanders round, gone at
+        // the margin before it starts again at the crown
+        const tr = isStatic ? 0 : still(s.t);
+        for (let g = 0; g < RINGS; g++) {
+          const u = (((tr * 0.32 + g / RINGS) % 1) + 1) % 1, show = Math.sqrt(Math.max(0, Math.sin(Math.PI * u))) * ringsOn * smooth(0.1, 0.2, sh.H);
+          const yr = sh.H * (1 + LONG * sh.c) * (0.78 - 0.62 * u);
+          const rr = 0.8 * sh.R * Math.sqrt(Math.max(0, 1 - (yr / Math.max(1e-3, sh.H * (1 + LONG * sh.c))) ** 2)) * (1 - 0.25 * sh.c);
+          const spin = tr * (2.0 + 0.5 * g) + (g * Math.PI * 2) / RINGS, tilt = 0.38 * smooth(0.12, 0.26, sh.H);
+          qr.setFromEuler(eu.set(tilt * Math.cos(spin), spin * 0.5, tilt * Math.sin(spin)));
+          const gs = Math.max(1e-5, rr * show);
+          m4.compose(tmp.set(0.04 * Math.cos(spin) * sh.R, yr, 0.04 * Math.sin(spin) * sh.R), qr, sc.set(gs, Math.max(1e-5, 0.024 * show), gs));
+          rings.setMatrixAt(g, m4);
+        }
+        rings.instanceMatrix.needsUpdate = true;
+
+        // rim eyes: open one at a time out of order, each onto the viewer (where the pointer meets the
+        // opening, seen from the front); then quick small jumps, and the odd one keeps looking back into the
+        // box at the ring until the yank snaps it round
         if (s.pointerNow) want.subVectors(s.pointerNow, VIEW).multiplyScalar(4 / Math.max(0.5, VIEW.z - s.pointerNow.z)).add(VIEW);
         else want.copy(VIEW);
-        if (isStatic || lastAimT < 0 || t < lastAimT) aimAt.copy(want);
-        else aimAt.lerp(want, 1 - Math.exp(-(t - lastAimT) * 10));
-        lastAimT = isStatic ? -1 : t;
-        const target = woke.on ? woke.at : fs > 0 && held.wake > 0 ? aimT.copy(aimAt).lerp(held.at, fs) : aimAt;
+        const target = woke.on ? woke.at : fs > 0 && held.wake > 0 ? aimW.copy(want).lerp(held.at, fs) : want;
         for (let e = 0; e < RIM_EYES; e++) {
-          const j = eyeJ[e];
-          surf(sh, 0.9, j, false, rimLocal);
-          tmp2.set(rimLocal.x, -0.25, rimLocal.z).normalize();               // resting: out and down
-          da.copy(target).applyMatrix4(invBell).sub(rimLocal).normalize();
+          const h = eyes.at(e);
+          surf(sh, 0.9, eyeJ[e], false, rimLocal);
+          rest.set(rimLocal.x, -0.25, rimLocal.z).normalize();
           const order = OPEN_ORDER.indexOf(e), openAt = 0.42 + order * 0.05;
           let open, look;
-          if (isStatic) { open = woke.on ? 0.5 * woke.wake * (e === 1 || e === 2 ? 1 : 0.3) : 0; look = woke.on ? woke.wake : 0; }
-          else {
-            open = M.snap(t, openAt, 0.06, 2) * (1 - down); look = M.snap(t, openAt + 0.04, 0.05, 2) * (1 - down);
+          if (isStatic) {
+            open = woke.on && (e === 1 || e === 2) ? 0.55 * woke.wake : 0; look = woke.on ? woke.wake : 0;
+            heldOpen[e] = open; heldLook[e] = look;
+          } else {
+            open = M.snap(t, openAt, 0.06, 2) * (1 - st.down); look = M.snap(t, openAt + 0.04, 0.05, 2) * (1 - st.down);
             if (fs > 0) { open = Math.max(open, heldOpen[e] * fs); look = Math.max(look, heldLook[e] * fs); }
           }
-          if (isStatic) { heldOpen[e] = open; heldLook[e] = look; }
-          tmp2.lerp(da, look * 0.9).normalize();
-          if (!isStatic) {
-            const odd = e === ODD && t < YS;
-            const gx = M.glance(tc, 60 + e, { every: 1.3, jitter: 0.6 }), gy = M.glance(tc, 80 + e, { every: 1.3, jitter: 0.6 });
-            const amt = odd ? 0 : 0.12 * smooth(1.0, 1.3, t);
-            tmp2.x += gx * amt; tmp2.y += gy * amt * 0.6;
-            if (odd && t > openAt + 0.3) { tmp.copy(anchor()).applyMatrix4(invBell).sub(rimLocal).normalize(); tmp2.copy(tmp); }
-            tmp2.normalize();
-            if (cueing && prevT >= 0) {
-              if (prevOpen[e] < 0.5 && open >= 0.5 && order % 3 === 0) tick(s.t, bell.position, 0.18, 0.04);
-              if (Math.abs(gx - prevGl[e]) > 0.25 && amt > 0.05 && e % 3 === 0) tick(s.t, bell.position, 0.08, 0.02);
-            }
-            prevOpen[e] = open; prevGl[e] = gx;
-          }
-          const es = 0.04 * lerp(0.6, 1, live + (woke.on ? 0.3 * woke.wake : 0.3 * held.wake * fs));
-          tmp.copy(rimLocal).addScaledVector(tmp2, es * 0.3);
-          qe.setFromUnitVectors(Z, tmp2);
-          m4.compose(tmp, qe, sc.set(es, es * lerp(0.25, 1, open), es));
-          sclera.setMatrixAt(e, m4);
-          push.copy(tmp).applyMatrix4(bell.matrix);
-          eyeStore[e * 4] = push.x; eyeStore[e * 4 + 1] = push.y; eyeStore[e * 4 + 2] = push.z; eyeStore[e * 4 + 3] = es * open;
-          tmp.addScaledVector(tmp2, es * 1.003);
-          m4.compose(tmp, qe, sc.set(es * 0.45 * open + 1e-5, es * 0.6 * open + 1e-5, 1));
-          pupils.setMatrixAt(e, m4);
-        }
-        sclera.instanceMatrix.needsUpdate = true; pupils.instanceMatrix.needsUpdate = true;
-
-        // the ropes (at rest they lie where they lay: a woken frame only moves the bell and its eyes)
-        const ropesStill = isStatic && ropesAtRest;
-        ropesAtRest = isStatic;
-        let scrape = 0;
-        const A = anchor();
-        if (!ropesStill) {
-          const tf = tc, ta = tc;
-          // on the door's clock, not t: t stops at PRESENT, and the settle's re-lie needs the drag too
-          const dragDt = s.t - prevRopeT, dragOn = !isStatic && prevRopeT >= 0 && dragDt > 0 && dragDt < 0.1;
-          prevRopeT = isStatic ? -1 : s.t;
-          for (let n = 0; n < ropes.length; n++) {
-            const rope = ropes[n], isArm = rope.kind === 'arm', P = isArm ? PB.slice(0, A_ROWS) : PB, R = RB;
-            const rowsN = rope.rows, tie = !isArm && rope.k === TETHER;
-            const L = rope.L * (1 - 0.7 * shorten);
-            rootAt(rope, sh, bell.matrix, Rt);
-            if (down >= 1) {
-              for (let i = 0; i < rowsN; i++) P[i].copy(staticP[n][i]);
-            } else if (tie) {
-              // the tie: from the margin (over the sill when out) to the ring; its slack lies on the floor in an S
-              let m = 0;
-              K[m++].copy(Rt);
-              if (Rt.z >= 0) { sillPoints(Rt, rope.rad); K[m++].copy(C1); K[m++].copy(C2); }
-              else { K[m++].set(Rt.x, fy(rope.rad), Rt.z); }
-              K[m++].copy(A);
-              let len = 0;
-              for (let i = 0; i < m - 1; i++) len += K[i].distanceTo(K[i + 1]);
-              sampleKeys(m, len, P, rowsN);
-              tieLenNow = len;
-              const slack = Math.max(0, tieLen.L - len), lastFloor = m - 2;
-              if (slack > 0) {
-                const amp = Math.min(0.12, Math.sqrt(slack * K[lastFloor].distanceTo(A)) * 0.35);
-                const s0 = len - K[lastFloor].distanceTo(A);
-                for (let i = 0; i < rowsN; i++) {
-                  const sAt = (len * i) / (rowsN - 1);
-                  if (sAt <= s0) continue;
-                  const u = (sAt - s0) / (len - s0);
-                  P[i].x += Math.sin(u * Math.PI * 2) * Math.sin(u * Math.PI) * amp;
-                }
-              } else if (!isStatic) {
-                // taut: it trembles on held frames between the bell and the sill
-                for (let i = 1; i < rowsN - 1; i++) { const u = i / (rowsN - 1); P[i].y += Math.sin(tc * 29 + i * 0.7) * 0.004 * Math.sin(u * Math.PI) * live; }
-              }
-              if (down > 0) for (let i = 0; i < rowsN; i++) P[i].lerp(staticP[n][i], down);
-            } else {
-              const centre = bell.position;
-              const free = (!isStatic && t >= rope.slipAt) || (sK > 0 && overRem(Rt, rope, L) <= 0);   // in the settle a rope still over the sill stays on it until it is drawn short enough to slip
-              const m = ropeKeys(Rt, rope, L, centre, free);
-              if (m > 0) {
-                sampleKeys(m, L, P, rowsN);
-                // what lies on the floor writhes, the tip first, a little more towards the tip
-                const wa = 0.022 * live * smooth(0, 0.4, t);
-                if (wa > 0) for (let i = 1; i < rowsN - 1; i++) {
-                  if (P[i].y > fy(rope.rad) + 0.01) continue;
-                  const f = i / (rowsN - 1);
-                  perp.set(P[i - 1].z - P[i + 1].z, 0, P[i + 1].x - P[i - 1].x);
-                  const l = perp.length(); if (l < 1e-6) continue;
-                  P[i].addScaledVector(perp, (wa * f * Math.sin(tc * (isArm ? 3.1 : 4.3) + rope.ph + f * 5)) / l);
-                }
-                if (cueing && prevT >= 0 && Rt.z >= 0) scrape += Math.abs(prevRem[n] - (L - (Rt.distanceTo(C1) + C1.distanceTo(C2))));
-                if (Rt.z >= 0) prevRem[n] = L - (Rt.distanceTo(C1) + C1.distanceTo(C2));
-              } else {
-                // hanging: straight down from the root, trailing where the bell was a moment ago, on held frames,
-                // tip first; a few are yanked aside now and then by nothing
-                const clock = isArm ? ta : tf;
-                // a tendril that has slipped off pays out, dropping on down the face of the calendar
-                const Lh = isArm ? L : L * (1 + 1.2 * (rope.slipAt < Infinity ? smooth(rope.slipAt, rope.slipAt + 2.2, tc) : 1) * (1 - shorten));
-                const swing = rope.slipAt < Infinity ? M.ease.lunge((tc - rope.slipAt) / 0.3) : 1;
-                sillPoints(Rt, rope.rad);
-                const yk = rope.yank ? M.yank(tc, 300 + n, { every: 1.2, chance: 0.6, hit: 0.034, hold: 0.25, back: 0.6, from: 2.4 }) * 0.18 : 0;
-                if (cueing && Math.abs(prevYk[n]) < 0.02 && Math.abs(yk) > 0.06) tick(s.t, Rt, 0.14, 0.05);
-                prevYk[n] = yk;
-                for (let i = 0; i < rowsN; i++) {
-                  const f = i / (rowsN - 1), sAt = Lh * f;
-                  const lag = M.lead(1 - f, 0.25, 'tip', n) + f * 0.18;
-                  poseAt(Math.max(0, clock - lag), lagP, lagQ);
-                  P[i].copy(Rt).add(tmp.set(lagP.x - bp.x, lagP.y - bp.y, lagP.z - bp.z).multiplyScalar(f * 0.8 * (1 - sK)));
-                  P[i].y -= sAt;
-                  P[i].x += (Math.sin(clock * 1.7 + rope.ph + f * 2) * 0.05 + yk) * f;
-                  P[i].z += Math.cos(clock * 1.3 + rope.ph + f * 1.6) * 0.03 * f;
-                }
-                if (swing < 1) {
-                  // slipping off: it swings from where it lay over the sill down to hanging, in three cuts
-                  K[0].copy(Rt); K[1].copy(C1); K[2].copy(C2); K[3].copy(C2).add(tmp.copy(C2).sub(C1));
-                  sampleKeys(4, L, PS, rowsN);
-                  for (let i = 0; i < rowsN; i++) P[i].lerp(PS[i], 1 - swing);
-                }
-                if (isArm ? passed(rope.slipAt) : passed(rope.slipAt + 0.08)) { if (isArm) tick(s.t, C1, 0.3, 0.2); else if (s.t - lastSlip > 0.18) { lastSlip = s.t; kit.cue('wet', { p: C1, strength: 0.3, bulk: 0.2 }); } }   // a long frond slithers off the sill, heard as its swing lands
-              }
-              if (down > 0) for (let i = 0; i < rowsN; i++) P[i].lerp(staticP[n][i], down);
-            }
-            // the ropes drag: each point follows its place a little late, the tip latest, so a rope that changes
-            // its lie (over the sill, off it) slides there rather than jumping
-            if (dragOn && !tie && down < 1) {
-              const S = store[n];
-              for (let i = 1; i < rowsN; i++) {
-                const f = i / (rowsN - 1), k = Math.max(down, 1 - Math.exp(-dragDt * lerp(40, 11, f) * (t > YS && t < YS + HOLD ? 4 : 1)));   // caught up by the time they lie still
-                P[i].set(S[i * 4] + (P[i].x - S[i * 4]) * k, S[i * 4 + 1] + (P[i].y - S[i * 4 + 1]) * k, S[i * 4 + 2] + (P[i].z - S[i * 4 + 2]) * k);
-              }
-            }
-            for (let i = 0; i < rowsN; i++) {
-              const f = i / (rowsN - 1);
-              R[i] = isArm ? (0.03 * (1 - 0.6 * f) + 0.003) * lerp(0.6, 1, live) : rope.rad * (1 - 0.75 * f) * lerp(0.8, 1, live) + 0.002;
-              kit.keepOut(P[i], R[i] + 0.009);
-            }
-            // dragged over the floor past the ring it rattles; the tie pulls it hard
-            // the ring stirs while the tie is drawn out along the floor, and is wrenched up when it goes taut
-            if (tie && cueing && kit.interior) {
-              const drawn = tieDrawn - tieLenNow;
-              if (t >= YANK_AT && t < YANK_AT + 0.6) kit.interior.touch(P[rowsN - 1], 0.6, 0.03);
-              else if (drawn < -0.004) kit.interior.touch(P[rowsN - 1], 0.2, 0.03);
-            }
-            if (tie) tieDrawn = tieLenNow;
-            for (let i = 0, S = store[n]; i < rowsN; i++) { S[i * 4] = P[i].x; S[i * 4 + 1] = P[i].y; S[i * 4 + 2] = P[i].z; S[i * 4 + 3] = R[i]; }
-            (isArm ? arms : tend).set(isArm ? n - TENDRILS : n, P, R, fwd);
-          }
-          tend.done(); arms.done();
+          const es = 0.04 * lerp(0.6, 1, Math.min(1, live + 0.3 * wk));
+          sock.copy(rimLocal).addScaledVector(rest, es * 0.3);
+          qr.setFromUnitVectors(Z, rest);
+          h.place(sock, qr, es);
+          const odd = !isStatic && e === ODD && t < YS && t > openAt + 0.3;
+          root.localToWorld(aimW.copy(odd ? anchor() : target));
+          const g = h.aim(aimW, tc, { micro: isStatic ? 0 : 1 });
+          const gl = !isStatic && !odd ? 0.12 * smooth(1.0, 1.3, t) : 0;
+          h.setGaze(g.yaw * look + gl * M.glance(tc, 60 + e, { every: 1.3, jitter: 0.6 }), g.pitch * look + 0.6 * gl * M.glance(tc, 80 + e, { every: 1.3, jitter: 0.6 }));
+          h.setLids(open); h.setPupil(lerp(0.5, 0.25, dim));
         }
 
+        // the fronds: their kinematic places, each point on a spring behind its place
+        let x;
+        if (isStatic) {
+          x = springs.rest(0, (tt, g) => g.set(staticRopes));
+          if (woke.on) {
+            // the fronds nearest the pointer lift a little towards it
+            wokeRopes.set(staticRopes);
+            const px = SB.x + Math.max(-0.5, Math.min(0.5, (woke.at.x - SB.x) * 0.1));
+            for (const rope of ropes) {
+              if (rope.kind !== 'tendril' || rope === tieRope) continue;
+              const o = rope.off + (rope.rows - 1) * 3, near = 1 - smooth(0.06, 0.3, Math.abs(staticRopes[o] - px));
+              if (near <= 0) continue;
+              for (let i = 1; i < rope.rows; i++) wokeRopes[rope.off + i * 3 + 1] += 0.07 * woke.wake * near * smooth(0.3, 1, i / (rope.rows - 1));
+            }
+            x = wokeRopes;
+          }
+        } else x = springs.advance(still(s.t), springGoal);
+
+        if (newFrame) { tend.begin(); arms.begin(); }
+        for (let n = 0; n < ropes.length; n++) {
+          const rope = ropes[n], isArm = rope.kind === 'arm', rowsN = rope.rows;
+          for (let i = 0, o = rope.off; i < rowsN; i++, o += 3) {
+            const f = i / (rowsN - 1);
+            RB[i] = isArm ? (0.03 * (1 - 0.6 * f) + 0.003) * lerp(0.6, 1, live) : rope.rad * (1 - 0.75 * f) * lerp(0.8, 1, live) + 0.002;
+            P[i].set(x[o], x[o + 1], x[o + 2]);
+            RK[i] = RB[i] + 0.009;
+          }
+          if (!isStatic) rootAt(rope, sh, bell.matrix, P[0]); else kit.keepOut(P[0], RK[0]);
+          // no link longer than its goal's (a slow tip dragged over the sill would otherwise stretch a link
+          // across the room), then each point and each link off the walls, the sill and the face
+          if (!isStatic) { linkOff = rope.off; followLeader(P, linkMax, rowsN); }
+          for (let i = 0; i < rowsN; i++) Q[i].copy(P[i]);
+          kit.keepOutChain(P, RK, rowsN);
+          // what moved is written back into the spring; what the walls and floor hold back is held at rest,
+          // so a tip dragged over the sill drops from the lip when it clears it instead of from under the floor
+          if (!isStatic) for (let i = 1, o = rope.off + 3; i < rowsN; i++, o += 3) {
+            if (P[i].x === x[o] && P[i].y === x[o + 1] && P[i].z === x[o + 2]) continue;
+            springs.x[o] = P[i].x; springs.x[o + 1] = P[i].y; springs.x[o + 2] = P[i].z;
+            if (!P[i].equals(Q[i])) springs.v[o] = springs.v[o + 1] = springs.v[o + 2] = 0;
+          }
+          const S = store[n];
+          for (let i = 0; i < rowsN; i++) { S[i * 4] = P[i].x; S[i * 4 + 1] = P[i].y; S[i * 4 + 2] = P[i].z; S[i * 4 + 3] = RB[i]; }
+          (isArm ? arms : tend).set(isArm ? n - TENDRILS : n, P, RB);
+        }
+        tend.done(); arms.done();
+
+        // sound: the script's cues (a wet beat on each contraction, the creak of the yank), and the ring
+        // rattling as the tie is drawn out over the floor and wrenched when it goes taut
         if (cueing && prevT >= 0) {
-          for (const p of PU) if (passed(p)) kit.cue('wet', { p: bell.position, strength: 0.7, bulk: 0.8 });
-          // the drag over the sill, gathered into a scrape every so often rather than one a frame
-          scrapeAcc += scrape;
-          if (scrapeAcc > 0.006 && s.t - lastScrape > 0.32) { kit.cue('scrape', { p: C2, strength: Math.min(0.45, 0.12 + scrapeAcc * 1.5), bulk: 0.3 }); scrapeAcc = 0; lastScrape = s.t; }
-          if (passed(YANK_AT + 0.017)) {
-            kit.cue('snap', { p: bell.position, strength: 0.9, bulk: 0.7 });
-            kit.cue('creak', { p: A, strength: 0.6, bulk: 0.5 });
-            if (kit.interior) kit.interior.touch(A, 1, 0.05);
+          script.cues(prevT, s.t, (name, o) => {
+            const p = o.at === 'ring' ? anchor() : bell.position;
+            kit.cue(name, { p, strength: o.strength, bulk: o.bulk });
+            if (o.at === 'ring' && kit.interior) kit.interior.touch(p, 1, 0.05);
+          });
+          if (kit.interior) {
+            const A = anchor();
+            if (t >= YANK_AT && t < YANK_AT + 0.6) kit.interior.touch(A, 0.6, 0.03);
+            else if (tie.len - tieDrawn > 0.004) kit.interior.touch(A, 0.2, 0.03);
           }
         }
-        if (cueing) { prevT = s.t; prevSqz = sh.c; } else if (isStatic) { prevT = -1; lastTick = -1; lastSlip = -1; lastScrape = -1; scrapeAcc = 0; prevYk.fill(0); }
+        tieDrawn = tie.len;
+        if (cueing) prevT = s.t; else if (isStatic) prevT = -1;
       },
 
-      // Woken: two eyes half open on the pointer, the rest barely, on the house attention; the bell draws a breath.
+      // Woken: one small pulse, two eyes open on the pointer (on the house attention), the near fronds lift.
       look(s) {
         const g = eyeAim.update(Math.max(-0.7, Math.min(0.7, s.pointer.x * 0.8)), Math.max(-0.5, Math.min(0.5, s.pointer.y * 0.8)), s);
         woke.on = true; woke.wake = s.wake;
