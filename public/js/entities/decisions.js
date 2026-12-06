@@ -48,6 +48,9 @@ export const DECISIONS = {
   D17: { day: 11, value: 'chosen',
     chosen: "each of the shell's seven arms gives the shell's frame (part.frame), so its follow-through (S12) and variety (V2, V3) are judged on its own bending, not on the shell's travel that all seven ride, as day 7's fingers are judged in the palm's frame (D14)",
     alt: 'the arms judged on screen: the shell carries their roots 2.0 to 2.6 px a frame against their own 0.7 to 1.5 at the tip, so tip and thick end move in step and the lag reads 0 on every arm' },
+  D18: { day: 11, value: 'chosen',
+    chosen: 'the arms take half the lag of the shell\'s lurches (CARRY 0.5): smooth, and counterpoint (S15) reads 73% against 75%, the arms and eye accenting with the shell that carries them',
+    alt: 'the arms take three quarters (CARRY 0.75): S15 passes at 76%, but the arms whip, roughness J1 0.38, crossing S17 4.3%, V3 0.23, and snaps go uncued (S22)' },
 };
 
 const override = (() => {

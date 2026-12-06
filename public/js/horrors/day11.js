@@ -17,7 +17,8 @@
  * Static: a small, tight shell on its edge on the tray floor, spines short, the lid shut.
  *
  *  - Decision D17: each arm gives the shell's frame to the analyser, so its follow-through is judged on its own
- *    bending, not on the shell's travel that all seven ride. */
+ *    bending, not on the shell's travel that all seven ride.
+ *  - Decision D18: the arms take half the shell's lurches as lag (CARRY 0.5), smooth, and S15 reads 73%. */
 
 import { color, mix, vec3, float, uv, sin, cos, smoothstep, luminance, normalView, positionLocal, mx_noise_float, viewportSharedTexture, screenUV,
   normalViewGeometry, faceDirection, positionView, cross, dot, abs, sign } from 'three/tsl';
@@ -421,7 +422,7 @@ export default {
     // and the arms' mass against the shell's own moves: the same arms on springs in the horror's space, whose
     // lag behind their place (not the place itself) is added, part strength, to the arms above
     const carried = makeSprings(DIMS, { omega, step: 1 / 60, warm: 0.8 });
-    const CARRY = 0.5;
+    const CARRY = chosen('D18') ? 0.5 : 0.75;
     const gp = V(0, 0, 0), gq = new THREE.Quaternion(), gqi = new THREE.Quaternion(), gs = V(1, 1, 1), gm = new THREE.Matrix4();
     const AP = Array.from({ length: A_ROWS }, () => V(0, 0, 0));
     const goalLen = new Float64Array(ARMS * A_ROWS);
