@@ -9,6 +9,8 @@
  */
 import { Vector3 } from 'three/webgpu';
 import { makeEngine, motifNames } from './engine.js';
+import { scoreNames } from './score.js';
+import { chosen } from '../entities/decisions.js';
 import { loadBank, loadSome } from './assets.js';
 import { makeSonifier } from './sonify.js';
 import { glareU } from '../world/lighthouse.js';
@@ -27,6 +29,9 @@ export function makeSound({ director, doors, camera, elders, params, button }) {
   const pans = new Map(), doorWas = new Map();
   let motifDay = 0, motifSeen = -1;
   const LINGER = 24; // seconds a motif plays on after its horror has settled
+  // D90: the motif is played in time with the entity (score.js) instead of the drifting loops
+  const SCORE = chosen('D90');
+  const perfWas = new Map(), cutWas = new Map(), frozenWas = new Map(), scoreLoaded = new Set();
 
   /* ---- The tape: every call to the engine, timed from the start, with the frame it came in ---- */
   function call(name, ...args) {
@@ -144,7 +149,13 @@ export function makeSound({ director, doors, camera, elders, params, button }) {
         // the open door's motif, from when its boards start to fold until it settles
         if (keep || live) motifSeen = now;
         const want = keep ? motifDay : live || (now - motifSeen < LINGER ? motifDay : 0);
-        if (want !== motifDay) {
+        if (SCORE) {
+          // the day's instruments, as its boards start to fold
+          for (const s of states) if (s.door > 0 && !scoreLoaded.has(s.day)) {
+            scoreLoaded.add(s.day);
+            loadSome(ctx, bank, scoreNames(s.day)).catch((e) => console.warn('sound: motif not loaded', e));
+          }
+        } else if (want !== motifDay) {
           motifDay = want;
           if (want) loadSome(ctx, bank, motifNames(want)).catch((e) => console.warn('sound: motif not loaded', e));
           call('motif', want);
@@ -157,6 +168,23 @@ export function makeSound({ director, doors, camera, elders, params, button }) {
         doorWas.set(s.day, s.door);
         // a live horror that does not cue for itself is listened to
         const r = director.runtimeFor(s.day);
+        // the timed motif (D90) and the cut (D79, D94): the entity's clock and phase while it performs, and the
+        // moment it is cut by another door or settles by itself
+        const cut = !!s.cut;
+        if (cut && !cutWas.get(s.day)) {
+          call('hush', s.day, 1);
+          if (motifDay === s.day) motifDay = 0;
+        }
+        cutWas.set(s.day, cut);
+        if (s.frozen && !frozenWas.get(s.day) && !cut) call('hush', s.day, 0);
+        frozenWas.set(s.day, s.frozen);
+        if (s.phase !== 'closed' && !s.frozen && !cut) {
+          const w = perfWas.get(s.day);
+          if (!w || w.phase !== s.phase || now - w.at >= 0.1 || (w.t < 0 && s.t >= 0) || s.t < w.t) {
+            call('perform', s.day, r3(s.t), s.phase, r.presentFor);
+            perfWas.set(s.day, { phase: s.phase, at: now, t: s.t });
+          }
+        }
         if (r.horror && s.phase !== 'closed' && (!s.frozen || s.wake > 0.05)) {
           sonify.update(s.day, r.horror.root, t, dt, (name, o) => {
             v.copy(o.p).project(camera);
@@ -164,7 +192,7 @@ export function makeSound({ director, doors, camera, elders, params, button }) {
           });
         }
       }
-      if (LOG) log.push({ frame, at: r3(now - t0), doors: states.filter((s) => s.phase !== 'closed').map((s) => [s.day, s.fx.m, s.door]) });
+      if (LOG) log.push({ frame, at: r3(now - t0), doors: states.filter((s) => s.phase !== 'closed').map((s) => [s.day, s.fx.m, s.door, s.t, s.phase, s.frozen ? 1 : 0, s.cut ? 1 : 0]) });
     }
     frame++;
   }

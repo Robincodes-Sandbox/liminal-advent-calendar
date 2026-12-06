@@ -20,7 +20,7 @@ export async function renderTape(tape, { seconds, from = 0, sampleRate = 48000, 
     eng[name](t, ...args);
   }
   const buf = await ctx.startRendering();
-  return wav(buf);
+  return { ...wav(buf), notes: eng.notes };
 }
 
 function wav(buf) {

@@ -8,6 +8,7 @@
  */
 
 import { chosen } from '../entities/decisions.js';
+import { SCORES } from './score.js';
 export const dB = (d) => 10 ** (d / 20);
 const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
 
@@ -55,7 +56,7 @@ function room(ctx, seconds, decay, rand) {
 /* ---- The engine ---- */
 
 // The bed's stage levels in dB; makeEngine({ mix }) overrides them (tools/audio/tape.mjs uses it to solo a part).
-export const MIX = { bed: -5, drone: -30, saw: -29, sea: -15, band: -14, hi: -44, layers: -11, music: -21, far: -6, fx: -4, motif: -27 };
+export const MIX = { bed: -5, drone: -30, saw: -29, sea: -15, band: -14, hi: -44, layers: -11, music: -21, far: -6, fx: -4, motif: -27, score: -12 };
 
 /* ---- What each horror is made of: which recordings its cues and the sonifier's hits play ----
  * A cue kind maps to one or more layers: [recording, level dB, rate low, rate high, options]. Options: slice
@@ -180,7 +181,15 @@ export const motifNames = (day) => [...new Set((MOTIFS[day] || []).map((l) => l[
 
 export function makeEngine(ctx, { seed = 7, bank = {}, mix = {} } = {}) {
   const M = { ...MIX, ...mix };
+  // mix.stem 'fx' or 'score' renders one part alone for the checks (tools/audio/motifs.mjs): the effects with the
+  // shared room, or the timed motifs with their own rooms
+  if (M.stem && M.stem !== 'bed') for (const k of ['bed', 'far', 'hi']) M[k] = -200;
+  if (M.stem === 'bed') { M.fx = -200; M.score = -200; M.motif = -200; }
+  if (M.stem === 'score') M.fx = -200;
+  if (M.stem === 'fx') { M.score = -200; M.motif = -200; }
   const rand = rng(seed);
+  // D90 the timed motifs
+  const SCORE = chosen('D90');
   const pickR = (a, b) => a + rand() * (b - a);
 
   // master: bed and effects into a limiter, then the on/off gain
@@ -199,7 +208,7 @@ export function makeEngine(ctx, { seed = 7, bank = {}, mix = {} } = {}) {
   const meter = ctx.createAnalyser(); meter.fftSize = 2048; master.connect(meter);
 
   const verb = ctx.createConvolver(); verb.normalize = false; verb.buffer = room(ctx, 3.4, 0.75, rand);
-  const verbOut = ctx.createGain(); verbOut.gain.value = dB(-9);
+  const verbOut = ctx.createGain(); verbOut.gain.value = M.stem === 'score' || M.stem === 'bed' ? 0 : dB(-9);
   verb.connect(verbOut).connect(sum);
 
   // far things (thunder, rumbles, roars) belong to the bed: their own bus, at the bed's level, outside its low-pass
@@ -212,6 +221,11 @@ export function makeEngine(ctx, { seed = 7, bank = {}, mix = {} } = {}) {
   const motifHp = ctx.createBiquadFilter(); motifHp.type = 'highpass'; motifHp.frequency.value = 90; motifHp.Q.value = 0.5;
   motifIn.connect(motifHp).connect(motifLp).connect(sum);
   const motifSend = ctx.createGain(); motifSend.gain.value = 0.35; motifLp.connect(motifSend).connect(verb);
+  // the timed motifs (D90, score.js): each day's notes through its own bus (busFor), with its own small room, so
+  // that a cut stops the notes and their echo together
+  const scoreIn = ctx.createGain(); scoreIn.gain.value = dB(M.score);
+  const scoreHp = ctx.createBiquadFilter(); scoreHp.type = 'highpass'; scoreHp.frequency.value = 55; scoreHp.Q.value = 0.5;
+  scoreIn.connect(scoreHp).connect(sum);
 
   function makeBed() {
     const out = ctx.createGain(); out.gain.value = 0;              // the bed's fade and breathing
@@ -467,7 +481,7 @@ export function makeEngine(ctx, { seed = 7, bank = {}, mix = {} } = {}) {
     else out(g, pan, send);
     s.start(at, off); s.stop(at + dur + 0.02);
     ends.push(at + dur);
-    return true;
+    return s;
   }
 
   function out(node, pan, send) {
@@ -608,7 +622,12 @@ export function makeEngine(ctx, { seed = 7, bank = {}, mix = {} } = {}) {
     if (!play(n, at + pickR(0, 0.04), { gain: dB(d) * clamp(0.55 + 0.5 * s, 0, 1.1), pan, rate: pickR(r0, r1), lp: Math.max(lp, 1800), send: 0.14, fadeOut: 0.15 })) return;
     voiceAt.set(day, at + pickR(v.rest[0], v.rest[1]));
   }
-  function cue(at, name, { strength = 0.5, bulk = 0.3, pan = 0, depth = 0, key = 0, day = 0 } = {}) {
+  function cue(at, name, o = {}) {
+    cue0(at, name, o);
+    const d = o.day || Math.floor((o.key || 0) / 100), P = SCORE && perf.get(d);
+    if (P && P.score?.cue && !P.hushed) { P.pan = o.pan || 0; P.score.cue(P, name, clamp(o.strength ?? 0.5, 0, 1.5), Math.max(at, ctx.currentTime), kit); }
+  }
+  function cue0(at, name, { strength = 0.5, bulk = 0.3, pan = 0, depth = 0, key = 0, day = 0 } = {}) {
     const s = clamp(strength, 0, 1.5), big = clamp(bulk);
     const rate = 1.15 - 0.45 * big, lp = 5000 * (1 - 0.7 * clamp(depth)) + 300;
     const g = (d) => dB(d) * s * (0.6 + 0.6 * big);
@@ -754,5 +773,92 @@ export function makeEngine(ctx, { seed = 7, bank = {}, mix = {} } = {}) {
     play('creak', at + STOP + dr(0.25, 0.45), { gain: dB(-24) * k, pan, rate: dr(0.55, 0.7), from: 'slice', len: 0.5, fadeOut: 0.3, lp: 1400 });
   }
 
-  return { ctx, start, stop, scene, move, cue, contact, fold, motif, master, meter, limiter, bank };
+  /* ---- The timed motifs (D90, score.js) ---- */
+  const buses = new Map(), perf = new Map();
+  const notes = []; // every note scheduled, for the checks (tools/audio/motifs.py): day, name, at, fadeIn, stopped
+  let roomBuf = null;
+  const srand = rng(seed * 31 + 5);
+  function lift(g, at, tc = 0.02) { g.gain.cancelAndHoldAtTime(at); g.gain.setTargetAtTime(1, at, tc); }
+  function drop(g, at, tc) { g.gain.cancelAndHoldAtTime(at); g.gain.setTargetAtTime(0, at, tc); }
+  /** A day's bus: fx (its own sounds: dry to the effects, a send to the shared room) and mo (its motif notes: dry,
+   *  and through a small room of its own after which the tail gain sits, so a cut silences the echo too). */
+  function busFor(day) {
+    let B = buses.get(day);
+    if (B) return B;
+    const fx = ctx.createGain(), mo = ctx.createGain(), tail = ctx.createGain();
+    fx.connect(fxBus);
+    const fs = ctx.createGain(); fs.gain.value = 0.15; fx.connect(fs).connect(verb);
+    mo.connect(scoreIn);
+    roomBuf ||= room(ctx, 2.2, 0.6, rng(seed + 11));
+    const conv = ctx.createConvolver(); conv.normalize = false; conv.buffer = roomBuf;
+    const ms = ctx.createGain(); ms.gain.value = 0.22; mo.connect(ms).connect(conv).connect(tail).connect(scoreIn);
+    B = { day, fx, mo, tail, dirty: null, cut: false, cutAt: -9 };
+    buses.set(day, B);
+    return B;
+  }
+  /** One note of a day's motif (score.js has the options). */
+  function note(P, name, at, { pick = -1, rate = 1, rateTo = 0, level = 0, len = 0, fadeIn = 0, fadeOut = 0.08, lp = 0, hp = 0, fx = false, dirty = false, group = null, from = null } = {}) {
+    const bufs = bank[name];
+    if (!bufs || !bufs.length) return null;
+    const i = pick >= 0 ? pick % bufs.length : Math.floor(srand() * bufs.length);
+    let bus = fx ? P.bus.fx : P.bus.mo;
+    if (dirty) {
+      if (!P.bus.dirty) {
+        // a soft distortion and a dull top for the choir: tanh at four times the drive, levelled back
+        const sh = ctx.createWaveShaper(), n = 1025, c = new Float32Array(n);
+        for (let j = 0; j < n; j++) { const x = (j / (n - 1)) * 2 - 1; c[j] = Math.tanh(4 * x) / Math.tanh(4); }
+        sh.curve = c; sh.oversample = '2x';
+        const pre = ctx.createGain(); pre.gain.value = 2.5;
+        const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 2400;
+        const post = ctx.createGain(); post.gain.value = 0.35;
+        pre.connect(sh).connect(f).connect(post).connect(P.bus.mo);
+        P.bus.dirty = pre;
+      }
+      bus = P.bus.dirty;
+    }
+    const s = play(name, Math.max(at, ctx.currentTime), { pick: i, gain: normGain(bufs[i], 0.1) * dB(level + (P.score.gain || 0)), rate, rateTo, len, fadeIn, fadeOut, lp, hp, pan: P.pan * 0.8, bus, send: 0, from });
+    if (s && s !== true) {
+      const log = { day: P.day, name, at: Math.max(at, ctx.currentTime), fadeIn, from };
+      if (notes.length < 5000) notes.push(log);
+      P.notes.push({ s, at, group, log });
+    }
+    return s;
+  }
+  /** Stop the notes of a group (or all) that have not started by at. */
+  function cancel(P, group, at) {
+    P.notes = P.notes.filter((n) => {
+      if (n.at < at - 4) return false;
+      if ((group === null || n.group === group) && n.at > at + 0.005) { n.s.stop(at); n.log.stopped = at; return false; }
+      return true;
+    });
+  }
+  const kit = { note, cancel, r: (n) => 2 ** (n / 12) };
+
+  /** A performing entity, ten times a second and on every change of phase (sound.js): its clock t, its phase,
+   *  presentFor. Keeps the audio time of t = 0, starts the day's score at 0 and closes it when it settles. A clock
+   *  that goes back is a replay: the score starts again. */
+  function perform(at, day, t, phase, presentFor) {
+    const B = busFor(day);
+    if (B.cut || B.hushed) { lift(B.fx, at); lift(B.mo, at); lift(B.tail, at); B.cut = false; B.hushed = false; }
+    if (!SCORE) return;
+    let P = perf.get(day);
+    if (!P || t < P.t - 0.3) {
+      if (P) cancel(P, null, at);
+      P = { day, t, off: at - t, phase, presentFor, started: false, ended: false, hushed: false, notes: [], n: 0, c: 0, last: {}, pan: P?.pan ?? 0, bus: B, score: SCORES[day] };
+      perf.set(day, P);
+    }
+    P.t = t; P.off = at - t; P.presentFor = presentFor; P.hushed = false;
+    if (!P.score) return;
+    if (!P.started && t >= 0 && phase === 'present') { P.started = true; P.score.start?.(P, Math.max(at - t, ctx.currentTime), kit); }
+    if (!P.ended && phase === 'settle') { P.ended = true; P.score.end?.(P, Math.max(at - (t - presentFor), ctx.currentTime), kit); }
+    P.phase = phase;
+  }
+  /** The entity stops, cut by another door or settled by itself: the motif lets its notes ring and fades. */
+  function hush(at, day, fast) {
+    const B = buses.get(day), P = perf.get(day);
+    if (P) P.hushed = true;
+    if (B && SCORE) { drop(B.mo, at + 0.5, 0.8); drop(B.tail, at + 0.5, 0.8); B.hushed = true; }
+  }
+
+  return { ctx, start, stop, scene, move, cue, contact, fold, motif, perform, hush, notes, master, meter, limiter, bank };
 }

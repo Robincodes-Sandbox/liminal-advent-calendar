@@ -1,0 +1,243 @@
+/**
+ * The motifs played in time with the entities (D90): one instrument and one idea a day, its notes placed on
+ * the entity's own cues as they fire and on its phases, so the music moves when it moves. The engine
+ * (engine.js) calls start() when the entity's clock passes 0, cue() at the exact time of each cue it fires,
+ * and end() when it starts to settle. Figures that run on after a cue are grouped and cancelled by the next
+ * cue, so nothing plays on past the movement. Notes go through the day's own bus, which the engine fades in
+ * 0.2 s when the entity is cut by another door (D94).
+ *
+ * k.note(P, name, at, o) plays a recorded one-shot (tools/audio/sfx.json, the inst-* entries): o.rate,
+ * o.rateTo (a glide over the note), o.level in dB about a common loudness, o.len, o.fadeIn, o.fadeOut,
+ * o.pick (variant), o.group (for k.cancel), o.fx (the entity's voice bus, not the motif's), o.dirty (through a
+ * soft distortion). Pitches are rates: k.r(n) is n semitones, n = 0.5 a quarter-tone.
+ */
+
+const r = (n) => 2 ** (n / 12);
+// a cue must be this far after the last note of the same kind to sound again
+// the prepared piano recording is a run of attacks 0.1 s apart: one note is its first 0.09 s, longer when slowed
+const one = (n) => 0.09 / r(n);
+// the tuba recording blows twice, 0.18 s apart: one note is the first blast, from 25 ms in, where it has spoken
+const blat = (n) => 0.145 / r(n);
+const gap = (P, kind, at, s) => { if (at - (P.last[kind] ?? -9) < s) return false; P.last[kind] = at; return true; };
+
+// gain: the day's trim in dB, so the motifs sit at one loudness across the days and under each entity's own sounds
+// (measured with tools/audio/motifs.py: L90 about -34 dBFS, at least 3 dB under the day's effects)
+export const SCORES = {
+  // The knot: a double bass. A snap pizzicato on each thud and snap, walking a small set of pitches; under each
+  // run of scrapes one long bowed note sliding down.
+  1: {
+    gain: -4,
+    names: ['inst-bass', 'inst-bassbow'],
+    start(P, at, k) { k.note(P, 'inst-bass', at, { pick: 1, rate: r(-2), level: -6 }); },
+    cue(P, name, s, at, k) {
+      if ((name === 'thud' || name === 'snap') && s >= 0.3 && gap(P, 'pz', at, 0.15)) {
+        const step = [0, 1, -2, 3, -1, 2][P.n++ % 6];
+        k.note(P, 'inst-bass', at, { pick: P.n & 1, rate: r(step + (P.n % 3 === 2 ? 0.5 : 0)), level: -4 + 6 * (s - 0.5) });
+      }
+      if (name === 'scrape' && gap(P, 'bow', at, 0.4)) {
+        // a run of scrapes is one call every frame; the first of a run starts the slide
+        if (at - (P.scr ?? -9) > 0.3) k.note(P, 'inst-bassbow', at, { from: 0.45, rate: r(1), rateTo: r(-3), len: 1.6, fadeIn: 0.12, fadeOut: 0.7, level: -10 });
+      }
+      if (name === 'scrape') P.scr = at;
+    },
+    end(P, at, k) { k.note(P, 'inst-bass', at, { pick: 1, rate: r(-5), level: -8 }); },
+  },
+
+  // The bubbling mass: a flutter-tongued tuba. Low blurts on the wells, each a semitone under the last; the
+  // big snap and the thud get a falling pair.
+  2: {
+    gain: -5,
+    names: ['inst-tuba'],
+    cue(P, name, s, at, k) {
+      if (name === 'wet' && s >= 0.3 && gap(P, 'w', at, 0.25)) {
+        const n = 2 - (P.n++ % 8);
+        k.note(P, 'inst-tuba', at, { from: 0.025, rate: r(n), len: blat(n), fadeOut: 0.04, level: -7 + 8 * (s - 0.4) });
+      }
+      if ((name === 'snap' || name === 'thud') && s >= 0.5 && gap(P, 'big', at, 0.3)) {
+        k.cancel(P, 'fig', at);
+        k.note(P, 'inst-tuba', at, { from: 0.025, rate: r(-5), len: blat(-5), fadeOut: 0.04, level: -2 });
+        k.note(P, 'inst-tuba', at + 0.33, { from: 0.025, rate: r(-6.5), len: blat(-6.5), fadeOut: 0.04, level: -5, group: 'fig' });
+      }
+    },
+  },
+
+  // The bouquet: a violin. A glassy plucked harmonic on each flick, climbing a whole-tone scale and dropping
+  // back; on the thud, a held harmonic with a second a quarter-tone off.
+  3: {
+    gain: -3,
+    names: ['inst-violin', 'inst-violinhold'],
+    cue(P, name, s, at, k) {
+      if (name === 'snap' && gap(P, 'f', at, 0.12)) {
+        const step = (P.n++ % 6) * 2 - 6;
+        k.note(P, 'inst-violin', at, { pick: P.n & 1, rate: r(step), level: -9 + 8 * (s - 0.4) });
+      }
+      if (name === 'thud' && gap(P, 'h', at, 1)) {
+        k.note(P, 'inst-violinhold', at, { from: 0.2, rate: r(-2), len: 2.2, fadeIn: 0.25, fadeOut: 0.8, level: -11 });
+        k.note(P, 'inst-violinhold', at + 0.04, { from: 0.2, rate: r(-1.5), len: 2.0, fadeIn: 0.4, fadeOut: 0.8, level: -15 });
+      }
+    },
+    end(P, at, k) { k.note(P, 'inst-violin', at, { pick: 0, rate: r(-7), level: -12 }); },
+  },
+
+  // The present: a prepared piano. A muted thunk on each creak, clack and wet, stepping up in whole tones;
+  // a low cluster on the thud and again as it settles.
+  4: {
+    gain: 3,
+    names: ['inst-piano'],
+    cue(P, name, s, at, k) {
+      if (name === 'thud') {
+        for (const n of [-12, -11, -9.5]) k.note(P, 'inst-piano', at, { rate: r(n), len: one(n), fadeOut: 0.03, level: -2 });
+        return;
+      }
+      if (gap(P, 'p', at, 0.15)) { const n = -4 + 2 * (P.n++ % 5); k.note(P, 'inst-piano', at, { rate: r(n), len: one(n), fadeOut: 0.03, level: -6 + 6 * (s - 0.4) }); }
+    },
+    end(P, at, k) { for (const n of [-14, -13, -11.5]) k.note(P, 'inst-piano', at, { rate: r(n), len: one(n), fadeOut: 0.03, level: -8 }); },
+  },
+
+  // The maw-flower: two trombones a quarter-tone apart, swelling as it opens and with each pulse, sliding down
+  // with the sweep; a short low note on each snap.
+  5: {
+    gain: -4,
+    names: ['inst-trombone'],
+    start(P, at, k) { pair(P, at, k, 0, 0, -9); },
+    cue(P, name, s, at, k) {
+      if (name === 'thud' && gap(P, 'pair', at, 0.5)) pair(P, at, k, -2, -4, -5);
+      else if (name === 'snap' && s >= 0.5 && gap(P, 's', at, 0.3)) k.note(P, 'inst-trombone', at, { from: 0.7, rate: r(-7), len: 0.45, fadeOut: 0.15, level: -7 });
+    },
+  },
+
+  // The moths with the figure: an alto flute, a breathy flutter note on each moth reaching the figure,
+  // turning round a small set of pitches.
+  6: {
+    gain: 2,
+    names: ['inst-flute'],
+    cue(P, name, s, at, k) {
+      if (name === 'tick' && gap(P, 't', at, 0.15)) {
+        const step = [0, 3, 1, 4, 2, 5, 1][P.n++ % 7];
+        k.note(P, 'inst-flute', at, { rate: r(step), level: -10 + 10 * (s - 0.2) });
+      }
+    },
+  },
+
+  // The fingers: a frame drum and a low tom. Each tap is a tom on the beat and two drum hits after it on the
+  // off-beats (half a beat, then a beat and a half), cut short by the next tap; an accent on the snaps and the thud
+  // (the flammed drum take).
+  7: {
+    gain: -5,
+    names: ['inst-drum', 'inst-tom'],
+    cue(P, name, s, at, k) {
+      const B = 0.36;
+      if ((name === 'tick' || name === 'creak') && gap(P, 'tap', at, 0.18)) {
+        k.cancel(P, 'fig', at);
+        k.note(P, 'inst-tom', at, { rate: r(-2 + (P.n++ % 3)), len: 0.25, fadeOut: 0.08, level: -4 + 6 * (s - 0.3) });
+        k.note(P, 'inst-drum', at + B / 2, { pick: 1, len: 0.2, fadeOut: 0.06, level: -6, group: 'fig' });
+        k.note(P, 'inst-drum', at + 1.5 * B, { pick: 1, rate: r(-3), len: 0.2, fadeOut: 0.06, level: -8, group: 'fig' });
+      }
+      if ((name === 'snap' || name === 'thud') && gap(P, 'acc', at, 0.08)) {
+        k.cancel(P, 'fig', at);
+        k.note(P, 'inst-drum', at, { pick: 0, rate: r(-5), level: name === 'thud' ? 0 : -3 });
+        k.note(P, 'inst-tom', at + 0.025, { rate: r(-6), len: 0.3, level: -5 });
+      }
+    },
+  },
+
+  // The long one: two muted trumpets a quarter-tone apart. A low held pair as it starts, the pair bending apart
+  // on the big moves, a short blare on each hard snap.
+  8: {
+    gain: 0,
+    names: ['inst-trumpet'],
+    start(P, at, k) { horns(P, at, k, -5, -4.5, 0, 2.0, -12); },
+    cue(P, name, s, at, k) {
+      if (name === 'thud' && gap(P, 'h', at, 0.5)) horns(P, at, k, -2, -1.5, 0.7, 1.6, -7);
+      else if (name === 'snap' && s >= 0.6 && gap(P, 'b', at, 0.3)) horns(P, at, k, 0, 0.5, 0, 0.35, -5);
+      else if (name === 'creak' && s >= 0.4 && gap(P, 'h', at, 0.5)) horns(P, at, k, -7, -6.5, -1, 1.0, -10);
+    },
+  },
+
+  // The bell: a bowed vibraphone swelling on each of its three contractions, a crotale on the ring, a long low
+  // bowed note on the creaks.
+  9: {
+    gain: 0,
+    names: ['inst-vibes', 'inst-crotale'],
+    cue(P, name, s, at, k) {
+      if (name === 'snap' && gap(P, 'c', at, 0.3)) k.note(P, 'inst-crotale', at, { level: -6 + 4 * (s - 0.8) });
+      if (name === 'wet' && s >= 0.5 && gap(P, 'v', at, 0.4)) {
+        k.note(P, 'inst-vibes', at, { from: 0.75, rate: r([0, 1, -1, 2][P.n++ % 4]), len: 1.8, fadeIn: 0.05, fadeOut: 0.6, level: -8 });
+        k.note(P, 'inst-crotale', at, { rate: r(-12), level: -16 });
+      }
+      if (name === 'creak' && gap(P, 'lo', at, 0.8)) {
+        k.note(P, 'inst-vibes', at, { from: 0.5, rate: r(-5), len: 2.5, fadeIn: 0.3, fadeOut: 1.0, level: -11 });
+        k.note(P, 'inst-crotale', at + 0.02, { rate: r(-0.5), level: -14 });
+      }
+    },
+  },
+
+  // The galleon: a contrabassoon. A lurching two-note roll on each wave, the second a little after, a different
+  // pair each time; a heavy accent on the slams.
+  10: {
+    gain: -6,
+    names: ['inst-bassoon'],
+    cue(P, name, s, at, k) {
+      if (name === 'wet' && s >= 0.5 && gap(P, 'w', at, 0.2)) {
+        const [a, b] = [[0, -1], [2, -3], [0, 1], [-2, -1]][P.n++ % 4];
+        k.cancel(P, 'fig', at);
+        k.note(P, 'inst-bassoon', at, { rate: r(a), level: -5 + 5 * (s - 0.7) });
+        k.note(P, 'inst-bassoon', at + 0.22, { rate: r(b), level: -8, group: 'fig' });
+      }
+      if ((name === 'thud' || name === 'snap') && gap(P, 'acc', at, 0.3)) {
+        k.note(P, 'inst-bassoon', at, { rate: r(-5), level: -1 });
+        k.note(P, 'inst-bassoon', at + 0.015, { rate: r(-4.5), level: -8 });
+      }
+    },
+  },
+
+  // The shell: a soft marimba winding up one step a cue through an odd scale, an octave each turn, then starting
+  // again from the bottom; a low note on the thuds.
+  11: {
+    gain: -4.5,
+    names: ['inst-marimba'],
+    cue(P, name, s, at, k) {
+      if (name === 'thud') { k.note(P, 'inst-marimba', at, { pick: 0, rate: r(3), level: -6 }); return; }
+      if (!gap(P, 'm', at, 0.1)) return;
+      const i = P.n++ % 18, deg = [0, 2, 3, 7, 8, 10][i % 6] + 12 * Math.floor(i / 6) - 12;
+      k.note(P, 'inst-marimba', at, { pick: 1, rate: r(deg), level: -7 + 6 * (s - 0.5) });
+    },
+  },
+
+  // The bloom: an accordion. A bellows breath on each wet swell, alternating two clusters; a short stab on each
+  // punch.
+  12: {
+    gain: 3,
+    names: ['inst-accordion'],
+    cue(P, name, s, at, k) {
+      if (name === 'snap' && gap(P, 'st', at, 0.06)) k.note(P, 'inst-accordion', at, { from: 0.35, rate: r(2), len: 0.18, fadeOut: 0.06, level: -6 });
+      else if (name === 'wet' && gap(P, 'br', at, 0.3)) k.note(P, 'inst-accordion', at, { rate: r(P.n++ & 1 ? -1 : 0), len: 0.9, fadeIn: 0.12, fadeOut: 0.4, level: -9 + 8 * (s - 0.3) });
+    },
+  },
+
+  // The wheels: a harp, warm, on every turn (tick, snap, creak), walking a bright major set.
+  13: {
+    gain: -9.5,
+    names: ['inst-harp'],
+    cue(P, name, s, at, k) {
+      if ((name === 'tick' || name === 'snap' || name === 'creak') && gap(P, 'h', at, 0.1)) {
+        const n = [0, 4, 7, 11, 14, 7, 4, 12][P.n++ % 8] - 5;
+        k.note(P, 'inst-harp', at, { pick: 0, rate: r(n), fadeOut: 0.4, level: -6 + 6 * (s - 0.5) });
+      }
+    },
+  },
+};
+
+// two trombones a quarter-tone apart, swelling, sliding from a to b
+function pair(P, at, k, a, b, level) {
+  k.note(P, 'inst-trombone', at, { from: 0.3, rate: r(a), rateTo: r(b), len: 2.0, fadeIn: 0.35, fadeOut: 0.7, level });
+  k.note(P, 'inst-trombone', at + 0.03, { from: 0.3, rate: r(a + 0.5), rateTo: r(b + 0.4), len: 2.0, fadeIn: 0.45, fadeOut: 0.7, level: level - 2 });
+}
+// two muted trumpets a quarter-tone apart, bending apart by bend semitones over len; the recording swells for 1.7 s,
+// so the notes start inside it
+function horns(P, at, k, a, b, bend, len, level) {
+  const from = len > 0.6 ? 1.3 : 1.9;
+  k.note(P, 'inst-trumpet', at, { from, rate: r(a), rateTo: bend ? r(a - bend) : 0, len, fadeIn: len > 1 ? 0.3 : 0.02, fadeOut: Math.min(0.6, len / 3), level });
+  k.note(P, 'inst-trumpet', at + 0.02, { from, rate: r(b), rateTo: bend ? r(b + bend) : 0, len, fadeIn: len > 1 ? 0.35 : 0.02, fadeOut: Math.min(0.6, len / 3), level: level - 1.5 });
+}
+export const scoreNames = (day) => SCORES[day]?.names || [];
