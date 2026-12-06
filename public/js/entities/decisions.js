@@ -148,6 +148,9 @@ export const DECISIONS = {
   D10: { day: 13, value: 'chosen',
     chosen: 'the rotor and the two razors spin as rigid parts declared exempt from the motion checks (root.userData.exempt), still measured for clipping; the four bands are measured',
     alt: 'the rotor and the razors are measured by the motion checks like every other part' },
+  D67: { day: 6, value: 'chosen',
+    chosen: 'Robin, voice note 2026-12-06-190128, on the figure in day 6: "not so thin", "It looks a little bit too thin there", "He doesn\'t look like he\'s connected upright right now. It\'s like the gaps between some of these things": one body with volume, a torso with a chest, a waist and hips, a round head over the neck, arms and legs thick at the root and rounded at the ends, each part rooted inside the one it hangs from so no pose opens a gap',
+    alt: 'the thin figure as landed on 6 Dec (D23): jointed rods 0.004 to 0.02 thick, the arms and legs starting beside the spine rather than inside it, flat-ended where they meet' },
 };
 
 const override = (() => {
