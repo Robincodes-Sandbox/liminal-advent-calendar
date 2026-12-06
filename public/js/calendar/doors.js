@@ -637,8 +637,20 @@ export function makeDirector({ doors, onEvent = () => {}, compile = null, allowe
     return k;
   }
 
+  /** The strongest light a horror asks to borrow (root.userData.glow: {k, colour, at, distance, decay}, at in
+   *  its own units), for the one real lamp made at startup. Null when none asks; the lamp then goes back to
+   *  the door lamp. Nothing here makes a light. */
+  function glow() {
+    let best = null;
+    for (const r of live.values()) {
+      const g = r.horror && !r.frozen && r.horror.root.userData.glow;
+      if (g && g.k > 1e-3 && (!best || g.k > best.g.k)) best = { day: r.day, g, root: r.horror.root };
+    }
+    return best;
+  }
+
   /** For checks and tools: press on day's boards at p (horror units) this frame, as a horror would. */
   function touchDay(day, p, pressure) { const r = live.get(day); if (r) touch(r, p, pressure); }
 
-  return { open, replay, rattle, hover, prefetch, gaze, wakeAt, update, state, opened, isActive, activeDay, litDay, dim, runtimeFor, touch: touchDay, dust };
+  return { open, replay, rattle, hover, prefetch, gaze, wakeAt, update, state, opened, isActive, activeDay, litDay, dim, glow, runtimeFor, touch: touchDay, dust };
 }
