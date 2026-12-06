@@ -5,7 +5,8 @@
  *   ik         FABRIK with hinge limits
  *   beats      the one written script that drives every channel and every sound cue
  *   materials  bone, skin, wet, chitin, glass, metal, petal, fur, feather
- *   stage      leaving the room: the route out, the camera-safe zone, the size limits */
+ *   stage      leaving the room: the route out, the camera-safe zone, the size limits
+ *   decisions  Robin's decisions, one revertible key each (?decide=Dn:alt to test the other option) */
 export { makeRig } from './rig.js';
 export { makeSprings } from './spring.js';
 export { makeXPBD } from './xpbd.js';
@@ -13,3 +14,4 @@ export { makeIK } from './ik.js';
 export { makeBeats } from './beats.js';
 export { makeMaterials } from './materials.js';
 export { makeStage } from './stage.js';
+export { decide, chosen, inForce, DECISIONS } from './decisions.js';

@@ -1,0 +1,132 @@
+# The entity system
+
+Every rebuilt horror is made from the same parts in `public/js/entities/`. The horror contract
+(`docs/HORROR-CONTRACT.md`) is unchanged: `build(kit)` returns `{ root, update(s), look(s) }`, the static form
+is a pure function at `settle = 1`, and `root.userData.parts` carries the probes the motion lab measures.
+The system only decides how a body is made and moved. Rooms, sound, the calendar, doors and the world are
+not part of it.
+
+The rules it keeps:
+
+- One short script of beats drives every channel and fires every sound cue (`beats.js`).
+- One spring or one solver per part, never stacked random layers (`spring.js`, `xpbd.js`, `ik.js`).
+- Skin is skinned on the GPU; per frame only bone matrices change (`rig.js`).
+- No light is added at run time. Glow is emissive colour and a rim term (`materials.js`).
+- An entity may leave its room, but never through the calendar's solid geometry (`stage.js`).
+- Every decision Robin has made about an entity is a key in `decisions.js`, revertible on its own.
+
+## Parts
+
+| File | What it gives | Use it for |
+|---|---|---|
+| `rig.js` | `makeRig(kit)`: `bone`, `limb` (tube round a chain, half-angle helpers at each joint), `sheet` (palm, web, fin), `rod` (a jointless limb stood on a curve each frame), `build(material)` returns one `SkinnedMesh` | anything with a skeleton or a soft limb |
+| `spring.js` | `makeSprings(n, { omega })`: critically damped springs on a fixed 1/120 s step, `advance(t, goalFn)` | lag, mass, follow-through without overshoot |
+| `xpbd.js` | `makeXPBD(n)`: distance, bend, volume and pin constraints, small steps | ropes, flesh that keeps volume, hanging things |
+| `ik.js` | `makeIK(THREE).solve(chain, goal)`: FABRIK with hinge limits | fingers, legs, a reach to a point |
+| `beats.js` | `makeBeats({ init, beats })`: `get(channel, t)`, `cues(tPrev, t, emit)`, `holds` | the performance, written down |
+| `materials.js` | `makeMaterials(kit).make(kind, hex, opts)`: kinds bone, skin, wet, chitin, glass, metal, petal, fur, feather, each with a rim | every surface |
+| `stage.js` | `makeStage(kit)`: `view`, `route`, `fitScale`, `maxScale`, `safe`, `fitView` | leaving the room |
+| `decisions.js` | `decide(key)`, `chosen(key)` | every choice Robin may want back |
+
+### Rig
+
+A bone points along its local +y. `limb(chain, { radius })` generates a closed tube round the chain and, at
+each nested joint, a helper bone that turns half as far as the joint. Linear blend skinning loses
+`1 - cos(theta/2)` of the radius at a joint bent by theta; with the helper each blend spans theta/2, and
+the helper widens to the mitre `1 / cos(theta/2)` and pushes out to the knuckle. Call `rig.update()` after
+posing.
+
+`rod(n, { radius, toward, under })` is for limbs with no joints of their own: tentacles, stalks, tails.
+Each frame `rod.set(points, { girth })` runs a centripetal Catmull-Rom curve through the control points,
+stands one of the n bones on each chord, aims it down the chord and stretches it to length. The skin
+follows the curve on the GPU and the velocity pass gets last frame's bones from three, so there is no CPU
+vertex rewrite and no `prevPos` attribute. `toward(T, u, out)` turns each bone's local x towards a
+direction, which is how a pale underside (`under`) stays facing where the caller wants. `rod.frameAt(u)`
+gives the point, tangent, side and radius for hanging suckers or eyes.
+
+### Beats
+
+```js
+const script = makeBeats({
+  init: { open: 0, head: [0, 0] },
+  beats: [
+    { at: 0.05, dur: 0.5, how: 'creep', set: { open: 1 }, cue: ['wet', { strength: 0.3 }] },
+    { at: 2.0, dur: 0.12, how: 'snap', set: { head: [0.4, 0.1] }, cue: ['snap', { strength: 0.5 }] },
+    { at: 3.8, hold: 0.4 },
+  ],
+});
+```
+
+A channel moves from wherever it is to the new value along `motion.ease[how]`, then holds. Two beats on
+one channel may not overlap: that is an error at build. `script.cues(tPrev, t, emit)` fires each cue on
+the frame its beat starts, so sound cannot drift from motion. `script.holds` feeds `motion.freeze` when the
+creature's clock stops dead.
+
+### Springs and solvers
+
+One per part. A spring lags a part behind its beat-driven goal (the heavy end arrives late). XPBD holds
+shape where the body is soft. IK puts a tip on a goal. All three run on a fixed step from their own clock
+and restart warm from the kinematic pose after a seek, so the result depends only on t and a replay matches
+a play-through.
+
+### Stage
+
+The route out goes through the mouth of the opening, never through the face. While any part is behind or
+level with the face it is no larger than `fitScale(radius)`. Out in front, `safe(p, radius)` keeps it in the
+camera-safe zone and `maxScale(p, radius)` caps its size. `fitView(p, radius)` is decision D8: the scale that
+keeps the whole body in the viewport on a narrow screen (1 when D8 is reverted). The camera comes from
+`kit.camera()`, live, in the door's horror units.
+
+## Decisions
+
+`docs/entities/DECISIONS.md` lists the questions Robin settled on 6 Dec 2026 (D1 to D12). Each one is a key in
+`public/js/entities/decisions.js` with both options built:
+
+```js
+import { chosen } from '../entities/decisions.js';
+if (chosen('D8')) scale *= stage.fitView(p, radius);
+```
+
+- Flip a key's `value` to `'alt'` to restore the other option; nothing else changes.
+- Test without editing: `?decide=D8:alt`, several as `?decide=D8:alt,D11:alt`.
+- Per-day keys are written with the day (`D5.14`) and fall back to their family (`D5`).
+- An entity reads a decision only through `decide` or `chosen`, never by testing the day.
+- A key lands with its implementation in its own commit, message `Decision Dn: ...`, so `git revert` works on
+  one decision alone.
+
+## Worked example: day 1's tentacles on a rod
+
+Day 1 was the quality bar and kept its pose code verbatim. Only the skin changed, from `kit.tube` (a CPU
+rewrite of 65 x 13 vertices per arm per frame, plus a `prevPos` upload for motion vectors) to a rod:
+
+```js
+import { makeRig } from '../entities/rig.js';
+
+const rig = makeRig(kit, { radial: 12 });
+const rod = rig.rod(22, {
+  radius,                                     // the same taper as before
+  rings: 3, side: 12,
+  toward: (T, u, out) => underOf(arm)(T, u, out),   // the side the suckers face
+  under: (u, d) => (d.x > 0.25 ? 1 : d.x > 0.05 ? (d.x - 0.05) / 0.2 : 0),
+});
+const skin = rig.build(body);                // one SkinnedMesh per arm
+root.add(skin);
+
+// each frame, after the existing pose code has filled arm.pts:
+rod.set(arm.pts, { girth: (s) => lerp(1, arm.gir, smooth(0.15, 0.45, s)) });
+const fr = rod.frameAt(u);                    // suckers hang from fr.p, fr.t, fr.r as before
+```
+
+The control points, and so the probes the motion lab reads, are identical; what changes is cost and
+skin detail (the tube's crease bunching on the inside of a bend is not reproduced; see the day 1 report).
+
+## Checking an entity
+
+Data first, screenshots for the look only:
+
+- `node tools/motion/run.mjs N NAME`: the motion standards on the probes.
+- `node tools/clip.mjs N` and `--wake`: nothing through the calendar, and the static form restored. It poses
+  skinned meshes on the CPU the way the GPU does (`applyBoneTransform`).
+- Frame cost: time `pose(i)` plus `updateMatrixWorld` in the motion lab (`window.__lab.pose`, `.root`), at
+  desktop speed and at 4x CPU throttle.
+- Desktop and `?portrait`, WebGPU and `?webgl`, no console errors.

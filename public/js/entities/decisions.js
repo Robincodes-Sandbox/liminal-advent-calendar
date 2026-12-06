@@ -1,0 +1,48 @@
+/* Robin's decisions, one key each, every one revertible on its own. docs/entities/DECISIONS.md has the
+ * questions and why; docs/ENTITY-SYSTEM.md, "Decisions", has the method.
+ *
+ * Each key holds the option in force: 'chosen' (what was decided) or 'alt' (the alternative, which is
+ * built and kept working behind the key). Flipping a key here restores the other option and nothing else
+ * changes. For testing, the URL overrides any key without an edit: ?decide=D8:alt, several as
+ * ?decide=D8:alt,D11:alt (':chosen' forces the decided option back). Keys that run per day are written
+ * with the day, D5.14.
+ *
+ * An entity reads a decision from here only, never by testing the day or hard-coding the outcome:
+ *
+ *   import { decide, chosen } from '../entities/decisions.js';
+ *   if (chosen('D8')) scale *= stage.fitView(p, radius);   // or: decide('D8') === 'alt'
+ *
+ * A key lands with its implementation in its own commit, "Decision Dn: ...", so `git revert` takes back
+ * that one decision as well.
+ */
+
+export const DECISIONS = {
+  // the static key set: { key: { day, value, chosen: what 'chosen' does, alt: what 'alt' does } }
+};
+
+const override = (() => {
+  const o = {};
+  const q = typeof location !== 'undefined' ? new URLSearchParams(location.search).get('decide') : null;
+  if (!q) return o;
+  for (const part of q.split(',')) {
+    const [k, v] = part.split(':').map((s) => s.trim());
+    if (k && (v === 'alt' || v === 'chosen')) o[k] = v;
+    else if (k) console.warn(`decisions: ?decide=${part} ignored; write ${k}:alt or ${k}:chosen`);
+  }
+  return o;
+})();
+
+/** The option in force for a key, 'chosen' or 'alt'. A per-day key (D5.14) falls back to its family (D5). */
+export function decide(key) {
+  if (override[key]) return override[key];
+  if (DECISIONS[key]) return DECISIONS[key].value;
+  const fam = key.split('.')[0];
+  if (fam !== key) { if (override[fam]) return override[fam]; if (DECISIONS[fam]) return DECISIONS[fam].value; }
+  throw new Error(`decisions: no key "${key}"; there are ${Object.keys(DECISIONS).join(', ') || 'none yet'}`);
+}
+
+/** True when the decided option is in force. */
+export const chosen = (key) => decide(key) === 'chosen';
+
+/** Every key with the option in force, for the lab and the reports. */
+export const inForce = () => Object.fromEntries(Object.keys(DECISIONS).map((k) => [k, decide(k)]));
