@@ -569,22 +569,39 @@ const EPS = 1.2e-4; // the depth slice behind the tray back that the whole space
 
 /* opts, for a space seen through part of the box rather than through its back: card false leaves the
  * card out, faces lists the liner's box faces (px nx py ny pz nz = 0..5), keep(Pp) masks further. */
+/* How each space answers the eye (D50). Robin, 6 Dec: "all the backgrounds move in parallax at the same rate
+ * ... make it so that the parallax is different in each one." Every space used to turn to face the viewer in
+ * the same six seconds, so a lean swung them all as one. By day: lag, the seconds a space takes to answer a
+ * small move of the eye; turn, how far it turns to face the viewer (1 is all the way; less leaves it standing
+ * off to one side, as something truly far away does); depth, a scale on how far its layers slide over each
+ * other. Day 10 keeps turn 1: only water may show from above. A day not listed has the old 6, 1, 1. */
+const LEAN = chosen('D50') ? {
+  6: { lag: 11 }, 8: { lag: 3.2, turn: 0.86, depth: 1.7 }, 10: { lag: 2.4 }, 11: { lag: 8, turn: 0.7, depth: 1.3 },
+  12: { lag: 4.4, turn: 0.82, depth: 2.2 }, 14: { lag: 5, turn: 0.92, depth: 1.4 }, 17: { lag: 14, turn: 0.75, depth: 0.6 },
+  21: { lag: 4, turn: 0.9, depth: 1.5 }, 24: { lag: 7.5 },
+} : {};
+const STRAIGHT = new THREE.Vector3(0, 0, -1);
+
 function portalCard(ctx, shade, { card: withCard = true, faces = null, keep = null } = {}) {
   const { W, H, zb, holeW, holeH } = ctx;
+  const { lag = 6, turn = 1, depth = 1 } = LEAN[ctx.day] ?? {};
+  const quick = 0.6 * (lag / 6) ** 0.75;   // the catch-up after a large move keeps the space's own pace (0.6 s at lag 6)
   const toLocal = uniform(new THREE.Matrix4());
   // F: the line of sight through the opening, following the eye slowly (about six seconds), so a
   // quick lean shows parallax and the space then turns, unhurried, to face whoever is looking
   const F = uniform(new THREE.Vector3(0, 0, -1)), C0 = uniform(new THREE.Vector3(0, 0, 26));
   const cam = new THREE.Vector3(), aim = new THREE.Vector3();
+  ctx.lean = { F: F.value, C0: C0.value, aim, lag, turn, depth };   // read by tools (root.userData.lean)
   let last = -1;
   toLocal.onRenderUpdate(({ camera }) => {
     toLocal.value.copy(ctx.w.matrixWorld).invert();
     if (!camera) return;
     cam.setFromMatrixPosition(camera.matrixWorld).applyMatrix4(toLocal.value);
     aim.set(0, 0, zb).sub(cam).normalize();
+    if (turn < 1) aim.lerp(STRAIGHT, 1 - turn).normalize();
     // a slow lag (6 s) for the camera's small drifts, so the space keeps some parallax; a large move,
     // such as the camera going to a door just opened, is caught up within a second or so
-    const off = F.value.angleTo(aim), tau = Math.max(0.6, 6 / (1 + (off / 0.012) ** 2));
+    const off = F.value.angleTo(aim), tau = Math.max(quick, lag / (1 + (off / 0.012) ** 2));
     const now = performance.now() / 1000, k = last < 0 ? 1 : 1 - Math.exp(-Math.min(0.1, now - last) / tau);
     last = now;
     F.value.lerp(aim, k).normalize();
@@ -600,7 +617,8 @@ function portalCard(ctx, shade, { card: withCard = true, faces = null, keep = nu
   m.fog = false;
   m.maskNode = C.z.greaterThan(0).and(abs(Q.x).lessThan(holeW / 2)).and(abs(Q.y).lessThan(holeH / 2));
   if (keep) m.maskNode = m.maskNode.and(keep(Pp));
-  const { col, far } = shade({ C, D, R: D.normalize(), F, C0 });
+  // depth: the layers' slide is C - C0 in every space, so the eye's lagged place is moved to scale it
+  const { col, far } = shade({ C, D, R: D.normalize(), F, C0: depth === 1 ? C0 : C.sub(C.sub(C0).mul(depth)) });
   m.colorNode = vec4(col, 1);
   // pressed into the slice just behind the tray back: s is how far along the ray the back plane lies
   // The liner's walls keep their own depth, so they cover the neighbouring trays as the iron did.
@@ -1571,6 +1589,7 @@ export function buildInterior(day, d, spec = INTERIORS[day]) {
   } else {
     const [name, opts] = spec.space;
     BEYOND[name](ctx, opts);
+    root.userData.lean = ctx.lean ?? null;
   }
 
   // contact: springs and per-prop handlers, stepped once a frame from the first draw that sees them

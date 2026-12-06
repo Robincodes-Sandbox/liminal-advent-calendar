@@ -66,6 +66,9 @@ export const DECISIONS = {
   D31: { day: 10, value: 'chosen',
     chosen: "while the galleon is day 10 (D30), its five lines and two sail rags give the ship's frame (part.frame), so their follow-through and variety (S12, V1, V3) are judged on their own swinging, not on the ship's turning that all seven ride (as D17 for day 11's arms); and they hang from the ship and have no motion of their own while it lurches, so a wake is declared over its three lurches (the turn and the slam, 0.3 to 1.95 s; the lunge and the thud, 2.4 to 3.2 s; the roll's snap, 4.35 to 4.9 s; 3.0 s in all, as D15 for day 9), and counterpoint and neighbour variety (S15, V2, V3) are measured over the rest of the performance",
     alt: "the lines and rags judged on screen, every frame: they read as moving with the ship that carries them; 21 of 25, counterpoint (S15) 59% against 75%, neighbour variety (V2) 57% against 35%, 4 kinds of action against 5 (V1), follow-through (S12) on 3 limbs of 7" },
+  D50: { day: 'all', value: 'chosen',
+    chosen: 'Robin, 2026-12-06 (note 162956): "all the backgrounds move in parallax at the same rate ... make it so that the parallax is different in each one": each space beyond a door has its own lag, its own turn towards the viewer and its own depth of layers (LEAN in calendar/interiors.js)',
+    alt: 'every space turns to face the viewer in the same six seconds, all the way, with its layers as first drawn' },
 };
 
 const override = (() => {
