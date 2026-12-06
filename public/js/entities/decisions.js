@@ -45,6 +45,9 @@ export const DECISIONS = {
   D15: { day: 9, value: 'chosen',
     chosen: "the fronds and arms hang from the bell: each lurch carries them and they stream back together until they settle. That wake is declared, and counterpoint and neighbour variety are measured over the rest of the performance",
     alt: 'every frame measured, the wake included: the fronds read as moving alike and in step with the bell, as their attachment makes them' },
+  D20: { day: 8, value: 'chosen',
+    chosen: "each stretch of the long one gives the frame of the track it rides (part.frame, as day 7's fingers give the palm's), so its follow-through and variety (S12, V2, V3) are judged on its own bending, not on the bends of the path the whole body slides along",
+    alt: 'every stretch judged in world space: sliding round the loop turns every stretch at once, so they all read as sweeping together' },
 };
 
 const override = (() => {
