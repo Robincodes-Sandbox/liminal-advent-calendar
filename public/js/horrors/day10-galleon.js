@@ -91,7 +91,7 @@ export default {
         { at: 0.02, dur: 0.7, how: 'smooth', set: { roll: 0.05 }, cue: ['snap', { at: 'mid', strength: 0.8 }] },
         { at: 0.0, dur: 1.1, how: 'smooth', set: { sea: 1, gain: 1 } },
         { at: 0.32, dur: 1.25, how: 'smooth', set: { yaw: 0.3, z: -0.32, x: -0.02 }, cue: ['creak', { at: 'stern', strength: 0.7 }], cueAt: 0.2 },
-        { at: 0.4, dur: 0.5, how: 'smooth', set: { y: SEA } },   // D86: she lifts 0.015 as she gathers way, so the figurehead clears the sill as the bow swings through the opening (the keep-out lifted her 0.008 there, over five frames)
+        { at: 0.4, dur: 0.5, how: 'smooth', set: { y: SEA + 0.01 } },   // D86: she lifts 0.025 as she gathers way, so the figurehead clears the sill as the bow swings through the opening (the keep-out lifted her 0.008 there, over five frames)
         { at: 0.74, dur: 0.84, how: 'smooth', set: { roll: -0.07 } },
         { at: 1.2, dur: 0.45, how: 'smooth', set: { pitch: -0.1, y: SEA - 0.03 }, cue: ['wet', { at: 'bow', strength: 0.9 }], cueAt: 0.06 },
         { at: 1.6, dur: 0.85, how: 'smooth', set: { z: -0.02, roll: -0.05 } },
@@ -496,7 +496,7 @@ export default {
     if (portMesh) ship.add(portMesh);
     spar(V(0, sheer(0), Z0 - 0.02), V(0, sheer(0) + 0.05, Z0 - 0.02), 0.004, 0.004);   // the lantern's post
     ship.add(kit.mesh(mergeGeometries(SPARS), sparMat));
-    if (D84) { ship.add(kit.mesh(mergeGeometries(STAYS), ropeMat)); const sh = kit.mesh(mergeGeometries(SHROUDS), shroudMat); sh.castShadow = false; ship.add(sh); }
+    if (D84) { ship.add(kit.mesh(mergeGeometries(STAYS), kit.mat(kit.blend(PALETTE.ink, PALETTE.grey, 0.35), { rough: 0.95 })));   /* not ropeMat: that reads a 'strand' attribute only the simulated lines carry */ const sh = kit.mesh(mergeGeometries(SHROUDS), shroudMat); sh.castShadow = false; ship.add(sh); }
     // the figurehead under the bowsprit: a bone-pale figure leaning out off the stem head, its face gone.
     // D71: carved, one lofted form on a spine that leaves the stem a third of the way up it and lifts its head
     // under the bowsprit: a robe in folds swept back, folded arms, a hood, and a hollow where the face was.
