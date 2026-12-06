@@ -371,6 +371,7 @@ export default {
     root.userData.chains = () => M.map((m, c) => ({ name: `stem ${c + 1}`, pts: chainPts[c],
       head: CHAINS ? headProbe[c] : stemProbe[c][PROBE_ROWS.length - 1] }));
     const headProbe = M.map(() => [0, 0, 0, 0]);
+    const Tc = M.map(() => V(0, 1, 0));
     // D24: the stems as chains through every fourth row, each cap a head on its tip (ENTITY-SYSTEM.md, "Chains
     // against each other")
     const chainSet = makeChains({ margin: 0.006, iterations: 12 });
@@ -501,6 +502,7 @@ export default {
           for (let c = 0; c < N; c++) {
             const st = ST[c];
             poseStem(c, st);
+            Tc[c].copy(T);
             const rows = rowsC[c];
             for (let i = 0; i < S_ROWS; i++) { rows[i].copy(SP[i]); radC[c][i] = SR[i]; }
             for (let j = 0; j < CH_ROWS.length; j++) { ctl[c][j].copy(SP[CH_ROWS[j]]); ctl0[c][j].copy(SP[CH_ROWS[j]]); }
@@ -520,10 +522,14 @@ export default {
               const a = ctl[c][j], a0 = ctl0[c][j], b = ctl[c][j + 1], b0 = ctl0[c][j + 1];
               SP[i].set(rows[i].x + lerp(a.x - a0.x, b.x - b0.x, f), rows[i].y + lerp(a.y - a0.y, b.y - b0.y, f), rows[i].z + lerp(a.z - a0.z, b.z - b0.z, f));
               SR[i] = radC[c][i];
-              // (a row between two control points the solver moved is held off the boards and the floor again)
-              kit.keepOut(SP[i], SR[i] * (Math.abs(i - RING_ROW) <= 2 ? 1.8 : 1) + 0.012, liveSide && fs < 0.5 ? 0.6 : 0);
             }
-            T.subVectors(SP[S_ROWS - 1], SP[S_ROWS - 3]); if (T.lengthSq() < 1e-12) T.set(0, 1, 0); T.normalize();
+            // the cap faces along the solved stem, taken before the walls bend its top (as poseStem does)
+            // (a stem drawn right down has its top rows almost on each other; it keeps the posed direction)
+            T.subVectors(SP[S_ROWS - 1], SP[S_ROWS - 3]); if (T.lengthSq() < 1.6e-5) T.copy(Tc[c]); else T.normalize();
+            // then the cap is kept off the walls and boards as a whole again, and every row after it
+            tipK.copy(SP[S_ROWS - 1]); kit.keepOut(tipK, st.R * 0.95 + 0.004); dTip.subVectors(tipK, SP[S_ROWS - 1]);
+            if (dTip.lengthSq() > 0) for (let i = 1; i < S_ROWS; i++) { const f = i / (S_ROWS - 1); SP[i].addScaledVector(dTip, f * f); }
+            for (let i = 0; i < S_ROWS; i++) kit.keepOut(SP[i], SR[i] * (Math.abs(i - RING_ROW) <= 2 ? 1.8 : 1) + 0.012, 0);
           } else poseStem(c, st);
           const { g, open, br, R, scraped } = st;
           if (scraped) scrapeAt.copy(st.sa);
