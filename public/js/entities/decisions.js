@@ -18,6 +18,9 @@
 
 export const DECISIONS = {
   // the static key set: { key: { day, value, chosen: what 'chosen' does, alt: what 'alt' does } }
+  D3: { day: 9, value: 'chosen',
+    chosen: 'the bell\'s light faked: the dim hook, emissive bell and rings, a purple wash and a soft shadow on the face; no light',
+    alt: 'one shared shadowless lamp made at startup (main.js) borrowed through root.userData.glow, moved and coloured purple' },
   D8: { day: 'all', value: 'chosen',
     chosen: 'out of the room on a narrow screen, scaled to keep the whole entity in the viewport (stage.fitView)',
     alt: 'the desktop size and placing, free to leave the frame' },
