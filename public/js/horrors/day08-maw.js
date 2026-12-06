@@ -9,7 +9,7 @@
  * and slap down flat on the calendar's face, two lash about in the air. Then the head is rammed into the
  * window from behind: a wide flat snout with an eye on each side, as wide as the room lets it be, its jaws
  * out through the door. The jaws open, the tongue comes out over the teeth and hangs, spit strings between
- * the teeth and runs off the lip; it snaps, four times, each with a shove at the frame, gapes once more, snaps
+ * the teeth and runs off the lip; it snaps, four times, each with a shove at the frame, gapes once more while every arm comes down, snaps
  * a fifth time, and lets go: the head drops back out of the room, the sea goes up behind it, and the arms are
  * dragged in after it over the lip of the door.
  *
@@ -64,8 +64,8 @@ const jaw = (strength, bulk) => ({ strength, bulk, at: 'jaw' });
 const snapAt = (T, next) => [
   { at: T - 0.04, dur: 0.1, how: 'strike', set: { ram: 1 } },
   { at: T, dur: 0.05, how: 'cut', set: { gape: 0 }, cue: ['snap', jaw(1, 1)], cueAt: 0.05 },
-  { at: T + 0.08, dur: 0.2, how: 'lunge', set: { ram: 0 } },
-  ...(next > 0 ? [{ at: T + 0.1, dur: 0.2, how: 'lunge', set: { gape: next } }] : []),
+  { at: T + 0.08, dur: 0.22, how: 'smooth', set: { ram: 0 } },
+  ...(next > 0 ? [{ at: T + 0.12, dur: 0.22, how: 'smooth', set: { gape: next } }] : []),
 ];
 const script = makeBeats({
   init: { ta: 0, tb: 0, sa: 0, sb: 0, head: 0, ram: 0, gape: 0, tongue: 0, drool: 0, slith: 0, look: 0 },
@@ -79,36 +79,34 @@ const script = makeBeats({
     { at: 0.95, dur: 0.42, how: 'strike', set: { tb: 1 }, cue: ['wet', arm(0.6, 0.6)], cueAt: 0.3 },
     { at: 1.45, dur: 0.11, how: 'strike', set: { sb: 1 }, cue: ['thud', arm(0.8, 0.6)], cueAt: 0.11 },
     // they beat on it: up slowly, down hard
-    { at: 1.6, dur: 0.3, how: 'lunge', set: { sa: 0 } },
+    { at: 1.6, dur: 0.3, how: 'smooth', set: { sa: 0 } },
     { at: 1.95, dur: 0.1, how: 'strike', set: { sa: 1 }, cue: ['thud', arm(0.9, 0.6)], cueAt: 0.1 },
-    { at: 2.05, dur: 0.3, how: 'lunge', set: { sb: 0.1 } },
+    { at: 2.05, dur: 0.34, how: 'smooth', set: { sb: 0.1 } },
     // the head: rammed into the window from behind, and the second four come down as it hits
     { at: 2.2, dur: 0.4, how: 'strike', set: { head: 1 }, cue: ['thud', jaw(1, 1)], cueAt: 0.4 },
     { at: 2.47, dur: 0.1, how: 'strike', set: { sb: 1 }, cue: ['thud', arm(0.9, 0.6)], cueAt: 0.1 },
     { at: 2.68, dur: 0.06, how: 'cut', set: { look: 1 }, cue: ['tick', jaw(0.4, 0.3)], cueAt: 0.06 },
     // the jaws open: tongue and spit
-    { at: 3.0, dur: 0.55, how: 'lunge', set: { gape: 1 }, cue: ['creak', jaw(0.6, 1)] },
-    { at: 3.08, dur: 0.5, how: 'lunge', set: { tongue: 1, drool: 1 }, cue: ['wet', jaw(0.7, 0.8)], cueAt: 0.2 },
+    { at: 3.0, dur: 0.55, how: 'smooth', set: { gape: 1 }, cue: ['creak', jaw(0.6, 1)] },
+    { at: 3.08, dur: 0.5, how: 'smooth', set: { tongue: 1, drool: 1 }, cue: ['wet', jaw(0.7, 0.8)], cueAt: 0.2 },
     // it snaps, four times, quicker each time, shoving at the frame
-    ...snapAt(3.75, 0.9), ...snapAt(4.2, 0.8), ...snapAt(4.58, 0.7), ...snapAt(4.9, 1),
+    ...snapAt(3.75, 0.9), ...snapAt(4.2, 0.8), ...snapAt(4.6, 0.7), ...snapAt(4.98, 1),
     // both groups rear and come down together while it gapes
-    { at: 4.95, dur: 0.35, how: 'lunge', set: { sa: 0 } },
-    { at: 5.05, dur: 0.35, how: 'lunge', set: { sb: 0 } },
-    { at: 5.45, dur: 0.1, how: 'strike', set: { sa: 1 }, cue: ['thud', arm(1, 0.7)], cueAt: 0.1 },
-    { at: 5.6, dur: 0.1, how: 'strike', set: { sb: 1 }, cue: ['thud', arm(1, 0.7)], cueAt: 0.1 },
-    { at: 5.5, cue: ['wet', jaw(0.6, 0.8)] },
+    { at: 5.0, dur: 0.4, how: 'smooth', set: { sa: 0, sb: 0 } },
+    { at: 5.45, dur: 0.1, how: 'strike', set: { sa: 1, sb: 1 }, cue: ['thud', arm(1, 0.8)], cueAt: 0.1 },
+    { at: 5.62, cue: ['wet', jaw(0.6, 0.8)] },
     // the tongue goes in, the fifth snap, and it lets go: back out of the room and down into the sea
-    { at: 5.8, dur: 0.14, how: 'lunge', set: { tongue: 0.1 } },
-    ...snapAt(5.98, 0),
-    { at: 6.0, dur: 0.1, how: 'creep', set: { drool: 0 } },
+    { at: 5.76, dur: 0.22, how: 'smooth', set: { tongue: 0.1 } },
+    ...snapAt(6.03, 0),
+    { at: 6.05, dur: 0.1, how: 'creep', set: { drool: 0 } },
     { at: 6.2, dur: 0.42, how: 'strike', set: { head: 0 }, cue: ['scrape', jaw(0.8, 1)], cueAt: 0.1 },
-    { at: 6.25, dur: 0.3, how: 'lunge', set: { sa: 0.4, sb: 0.4, tongue: 0 } },
+    { at: 6.25, dur: 0.35, how: 'smooth', set: { sa: 0.4, sb: 0.4, tongue: 0 } },
     { at: SPLASH, cue: ['wet', { strength: 1, bulk: 1, at: 'back' }] },
     { at: SPLASH + 0.06, cue: ['thud', { strength: 0.8, bulk: 1, at: 'back' }] },
     // the arms are dragged in after it, writhing
-    { at: 6.45, dur: 0.2, how: 'lunge', set: { slith: 1 } },
-    { at: 6.5, dur: 1.25, how: 'lunge', set: { ta: 0 }, cue: ['scrape', arm(0.6, 0.6)], cueAt: 0.1 },
-    { at: 6.72, dur: 1.25, how: 'lunge', set: { tb: 0 }, cue: ['scrape', arm(0.6, 0.6)], cueAt: 0.1 },
+    { at: 6.45, dur: 0.3, how: 'smooth', set: { slith: 1 } },
+    { at: 6.5, dur: 1.3, how: 'smooth', set: { ta: 0 }, cue: ['scrape', arm(0.6, 0.6)], cueAt: 0.1 },
+    { at: 6.68, dur: 1.3, how: 'smooth', set: { tb: 0 }, cue: ['scrape', arm(0.6, 0.6)], cueAt: 0.1 },
     { at: 7.35, cue: ['wet', arm(0.4, 0.5)] },
     { at: 7.5, dur: 0.5, how: 'creep', set: { slith: 0 } },
     { at: 8.05, dur: 0.02, how: 'cut', set: { sa: 0, sb: 0, look: 0 } },
