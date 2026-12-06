@@ -34,7 +34,7 @@ renderer.setSize(innerWidth, innerHeight);
 renderer.toneMapping = THREE.NoToneMapping; // the pipeline applies its own curve
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFShadowMap;
-await renderer.init();
+try { await renderer.init(); } catch (e) { document.querySelector('#nogpu')?.classList.add('show'); throw e; }   // no WebGPU and no WebGL 2: say so
 window.__progress?.(0.5);
 
 const scene = new THREE.Scene();

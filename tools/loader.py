@@ -11,7 +11,8 @@ buoy's silhouette in a faded circle.
 import math, pathlib, re, sys
 
 W = 400
-WATER = 232
+WATER = 259
+SCALE = 1.55   # the buoy fills the circle as it does in the shader (camera F = 5.2)
 
 def mix(a, b, k):
     a = [int(a[i:i + 2], 16) for i in (1, 3, 5)]
@@ -47,10 +48,10 @@ for (x, y), c in zip([(-17, -24), (12, -34), (-10, -50), (8, -58), (-12, -72), (
                      ['#EFD98E', '#C4513A', '#4F9A7A', '#6C8CC0', '#EFD98E', '#C4513A', '#4F9A7A']):
     buoy += f'<circle cx="{x}" cy="{y}" r="6" fill="{c}" opacity=".12"/><circle cx="{x}" cy="{y}" r="1.8" fill="{c}" opacity=".55"/>'
 
-svg = (f'<svg viewBox="0 0 {W} {W}" aria-hidden="true"><defs><radialGradient id="lf"><stop offset=".34" stop-color="#fff"/>'
-       f'<stop offset=".64" stop-color="#fff" stop-opacity=".22"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient>'
+svg = (f'<svg viewBox="0 0 {W} {W}" aria-hidden="true"><defs><radialGradient id="lf"><stop offset=".5" stop-color="#fff"/>'
+       f'<stop offset=".78" stop-color="#fff" stop-opacity=".3"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient>'
        f'<mask id="lm"><rect width="{W}" height="{W}" fill="url(#lf)"/></mask></defs>'
-       f'<g mask="url(#lm)">{sky}{sea}<g transform="translate(200 {WATER})">{buoy}</g></g></svg>')
+       f'<g mask="url(#lm)">{sky}{sea}<g transform="translate(200 {WATER}) scale({SCALE})">{buoy}</g></g></svg>')
 
 page = pathlib.Path(sys.argv[1]) if len(sys.argv) > 1 else pathlib.Path(__file__).resolve().parent.parent / 'public' / 'index.html'
 html = page.read_text()
