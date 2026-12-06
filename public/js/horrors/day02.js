@@ -18,10 +18,11 @@
  * still open in it. Woken by the pointer: the open eye turns to it and widens, the puddle swells a little
  * on that side, and a second eye opens a crack beside the first. */
 import { MarchingCubes, edgeTable, triTable } from 'three/addons/objects/MarchingCubes.js';
-import { color, mix, vec3, float, uniform, dot, max, normalize, luminance, smoothstep, positionLocal, mx_noise_float, attribute } from 'three/tsl';
+import { color, mix, vec3, float, uniform, dot, max, normalize, luminance, smoothstep, positionLocal, mx_noise_float, attribute, normalView } from 'three/tsl';
 import { makeEyes } from './eye.js';
 import { makeBeats } from '../entities/beats.js';
 import { refract } from '../entities/materials.js';
+import { chosen } from '../entities/decisions.js';
 
 const RES = 46;            // marching cubes resolution across the field cube
 const S = 1.1;             // half-size of the field cube, horror units
@@ -72,6 +73,10 @@ export default {
 
     const r = kit.rng(202);
     const root = new THREE.Group();
+    // Decision D11 (docs/entities/DECISIONS.md): day 2 is the bar and stays as Robin approved it. Reverted
+    // ('alt'), his 233423 asks are applied: a written look script for the eyes (more looking around, less
+    // random) and a glowing jelly (more luminous).
+    const FROZEN = chosen('D11');
     const hw = cavity.w / 2, hh = cavity.h / 2, back = -cavity.d;
     const C = new THREE.Vector3(0, -0.8, -0.2);    // centre of the field cube: the cavity and the face below it
 
@@ -97,6 +102,14 @@ export default {
       const sheen = smoothstep(0.35, 0.75, mx_noise_float(positionLocal.mul(1.7)).mul(0.5).add(0.5));
       massMat.roughnessNode = float(0.72).sub(uStretch.mul(sheen.mul(0.2).add(0.1)));
       jelly(massMat, 0.07);
+      // Decision D11 reverted (Robin, 233423: "It's still not luminous enough"): the jelly glows from
+      // within, most where the skin turns away from you (a rim, as entities/materials.js) and where a push
+      // stretches it, and goes grey with the rest as it settles. Emissive only: no light is added.
+      if (!FROZEN) {
+        const rim = float(1).sub(normalView.z.abs()).pow(1.6);
+        const glow = rim.mul(0.5).add(0.07).add(uStretch.mul(0.2)).mul(float(1).sub(kit.uniforms.grey));
+        massMat.emissiveNode = color(kit.blend(PALETTE.green, PALETTE.bone, 0.2)).mul(glow);
+      }
     }
 
     // The mass: marching cubes with its ball routine replaced by a compact polynomial kernel and a
@@ -636,6 +649,26 @@ export default {
     }
     const DRAG = new THREE.Vector3();
     const POP = new Set([1, 4, 6]);
+    // D11 reverted: where each eye looks, written down, on the creature's clock. Each channel is an eye's
+    // turn away from you, [yaw, pitch] in radians; 0 is on you. Glances go out in a snap and hold; scans
+    // sweep over 0.12 s or more. They look up at the lip as it pours, down at the doors below as the
+    // fingers run, and come back to you as the biggest push lands, so the dead stop is a stare.
+    const look = makeBeats({
+      init: Object.fromEntries(Array.from({ length: EYES }, (_, i) => [`e${i}`, [0, 0]])),
+      beats: FROZEN ? [] : [
+        { at: 0.95, dur: 0.06, how: 'snap', set: { e1: [-0.45, 0.25] }, cue: ['tick', { strength: 0.18, bulk: 0.05 }] },
+        { at: 1.3, dur: 0.18, how: 'lunge', set: { e0: [0.15, -0.5], e2: [-0.2, -0.55], e4: [0.1, -0.45] } },
+        { at: 1.62, dur: 0.07, how: 'snap', set: { e1: [0, 0] } },
+        { at: 1.85, dur: 0.12, how: 'lunge', set: { e0: [0, 0], e2: [0, 0], e4: [0, 0] }, cue: ['tick', { strength: 0.2, bulk: 0.05 }] },
+        { at: 2.35, dur: 0.07, how: 'snap', set: { e5: [0.5, 0.15], e3: [-0.35, -0.3] }, cue: ['tick', { strength: 0.16, bulk: 0.05 }] },
+        { at: 2.6, dur: 0.45, how: 'creep', set: { e0: [-0.5, 0.05], e1: [-0.45, 0.1] } },
+        { at: 2.95, dur: 0.07, how: 'snap', set: { e5: [0, 0], e3: [0, 0] } },
+        { at: 3.45, dur: 0.06, how: 'snap', set: { e0: [0, 0], e1: [0, 0], e6: [0.4, -0.35] }, cue: ['tick', { strength: 0.22, bulk: 0.05 }] },
+        { at: 3.7, dur: 0.3, how: 'creep', set: { e2: [0.45, 0.2], e4: [-0.4, 0.25] } },
+        { at: 4.15, dur: 0.06, how: 'snap', set: { e2: [0, 0], e4: [0, 0], e6: [0, 0] }, cue: ['tick', { strength: 0.2, bulk: 0.05 }] },
+      ],
+    });
+    const lookAt = [0, 0];
     const eyeSet = makeEyes(kit, EYES, { pupil: 'slit', seed: 23, palette: {
       skin: kit.blend(dark, PALETTE.green, 0.3), wet: kit.blend(PALETTE.greenDark, PALETTE.redDark, 0.35) } });
     eyeSet.group.traverse((o) => { o.frustumCulled = false; });
@@ -903,7 +936,8 @@ export default {
           // look at the viewer, but never back into its own body; fixed on it, but alive: a slow drift
           N.copy(camLocal).sub(P).normalize();
           const fd = N.dot(D); if (fd < 0.35) N.addScaledVector(D, 0.35 - fd).normalize();
-          N.x += 0.03 * live * Math.sin(2 * Math.PI * (mt / (f[0] * 1.3) + f[3])); N.y += 0.025 * live * Math.sin(2 * Math.PI * (mt / (f[2] * 1.4) + f[1])); N.normalize();
+          if (!FROZEN) { look.get(`e${i}`, mt, lookAt); fromAngles(yawOf(N) + lookAt[0] * live, pitchOf(N) + lookAt[1] * live, N); }
+          if (FROZEN) { N.x += 0.03 * live * Math.sin(2 * Math.PI * (mt / (f[0] * 1.3) + f[3])); N.y += 0.025 * live * Math.sin(2 * Math.PI * (mt / (f[2] * 1.4) + f[1])); N.normalize(); }
           if (keep || second) {
             if (W) fromAngles(yawOf(STARE) + W.yaw * k, pitchOf(STARE) + W.pitch * k, X); else X.copy(STARE);
             N.lerp(X, k).normalize();
@@ -945,6 +979,7 @@ export default {
           for (const f of fingers) if (f.tb > 0 && crossed(f.tb + 0.01)) cue('wet', { p: SK.set(f.tip.x, f.tip.y, 0.04), strength: 0.3 + f.w * 2, bulk: 0.15 });
           for (let di = 0; di < DRIPS; di++) if (crossed(drips[di].tp)) cue('snap', { p: dripTip[di], strength: 0.45, bulk: 0.15 });
           script.cues(was, mt, (name, o) => cue(name, { ...o, p: bodyPos[0] }));
+          look.cues(was, mt, (name, o) => cue(name, { ...o, p: keptAt }));
         }
         if (!woke) {
           if (t < heard.t) { heard.minor = -1e9; heard.recent.length = 0; }   // replayed from the start
