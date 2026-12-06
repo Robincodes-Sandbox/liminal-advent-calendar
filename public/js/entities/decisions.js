@@ -224,8 +224,11 @@ export const DECISIONS = {
     chosen: 'Robin, voice note 2026-12-06-190128: "a little figure of height, sort of suspended in space, really going quite bright" (the coordinator reads "of height" as "of light"): the figure glows all over, not only at the rim, whiter and brighter while it is out, with a stronger halo; capped short of blowing out at the lift so its outline holds; no light is added',
     alt: 'the rim glow as landed on 6 Dec (D23): pale grey with a violet rim and a faint halo' },
   D87: { day: 8, value: 'chosen',
-    chosen: 'Robin, voice note 2026-12-06-214832: "You need to rebuild 8.", "8 is nothing.", "It\'s not the quality of our world.": day 8 rebuilt as the herald, an oarfish (horrors/day08-herald.js). One silver ribbon of a body with a painted hide, a crimson fin rippling down its whole back, a crest, two long oars and an eye on each flank; it lies doubled back across the wide room with its tail in the fog, pours out of the door across the whole view, turns side on, raises the crest, comes round to face the viewer and drops its jaw, and is hauled back the way it came',
+    chosen: 'Robin, voice notes 2026-12-06-214832 ("You need to rebuild 8.", "8 is nothing.") and 224600 ("loads of tentacles slapping out almost like it\'s trying to escape ... too big to get out the window ... jaws snap ... three or four times or five times ... all tongue and saliva pouring out ... then it disappears and splashes away into the ocean like its tentacles kind of slither back in"): day 8 rebuilt as the maw (horrors/day08-maw.js). Eight arms come out of the door and slap down on the face of the calendar, a head wider than the window is rammed into it from behind, its jaws snap five times with the tongue out and spit running, and it drops back into the sea with a splash, the arms dragged in after it',
     alt: 'day 8 as on master before 7 Dec: the reach (D20), three tentacles through the back of the room, or the eel if D20 is also reverted' },
+  D88: { day: 8, value: 'chosen',
+    chosen: 'the rebuilt day 8 is the maw (D87)',
+    alt: 'the rebuilt day 8 is the herald, an oarfish that pours out of the door and drops its jaw (horrors/day08-herald.js): the first rebuild, set aside when Robin described the maw. Not measured with clip.mjs' },
 };
 
 const override = (() => {
