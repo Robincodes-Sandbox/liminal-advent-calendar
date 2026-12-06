@@ -287,36 +287,49 @@ export default {
     const crystT = uniform(0), crySpec = [];
     let cryst = null, cryShown = false;
     if (CRYST) {
-      const prof = [[0, 0], [0.6, 0.02], [0.7, 0.14], [0.64, 0.72], [0, 1]].map(([x, y]) => new THREE.Vector2(x, y));
+      // a hexagonal prism with a short six-faced point, radius 1 and height 1 (scaled per crystal), flat shaded
+      // so every facet is one hard plane
+      const prof = [[0, 0], [0.94, 0], [1, 0.05], [1, 0.72], [0, 1]].map(([x, y]) => new THREE.Vector2(x, y));
       const cg = new THREE.LatheGeometry(prof, 6);
-      const SICK = '#9DBE2C', SICK_DARK = '#3C5216', SICK_HI = '#E4F07A', BRUISE = '#4A2F63';
-      const cm = kit.mat(SICK_DARK, { rough: 0.18, flat: true });
-      const yG = positionGeometry.y, ph = varying(hash(instanceIndex).mul(6.283));
+      // each crystal its own sickliness: a pale bile yellow, an acid green or a bruised violet, by its index
+      const YEL = '#D9D35C', GRN = '#8FBF2A', VIO = '#7B4A9C', ROOT = '#2E1F3D', HOT = '#F2F59A';
+      const hI = hash(instanceIndex.add(17)), ph = varying(hash(instanceIndex).mul(6.283));
+      const tintI = varying(mix(mix(color(GRN), color(YEL), smoothstep(0.35, 0.7, hI)), color(VIO), smoothstep(0.66, 0.74, hI)));
+      const yG = positionGeometry.y;
       const facing = dot(normalView, positionView.normalize().negate()).clamp(0, 1);
-      const cloud = mx_noise_float(vec3(positionGeometry.x.mul(3.5), yG.mul(2.6).sub(crystT.mul(0.55)), positionGeometry.z.mul(3.5).add(ph))).mul(0.5).add(0.5);
-      const motes = sin(yG.mul(8.5).sub(crystT.mul(2.1)).add(ph)).mul(0.5).add(0.5).pow(7);
-      const lit = mix(color(BRUISE), color(SICK), smoothstep(0.0, 0.35, yG)).mul(cloud.mul(1.2).add(0.3))
-        .add(color(SICK_HI).mul(motes.mul(1.4)))
-        .mul(float(1).sub(facing).pow(1.4).mul(0.7).add(0.5)).mul(yG.mul(0.6).add(0.4));
-      cm.emissiveNode = lit.mul(float(1).sub(kit.uniforms.grey));
+      const body = mix(color(ROOT), tintI, smoothstep(0.0, 0.3, yG)).mul(facing.mul(0.45).add(0.55));
+      const bl = luminance(body);
+      const cm = kit.mat(ROOT, { rough: 0.12, metal: 0.1, flat: true });
+      cm.colorNode = mix(body.mul(0.55), vec3(bl.mul(0.42).add(0.36), bl.mul(0.42).add(0.37), bl.mul(0.42).add(0.39)), kit.uniforms.grey);
+      // inside: a slow cloud and bright motes rising up through it, seen most where you look into a face
+      const cloud = mx_noise_float(vec3(positionGeometry.x.mul(2.2), yG.mul(2.4).sub(crystT.mul(0.5)), positionGeometry.z.mul(2.2).add(ph))).mul(0.5).add(0.5);
+      const motes = sin(yG.mul(6.5).sub(crystT.mul(1.8)).add(ph)).mul(0.5).add(0.5).pow(5);
+      const core = tintI.mul(cloud.mul(1.1).add(0.25)).add(color(HOT).mul(motes.mul(1.1)))
+        .mul(facing.pow(1.5).mul(0.8).add(0.35)).mul(smoothstep(0.0, 0.25, yG).mul(0.8).add(0.2));
+      // a glint: a facet catches a light that wanders, so it flashes as the crystal grows and turns
+      const gd = vec3(sin(crystT.mul(0.7).add(ph)).mul(0.6), cos(crystT.mul(0.53).add(ph.mul(1.7))).mul(0.5).add(0.35), 0.7).normalize();
+      const glint = dot(normalView, gd).clamp(0, 1).pow(28).mul(1.6);
+      cm.emissiveNode = core.add(color(HOT).mul(glint)).mul(float(1).sub(kit.uniforms.grey));
       const cr = kit.rng(4041);
-      const add = (x, z, h, w, lean, at) => {
-        const out = new THREE.Vector3(x, 0, z), rr = out.length();
-        const dir = new THREE.Vector3(rr > 1e-4 ? (x / rr) * lean : 0, 1, rr > 1e-4 ? (z / rr) * lean : 0);
-        dir.x += cr.range(-0.18, 0.18); dir.z += cr.range(-0.18, 0.18); dir.normalize();
-        crySpec.push({ at: new THREE.Vector3(x, -H + 0.002, z), q: new THREE.Quaternion().setFromUnitVectors(YA, dir).multiply(qOf(YA, cr.range(0, 1.05))), h, w, t0: at });
-      };
-      for (let i = 0; i < 16; i++) {
-        const rr = 0.4 * H * Math.sqrt((i + 0.5) / 16), a = i * 2.39996;
-        add(Math.cos(a) * rr, Math.sin(a) * rr, lerp(0.3, 0.12, rr / (0.4 * H)) * cr.range(0.8, 1.1), cr.range(0.026, 0.04), 0.3 + 1.8 * rr / H, CASCADE - 0.3 + 0.25 * rr / (0.4 * H) + 0.06 * cr());
-      }
-      for (let k = 0; k < 4; k++) {
-        const cx = OUTS[k][0] * 0.7 * H, cz = OUTS[k][1] * 0.7 * H;
-        for (let i = 0; i < 5; i++) {
-          const a = i * 2.39996 + k, rr = 0.16 * H * Math.sqrt((i + 0.5) / 5);
-          add(cx + Math.cos(a) * rr, cz + Math.sin(a) * rr, lerp(0.17, 0.08, i / 4) * cr.range(0.85, 1.1), cr.range(0.018, 0.028), 1.1, CASCADE + 0.05 + 0.08 * k + 0.05 * i);
+      // a cluster: n crystals round (cx, cz), the biggest in the middle, the rest leaning out from it
+      const cluster = (cx, cz, n, rad, hMax, rMax, lean, t0) => {
+        for (let i = 0; i < n; i++) {
+          const a = i * 2.39996 + cr.range(0, 6.28), rr = i === 0 ? 0 : rad * Math.sqrt(i / n);
+          const x = cx + Math.cos(a) * rr, z = cz + Math.sin(a) * rr, k = i / Math.max(1, n - 1);
+          const dir = new THREE.Vector3(i === 0 ? cr.range(-0.15, 0.15) : Math.cos(a) * lean * (0.5 + k), 1, i === 0 ? cr.range(-0.15, 0.15) : Math.sin(a) * lean * (0.5 + k));
+          dir.x += cr.range(-0.12, 0.12); dir.z += cr.range(-0.12, 0.12); dir.normalize();
+          const h = 1.45 * hMax * lerp(1, 0.4, k) * cr.range(0.85, 1.1), r = 1.45 * rMax * lerp(1, 0.55, k) * cr.range(0.85, 1.1);
+          crySpec.push({ at: new THREE.Vector3(x, -H + 0.002, z), q: new THREE.Quaternion().setFromUnitVectors(YA, dir).multiply(qOf(YA, cr.range(0, 1.05))), h, w: r, t0: t0 + 0.07 * i });
         }
-      }
+      };
+      // one big cluster off the middle, two middling, and small ones in the corners and by a wall
+      cluster(-0.2 * H, -0.12 * H, 9, 0.3 * H, 0.17, 0.026, 0.55, CASCADE - 0.3);
+      cluster(0.42 * H, 0.3 * H, 6, 0.2 * H, 0.12, 0.02, 0.7, CASCADE - 0.1);
+      cluster(0.3 * H, -0.5 * H, 5, 0.18 * H, 0.1, 0.018, 0.75, CASCADE);
+      cluster(-0.55 * H, 0.5 * H, 5, 0.17 * H, 0.09, 0.017, 0.8, CASCADE + 0.1);
+      cluster(-0.68 * H, -0.62 * H, 3, 0.1 * H, 0.06, 0.013, 0.9, CASCADE + 0.2);
+      cluster(0.7 * H, -0.05 * H, 3, 0.1 * H, 0.055, 0.012, 0.9, CASCADE + 0.25);
+      cluster(0.05 * H, 0.72 * H, 4, 0.12 * H, 0.07, 0.014, 0.85, CASCADE + 0.3);
       cryst = kit.instanced(cg, cm, crySpec.length);
       cryst.frustumCulled = false;
       for (let i = 0; i < crySpec.length; i++) cryst.setMatrixAt(i, new THREE.Matrix4().makeScale(0, 0, 0));
@@ -608,7 +621,7 @@ export default {
     root.userData.probe = () => probe;
     const pv = (p, rr) => [p.x, p.y, p.z, rr];
     const tipW = walls.map(() => new THREE.Vector3());
-    const cryTip = [0, 5, 16].map(() => new THREE.Vector3());   // three: a rigid clump, not a limb (motion takes 4+ as one)
+    const cryTip = [0, 9, 20].map(() => new THREE.Vector3());   // three: a rigid clump, not a limb (motion takes 4+ as one)
     root.userData.parts = [
       { name: 'box', group: 'present', objects: [boxSkin, glow], probe: () => [pv(P, RBOX * sNow * 0.6), ...tipW.map((p) => pv(p, 0.02 * sNow))] },
       { name: 'ribbon', group: 'present', objects: [ribSkin], probe: () => [pv(bands[0].st[0], 0.02 * sNow), pv(bands[0].st[4], 0.02 * sNow), pv(bands[1].st[2], 0.02 * sNow)] },
@@ -823,7 +836,7 @@ export default {
             cryst.instanceMatrix.needsUpdate = true;
             cryShown = false;
           }
-          [0, 5, 16].forEach((i, k) => { const c = crySpec[i]; cryTip[k].set(0, c.h * gK * sm(clamp01((ct - c.t0) / 0.45)), 0).applyQuaternion(c.q).add(c.at).applyMatrix4(Mb); });
+          [0, 9, 20].forEach((i, k) => { const c = crySpec[i]; cryTip[k].set(0, c.h * gK * sm(clamp01((ct - c.t0) / 0.45)), 0).applyQuaternion(c.q).add(c.at).applyMatrix4(Mb); });
         }
         const eyeK = staticPose || CRYST ? 0 : clamp01(open * 1.5) * live;
         if (eyeK > 0.002) {
