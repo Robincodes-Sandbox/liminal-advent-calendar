@@ -61,8 +61,8 @@ The room is the aurora, unchanged. It follows Robin's 22:46 words above, beat fo
 - **Presentation (8.2 s), one script of beats** (`entities/beats.js`): the tips stir (0.38); four arms come out
   and slap down (1.11), then the other four (1.56); they beat on the face again (2.05, 2.57); the head is rammed
   into the window (2.2 to 2.6); the jaws open, tongue and spit (3.0); four snaps, quicker each time, each with a
-  shove forward (3.80, 4.25, 4.63, 4.95); it gapes while all eight arms rear and slap (5.55, 5.70); a fifth
-  snap (6.03); the head is pulled straight back out (6.2 to 6.62) and the sea goes up (6.52); the arms are
+  shove forward (3.80, 4.25, 4.65, 5.03); it gapes while all eight arms rear and come down together (5.55); a fifth
+  snap (6.08); the head is pulled straight back out (6.2 to 6.62) and the sea goes up (6.52); the arms are
   dragged in after it, writhing (6.5 to 7.97).
 - **Wake.** The snout slides in at the back of the room, jaws a little apart, eyes on the pointer; the tips
   creep forward.

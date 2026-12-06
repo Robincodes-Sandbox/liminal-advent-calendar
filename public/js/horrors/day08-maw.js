@@ -413,7 +413,9 @@ export default {
         const gape = g('gape') * inWindow, tongue = g('tongue') * inWindow, drool = g('drool') * inWindow, look = Math.max(g('look'), wl);
         hz = ZH0 + (ZH1 - ZH0) * h + RAM * g('ram') * inWindow;
         thU = 0.03 + 0.4 * gape + 0.05 * wl; thL = 0.03 + 0.46 * gape + 0.06 * wl;
-        head.visible = h > 0.002;
+        // shown from the start of the performance, behind the back of the room, so that its surfaces are made
+        // ready while nothing is moving and not on the frame it arrives
+        head.visible = h > 0.002 || (!still && live > 0.5 && t < 6.7);
         head.position.set(HXC, 0, hz);
         upper.rotation.x = -thU; lower.rotation.x = thL;
         uOut.value = sstep(-1.2, -0.3, hz);
