@@ -102,6 +102,9 @@ export const DECISIONS = {
   D69: { day: 6, value: 'chosen',
     chosen: 'Robin, voice note 2026-12-06-190128: "A bit bigger as well, it can be a bit bigger than two kind of zones out in space": once out of the box the figure grows to about 1.45 times its 6 Dec size and hangs further out in front, 0.72 from the face (was 0.56); it is back to its old size in the cocoon, so the static form is unchanged',
     alt: 'the size and place as landed on 6 Dec (D23): about 0.6 tall, 0.56 in front of the face' },
+  D70: { day: 6, value: 'chosen',
+    chosen: 'Robin, voice note 2026-12-06-190128: "a little figure of height, sort of suspended in space, really going quite bright" (the coordinator reads "of height" as "of light"): the figure glows all over, not only at the rim, whiter and brighter while it is out, with a stronger halo; capped short of blowing out at the lift so its outline holds; no light is added',
+    alt: 'the rim glow as landed on 6 Dec (D23): pale grey with a violet rim and a faint halo' },
 };
 
 const override = (() => {
