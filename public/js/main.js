@@ -17,6 +17,7 @@ import { updateAtmosphere } from './world/atmosphere.js';
 import { PALETTE, tint } from './horrors/kit.js';
 import { setReliefTier } from './calendar/relief.js';
 import { hdrRendererOptions } from './render/hdr.js';
+import { chosen } from './entities/decisions.js';
 
 const params = new URLSearchParams(location.search);
 if (params.has('reset')) localStorage.removeItem('liminal-advent:opened');
@@ -297,8 +298,12 @@ function resting(now) {
 // high tier, and on any touch screen, the key light's and the beam's maps take turns, each redrawn every
 // other frame, so a frame never pays for both; what moves under them is a frame late in its shadow.
 let shadowFrame = 0;
+const SHADOWS_FOLLOW = chosen('D51');
 function shadowCadence() {
-  const split = coarse || pipe.tier !== 'high';
+  // D51: not while a door is presenting or awake. A thing drawing back from the light fell behind its own
+  // shadow of the frame before, so it went dark on every other frame (day 11's shell at its shy duck and
+  // its yank home; Robin, 2026-12-06: "the colours and texture on it flash and flicker a lot").
+  const split = (coarse || pipe.tier !== 'high') && !(SHADOWS_FOLLOW && director.isActive());
   const every = idleNow ? KEY_SHADOW_EVERY : split ? 2 : 1;
   key.shadow.autoUpdate = false;
   if (idleNow ? idleDrawn++ % every === 0 : shadowFrame % every === 0) key.shadow.needsUpdate = true;

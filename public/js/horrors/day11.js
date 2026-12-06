@@ -214,13 +214,29 @@ export default {
 
     // Poses.
     const LIVE_POS = V(0.05, 0.12, 1.25), L_SCALE = 0.66;
-    const S_POS = V(0.06, floorY + 0.302, -cavity.d * 0.55), S_SCALE = 0.25;
+    // Where it rests. The calendar stands turned from the viewer, so a thing this deep in the room is seen
+    // about 0.2 to the right of where it sits: at x 0.06 it rested half way to the right edge of the
+    // opening with its rim behind the frame (Robin, 2026-12-06: "it kind of ends up to the right"). D52
+    // sets it left of the room's middle, which is the middle of the opening as seen.
+    const S_POS = V(chosen('D52') ? -0.14 : 0.06, floorY + 0.302, -cavity.d * 0.55), S_SCALE = 0.25;
     const S_ROT = [0.08, 0.32, 0.55];
     const qS = new THREE.Quaternion().setFromEuler(new THREE.Euler(S_ROT[0], S_ROT[1], S_ROT[2]));
     const VIEW = V(0, 0.3, 8);
     const TAU = Math.PI * 2;
     const addV = (a, b) => a.map((v, i) => v + b[i]);
     const SP = [S_POS.x, S_POS.y, S_POS.z], LP = [LIVE_POS.x, LIVE_POS.y, LIVE_POS.z], MID = [0.06, 0.04, 0.85];
+    // the knocks land where they always did (the boards, then the back wall), wherever it rests
+    const KP = [0.06, S_POS.y, S_POS.z];
+    // D53: no roll turns faster than the eye can follow at 30 frames a second. The ribs sit about 15 degrees
+    // apart, and the knocks, the spin out and the full turn on the way home each stepped 17 to 51 degrees in
+    // a frame, so the ribs strobed (Robin, 2026-12-06: "it's not moving very smoothly"). A lunge puts a third
+    // of its move in its first frame and a strike two thirds in its last, which suits a place and not a turn:
+    // the rolls ease in and out (RS), the knocks roll less than half as far, the spin out takes 0.44 s, the
+    // duck 0.26, and it rolls home the short way, arriving a tenth to the right of where it rests and settling
+    // across (straight to the rest it catches the folded boards and blips 8 px).
+    const SOFT = chosen('D53');
+    const KR = SOFT ? [0.45, 0.35, 0.75, 0.6] : [1.0, 0.8, 1.9, 1.6], TURN = SOFT ? 0 : TAU;
+    const RS = (v) => (SOFT ? [v, 'smooth'] : v);
     const LURCH = 2.6, STOP = 2.74, HOLD = 0.3, YANK = 6.38, HOME = 6.98;
 
     // The script: Robin's beats, in the spec's order, and every cue on its beat.
@@ -228,19 +244,19 @@ export default {
       init: { pos: SP, tilt: [S_ROT[0], S_ROT[1]], roll: S_ROT[2], scale: S_SCALE, hang: 0, body: 0, eye: 0, lid: 0, lurch: 0, shy: 0, tap: 0, jab: 0, preen: 0 },
       beats: [
         // knocks against the folded boards, then the back wall
-        { at: 0, dur: 0.16, how: 'strike', set: { pos: addV(SP, [-0.1, 0.03, 0.42]), roll: S_ROT[2] + 1.0 } },
+        { at: 0, dur: 0.16, how: 'strike', set: { pos: addV(KP, [-0.1, 0.03, 0.42]), roll: RS(S_ROT[2] + KR[0]) } },
         { at: 0.13, cue: ['thud', { strength: 0.4, bulk: 0.25 }] },
-        { at: 0.16, dur: 0.1, how: 'smooth', set: { pos: addV(SP, [-0.06, 0.02, 0.18]), roll: S_ROT[2] + 0.8 } },
-        { at: 0.26, dur: 0.1, how: 'strike', set: { pos: addV(SP, [0.08, 0.02, -0.24]), roll: S_ROT[2] + 1.9 } },
+        { at: 0.16, dur: 0.1, how: 'smooth', set: { pos: addV(KP, [-0.06, 0.02, 0.18]), roll: S_ROT[2] + KR[1] } },
+        { at: 0.26, dur: 0.1, how: 'strike', set: { pos: addV(KP, [0.08, 0.02, -0.24]), roll: RS(S_ROT[2] + KR[2]) } },
         { at: 0.33, cue: ['thud', { strength: 0.5, bulk: 0.3, jars: true }] },
-        { at: 0.36, dur: 0.1, how: 'smooth', set: { pos: addV(SP, [0.04, 0.02, -0.16]), roll: S_ROT[2] + 1.6 } },
+        { at: 0.36, dur: 0.1, how: 'smooth', set: { pos: addV(KP, [0.04, 0.02, -0.16]), roll: S_ROT[2] + KR[3] } },
         // spins out, growing as it comes; the ribs creak up from the centre out
         { at: 0.46, dur: 0.4, how: 'lunge', set: { pos: LP, scale: L_SCALE }, cue: ['scrape', { strength: 0.4, bulk: 0.4 }] },
         { at: 0.47, cue: ['push', { strength: 0.45, bulk: 0.4 }] },
-        { at: 0.46, dur: 0.26, how: 'lunge', set: { roll: -1.0 } },
+        ...(SOFT ? [{ at: 0.46, dur: 0.44, how: 'smooth', set: { roll: -0.85 } }] : [{ at: 0.46, dur: 0.26, how: 'lunge', set: { roll: -1.0 } }]),
         { at: 0.46, dur: 0.4, how: 'lunge', set: { tilt: [0.06, -0.38] } },
-        { at: 0.72, dur: 0.05, how: 'snap', set: { roll: -0.55 } },
-        { at: 0.77, dur: 0.21, how: 'smooth', set: { roll: -0.3 } },
+        ...(SOFT ? [{ at: 0.9, dur: 0.12, how: 'smooth', set: { roll: -0.4 } }]
+          : [{ at: 0.72, dur: 0.05, how: 'snap', set: { roll: -0.55 } }, { at: 0.77, dur: 0.21, how: 'smooth', set: { roll: -0.3 } }]),
         { at: 0.7, cue: ['creak', { strength: 0.45, bulk: 0.35 }] },
         // the spin carries past and rolls back as the ribs flick up, and it drifts in at the viewer
         { at: 1.02, dur: 0.2, how: 'smooth', set: { tilt: [0.12, -0.3], roll: -0.5 } },
@@ -258,7 +274,7 @@ export default {
         { at: STOP, hold: HOLD },
         { at: STOP + HOLD, dur: 0.3, how: 'smooth', set: { lurch: 0 } },
         // ducks shyly half in, then peeks back out
-        { at: 3.2, dur: 0.2, how: 'lunge', set: { shy: 1 }, cue: ['wet', { strength: 0.5, bulk: 0.35 }] },
+        { at: 3.2, dur: SOFT ? 0.26 : 0.2, how: SOFT ? 'smooth' : 'lunge', set: { shy: 1 }, cue: ['wet', { strength: 0.5, bulk: 0.35 }] },
         { at: 3.52, cue: ['wet', { strength: 0.3, bulk: 0.2 }] },
         { at: 3.72, dur: 0.45, how: 'smooth', set: { shy: 0 } },
         // taps the air at the viewer twice with its reaching arm
@@ -278,19 +294,19 @@ export default {
         { at: 6.04, dur: 0.16, how: 'strike', set: { body: 0 }, cue: ['suck', { strength: 0.5, bulk: 0.35 }] },
         { at: 6.2, dur: 0.18, how: 'smooth', set: { hang: 0 } },
         { at: 6.22, dur: 0.1, how: 'strike', set: { lid: 0 }, cue: ['tick', { strength: 0.4, bulk: 0.2 }] },
-        { at: YANK, dur: 0.14, how: 'lunge', set: { pos: MID, scale: 0.56, roll: 0.4 } },
+        { at: YANK, dur: 0.14, how: 'lunge', set: { pos: MID, scale: 0.56, roll: RS(0.4) } },
         { at: YANK - 0.05, cue: ['jerk', { strength: 0.75, bulk: 0.6 }] },
         { at: 6.6, cue: ['knock', { strength: 0.3, bulk: 0.25 }] },
-        { at: YANK + 0.14, dur: HOME - YANK - 0.14, how: 'smooth', set: { pos: addV(SP, [0, 0.03, 0.12]), tilt: [S_ROT[0], S_ROT[1]], roll: S_ROT[2] + TAU + 0.25 } },
+        { at: YANK + 0.14, dur: HOME - YANK - 0.14, how: 'smooth', set: { pos: addV(SP, [SOFT ? 0.1 : 0, 0.03, 0.12]), tilt: [S_ROT[0], S_ROT[1]], roll: S_ROT[2] + TURN + 0.25 } },
         // it shrinks first, so it is small before it passes the lip and the folded boards
         { at: YANK + 0.14, dur: 6.72 - YANK - 0.14, how: 'smooth', set: { scale: 0.31 } },
         { at: 6.72, dur: HOME - 6.72, how: 'smooth', set: { scale: 0.3 } },
         { at: HOME - 0.02, cue: ['thud', { strength: 0.55, bulk: 0.4 }] },
-        { at: HOME, dur: 0.18, how: 'smooth', set: { pos: SP, scale: S_SCALE } },
-        { at: HOME, dur: 0.13, how: 'smooth', set: { roll: S_ROT[2] + TAU - 0.3 } },
-        { at: 7.11, dur: 0.12, how: 'smooth', set: { roll: S_ROT[2] + TAU + 0.18 }, cue: ['tick', { strength: 0.25, bulk: 0.15 }] },
-        { at: 7.23, dur: 0.09, how: 'smooth', set: { roll: S_ROT[2] + TAU - 0.07 } },
-        { at: 7.32, dur: 0.08, how: 'smooth', set: { roll: S_ROT[2] + TAU } },
+        { at: HOME, dur: SOFT ? 0.26 : 0.18, how: 'smooth', set: { pos: SP, scale: S_SCALE } },
+        { at: HOME, dur: 0.13, how: 'smooth', set: { roll: S_ROT[2] + TURN - 0.3 } },
+        { at: 7.11, dur: 0.12, how: 'smooth', set: { roll: S_ROT[2] + TURN + 0.18 }, cue: ['tick', { strength: 0.25, bulk: 0.15 }] },
+        { at: 7.23, dur: 0.09, how: 'smooth', set: { roll: S_ROT[2] + TURN - 0.07 } },
+        { at: 7.32, dur: 0.08, how: 'smooth', set: { roll: S_ROT[2] + TURN } },
       ],
     });
     // the dead stop holds everything that moves on its own (sway, the arms' jobs, the springs)

@@ -78,6 +78,15 @@ export const DECISIONS = {
   D50: { day: 'all', value: 'chosen',
     chosen: 'Robin, 2026-12-06 (note 162956): "all the backgrounds move in parallax at the same rate ... make it so that the parallax is different in each one": each space beyond a door has its own lag, its own turn towards the viewer and its own depth of layers (LEAN in calendar/interiors.js)',
     alt: 'every space turns to face the viewer in the same six seconds, all the way, with its layers as first drawn' },
+  D51: { day: 'all', value: 'chosen',
+    chosen: 'Robin, 2026-12-06 (note 162956): "the colours and texture on it flash and flicker a lot" (day 11). Below the high tier the shadow maps were redrawn every other frame, so a thing drawing back from the light stood in its own shadow of the frame before and went dark on alternate frames. While a door is presenting or awake the maps are redrawn every frame; the split stays for a calendar at rest',
+    alt: 'the key light\'s and the beam\'s shadow maps take turns below the high tier at all times: one shadow pass fewer on those frames (the saving is not measured yet, #108), and anything that draws back from the light flickers' },
+  D52: { day: 11, value: 'chosen',
+    chosen: 'Robin, 2026-12-06 (note 162956): "I don\'t think it\'s right in the centre there, it kind of ends up to the right". The calendar stands turned, so a thing deep in the room is seen about 0.2 to the right of where it sits: the shell rests at x -0.14, the middle of the opening as seen',
+    alt: 'the shell rests at x 0.06, which is seen half way to the right edge of the opening with its rim behind the frame' },
+  D53: { day: 11, value: 'chosen',
+    chosen: 'Robin, 2026-12-06 (note 162956): "11 glitches a lot. I think it\'s not moving very smoothly". The ribs sit about 15 degrees apart and the fastest rolls stepped 17 to 51 degrees in a frame, so the ribs strobed. Every roll eases in and out, the knocks roll less than half as far, the spin out takes 0.44 s, the shy duck eases over 0.26 s, and it rolls home the short way, arriving a tenth to the right of where it rests and settling across: no frame turns more than 7 degrees (was up to 51), 24 of 25 as before (S15 69%, was 73%)',
+    alt: 'the knocks roll up to 1.9 rad in a tenth of a second, the spin out snaps back in 0.05 s, and the duck is a 0.2 s lunge, and it turns once and a quarter on the way home in 0.46 s' },
 };
 
 const override = (() => {
