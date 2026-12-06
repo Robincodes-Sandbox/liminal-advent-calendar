@@ -18,6 +18,7 @@
 import { attribute, float, vec2, vec3, vec4, color, mix, smoothstep, abs, length, fract, sin, floor, step, fwidth, luminance, mx_noise_float, dot, select, normalViewGeometry, positionView, normalView, normalize, uniform, uv } from 'three/tsl';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { makeRig } from '../entities/rig.js';
+import { makeSprings } from '../entities/spring.js';
 import { chosen } from '../entities/decisions.js';
 
 const REPLAY_AT = 0.12;
@@ -231,6 +232,11 @@ export default {
     // now. It's like the gaps between some of these things."
     //   D67 its body: one body with volume, each part rooted inside the one it hangs from (alt: thin jointed rods)
     const THICK = FIG && chosen('D67');
+    // Robin, same note: "more like a little guy just sort of hanging there, just sort of limply hanging in",
+    // "moving a bit more realistically like that", "There he looks a bit straight."
+    //   D68 how it hangs: limp from a point at the back of its neck, head and shoulders dropped, swinging behind
+    //   where it is carried, arms and legs lagging after the body (alt: held upright, yanked)
+    const LIMP = FIG && chosen('D68');
     const HOLD = FIG ? [[2.85, 0.4, 0]] : [];
     const clock = M.freeze(HOLD);
     const LIFT = 2.45, STOP = 2.85, REL = 2.86, RET_F = 3.0, HEAD_AT = 1.32;
@@ -262,6 +268,9 @@ export default {
     let figParts = null;
     // (D67) the figure's side in the root, which the torso is widest across, and its scale for the girth
     const LAT = new THREE.Vector3(1, 0, 0);
+    // (D68) where it hangs from (figure space, the back of the neck), world down in figure space, and temps
+    const PH = new THREE.Vector3(0, 0.215, -0.02), DN = new THREE.Vector3(0, -1, 0);
+    const fe2 = new THREE.Euler(), pq = new THREE.Quaternion(), yq = new THREE.Quaternion(), hv6 = new THREE.Vector3(), hv7 = new THREE.Vector3();
     let gR = 1;
     const girthR = () => gR;
     if (FIG) {
@@ -342,9 +351,19 @@ export default {
     // o: { pos, yaw, grow, hunch, head: [yaw, pitch] in figure space, arms: [[ab, fw, bend, splay, curl, in]],
     //      legs: [[spread, fw, bend]] }
     function posture(o) {
-      fe.set(0.06 * o.hunch, o.yaw, 0);
-      fig.q.setFromEuler(fe);
-      FM.compose(o.pos, fig.q, fsv.setScalar(FS * o.grow));
+      if (LIMP) {
+        // (D68) turned about the point it hangs from, at the back of the neck, so it swings from there
+        fe.set(o.pitch, o.yaw, o.roll, 'YXZ');
+        fig.q.setFromEuler(fe);
+        fe2.set(o.pitch, 0, o.roll, 'YXZ'); pq.setFromEuler(fe2); fe2.set(0, o.yaw, 0, 'YXZ'); yq.setFromEuler(fe2);
+        hv6.copy(PH).sub(hv7.copy(PH).applyQuaternion(pq)).applyQuaternion(yq).multiplyScalar(FS * o.grow * o.limp);
+        FM.compose(hv6.add(o.pos), fig.q, fsv.setScalar(FS * o.grow));
+        DN.set(0, -1, 0).applyQuaternion(pq.copy(fig.q).invert());
+      } else {
+        fe.set(0.06 * o.hunch, o.yaw, 0);
+        fig.q.setFromEuler(fe);
+        FM.compose(o.pos, fig.q, fsv.setScalar(FS * o.grow));
+      }
       FMi.copy(FM).invert();
       LAT.set(1, 0, 0).applyQuaternion(fig.q);
       const h = o.hunch;
@@ -362,6 +381,7 @@ export default {
         A[3].copy(A[2]).addScaledVector(fd, L_FORE);
         // the hand: three long fingers fanned from the wrist, curled the way the forearm bends
         bendDir(td, fd, tgt, 0.25 * curl);
+        if (LIMP) td.lerp(DN, 0.6 * o.limp).normalize();      // (D68) the hand dangles from the wrist
         sv.crossVectors(td, pd).normalize();
         // (D67: a palm, and shorter, thicker fingers rooted inside it)
         if (THICK) AR[s][4].copy(A[3]).addScaledVector(td, L_PALM);
@@ -391,11 +411,12 @@ export default {
         L[2].copy(L[1]).addScaledVector(fd, L_SHIN);
         // the feet hang, toes pointed
         tgt.set(0, 0, 1); bendDir(td, fd, tgt, 0.3);
+        if (LIMP) td.lerp(DN, 0.45 * o.limp).normalize();     // (D68) the foot hangs from the ankle
         L[3].copy(L[2]).addScaledVector(td, L_FOOT);
       }
       // the head on the neck, turned in figure space and carried by the body
       hc.set(0, SH + 0.042 - 0.014 * h, 0.006 + 0.04 * h);
-      he.set(o.head[1], o.head[0], 0);
+      he.set(o.head[1], o.head[0], LIMP ? o.head[2] : 0);
       hq.setFromEuler(he);
       // (D67: the torso's top end, inside the head)
       if (THICK) TP[0].set(0, 0.016, 0.004).applyQuaternion(hq).add(hc);
@@ -489,7 +510,7 @@ export default {
     // its postures: [abduct, forward, elbow, finger splay, curl, inward] per arm, [spread, forward, knee] per leg
     const HANG = [0.32, 0.12, 0.3, 0.35, 0.35, 0], OFFER = [0.55, 0.6, 0.5, 0.55, 0.15, 0], RAISE = [1.95, 0.35, 0.2, 0.75, 0.05, 0];
     const FOLD = [0.1, 0.32, 2.3, 0.22, 0.9, 1], LEGH = [0.05, 0.06, 0.14], LEGF = [0.03, 0.72, 1.5];
-    const pst = { pos: new THREE.Vector3(), yaw: 0, grow: 1, hunch: 0.4, head: [0, 0], arms: [[0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0]], legs: [[0, 0, 0], [0, 0, 0]] };
+    const pst = { pos: new THREE.Vector3(), yaw: 0, pitch: 0, roll: 0, limp: 0, grow: 1, hunch: 0.4, head: [0, 0, 0], arms: [[0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0]], legs: [[0, 0, 0], [0, 0, 0]] };
     const mixA = (out, a, b, k) => { for (let i = 0; i < out.length; i++) out[i] = lerp(a[i], b[i], k); return out; };
     const FBz = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
     function fbez(out, a, b, c, d, u) {
@@ -506,6 +527,60 @@ export default {
     const fedAt = (m) => m.feed + FEED_D * FEED_AT;
     // the figure's performance on the warped clock: o = posture written into pst
     const ex = new THREE.Vector3(), aimV = new THREE.Vector3();
+    // where it is carried on the live clock: out of the back to the middle of the ring, drifting, and back in
+    function pathAt(tt, out) {
+      const from = rep ? CC : FB;
+      FBz[0].copy(from); FBz[1].copy(from).add(ex.set(0, 0.12, 0.25)); FBz[2].copy(FO).add(ex.set(0, 0, -0.35)); FBz[3].copy(FO);
+      fbez(out, FBz[0], FBz[1], FBz[2], FBz[3], SM(REPLAY_AT, 1.25, tt));
+      out.y += 0.012 * Math.sin(1.9 * tt) * SM(0.8, 1.4, tt);
+      out.x += 0.02 * kit.noise1(tt * 0.4, 71) * SM(0.6, 1.2, tt);
+      if (LIMP) {
+        // (D68) a slow drift as it hangs, jerked up on its line when it lifts its arms, dropped when it lets go
+        out.x += 0.03 * Math.sin(0.9 * tt + 0.6) * SM(0.9, 1.6, tt);
+        out.z += 0.025 * Math.sin(0.7 * tt + 2.1) * SM(0.9, 1.6, tt);
+        out.y += FS * (0.05 * M.snap(tt, LIFT, 0.034, 2) - 0.05 * M.snap(tt, REL, 0.05, 3));
+      }
+      if (tt > RET_F) {
+        const ur = SM(RET_F, RET_F + 1.05, tt);
+        FBz[0].copy(FO).y += 0.012 * Math.sin(1.9 * RET_F); FBz[0].x += 0.02 * kit.noise1(RET_F * 0.4, 71);
+        if (LIMP) FBz[0].x += 0.03 * Math.sin(0.9 * RET_F + 0.6), FBz[0].z += 0.025 * Math.sin(0.7 * RET_F + 2.1);
+        FBz[1].copy(FBz[0]).add(ex.set(0, 0.03, -0.3)); FBz[2].copy(CC).add(ex.set(0, 0, 0.45)); FBz[3].copy(CC);
+        fbez(aimV, FBz[0], FBz[1], FBz[2], FBz[3], ur);
+        out.lerp(aimV, SM(RET_F, RET_F + 0.12, tt));
+      }
+      return out;
+    }
+    // (D68) the limp hang. Its body swings from the neck the way the carry pushes it (a pendulum's lean,
+    // atan of the acceleration over the pull of its line), and lags behind; its arms and legs swing the same
+    // way and lag more, the heavy end arriving late. Critically damped springs: lag, never a wobble.
+    //   0 body pitch, 1 body roll, 2 head pitch, 3 head roll, 4-7 arm pitch and roll, 8-9 elbows,
+    //   10-13 leg pitch and roll, 14-15 knees, 16 the lift of the arms, 17 the offer
+    const LS = LIMP ? makeSprings(18, { omega: [4.2, 4.2, 5, 4.4, 3.4, 3.4, 3.8, 3.8, 4.5, 4.1, 3.9, 3.9, 3.5, 3.5, 3.4, 3.1, 10, 6] }) : null;
+    const lpA = new THREE.Vector3(), lpB = new THREE.Vector3(), lpC = new THREE.Vector3();
+    const GL = 12, cl6 = (x, a) => Math.max(-a, Math.min(a, x));
+    function limpGoal(tt, g) {
+      const hh = 1 / 60;
+      pathAt(tt - hh, lpA); pathAt(tt, lpB); pathAt(tt + hh, lpC);
+      lpA.add(lpC).addScaledVector(lpB, -2).multiplyScalar(1 / (hh * hh));
+      const ax = cl6(lpA.x, 40), ay = cl6(lpA.y, 40), az = cl6(lpA.z, 40);
+      const pz = cl6(Math.atan(az / GL), 0.6), rx = cl6(-Math.atan(ax / GL), 0.6);
+      const sw = SM(0.7, 1.4, tt);
+      g[0] = 0.16 * sw + pz + 0.05 * Math.sin(0.9 * tt + 1) * sw + 0.04 * kit.noise1(tt * 0.6, 131);
+      g[1] = rx + 0.1 * Math.sin(1.25 * tt) * sw + 0.05 * kit.noise1(tt * 0.5, 133);
+      const lift = M.snap(tt, HEAD_AT, 0.1, 3) * (1 - 0.6 * SM(REL, REL + 0.4, tt));
+      g[2] = lerp(0.85, 0.35, lift) + 0.4 * pz;
+      g[3] = (0.32 * Math.sin(0.8 * tt + 0.5) + 0.14 * kit.noise1(tt * 0.7, 137)) * (1 - 0.5 * lift) + 0.6 * rx;
+      for (let s = 0; s < 2; s++) {
+        g[4 + s] = 1.25 * pz + 0.05 * kit.noise1(tt * 0.8, 141 + s);
+        g[6 + s] = 1.25 * rx + 0.05 * kit.noise1(tt * 0.8, 143 + s);
+        g[8 + s] = 0.28 + cl6(-ay * 0.03, 0.5) + 0.12 * kit.noise1(tt * 0.6, 145 + s);
+        g[10 + s] = 1.15 * pz + 0.04 * kit.noise1(tt * 0.7, 147 + s);
+        g[12 + s] = 1.15 * rx + 0.04 * kit.noise1(tt * 0.7, 149 + s);
+        g[14 + s] = 0.3 + 0.16 * s + cl6(-ay * 0.035, 0.6) + 0.12 * kit.noise1(tt * 0.5, 151 + s);
+      }
+      g[16] = M.ease.lunge((tt - LIFT) / 0.16) * (1 - M.ease.lunge((tt - REL) / 0.25));
+      g[17] = 0.5 * SM(1.3, 1.6, tt) * (1 - SM(LIFT - 0.06, LIFT, tt));
+    }
     function figureAt(tt, mode, look, k, wk) {
       const o = pst;
       // static, or a replay that has not set off yet: folded in the cocoon
@@ -517,12 +592,8 @@ export default {
         o.pos.copy(CC); o.yaw = 0.1; fold = 1; o.grow = 1;
         glow = 0.18 + (wk ? 0.55 * wk.wake : 0);
       } else {
-        const out = rep ? CC : FB, t0 = REPLAY_AT;
-        const u = SM(t0, 1.25, tt);
-        FBz[0].copy(out); FBz[1].copy(out).add(ex.set(0, 0.12, 0.25)); FBz[2].copy(FO).add(ex.set(0, 0, -0.35)); FBz[3].copy(FO);
-        fbez(o.pos, FBz[0], FBz[1], FBz[2], FBz[3], u);
-        o.pos.y += 0.012 * Math.sin(1.9 * tt) * SM(0.8, 1.4, tt);
-        o.pos.x += 0.02 * kit.noise1(tt * 0.4, 71) * SM(0.6, 1.2, tt);
+        const t0 = REPLAY_AT;
+        pathAt(tt, o.pos);
         fold = rep ? 1 - SM(t0, 0.9, tt) : 0;
         if (rep) o.yaw = lerp(0.1, o.yaw, SM(t0, 0.8, tt));
         o.grow = (rep ? 1 : lerp(0.72, 1, SM(t0, 0.6, tt))) + 0.12 * SM(LIFT, LIFT + 0.4, tt) * (1 - SM(REL, REL + 0.35, tt));
@@ -534,10 +605,6 @@ export default {
         if (tt > RET_F) {
           // back into the box, folding as it goes
           const ur = SM(RET_F, RET_F + 1.05, tt);
-          FBz[0].copy(FO).y += 0.012 * Math.sin(1.9 * RET_F); FBz[0].x += 0.02 * kit.noise1(RET_F * 0.4, 71);
-          FBz[1].copy(FBz[0]).add(ex.set(0, 0.03, -0.3)); FBz[2].copy(CC).add(ex.set(0, 0, 0.45)); FBz[3].copy(CC);
-          fbez(aimV, FBz[0], FBz[1], FBz[2], FBz[3], ur);
-          o.pos.lerp(aimV, SM(RET_F, RET_F + 0.12, tt));
           fold = SM(RET_F + 0.15, RET_F + 1.1, tt);
           o.yaw = lerp(o.yaw, 0.1, ur);
           // inside, it still heaves and turns until the cocoon stops dead, landing on the static form
@@ -547,8 +614,28 @@ export default {
         glow = lerp(glow, 0.18, k);
       }
       // arms: hanging and yanked, offered to the moths, raised, folded over the chest
+      const lv = LIMP && mode !== 'static' ? LS.advance(tt, limpGoal) : null;
+      o.limp = lv ? 1 - fold : 0;
+      if (LIMP) {
+        o.pitch = lv ? lerp(lv[0], 0.06 * o.hunch, fold) : 0.06 * o.hunch;
+        o.roll = lv ? lv[1] * (1 - fold) : 0;
+        if (lv) o.hunch = lerp(0.85, o.hunch, fold), o.yaw += 0.18 * Math.sin(0.8 * tt) * (1 - fold);
+      }
       for (let s = 0; s < 2; s++) {
         const a = o.arms[s];
+        if (lv) {
+          // (D68) hanging limp: each arm swings from the shoulder as the body swings, lagging after it
+          const sg = s ? -1 : 1;
+          a[0] = Math.max(-0.05, 0.12 + sg * (lv[6 + s] - lv[1])); a[1] = lv[0] - lv[4 + s] + 0.02; a[2] = lv[8 + s];
+          a[3] = 0.3; a[4] = 0.5; a[5] = 0;
+          mixA(a, a, OFFER, lv[17]);
+          mixA(a, a, RAISE, lv[16]); a[2] += 0.5 * lv[16];
+          mixA(a, a, FOLD, fold);
+          const l = o.legs[s];
+          l[0] = Math.max(0, 0.03 + 0.04 * s + sg * (lv[12 + s] - lv[1])); l[1] = lv[0] - lv[10 + s] + (s ? 0.16 : -0.02); l[2] = lv[14 + s];
+          mixA(l, l, LEGF, fold);
+          continue;
+        }
         mixA(a, HANG, OFFER, mode === 'static' ? 0 : SM(1.3, 1.6, tt) * (1 - SM(LIFT - 0.06, LIFT, tt)));
         if (mode !== 'static') {
           const kl = M.ease.lunge((tt - LIFT) / 0.16) * (1 - M.ease.lunge((tt - REL) / 0.25));
@@ -569,6 +656,10 @@ export default {
       const hk = mode === 'static' || rep ? 1 : M.snap(tt, HEAD_AT, 0.1, 3);
       o.head[0] = lerp(-0.55 + 0.1 * kit.noise1(tt * 0.5, 77), hv[0], hk);
       o.head[1] = lerp(-0.4, hv[1], hk);
+      if (lv) {
+        // (D68) the head hangs forward and lolls, lifted to the viewer for a while, with lag
+        o.head[0] *= 0.7; o.head[1] = lerp(lv[2], o.head[1], fold); o.head[2] = lv[3] * (1 - fold);
+      } else o.head[2] = 0;
       posture(o);
       fig.glow = Math.max(0, glow);
     }
