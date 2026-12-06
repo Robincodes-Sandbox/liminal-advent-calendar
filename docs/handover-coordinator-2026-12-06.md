@@ -12,7 +12,7 @@ Robin's standing direction: "let's now focus entirely on getting the appearance 
 - D90 to D94, sound: timed motifs, day 6's wail, day 13's harp and choir, heavier doors, sound cut in 0.2 s
   (28fc550). Measured from offline renders only. Nobody has listened to it.
 
-## Day 6: in the working tree, NOT committed when this was written
+## Day 6: LANDED at 1f99652 after this was written (the text below is the record of what it was)
 
 Files: `public/js/horrors/day06.js`, `public/js/main.js`, `public/js/entities/decisions.js` (D97 to D102 added).
 `public/js/calendar/doors.js` already has the horror-requested cut (committed with D81).
@@ -39,7 +39,7 @@ Files: `public/js/horrors/day06.js`, `public/js/main.js`, `public/js/entities/de
 - Not checked: the camera pull as numbers (the still tool steps the director, the camera runs on real time);
   the wail (D91) against the new clock; 120 Hz.
 
-## Day 10: on origin/r9-a-day10-c, not on master
+## Day 10: LANDED at 39d0b99 after this was written (D84 to D86; '#127' in review)
 
 D84 ship shape, D85 eased motion, D86 no door clip. Agent r9-a stopped at the cap. Its last fix (stays' own
 material, figurehead lift) was unchecked; `/tmp/r9-a-tools/checks10b.sh` was started at about 23:40 and writes to
@@ -55,8 +55,9 @@ D87 to D89 and D103 onward. Ack 224600 handled when it lands.
 
 ## Notes still open
 
-- 214832, 215238, 215350: handled only when day 6, day 8 and day 10 have all landed.
-- 224506 (day 6), 224600 (day 8): picked.
+- 214832: handled only when day 8 has landed (days 6 and 10 have). 215238, 215350, 224506: handled.
+- 224600 (day 8): picked.
+- 232639 (23:26, a number above a line and a scale arrow): about the space page, not the calendar. Left unpicked.
 - 162956: the optimisation sweep ('#108'), paused behind appearance.
 
 ## Readings that are the coordinator's, to tell Robin
