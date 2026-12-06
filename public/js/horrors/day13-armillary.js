@@ -76,7 +76,7 @@ export default {
     const wave = (t, per, ph) => Math.sin(TAU * (t / per + ph));
     const root = new THREE.Group();
     const floorY = -cavity.h / 2;
-    const D61 = chosen('D61'), D62 = chosen('D62'), D10 = true;
+    const D61 = chosen('D61'), D62 = chosen('D62'), D10 = chosen('D10');
     const stage = makeStage(kit);
     const MAT = makeMaterials(kit);
     // burnished bronze, engraved (the print darkens a groove round each band's rim and a ring of degree

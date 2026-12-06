@@ -127,6 +127,9 @@ export const DECISIONS = {
   D62: { day: 13, value: 'chosen',
     chosen: 'Robin, 2026-12-05: "really metallic ... biblical angel, that level of terror". Out of the door the outer band stands about 1.6 door widths in radius, as large as the stage allows it',
     alt: 'the 5 Dec size: 1.2 door widths in radius' },
+  D10: { day: 13, value: 'chosen',
+    chosen: 'the rotor and the two razors spin as rigid parts declared exempt from the motion checks (root.userData.exempt), still measured for clipping; the four bands are measured',
+    alt: 'the rotor and the razors are measured by the motion checks like every other part' },
 };
 
 const override = (() => {
