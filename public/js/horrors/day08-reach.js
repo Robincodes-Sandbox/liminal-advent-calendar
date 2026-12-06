@@ -62,10 +62,13 @@ export default {
       const fleck = smoothstep(0.18, 0.42, n3).mul(0.35);
       const und = smoothstep(0.3, 0.7, attribute('under', 'float').add(n2.mul(0.28)));
       const top = blendN(blendN(color('#96A2AE'), color('#C4C7C2'), tipward.mul(0.6)), color('#1A2031'), saddle.mul(0.88).add(fleck).clamp(0, 1));
-      const belly = blendN(color('#D9D6C4'), color('#B08E8A'), smoothstep(0.1, 0.5, n2).mul(0.3));
-      const inFog = blendN(float(0.4), float(1), smoothstep(0.02, 0.3, along));      // the roots go dark into the fog
-      skin.colorNode = greyed(blendN(top, belly, und).mul(inFog));
-      skin.roughnessNode = blendN(float(0.14), float(0.36), saddle.mul(float(1).sub(und)));
+      const belly = blendN(color('#C6CCD2'), color('#A88E96'), smoothstep(0.1, 0.5, n2).mul(0.3));   // (cool: under the warm lamp a cream belly went banana yellow)
+      // the roots go into the fog: the first third fades to the fog bank's own dark blue-grey, so a root seen
+      // end-on from the window is a shape in the fog and not a pale bulb on the floor
+      const inFog = smoothstep(0.04, 0.36, along);
+      skin.colorNode = greyed(blendN(color('#232B33'), blendN(top, belly, und), inFog));
+      // (wet, but not a mirror: at 0.14 the room's lamp drew a white streak down it where it crossed the lip)
+      skin.roughnessNode = blendN(float(0.26), float(0.44), saddle.mul(float(1).sub(und)));
       // the aurora on its wet upper edge: a rim, strongest where the skin turns away and faces up. Emissive
       // only, no light added, and it goes with the grey so the static form never glows.
       const facing = dot(normalView, positionView.normalize().negate()).clamp(0, 1);
