@@ -42,3 +42,6 @@ Robin's sandbox: work to completion without checking in.
   Robin asked 6 Dec that all work is committed and pushed.
 - Gate (Robin, 6 Dec: "show me 1 2 3 before proceeding too with the new system"): days 1 and 2 are ported onto the
   system and day 3 is rebuilt on it, served from the branch for Robin to see. No other day is rebuilt until he approves.
+- Decisions (Robin, 6 Dec: "I'm cool with your decisions! Just make sure we can easily revert any individual one
+  back"): docs/entities/DECISIONS.md. Build public/js/entities/decisions.js with every key, both options implemented,
+  the ?decide=Dn:alt URL override, and land each decision in its own "Decision Dn:" commit.
