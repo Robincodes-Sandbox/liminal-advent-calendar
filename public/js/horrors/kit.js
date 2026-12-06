@@ -84,8 +84,10 @@ function printMask(kind, scale) {
  *        a horror pressing on the boards (docs/HORROR-CONTRACT.md, "Touching the door")
  * @param {(name:string, o:object) => void} [o.cue]  the director's handler for a sound cue (contract, "Sound")
  * @param {() => object[]} [o.neighbours]  the doors round this one, in its horror units (contract, "Neighbours")
+ * @param {() => object} [o.camera]  the camera as this door sees it, in its horror units: {position, target,
+ *        fov, aspect} (docs/ENTITY-SYSTEM.md, "Staging"); null outside the calendar and the lab
  */
-export function makeKit({ day, cavity, fold = null, touch = null, cue = null, neighbours = null }) {
+export function makeKit({ day, cavity, fold = null, touch = null, cue = null, neighbours = null, camera = null }) {
   const u = {
     grey: uniform(0),      // 0 alive, 1 greyed static form; the lifecycle drives it
     dissolve: uniform(0),  // 0 to 1: transient parts are eaten away; the lifecycle drives it
@@ -356,6 +358,9 @@ export function makeKit({ day, cavity, fold = null, touch = null, cue = null, ne
      * the opening's centre and size and the cavity's depth in this door's horror units, whether it stands
      * open now, and its folded boards' box (or null). Empty outside the calendar (the motion lab). */
     neighbours: () => (neighbours ? neighbours() : []),
+    /* The camera in this door's horror units, read now ({position, target, fov, aspect}), or null. For an
+     * entity that leaves its room (docs/ENTITY-SYSTEM.md, "Staging"); the object is reused, copy what you keep. */
+    camera: () => (camera ? camera() : null),
     touch: (p, pressure) => { if (kitApi.onTouch && pressure > 0) kitApi.onTouch(p, Math.min(1, pressure)); },
     onTouch: touch,
     /* A sound cue at a moment of motion (docs/HORROR-CONTRACT.md, "Sound"): kit.cue('tick', {p, strength, bulk}).

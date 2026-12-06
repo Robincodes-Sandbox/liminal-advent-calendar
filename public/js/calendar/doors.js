@@ -111,7 +111,7 @@ function spring(x, v, target, dt) {
   return [x, v];
 }
 
-export function makeDirector({ doors, onEvent = () => {}, compile = null, allowed = () => true, onCue = null, onKnock = null, onContact = null }) {
+export function makeDirector({ doors, onEvent = () => {}, compile = null, allowed = () => true, onCue = null, onKnock = null, onContact = null, camera = null }) {
   const opened = loadOpened();
   const live = new Map(); // day -> runtime
   const first = doors.values().next().value;
@@ -205,6 +205,16 @@ export function makeDirector({ doors, onEvent = () => {}, compile = null, allowe
     return list;
   }
 
+  /* The camera in a door's horror units, for an entity that leaves its room (kit.camera). One object, reused. */
+  const camView = { position: [0, 0, 0], target: [0, 0, 0], fov: 26, aspect: 1 }, camP = new Vector3(), camF = new Vector3();
+  function cameraIn(d) {
+    camP.copy(camera.position); camF.set(0, 0, -1).applyQuaternion(camera.quaternion).add(camera.position);
+    d.anchor.worldToLocal(camP); d.anchor.worldToLocal(camF);
+    camP.toArray(camView.position); camF.toArray(camView.target);
+    camView.fov = camera.fov; camView.aspect = camera.aspect;
+    return camView;
+  }
+
   /* ---- Loading: shared by prefetch and open, so a hovered door's work is never done twice. ---- */
   function prepare(r, full) {
     if (!r.modP) r.modP = loadHorror(r.day);
@@ -214,7 +224,8 @@ export function makeDirector({ doors, onEvent = () => {}, compile = null, allowe
         const d = doors.get(r.day);
         // every contact also reaches the interior's props (interiors.js)
         const kit = makeKit({ day: r.day, cavity: d.cavity, fold: r.foldBox, touch: (p, pressure) => { touch(r, p, pressure); kit.interior?.touch(p, pressure); },
-          cue: onCue && ((name, o) => onCue(r.day, name, o)), neighbours: () => neighboursOf(r.day) });
+          cue: onCue && ((name, o) => onCue(r.day, name, o)), neighbours: () => neighboursOf(r.day),
+          camera: camera && (() => cameraIn(d)) });
         let inter = null;
         try { inter = buildInterior(r.day, d); } catch (e) { console.error(`day ${r.day} interior:`, e); }
         kit.interior = inter ? inter.api : null;

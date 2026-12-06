@@ -162,6 +162,7 @@ const drawn = new Promise((resolve) => { markDrawn = resolve; });
 let sound = null; // audio/sound.js, loaded once the scene is up
 const director = makeDirector({
   doors,
+  camera, // in each door's horror units through kit.camera(), for an entity that leaves its room
   allowed, // only a door that can open is fetched ahead of its press
   // A horror's pipelines are built before its first draw (render/precompile.js); ?nocompile to compare.
   // Before the precompiler exists (doors restored open, which the loader's warm-up builds) it is skipped;
