@@ -25,7 +25,9 @@ const REPLAY_AT = 0.12;
 
 export default {
   name: 'Moths',
-  presentFor: chosen('D23') && chosen('D80') ? (chosen('D98') ? 9.8 : 6.8) : 4.8,
+  presentFor: chosen('D23') && chosen('D80') ? (chosen('D114') ? 12 : chosen('D98') ? 9.8 : 6.8) : 4.8,
+  // the director holds a performance to 10 s unless the module asks for more (D114)
+  presentCap: 12,
   // a replay starts once the pinned one's wings are open, as they are at rest, so it comes out of the static
   // form (s.fromStatic) and the others rise round it
   replayFrom: REPLAY_AT,
@@ -269,9 +271,12 @@ export default {
     //   D101 the camera is drawn slowly in on it until the cut (alt: the usual lean to an open door)
     //   D102 the moths slow almost to a hover as the pull begins, then swirl round it faster and faster (the
     //   coordinator's reading of "everything else becomes static ... starts to swirl"; alt: the ring at its pace)
+    // (D114) Robin, voice note 2026-12-07-090010: "two or three seconds longer than normal". About 12 s out in front, the
+    // stare taking the extra time (the coordinator's reading; alt: 9.8 s)
+    const TWELVE = NOFREEZE && chosen('D114');
     const HUGE = BIG && chosen('D97'), LONG = NOFREEZE && chosen('D98'), ENDCUT = NOFREEZE && chosen('D99');
     const EYES = FIG && chosen('D100'), CAMPULL = NOFREEZE && chosen('D101'), SWIRL = NOFREEZE && chosen('D102');
-    const LINGER = LONG ? 5 : 2, LOST = FIG ? HOLD[0][1] : 0;
+    const LINGER = TWELVE ? 7.2 : LONG ? 5 : 2, LOST = FIG ? HOLD[0][1] : 0;
     // (D99) the cut: asked of the director CUT_D before the end, on the script's moment CUT_S (arms up, the swarm
     // closed in: STOP). The pull runs from PULL0 to the cut, on the director's time
     const TOT = PRESENT + LINGER, CUT_D = 0.1, CUT_AT = TOT - CUT_D, CUT_S = 2.855, PULL0 = 3.6;
