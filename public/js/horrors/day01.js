@@ -43,9 +43,10 @@ export default {
     // no jump; the lids open and the shove lets go in one quick, continuous move each, still on their sounds;
     // a tip crosses the lip without stopping on it; woken, the stubs lean and are pulled with no stepped frames
     const SMOOTH = chosen('D122.1');
-    // the clock gains the alt's skipped 0.68 s over the second after HOLD_AT (at most twice its speed, eased in
-    // and out), so from 3.15 s every arm is where the approved run had it and neighbours stay out of step
-    const SURGE = 1.0;
+    // the clock gains the alt's skipped 0.68 s over the two seconds after HOLD_AT (at most half as fast again,
+    // eased in and out), so from 4.15 s every arm is where the approved run had it; over one second the arms
+    // whipped at twice their speed and the whips read as snaps
+    const SURGE = 2.0;
     const motionTime = SMOOTH ? (t) => t + (JUMP - HOLD_FOR) * smooth(HOLD_AT, HOLD_AT + SURGE, t) : M.freeze([[HOLD_AT, HOLD_FOR, JUMP]]);
     // the eye's lids: a crack at once, held, then open (alt: in held frames); half shut as it withdraws
     const lidOpen = M.track(SMOOTH ? [[0.05, 0.15], [0.13, 0.42, 'lunge'], [0.42, 0.42], [1.0, 0.9, 'smooth']]
@@ -640,7 +641,7 @@ export default {
       Object.assign(held, { yaw, pitch, lids, pupil, scale: eye.scale.x }); held.pos.copy(eye.position);
       for (const arm of arms) for (let k = 0; k < POINTS; k++) arm.held[k].copy(arm.pts[k]);
     }
-    const heard = { t: -1e9, last: null, minor: -1e9, yank: -1e9, big: -1e9, wall: -1e9, flop: -1e9 };
+    const heard = { t: -1e9, last: null, minor: -1e9, yank: -1e9, big: -1e9, wall: -1e9, flop: -1e9, recent: [] };
     let probe = {};
     root.userData.probe = () => probe;
     // the parts, for the motion lab and tools/motion/: each one's probes in horror units, with the
@@ -729,10 +730,14 @@ export default {
           const L = heard.last;
           // the small sounds share a budget, so the busiest second never crowds: one every 8 frames at most
           const MINOR = new Set(['tick']);
+          // D122.1: the surge plays more motion in a second than the approved run did, so the arms' own sounds
+          // (jolts, swishes, flops, glances) give way when the last second already holds eight (alt: no budget)
+          heard.recent = heard.recent.filter((x) => t - x < 1);
+          const full = () => SMOOTH && heard.recent.length >= 8;
           const cue = (name, o, force = false) => {
             if (!force && MINOR.has(name) && t - heard.minor < 10 / 60) return false;
             if (MINOR.has(name)) heard.minor = t;
-            kit.cue(name, o); return true;
+            kit.cue(name, o); heard.recent.push(t); return true;
           };
           const crossed = (x) => heard.t < x && t >= x;
           if (crossed(0.05)) cue('wet', { p: eye.position, strength: 0.3, bulk: 0.1 });
@@ -740,7 +745,7 @@ export default {
           if (crossed(HOLD_AT)) cue('thud', { p: eye.position, strength: 0.4, bulk: 1 });
           if (crossed(JUMPED)) cue('snap', { p: eye.position, strength: 0.8, bulk: 0.9 });
           if (crossed(JUMPED + AWAY)) cue('tick', { p: eye.position, strength: 0.25, bulk: 0.05 }, true);
-          if (roving && L.glance && now.glance !== L.glance) cue('tick', { p: eye.position, strength: 0.15, bulk: 0.05 });
+          if (roving && L.glance && now.glance !== L.glance && !full()) cue('tick', { p: eye.position, strength: 0.15, bulk: 0.05 });
           if (crossed(SHOVE_AT)) cue('creak', { p: a0.pts[6], strength: 0.4, bulk: 0.7 });
           if (crossed(SHOVE_AT + 0.9)) cue('thud', { p: a0.pts[6], strength: 0.7, bulk: 0.8 });
           if (crossed(SHOVE_AT + SHOVE_HOLD)) cue('snap', { p: a0.pts[6], strength: 0.5, bulk: 0.6 });
@@ -748,7 +753,7 @@ export default {
           // push covers whatever else lands on its frame
           if (crossed(PUSHES[0].at)) cue('thud', { p: eye.position, strength: 0.3, bulk: 0.9 });
           for (const b of PUSHES) if (crossed(b.at)) heard.wall = t;
-          if (Math.floor(back * 6) > Math.floor(L.back * 6)) cue('tick', { p: eye.position, strength: 0.12, bulk: 0.3 });
+          if (Math.floor(back * 6) > Math.floor(L.back * 6) && !full()) cue('tick', { p: eye.position, strength: 0.12, bulk: 0.3 });
           arms.forEach((arm, i) => {
             const a = now.arms[i], b = L.arms[i], tipP = arm.pts[POINTS - 1];
             // a yank: the value jumps from rest
@@ -768,7 +773,7 @@ export default {
             a.swing = jump > 0.046;
             const jolt = a.fast && !b.fast, swish = a.swing && !b.swing;
             // a swish straight after another arm's knock is lost in it, so it waits a tenth of a second
-            if (s.settle === 0 && (jolt || swish) && !(t - (a.cued ?? -1) < 0.1) && t - heard.big > (jolt ? 2.5 / 60 : 0.1) && t - heard.wall > 0.1) {
+            if (s.settle === 0 && (jolt || swish) && !full() && !(t - (a.cued ?? -1) < 0.1) && t - heard.big > (jolt ? 2.5 / 60 : 0.1) && t - heard.wall > 0.1) {
               const landed = t - (arm.overAt ?? -1) < 0.25;   // just over the lip: the wet slap of landing
               if (jolt) cue(landed ? 'wet' : 'tick', { p: tipP, strength: Math.min(0.5, 0.15 + jump * 4), bulk: landed ? 0.4 : 0.35 }, true);
               else cue('wet', { p: tipP, strength: 0.18, bulk: 0.25 }, true);
@@ -777,14 +782,14 @@ export default {
             // a length of it flopping forward over the lip, a few frames apart as it pours: a soft wet slap,
             // at most one every half second between all the arms, clear of the jolts
             let flop = 0; for (let k = 1; k < POINTS; k++) flop = Math.max(flop, arm.pts[k].z - arm.last[k].z);
-            if (flop > 0.15 && t - heard.flop > 0.5 && t - heard.big > 0.3 && t - heard.minor > 1 / 60) {
+            if (flop > 0.15 && !full() && t - heard.flop > 0.5 && t - heard.big > 0.3 && t - heard.minor > 1 / 60) {
               cue('wet', { p: tipP, strength: 0.08, bulk: 0.2 }); heard.flop = heard.minor = t;
             }
             // dragged along the boards
             if (arm.hinge && states[i].hug > 0.05 && Math.abs(a.total - b.total) > 1e-4) cue('scrape', { p: arm.pts[6], strength: 0.12 + 0.3 * states[i].shoving, bulk: 0.5 });
           });
         }
-        if (t < heard.t) heard.minor = heard.yank = heard.big = heard.wall = heard.flop = -1e9;   // replayed from the start
+        if (t < heard.t) { heard.minor = heard.yank = heard.big = heard.wall = heard.flop = -1e9; heard.recent = []; }   // replayed from the start
         heard.t = t; heard.last = now;
         for (const arm of arms) for (let k = 0; k < POINTS; k++) arm.last[k].copy(arm.pts[k]);
       },
