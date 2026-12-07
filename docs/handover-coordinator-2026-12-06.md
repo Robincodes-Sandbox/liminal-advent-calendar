@@ -35,6 +35,17 @@ Read this top part first.
   update topic 100's `point` in part-H.json and its row in `strategy/2026-11-brand-alignment.md` to the new
   subject, relay contradictions, `tix review`, ack 101653 handled with `--project outreach`.
 
+## State at 15:20 on 7 December
+
+- **r11-d10 spirit pass landed (a43144d, e24f1bd), #143 note added.** D118 out front: hot core plus additive glow
+  shell, head 13 px desk / 10 px portrait, hue 124-135. D119 hovered on deck: twice the size, 1.6x bright, above the
+  rail; spirits 2-4 and 5-7 read as two clumps of three. Clip 0, gates green. Looked at desk 4.5 s and the hovered
+  close-up: reads as green ghosts. Found, not fixed: day 10 `ropes` never call `begin()`, so TRAA history is stuck.
+- Robin asked (14:30) for a note about splitting his site's experiments into apps and tech demos. Not found in any
+  voice note, typed message (30 days, every chat), ticket or the strategy roadmap; the ~/Projects chat found
+  nothing at 10:57 either.
+- Cap 75, reading 71%. Out: r11-d8 (#150) only.
+
 ## State at 15:05 on 7 December
 
 - **r11-d6c landed (272b2b0, 4eb02ef, 02e50b8, af62b83), #151 and #147 in review.** D126 static pow(v,1.9) over the
