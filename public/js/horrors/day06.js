@@ -313,6 +313,8 @@ export default {
     // fisheye comes up, and the shake comes in late; each 0 to 1, dropped in 0.15 s at the look-away
     const FX = NOFREEZE && chosen('D113');
     const screen6 = { blur: 0, swirl: 0, noise: 0, fish: 0, shake: 0 };
+    // (D126) the static comes up from nothing: barely there for the stare's first second, full only at its height
+    const NOISE0 = FX && chosen('D126');
     // (D116) the music under the stare (audio/score.js): a 'stare' cue about every 1.9 s from the pop, stronger each
     // time, and 'away' at the look-away; on the director's time
     const MUSIC = NOFREEZE && chosen('D116');
@@ -1250,7 +1252,8 @@ export default {
           const on = !staticPose && !woke, x = s.t, u = on ? buildU(x) : 0, g = on ? letGo(x, 0.15) : 0, at = (d) => kit.smooth(BLD0, BLD0 + d, x);
           screen6.blur = (0.3 * at(0.8) + 0.7 * u) * g;
           screen6.swirl = (0.25 * at(1) + 0.75 * u) * g;
-          screen6.noise = (0.25 * at(0.6) + 0.75 * Math.pow(u, 1.2)) * g;
+          const v = clamp01((x - BLD0) / (END_B - BLD0));
+          screen6.noise = (NOISE0 ? Math.pow(v, 1.9) : 0.25 * at(0.6) + 0.75 * Math.pow(u, 1.2)) * g;
           screen6.fish = u * g;
           screen6.shake = kit.smooth(0.35, 1, u) * u * g;
           root.userData.screen = screen6;
