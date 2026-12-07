@@ -352,8 +352,10 @@ renderer.setAnimationLoop((ms) => {
   holder.position.y = Math.sin(t * 0.11) * 0.05 * drift;
   holder.rotation.z = Math.sin(t * 0.07 + 1.3) * 0.005 * drift;
   // Upright on a phone the box squares up to the door it zooms to, so the room is seen straight on.
-  calendar.rotation.y = (REST_YAW + smoothP.x * 0.3) * (PORTRAIT ? 1 - focusK * 0.85 : 1) + Math.sin(t * 0.05) * 0.025 * drift;
-  calendar.rotation.x = REST_PITCH - smoothP.y * 0.14 + Math.sin(t * 0.083 + 0.6) * 0.01 * drift;
+  // (D133) the turn to the pointer at 30% of what it was: 0.09 rad yaw and 0.042 pitch at the screen's edge, from 0.3 and 0.14
+  const TURN = chosen('D133') ? 0.3 : 1;
+  calendar.rotation.y = (REST_YAW + smoothP.x * 0.3 * TURN) * (PORTRAIT ? 1 - focusK * 0.85 : 1) + Math.sin(t * 0.05) * 0.025 * drift;
+  calendar.rotation.x = REST_PITCH - smoothP.y * 0.14 * TURN + Math.sin(t * 0.083 + 0.6) * 0.01 * drift;
 
   // The key light leans against the pointer a little, so light sweeps across the faces.
   key.position.set(-7 - smoothP.x * 3, 9 + smoothP.y * 2, 11);
