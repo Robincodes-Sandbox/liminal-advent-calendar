@@ -253,6 +253,9 @@ export const DECISIONS = {
   D122: { day: 'all', value: 'chosen',
     chosen: 'no entity freezes, holds dead still or stutters on purpose during its performance (Robin, 6 Dec, note 224128: "take away any of the freezes. I think it\'s starting to look glitchy ... just remove all of the attempted glitches. I think it\'s really hard to pull off properly"); a module asks for its own day as D122.N, so one day can be turned back alone',
     alt: 'the freezes, holds and catches each entity had on 6 Dec' },
+  D123: { day: 13, value: 'chosen',
+    chosen: 'the way home is one smooth move (Robin, 6 Dec, note 224128: "it doesn\'t seem to reset itself that well. it kind of glitches too much on the way back"): the eye closes, the bands shrink in one ease instead of two cuts, the frame does not start to wobble again, and it is drawn back through the door and set down in its cup slowing as it lands, where it had been snatched back faster and faster into a dead stop',
+    alt: 'the eye snapped shut, the bands shrank in two cuts, the frame wobbled as the lock let go, and it was snatched back faster and faster into the cup' },
 };
 
 const override = (() => {
