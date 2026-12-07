@@ -80,6 +80,30 @@ No run-time light.
 - snap at the head-tilt cut.
 - scrape where a stalk drags on the boards.
 
+## Round 11 checks (7 Dec, D122.3 chosen)
+
+Before is the alt (`?decide=D122.3:alt`), after is D122.3; figures from the motion lab
+(`tools/motion/out/day03/before-r11-alt` and `after-r11`).
+
+- Longest run of frames where the largest step of any part is under 0.0005: 15 frames from 4.72 s before (the
+  dead stop at the head tilt), none after.
+- Largest change of step between frames: 0.768 at 3.33 s before and after, stalk 4's cued snap, untouched. In the
+  settle it rises from 0.053 to 0.156, at 6.02 s: the settle starts at full speed (`M.ease.creep` is linear), so
+  stalk 3's tip whips in its first frames, and with the hold gone it is already moving faster when the settle
+  begins. Not changed this round.
+- Standards: 23 of 25 before and after. S7 fails on both, the opening lull (16 frames before, 17 after, at
+  0.02 s); S22 fails on both at 5 of 9 snaps cued, and the four without a cue are the same ones (2.18, 2.35, 2.9
+  and 5.43 s; before 2.18, 2.37, 2.93 and 5.67). S5 dead stop: 15 frames before, none after. J1 0.24 to 0.23,
+  J2 0.36 to 0.33, J3 1.8% to 1.9%. 9 snaps; 8 cues in the busiest second.
+- Clipping: 0 hits in 532 frames; with waking, 0 hits and the static form restored exactly (difference 0).
+- Gate (replay, hover, open all, no console errors): desk, portrait and WebGL2 with no fails and no errors. Frame
+  time p50 and p95: desk 8.5 and 17.5 ms, portrait 8.4 and 17.2, WebGL2 16.5 and 50. Waking (`tools/wake.mjs`):
+  no fails, wake reaches 1, no clock restarts.
+- Sound: the cues keep their times on the performance's clock; with the hold gone, those after 4.7 s sound 0.25 s
+  sooner. Nobody has listened to it.
+- Frames judged from: `docs/rounds/r11/shots/day03/desk-dead-stop-after.jpg` (desk at 3.9, 4.5, 5.1 and 5.7 s,
+  then the static form).
+
 ## Keep and drop
 
 - **Keep from r6-a de1941b:** the petal counts (8 + 6), the pollen system, the branchlets, the SCAN table
