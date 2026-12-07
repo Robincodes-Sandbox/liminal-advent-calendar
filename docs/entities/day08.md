@@ -90,6 +90,21 @@ clipping through"*). `?decide=D124:alt` is the aurora as before.
   (from 2.3 s) and as it pulls out (from 6.2 s), and a wreath of fog thickens on the head's back half on its way
   out. They fade where they would cross the head. Hidden at rest.
 
+### The flesh head (D125, 7 Dec)
+
+Robin, notes 2026-12-07-115051 (*"it looks a bit cheesy, though. can you really kind of do a higher quality
+head?"*) and 133727 (*"it just looks really cheesy and cheap ... pretty horrific"*). `?decide=D125:alt` is the
+smooth head as before. Motion, colours at rest and woken, and lights are unchanged; only shapes and surfaces.
+
+- **Hide.** Both shells are displaced by value noise: lumps, ridges and folds, strongest at the mouth corners and
+  nothing on the lip line, so the jaws still close. Wetter and less rough than before. The pale lip band is gone.
+- **Gums.** A swollen raw tube along each jaw (`gumOf`), with a collar round each tooth where it comes out.
+- **Teeth.** Uneven in length and lean, hooked inwards; about one in five snapped off short and jagged, about one in
+  three with a second tooth behind it. Stained at the root, with cracks.
+- **Mouth.** The roof is ridged across like a palate. The throat is a ringed tube going down into the head, dark red
+  to black with depth, in place of the shallow cup.
+- **Eyes.** Slit pupils.
+
 ### The herald (D88's alternative)
 
 The first rebuild that night, before the 22:46 note: an oarfish, one silver ribbon of 115 bones with a crimson
