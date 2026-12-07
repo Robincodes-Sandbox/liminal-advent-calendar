@@ -716,9 +716,11 @@ export default {
     // (D106, Robin, 2026-12-07: "make the box opening slightly smoother": the fly-out brakes into its stop
     // instead of arriving at full speed, the bow loops draw into the knot over a few frames instead of going in
     // one, and each unfolding step starts and ends at rest with a small overshoot, on the same starts and cues)
-    const SOFT = chosen('D106'), OPEN_T = 0.18, LOOP_T = 0.12, CROWN_T = 0.3;
+    // each creaking step starts LEAD early so its top speed lands on its creak; the thud's panels already hit
+    // on theirs; the fly-out runs on past the snap to FLY_END, its top speed between the creak and the snap
+    const SOFT = chosen('D106'), OPEN_T = 0.18, LOOP_T = 0.12, CROWN_T = 0.3, LEAD = 0.08, FLY_END = STOP + 0.06;
     const openAt = {};
-    const step = (at, ch, v, cue) => { openAt[ch] = { at, v }; return { at, dur: SOFT ? OPEN_T : STEP, how: SOFT ? 'smooth' : 'lunge', set: { [ch]: v }, ...(cue ? { cue } : {}) }; };
+    const step = (at, ch, v, cue, lead = true) => { openAt[ch] = { at: lead ? at - LEAD : at, v }; return { at, dur: SOFT ? OPEN_T : STEP, how: SOFT ? 'smooth' : 'lunge', set: { [ch]: v }, ...(cue ? { cue } : {}) }; };
     // from rest to rest, about 1% past the pose at nine tenths of the way and settling back by the end
     const openEase = (x) => { x = clamp01(x); return x * x * (3 - 2 * x) + 8 * x * x * (1 - x) * (1 - x) * (x - 0.3); };
     // the fly-out: a slow start that gathers pace, as the jo-ha-kyu did, then a brake into the stop; the small
@@ -741,7 +743,7 @@ export default {
         // kicks out and every hinge jerks on to its wrong angle at once
         ...[0, 1, 2, 3].map((i) => step(WALLS + 0.014 * i, `w${i}`, 0.72, i === 0 ? ['creak', { strength: 0.45, bulk: 0.4 }] : null)),
         ...[0, 1, 2, 3].map((i) => step(P2 + 0.014 * ((i * 3) % 4), `a${i}`, 1, i === 0 ? ['creak', { strength: 0.45, bulk: 0.4 }] : null)),
-        ...[0, 1, 2, 3].map((i) => step(P3 + 0.014 * ((i * 2) % 4), `b${i}`, 1, i === 0 ? ['thud', { strength: 0.65, bulk: 0.7 }] : null)),
+        ...[0, 1, 2, 3].map((i) => step(P3 + 0.014 * ((i * 2) % 4), `b${i}`, 1, i === 0 ? ['thud', { strength: 0.65, bulk: 0.7 }] : null, false)),
         { at: P3, dur: SOFT ? CROWN_T : STEP, how: SOFT ? 'smooth' : 'lunge', set: { crown: 1 } },
         { at: CASCADE, cue: ['wet', { strength: 0.4, bulk: 0.3 }] },
         ...VOLLEY.map((at, v) => ({ at: at + 0.035, cue: [chosen('D28') ? 'wet' : 'snap', { strength: 0.45 + 0.05 * v, bulk: 0.4 }] })),
@@ -857,7 +859,7 @@ export default {
         // ---- where it is, how it is turned and how big: out of the hole, out of the door along the stage's
         // route, growing as it clears the face, and home the same way
         const em = staticPose ? 1 : script.get('em', ct);
-        const fly = (SOFT && ct < HOME ? flyEase((ct - FLY) / (STOP - FLY)) : script.get('fly', ct)) * live;
+        const fly = (SOFT && ct < HOME ? flyEase((ct - FLY) / (FLY_END - FLY)) : script.get('fly', ct)) * live;
         crownK = script.get('crown', ct) * live;
         const breath = live * sm(clamp01((ct - STOP) / 0.4));
         // where it floats: on the line from the door to the viewer, in front of the face by its size
