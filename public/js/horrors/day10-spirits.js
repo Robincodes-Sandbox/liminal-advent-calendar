@@ -106,11 +106,12 @@ export function makeSpiritPaths({ sheer, Z0, LEN, HX = 0 }) {
   // how much of a spirit is there through the performance: it grows in on deck at the start, and shrinks away
   // on deck as she goes home (the replay from a wake starts from what the wake showed: the galleon's max)
   const show = (i, ct) => sm(0.05 + 0.04 * SPIRITS[i].order, 0.5 + 0.04 * SPIRITS[i].order, ct) * (1 - sm(5.85 + HX, 6.85 + HX, ct));
-  // D120, their noises, timed off the paths: [{ ct, i, name, s }] in time order. A moan as the first, third,
-  // fifth and last go over the side; a whistle each time one sweeps round the near end of its orbit, under her
-  // bow (th = 0); a moan from each of the one-lap ones as it goes round the far end, under her waist (th = pi);
-  // a moan as the second
-  // and sixth climb back aboard. The angle only grows, so the time it reaches a mark is found by halving
+  // D120, their noises, timed off the paths: [{ ct, i, name, s }] in time order. The four one-lap spirits (the
+  // first, third, fifth and last to leave) each moan as they go over the side, whistle as they sweep round the
+  // near end of their orbit, under her bow (th = 0), and moan round the far end, under her waist (th = pi); the
+  // three two-lap ones circle quietly and moan as they climb back aboard. (A whistle from every spirit on every
+  // lap put eleven cues, the ship's own among them, into one second, where the motion standard allows eight; this
+  // way the busiest second has eight.) The angle only grows, so the time it reaches a mark is found by halving
   const reach = (i, a) => {
     let lo = 0, hi = T[i].S;
     for (let n = 0; n < 40; n++) { const m = (lo + hi) / 2; if (angle(i, m) < a) lo = m; else hi = m; }
@@ -119,10 +120,11 @@ export function makeSpiritPaths({ sheer, Z0, LEN, HX = 0 }) {
   const cues = [];
   for (let i = 0; i < N; i++) {
     const s = SPIRITS[i], k = T[i];
-    if (s.order % 2 === 0) cues.push({ ct: k.tL + 0.15, i, name: 'moan', s: 0.85 - 0.05 * s.order });
-    for (let n = 0; n < s.laps; n++) cues.push({ ct: reach(i, Math.PI / 2 + TAU * n), i, name: 'whistle', s: 0.6 + 0.1 * ((i + n) % 3) });
-    if (s.laps === 1) cues.push({ ct: reach(i, 1.5 * Math.PI), i, name: 'moan', s: 0.55 });
-    if (s.order === 1 || s.order === 5) cues.push({ ct: k.tE + k.S + 0.1, i, name: 'moan', s: 0.5 });
+    if (s.laps === 1) {
+      cues.push({ ct: k.tL + 0.15, i, name: 'moan', s: 0.85 - 0.05 * s.order });
+      cues.push({ ct: reach(i, Math.PI / 2), i, name: 'whistle', s: 0.6 + 0.1 * (i % 3) });
+      cues.push({ ct: reach(i, 1.5 * Math.PI), i, name: 'moan', s: 0.55 });
+    } else cues.push({ ct: k.tE + k.S + 0.1, i, name: 'moan', s: 0.5 });
   }
   cues.sort((a, b) => a.ct - b.ct);
   return { N, head, deck, show, times: T, cues };
