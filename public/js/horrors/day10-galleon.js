@@ -943,10 +943,12 @@ export default {
     const spirit = { mesh: null, at: null, cues: [] };
     let writeSpirits = () => {};
     if (D118) {
-      const SPIRIT = kit.blend(PALETTE.green, PALETTE.paper, 0.3);
+      // (a dark green body and the palette's green glowing through it at 1.3: with 30% paper in the body and the
+      // pale GLOW they rendered near white out front, saturation 0.10, and as white specks on her deck)
+      const SPIRIT = kit.blend(PALETTE.ink, PALETTE.green, 0.4);
       const spMat = kit.mat(SPIRIT, { rough: 0.6 });
       spMat.colorNode = color(SPIRIT);
-      spMat.emissiveNode = color(GLOW).mul(0.55);
+      spMat.emissiveNode = color(PALETTE.green).mul(1.3);
       const strands = makeStrands(kit, spMat, { count: SPN, rows: SNT, radial: 6 });
       strands.mesh.castShadow = false;
       root.add(strands.mesh);
