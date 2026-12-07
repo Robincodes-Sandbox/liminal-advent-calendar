@@ -103,6 +103,13 @@ its own key, so any one can go with `?decide=Dn:alt`.
 - **D114, length.** 12 s out in front, against 9.8 under D98. "Two or three seconds longer than normal" read as
   about 12 is the coordinator's reading, not Robin's number. The director held every performance to 3 to 10 s;
   a module can now raise the top with `presentCap`, and day 6 asks for 12. No other day changes.
+- **D115, looking away.** At 8.1 s, 3.9 s before the end, he looks away: his head turns aside and drops over a
+  quarter of a second, the eyes with it, and he lets go. Everything the stare built (the camera, the screen, the
+  music) is back to normal in 0.2 to 0.3 s, and he slides slowly back into the box, from 8.6 to 11.6 s, reaching the
+  resting form at 12 s. Under D99 he was cut to his resting form in a tenth of a second; that cut is off under D115.
+  How: his own clock runs at about a quarter of the director's from 1.5 s, chosen so the lift (arms up) comes at
+  6.35 s and the release exactly at the look-away; then at a third, so the arms come down and the slide back fills
+  the time left; then full pace for the last 0.7 s, so he is where he always was at the end. It never stops.
 
 ## Status
 
