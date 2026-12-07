@@ -128,7 +128,8 @@ export default {
       // flickers its own too (Robin, 5 Dec: "glow a lot more, like purple and green, and not be so regular")
       const mi = floor(A.w.div(7));
       const h = fract(sin(mi.mul(12.9898).add(1.7)).mul(43758.5453)), h2 = fract(h.mul(7.31)), h3 = fract(h.mul(13.7));
-      const gc = mix(color('#9466F0'), color('#47D18E'), step(0.5, h)).mul(h2.mul(0.55).add(0.7));
+      // (D131) red and green for Christmas, where they were violet and green (Robin, note 2026-12-07-153828)
+      const gc = mix(color(chosen('D131') ? '#E0402F' : '#9466F0'), color('#47D18E'), step(0.5, h)).mul(h2.mul(0.55).add(0.7));
       c = mix(c, gc.mul(0.4), 0.22);
       const l = luminance(c);
       wingMat.colorNode = mix(c, vec3(l.mul(0.42).add(0.36), l.mul(0.42).add(0.37), l.mul(0.42).add(0.39)), U.grey);
@@ -291,6 +292,7 @@ export default {
     // pointer ignored, until he looks away (alt: the slow rise, the head coming round at 1.3 s)
     const POP = NOFREEZE && chosen('D111');
     const HUGE = BIG && chosen('D97'), LONG = NOFREEZE && chosen('D98'), ENDCUT = NOFREEZE && chosen('D99') && !AWAY;
+    const HAT = FIG && chosen('D132'); let hat = null;
     const EYES = FIG && chosen('D100'), CAMPULL = NOFREEZE && chosen('D101'), SWIRL = NOFREEZE && chosen('D102');
     // (D99, D115) the script crawls through a long stretch on the director's time, so what hangs and sways is on that time
     const CRAWL = ENDCUT || AWAY;
@@ -474,6 +476,24 @@ export default {
       root.add(skin);
       const head = kit.mesh(new THREE.SphereGeometry(1, 18, 12), figMat);
       root.add(head);
+      // (D132) a Santa hat, in head space for a head 0.026 x 0.043 x 0.03 (scaled with the head): a red cone from a
+      // white fur brim round the crown, flopping back away from the face, a white bobble at its tip. Red and white
+      // in the performance, pale grey with everything else at rest
+      if (HAT) {
+        const greyed = (hex) => { const m = kit.mat(hex, { rough: 0.9 }); const c = color(hex); m.colorNode = mix(c, vec3(luminance(c).mul(0.42).add(0.36)), U.grey); return m; };
+        const red = greyed('#B3201C'), fur = greyed('#F2EFEA');
+        hat = new THREE.Group();
+        const brim = kit.mesh(new THREE.TorusGeometry(0.025, 0.0075, 8, 24), fur);
+        brim.rotation.x = Math.PI / 2; brim.position.y = 0.022; brim.scale.set(0.95, 1.1, 1);
+        const flop = new THREE.Group(); flop.position.y = 0.024; flop.rotation.x = -0.75;
+        const cone = kit.mesh(new THREE.ConeGeometry(0.025, 0.09, 18, 1, true), red);
+        cone.position.y = 0.045;
+        const bob = kit.mesh(new THREE.SphereGeometry(0.0115, 12, 8), fur);
+        bob.position.y = 0.092;
+        flop.add(cone, bob); hat.add(brim, flop);
+        hat.traverse((o) => { o.frustumCulled = false; });
+        root.add(hat);
+      }
       // (D100) two small dark beads for eyes, on the head's own surface, kept turned to the viewer
       if (EYES) {
         const eyeMat = kit.mat('#07060A', { rough: 0.2 });
@@ -633,6 +653,7 @@ export default {
       rig.update();
       head.position.copy(fig.head.p); head.quaternion.copy(fig.head.q);
       if (THICK) head.scale.set(0.031 * R, 0.04 * R, 0.035 * R); else head.scale.set(0.026 * R, 0.043 * R, 0.03 * R);
+      if (hat) { hat.position.copy(fig.head.p); hat.quaternion.copy(fig.head.q); hat.scale.set(head.scale.x / 0.026, head.scale.y / 0.043, head.scale.z / 0.03); }
       if (eyeMeshes) {
         // half way between where the head faces and where the viewer is, so they find the viewer before the head does
         ev1.copy(cam).sub(fig.head.p).normalize();
