@@ -309,6 +309,7 @@ export default {
     const KR = SOFT ? [0.45, 0.35, 0.75, 0.6] : [1.0, 0.8, 1.9, 1.6], TURN = SOFT ? 0 : TAU;
     const RS = (v) => (SOFT ? [v, 'smooth'] : v);
     const LURCH = 2.6, STOP = 2.74, HOLD = 0.3, YANK = 6.38, HOME = 6.98;
+    const D122_11 = chosen('D122.11');
     // D55 (Robin, 2026-12-06, note 181946: "it's a bit jerky as it leaves the room ... It kind of shakes a little bit"):
     // it grew as it came, so for two frames in the opening it was too big for it, kit.keepOut shoved it 0.17 aside
     // off the boards and let go the frame after: 19 px back across the screen in a sixtieth. It comes through at
@@ -369,6 +370,10 @@ export default {
         // snatches its arms in, the eye shut, the body gone, the lid slammed; yanked home, rocking to rest
         { at: 5.96, dur: 0.08, how: 'strike', set: { eye: 0 } },
         { at: SNATCH + 0.1, cue: ['snap', { strength: 0.7, bulk: 0.5 }] },
+        // D122.11: the second arm in and the last were the two snaps with no sound of their own (motion lab, 7 Dec:
+        // 8.317 and 8.6 s at D81's pace); each has a smaller snap on its frame, as the first arm has
+        ...(D122_11 ? [{ at: SNATCH + 0.1 + SNATCH_GAP, cue: ['snap', { strength: 0.4, bulk: 0.25 }] },
+          { at: SNATCH + 0.1 + 6 * SNATCH_GAP, cue: ['snap', { strength: 0.35, bulk: 0.2 }] }] : []),
         { at: 6.04, dur: 0.16, how: 'strike', set: { body: 0 }, cue: ['suck', { strength: 0.5, bulk: 0.35 }] },
         { at: 6.2, dur: 0.18, how: 'smooth', set: { hang: 0 } },
         { at: 6.22, dur: 0.1, how: 'strike', set: { lid: 0 }, cue: ['tick', { strength: 0.4, bulk: 0.2 }] },
@@ -393,7 +398,6 @@ export default {
     // where it is for the same 0.3 s, but what moves on its own (the sway, the arms' jobs, the springs) runs on
     // through it, so it looks at the viewer rather than standing dead. ?decide=D122.11:alt: the dead stop holds
     // all of it.
-    const D122_11 = chosen('D122.11');
     const still = D122_11 ? (t) => t : M.freeze(script.holds.map(([at, dur]) => [at, dur, 0]));
     const unstill = D122_11 ? (tc) => tc : (tc) => { let x = tc; for (const [at, dur] of script.holds) if (x > at) x += dur; return x; };
 
