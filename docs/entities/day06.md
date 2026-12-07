@@ -53,7 +53,7 @@ below about the swirl and the hung swarm describes that alternative.
 | 2.85 to 3.25 | Everything stops dead: figure, moths, wings. |
 | 3.25 | It lets go: arms down, the swarm thrown wide, it sags and stoops. |
 | 3.40 to 4.45 | It drifts back into the box, folding arms over its chest and drawing its knees up; the moths are pulled back in one at a time and settle on a long egg round it, wing over wing in four layers, crawling round it. |
-| about 5.5 | The cocoon stops dead all at once, wings bent round it, every eye-spot outward; the glow drops to a glimmer. |
+| about 5.5 | The cocoon stops, wings bent round it, every eye-spot outward; the glow drops to a glimmer. Under D122.6 it brakes into the stop over 0.3 s and the wings fold down over a quarter of a second; before, it stopped dead all at once. |
 
 - **Static form.** The cocoon in the box, dead still, the figure a faint glow inside it.
 - **Woken.** The cocoon stirs: the moths crawl a little way round and back, every fifth opens and works its
@@ -92,6 +92,66 @@ Each is its own key, and `alt` is the D23 figure above for that aspect:
 
 Revert any one: https://liminal-advent-calendar.projects.localhost/?reset&day=6&decide=D67:alt (or D68, D69, D70;
 several as `decide=D67:alt,D68:alt`).
+
+## The stare (D111 to D117, 7 Dec)
+
+From voice note 2026-12-07-090010: *"the little dude is good, but he needs to pop out. as soon as he pops out, he
+needs to stare at you"*, *"he looks straight up at you, and he doesn't look away, and he zooms in. two or three
+seconds longer than normal"*, *"but then all of a sudden, he looks away and then slowly slides back"*. Each part is
+its own key, so any one can go with `?decide=Dn:alt`.
+
+- **D111, the pop and the stare.** He is out of the box in 0.43 s, not 1.1, overshooting about 5% towards the viewer
+  and settling back, full size by 0.6 s. He starts from rest and is quickest 0.12 s in, near halfway out; leaving
+  at full speed put his skin into the door's boards while it was still swinging. From 0.42 s his head turns onto the
+  viewer and by 0.6 s it is on the viewer exactly, worked out every frame from where the head sits on the body as he
+  sways, and the eyes are locked with it; the pointer no longer pulls them. It holds until D115's look-away. D97's
+  halo starts from almost nothing and grows to its smaller size as he clears the door (0.22 to 0.42 s), keeping it
+  until 0.55 s, so the faster pop doesn't push it through the door.
+- **D112, the dolly zoom.** Robin asked for "a mix of zoom and dolly". The camera moves in on him while the
+  field of view widens, which on its own would keep him the same size and stretch the room away behind him (the
+  Vertigo shot); a plain zoom on top makes him grow as well, 1.8 times at the height of it. At the full the camera
+  is 78% of the way to him and the field of view about 60°, from 26°. It replaces D101's slow pull. Day 6 says how
+  far (`root.userData.dolly`) and on what (`.focus`); `main.js` moves the camera. The fisheye is part of D113.
+- **D113, the screen.** From the pop the edges of the screen blur in towards the middle and turn, grey static comes
+  up over it (heavier at the edges, with the odd torn line), a slight fisheye swells the middle, and in the last
+  third the screen shakes. About a quarter of it comes up in the first second; the rest gathers until he looks away,
+  and it is gone in 0.15 s from then. It is one extra pass at the end of the render (`render/pipeline.js`), after
+  TRAA, behind a single uniform test while no door asks for it; `main.js` drops it in 0.2 s whenever day 6 stops
+  being the live door. Reduced motion keeps the blur, static and fisheye and loses the swirl and shake. On this Mac
+  it costs nothing measurable: frame time p95 9.0 ms on desk with it drawing and without, 17.3 against 17.2 under
+  WebGL2; not measured on a phone.
+- **D114, length.** 12 s out in front, against 9.8 under D98. "Two or three seconds longer than normal" read as
+  about 12 is the coordinator's reading, not Robin's number. The director held every performance to 3 to 10 s;
+  a module can now raise the top with `presentCap`, and day 6 asks for 12. No other day changes.
+- **D115, looking away.** At 8.1 s, 3.9 s before the end, he looks away: his head turns aside and drops over a
+  quarter of a second, the eyes with it, and he lets go. Everything the stare built (the camera, the screen, the
+  music) is back to normal in 0.2 to 0.3 s, and he slides slowly back into the box, from 8.6 to 11.6 s, reaching the
+  resting form at 12 s. Under D99 he was cut to his resting form in a tenth of a second; that cut is off under D115.
+  How: his own clock runs at about a quarter of the director's from 1.5 s, chosen so the lift (arms up) comes at
+  6.35 s and the release exactly at the look-away; then at a third, so the arms come down and the slide back fills
+  the time left; then full pace for the last 0.7 s, so he is where he always was at the end. It never stops. The
+  moths' ticks are spaced 0.1 s apart on the director's time; on the slowed clock the gap was 0.4 s and the second
+  dart's tick was lost.
+- **D116, the music.** Under the stare, a cue every 1.9 s from 0.5 s: a held violin harmonic, a low bowed drone and
+  a slightly dirty choir chord, each swelling in and a little louder than the last, the violin rising a semitone and
+  the choir sinking a quarter-tone each time. At the look-away the lot fades out in 0.2 s. The flute and the wail
+  (D91) are as they were. Offline render: layers at 0.5, 2.4, 4.3 and 6.2 s, all faded by 8.3 s, nothing clipped;
+  with day 7 opened mid-stare, day 6 is 59 dB down 0.2 s after the cut (D94). Nobody has listened to it yet.
+- **D117, surreal movements.** Robin, 6 Dec: "a few more surreal movements". Through the stare, each slow and each
+  let go as he slides back: the head tips over sideways, further than a neck goes, then over to the other side, the
+  eyes never leaving you; the body turns and leans away beneath the head, which stays put; the legs draw up one then
+  the other, as if he sat on nothing; one arm comes down out of the raise and reaches out to you. The head goes over
+  from 1.0 to 2.5 s (about 60°), across to about 49° the other way by 4.9 s and most of the way back by 7.7 s; the
+  turn (about 46°) from 1.8 s and back by 6.1 s; the legs 2.4 to 4.9 s; the reach 5.1 to 7.5 s. The eyes are off the
+  viewer by at most 1.0° on desk and 1.5° in portrait through all of it. Which movements is the coordinator's
+  reading of "surreal".
+- **D122.6, no freezes.** Robin, 6 Dec: "take away any of the freezes". Everything on day 6 that went in held steps
+  or stopped dead now eases: the pinned moth's wings opening (0.2 s) and its tremble against the pin (smooth noise),
+  the glow as each moth reaches him (0.15 s), the cocoon braking into its stop (0.3 s), the swirl's wings drawing
+  back and the settle (one ease each). Snaps with a sound stay, the pin's jerks among them. Against the base, dead
+  stops go from 15 to 0 (14 were the pinned moth's tremble). The motion tool's longest hold reads longer (165 to 490
+  frames), but that is the pinned moth breathing under its threshold, now moving 0.0001 to 0.0005 a frame against
+  0.00002.
 
 ## Status
 

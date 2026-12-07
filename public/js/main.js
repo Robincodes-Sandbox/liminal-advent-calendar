@@ -40,7 +40,9 @@ try { await renderer.init(); } catch (e) { document.querySelector('#nogpu')?.cla
 window.__progress?.(0.5);
 
 const scene = new THREE.Scene();
-const camera = new THREE.PerspectiveCamera(26, innerWidth / innerHeight, 0.5, 3200);
+// (D112) the framing is worked out from this; a horror's dolly zoom only borrows the field of view while it plays
+const BASE_FOV = 26;
+const camera = new THREE.PerspectiveCamera(BASE_FOV, innerWidth / innerHeight, 0.5, 3200);
 // Nearly level with the calendar, so the horizon runs behind it a little above the middle and the
 // sea shows below it; far enough out for the sea to reach the horizon.
 const CAM_HOME = new THREE.Vector3(0, 1.0, 26);
@@ -152,7 +154,7 @@ const fit = () => {
   // An upright phone is width-bound, so the box gets less margin there and fills the width.
   const needW = (BOX_W + (PORTRAIT ? 0.9 : 2.4)) / aspect, needH = BOX_H + 2.2;
   const h = Math.max(needW, needH);
-  CAM_HOME.z = h / 2 / Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
+  CAM_HOME.z = h / 2 / Math.tan(THREE.MathUtils.degToRad(BASE_FOV / 2));
 };
 fit();
 
@@ -279,6 +281,13 @@ const still = params.has('still');
 const focus = new THREE.Vector3(), focusTarget = new THREE.Vector3(), lookAt = new THREE.Vector3();
 let focusK = 0;
 let pullK = 0;
+// (D112) the dolly zoom a horror asks for (root.userData.dolly, 0 to 1, on a point root.userData.focus in its own units)
+let dollyK = 0;
+const dollyAt = new THREE.Vector3();
+// (D113) the screen a horror asks for (root.userData.screen, each 0 to 1), handed to the pipeline's last pass. No swirl
+// or shake for anyone who asks the browser for reduced motion
+const scr = { blur: 0, swirl: 0, noise: 0, fish: 0, shake: 0 };
+const REDUCE = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const lean = { day: 0, at: 0, out: null, from: 0 };
 const smoother = (x) => { x = Math.min(1, Math.max(0, x)); return x * x * x * (x * (x * 6 - 15) + 10); };
 
@@ -300,7 +309,7 @@ for (const e of ['pointermove', 'pointerdown', 'pointerup', 'keydown', 'wheel', 
 function resting(now) {
   return IDLE_FPS > 0 && now - inputAt > IDLE_AFTER * 1000 && !director.isActive() && lean.day === 0
     && lagP.distanceToSquared(target) < 1e-8 && smoothP.distanceToSquared(target) < 1e-8
-    && Math.abs(torchWant - torchK) < 1e-3 && beamLight.intensity === 0;
+    && Math.abs(torchWant - torchK) < 1e-3 && beamLight.intensity === 0 && dollyK === 0 && !(pipe.fx?.k.value > 0);
 }
 
 // Shadow redraws. Each shadow map redraws every caster in it (about 400 with every door open), and on a
@@ -388,19 +397,54 @@ renderer.setAnimationLoop((ms) => {
   // It follows the horror in, and eases back out in about half a second when the horror lets go
   const pullTo = live ? director.runtimeFor(a.day)?.horror?.root.userData.pull || 0 : 0;
   pullK += (pullTo - pullK) * (1 - Math.exp(-dt * (pullTo > pullK ? 8 : 5)));
+  // (D112) day 6's stare: the horror shapes it on its own clock; once it stops being the live door (cut by another,
+  // frozen, settled) the camera is back in about 0.2 s of real time
+  const hold = live ? director.runtimeFor(a.day)?.horror?.root : null;
+  if (hold && typeof hold.userData.dolly === 'number') {
+    dollyK = hold.userData.dolly;
+    if (hold.userData.focus) hold.localToWorld(dollyAt.copy(hold.userData.focus));
+  } else dollyK = dollyK < 1e-4 ? 0 : dollyK * Math.exp(-dt * 25);
+  // (D113) the screen follows the horror while it is the live door, and is gone in 0.2 s of real time once it is not
+  const want = hold?.userData.screen;
+  let fxOn = false;
+  for (const n in scr) {
+    scr[n] = want ? want[n] || 0 : scr[n] < 1e-3 ? 0 : scr[n] * Math.exp(-dt * 30);
+    if (REDUCE && (n === 'swirl' || n === 'shake')) scr[n] = 0;
+    if (scr[n] > 0) fxOn = true;
+  }
+  if (pipe.fx) {
+    const f = pipe.fx, w = performance.now() / 1000;
+    f.k.value = fxOn ? 1 : 0;
+    f.blur.value = scr.blur; f.swirl.value = scr.swirl; f.noise.value = scr.noise; f.fish.value = scr.fish;
+    f.time.value = w % 100;
+    // a shake of up to about 2% of the screen's height, on two unrelated beats a side
+    const sh = 0.012 * scr.shake;
+    f.shake.value.set(sh * (Math.sin(w * 37) + 0.6 * Math.sin(w * 61 + 1)), sh * (Math.sin(w * 43 + 2) + 0.6 * Math.sin(w * 71)));
+  }
   if (PORTRAIT && lean.day) {
     // On an upright phone a door is a tenth of the screen, so the camera comes right in: close
     // enough that the door, with room round it for anything that reaches out, fills the width.
     const { w, h } = doors.get(lean.day).hole;
     // room for a horror that reaches past its door: day 20 goes 1.1 beyond the edge
     const span = Math.max((w + 2.4) / camera.aspect, h + 2.0);
-    const dist = span / 2 / Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
+    const dist = span / 2 / Math.tan(THREE.MathUtils.degToRad(BASE_FOV / 2));
     camera.position.copy(CAM_HOME).lerp(focus.clone().setZ(focus.z + dist * (1 - 0.22 * pullK)), focusK);
     lookAt.copy(LOOK_HOME).lerp(focus, focusK);
   } else {
     camera.position.copy(CAM_HOME).lerp(focus.clone().setZ(focus.z + CAM_HOME.z * 0.62), focusK * (0.28 + 0.44 * pullK));
     lookAt.copy(LOOK_HOME).lerp(focus, focusK * (0.35 + 0.5 * pullK));
   }
+  // (D112) the dolly zoom: the camera moves most of the way in on him while the field of view widens, so he grows a
+  // little (the plain zoom in it, 1.8 times at the full) and the room behind him stretches away
+  let fov = BASE_FOV;
+  if (dollyK > 0) {
+    const d0 = camera.position.distanceTo(dollyAt);
+    camera.position.lerp(dollyAt, 0.78 * dollyK);
+    lookAt.lerp(dollyAt, dollyK);
+    const d1 = Math.max(0.3, camera.position.distanceTo(dollyAt));
+    fov = THREE.MathUtils.radToDeg(2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(BASE_FOV / 2)) * d0 / (d1 * (1 + 0.8 * dollyK))));
+  }
+  if (fov !== camera.fov) { camera.fov = fov; camera.updateProjectionMatrix(); }
   camera.lookAt(lookAt);
 
   updateAtmosphere(key, calendar, t, camera);
@@ -454,6 +498,8 @@ window.__advent = {
   frames: () => stats(frames),
   idle: () => ({ idle: idleNow, fps: IDLE_FPS, since: +idleSince.toFixed(2), skipped: idleSkipped }),
   backend: () => (renderer.backend.isWebGPUBackend ? 'webgpu' : 'webgl2'),
+  // (D112, D113) what a horror is doing to the camera and the screen this frame
+  fx: () => ({ k: pipe.fx?.k.value ?? 0, ...scr, dolly: +dollyK.toFixed(4), fov: +camera.fov.toFixed(2) }),
   pipe, scene, camera, doors, director, lights: { key, hemi, beam: beamLight, lamp }, camHome: CAM_HOME, lookHome: LOOK_HOME,
 };
 
