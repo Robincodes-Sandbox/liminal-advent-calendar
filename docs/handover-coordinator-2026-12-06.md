@@ -35,6 +35,16 @@ Read this top part first.
   update topic 100's `point` in part-H.json and its row in `strategy/2026-11-brand-alignment.md` to the new
   subject, relay contradictions, `tix review`, ack 101653 handled with `--project outreach`.
 
+## State at 13:05 on 7 December
+
+- **r11-d6 landed (efc8f8f..c2b17ac), #141 in review.** Pop and stare (D111), dolly zoom (D112), screen blur, swirl,
+  static, shake and fisheye (D113), about 12 s (D114), look away and slow slide back (D115), eerie music (D116), four
+  surreal movements (D117), freezes out (D122.6). Clip 0 hits woken, desk and portrait gates green. Fails against the
+  base, none new from D122.6: S7 lull at 11.70 s, S8 pinned moth breathing below threshold, S12 mass lag. D116 not
+  listened to. Dolly zoom and fisheye still run under reduced motion: new ticket.
+- **r11-smooth has landed day 13 (D122.13, D123: 06d331e, c4cadf9, 9129b37)**; the rest of its days are not on master.
+- Cap 75, reading 68%. Still out: r11-d4, r11-d10, r11-smooth (days 3, 5, 7, 9, 11, 12).
+
 ## State at 12:50 on 7 December
 
 - **r11-d1 landed (2a5abc5..ffdbe5b), #140 in review.** Loader tree (D103), day 1 blob (D104), eighth arm (D105),
