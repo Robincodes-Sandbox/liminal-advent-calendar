@@ -278,6 +278,10 @@ export default {
     //   D115 at the height of the stare, PEAK, he looks away and lets go, everything on the screen is back to normal in
     //   a quarter of a second, and he slides slowly back into the box (alt: D99's cut)
     const TWELVE = NOFREEZE && chosen('D114'), AWAY = NOFREEZE && chosen('D115');
+    // (D111) "he needs to pop out. as soon as he pops out, he needs to stare at you": out of the box in under half a
+    // second with a small overshoot towards the viewer, and from then his head and eyes are on the viewer exactly, the
+    // pointer ignored, until he looks away (alt: the slow rise, the head coming round at 1.3 s)
+    const POP = NOFREEZE && chosen('D111');
     const HUGE = BIG && chosen('D97'), LONG = NOFREEZE && chosen('D98'), ENDCUT = NOFREEZE && chosen('D99') && !AWAY;
     const EYES = FIG && chosen('D100'), CAMPULL = NOFREEZE && chosen('D101'), SWIRL = NOFREEZE && chosen('D102');
     // (D99, D115) the script crawls through a long stretch on the director's time, so what hangs and sways is on that time
@@ -290,8 +294,11 @@ export default {
     const LIFT = 2.45, STOP = 2.85, REL = 2.86, RET_F = 3.0, HEAD_AT = 1.32;
     const pullAt = (x) => (AWAY ? kit.smooth(PULL0, PEAK, x) * (1 - kit.smooth(PEAK, PEAK + 0.15, x))
       : kit.smooth(PULL0, CUT_AT, x) * (ENDCUT ? 1 : 1 - kit.smooth(TOT - 1.9, TOT - 1.4, x)));
-    // (D115) how far he has looked away, on the director's time
-    let awayNow = 0;
+    // (D115) how far he has looked away, and (D111) how fully he stares, on the director's time
+    let awayNow = 0, stareNow = 0;
+    // (D111) the pop: out along his path in 0.43 s from REPLAY_AT, overshooting by a few per cent (a back-out ease),
+    // which carries him a little past his place towards the viewer and back
+    const popU = (tt) => { const x = clamp01((tt - REPLAY_AT) / 0.43) - 1; return 1 + 2.2 * x * x * x + 1.2 * x * x; };
     let pullNow = 0, swirlNow = 0;
     // (D102) how far round the ring the moths are ahead of (or behind) their usual pace: slower, then far faster
     const swirlAt = (() => {
@@ -594,6 +601,7 @@ export default {
         ev1.copy(cam).sub(fig.head.p).normalize();
         ev2.set(0, 0, 1).applyQuaternion(fig.head.q);
         ev1.multiplyScalar(0.9 * (fig.eyeCam ?? 1)).add(ev2).normalize();
+        if (fig.eyeFix) ev1.lerp(ev2.copy(cam).sub(fig.head.p).normalize(), fig.eyeFix).normalize();
         ev3.set(0, 1, 0).applyQuaternion(fig.head.q);
         ev4.crossVectors(ev3, ev1).normalize();
         evq.copy(fig.head.q).invert();
@@ -610,7 +618,7 @@ export default {
       skin.visible = head.visible = halo.visible = true;
     }
     // where its head looks, as [yaw, pitch] in figure space, for a point in the root
-    const lp6 = new THREE.Vector3();
+    const lp6 = new THREE.Vector3(), gz6 = new THREE.Vector3();
     function headAt(p) {
       lp6.copy(p).applyMatrix4(FMi).sub(hc);
       return [Math.max(-1.2, Math.min(1.2, Math.atan2(lp6.x, lp6.z))), Math.max(-0.6, Math.min(0.6, Math.atan2(lp6.y, Math.hypot(lp6.x, lp6.z))))];
@@ -672,7 +680,7 @@ export default {
     function pathAt(tt, out) {
       const from = rep ? CC : FB;
       FBz[0].copy(from); FBz[1].copy(from).add(ex.set(0, 0.12, 0.25)); FBz[2].copy(FO).add(ex.set(0, 0, -0.35)); FBz[3].copy(FO);
-      fbez(out, FBz[0], FBz[1], FBz[2], FBz[3], SM(REPLAY_AT, 1.25, tt));
+      fbez(out, FBz[0], FBz[1], FBz[2], FBz[3], POP ? popU(tt) : SM(REPLAY_AT, 1.25, tt));
       out.y += 0.012 * Math.sin(1.9 * tt) * SM(0.8, 1.4, tt);
       out.x += 0.02 * kit.noise1(tt * 0.4, 71) * SM(0.6, 1.2, tt);
       if (CRAWL) {
@@ -744,10 +752,10 @@ export default {
         pathAt(tt, o.pos);
         fold = rep ? 1 - SM(t0, 0.9, tt) : 0;
         if (rep) o.yaw = lerp(0.1, o.yaw, SM(t0, 0.8, tt));
-        o.grow = (rep ? 1 : lerp(0.72, 1, SM(t0, 0.6, tt))) + 0.12 * SM(LIFT, LIFT + 0.4, tt) * (1 - SM(REL, REL + 0.35, tt));
+        o.grow = (rep ? 1 : lerp(0.72, 1, SM(t0, POP ? 0.4 : 0.6, tt))) + 0.12 * SM(LIFT, LIFT + 0.4, tt) * (1 - SM(REL, REL + 0.35, tt));
         o.hunch = 0.4 + 0.6 * SM(REL, REL + 0.3, tt) * (1 - SM(RET_F + 0.3, RET_F + 1, tt));
         // (D69) bigger once it is out, back to its size as it goes in
-        if (BIG) o.grow *= 1 + (HUGE ? 1.175 : 0.45) * SM(0.35, 1.15, tt) * (1 - SM(RET_F, RET_F + 0.9, tt));
+        if (BIG) o.grow *= 1 + (HUGE ? 1.175 : 0.45) * (POP ? SM(0.22, 0.6, tt) : SM(0.35, 1.15, tt)) * (1 - SM(RET_F, RET_F + 0.9, tt));
         // fed: each moth that reaches its chest steps the glow up, in two frames
         let fed = 0;
         for (const m of FEED) fed += M.snap(tt, fedAt(m), 0.034, 2);
@@ -816,6 +824,14 @@ export default {
         const hp = EYES ? pullNow : 0;
         o.head[0] *= lerp(0.7, 1, hp); o.head[1] = lerp(lv[2], o.head[1], fold); o.head[2] = lv[3] * (1 - fold) * (1 - 0.7 * hp);
       } else o.head[2] = 0;
+      if (POP && mode !== 'static' && stareNow > 0) {
+        // (D111) the stare: the head turned exactly onto the viewer from where it sits on the body now (the roll, about
+        // the line of sight, is left to the hang). Pitch is down for positive values: forward is (cos p sin y, -sin p, cos p cos y)
+        lp6.copy(cam).applyMatrix4(FMi).sub(hc);
+        const sk = stareNow * (1 - fold);
+        o.head[0] = lerp(o.head[0], Math.atan2(lp6.x, lp6.z), sk);
+        o.head[1] = lerp(o.head[1], Math.atan2(-lp6.y, Math.hypot(lp6.x, lp6.z)), sk);
+      }
       if (AWAY && mode !== 'static') {
         // (D115) at the height of the stare he looks away: the head turns aside and drops in a quarter of a second, and
         // stays turned as he slides back in
@@ -826,9 +842,10 @@ export default {
       fig.glow = Math.max(0, glow);
       fig.eyeK = mode === 'static' ? 0 : 1 - fold;
       fig.eyeCam = mode === 'static' ? 1 : 1 - awayNow;   // (D115) the eyes go with the head when he looks away
+      fig.eyeFix = POP && mode !== 'static' ? stareNow : 0;  // (D111) and on the viewer exactly while he stares
       // D97: the halo is a quad of light, and at half as big again its corners crossed the door's face for a frame as
       // he came through (clip check, 0.029 deep at 0.72 s). It keeps the size it had under D69 until he is clear.
-      { const g = SM(0.35, 1.15, tt); fig.haloK = HUGE && mode !== 'static' ? lerp((1 + 0.45 * g) / (1 + 1.175 * g), 1, SM(1.1, 2.0, tt) * (1 - fold)) : 1; }
+      { const g = POP ? SM(0.22, 0.6, tt) : SM(0.35, 1.15, tt), c = POP ? SM(0.55, 0.9, tt) : SM(1.1, 2.0, tt); fig.haloK = HUGE && mode !== 'static' ? lerp((1 + 0.45 * g) / (1 + 1.175 * g), 1, c * (1 - fold)) : 1; }
     }
 
     // the cocoon: moth m's place on the egg round the figure, turning slowly until it stops dead
@@ -1168,6 +1185,7 @@ export default {
         pullNow = NOFREEZE && !staticPose && !woke ? pullAt(s.t) : 0;
         swirlNow = SWIRL && !staticPose && !woke ? swirlAt(s.t) : 0;
         awayNow = AWAY && !staticPose && !woke ? kit.smooth(PEAK, PEAK + 0.25, s.t) : 0;
+        stareNow = POP && !staticPose && !woke ? kit.smooth(0.42, 0.6, s.t) * (1 - awayNow) : 0;
         root.userData.pull = CAMPULL ? pullNow : 0;
         if (ENDCUT && !staticPose && !woke && s.phase === 'present' && s.t >= CUT_AT) root.userData.cut = CUT_D;
         if (t < prevT) prevT = -1;
@@ -1184,6 +1202,8 @@ export default {
           const lf = staticPose ? (woke ? figLook.lerpVectors(EYE_S, woke.p, woke.wake) : EYE_S) : figLook.lerpVectors(lookAt, EYE_S, Math.max(fs, s.settle));
           figureAt(t, staticPose ? 'static' : 'live', lf, k, woke);
           drawFigure();
+          // (D111) how far the head is turned off the viewer, in degrees, for the measuring tools
+          if (POP) root.userData.gaze = staticPose ? null : Math.round(gz6.set(0, 0, 1).applyQuaternion(fig.head.q).angleTo(lp6.copy(cam).sub(fig.head.p)) * 573) / 10;
         }
 
         // the others
@@ -1250,7 +1270,7 @@ export default {
           if (crossed(stopAt)) cue('snap', { p: FIG ? CC : CS, strength: 0.6, bulk: 0.6 });
           if (FIG) {
             // the figure: its head comes round, each moth reaches its chest, the arms go up, the dead stop, letting go
-            if (crossed(HEAD_AT)) cue('creak', { p: fig.head.p, strength: 0.25, bulk: 0.15 });
+            if (crossed(POP ? 0.5 : HEAD_AT)) cue('creak', { p: fig.head.p, strength: 0.25, bulk: 0.15 });
             for (const m of FEED) if (crossed(fedAt(m))) cue('tick', { p: SP[2], strength: 0.12 + 0.02 * m.feedK, bulk: 0.06 });
             if (crossed(LIFT)) cue('snap', { p: SP[2], strength: 0.45, bulk: 0.4 });
             if (crossed(STOP)) cue('thud', { p: SP[2], strength: 0.5, bulk: 0.6 });
