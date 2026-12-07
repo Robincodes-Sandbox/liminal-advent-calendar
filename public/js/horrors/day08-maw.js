@@ -155,7 +155,7 @@ export default {
     // edge. Patchy (one noise, drifting), and for a while round the opening as the head comes and goes (wreath),
     // the fog it drags out with it. Its colour is the bank's own on the same ray (world/fogbank.js). No light:
     // the fog only covers what is there.
-    const fogOn = chosen('D124');
+    const fogOn = chosen('D124'), flesh = chosen('D125');
     const toRoot = uniform(new THREE.Matrix4());
     toRoot.onRenderUpdate(() => { toRoot.value.copy(root.matrixWorld).invert(); });
     const uWreath = uniform(0), uHeadC = uniform(new THREE.Vector3(0, 0, -9)), uHeadR = uniform(new THREE.Vector3(1, 1, 1));
@@ -185,10 +185,10 @@ export default {
         let c = mix(base, color('#121B1F'), blotch.mul(0.85));
         c = mix(c, color('#B9B49E'), under.mul(0.8));
         c = mix(c, color('#7F8E88'), wart.mul(0.5));
-        if (lips) c = mix(c, color('#A98A80'), smoothstep(0.84, 0.99, uv().y).mul(0.85));
+        if (lips && !flesh) c = mix(c, color('#A98A80'), smoothstep(0.84, 0.99, uv().y).mul(0.85));
         return c.mul(mix(float(0.85), float(1.08), n2));
       } });
-      m.roughnessNode = mix(float(0.2).add(blotch.mul(0.2)).add(wart.mul(0.25)), float(0.85), G);
+      m.roughnessNode = mix(flesh ? float(0.13).add(blotch.mul(0.12)).add(wart.mul(0.3)).add(smoothstep(0.55, 0.75, n2).mul(0.12)) : float(0.2).add(blotch.mul(0.2)).add(wart.mul(0.25)), float(0.85), G);
       m.metalnessNode = float(0.35).mul(float(1).sub(G.mul(0.9)));
       m.envNode = envOf(uOut);
       return m;
@@ -201,9 +201,38 @@ export default {
       c = mix(c, color('#1C0506'), inv(0.25, 0.75, p.z));
       return mix(c, color('#C98F86'), smoothstep(0.9, 1, uv().y).mul(0.6));
     } });
-    const toothMat = kit.mat('#E6DEC6', { rough: 0.25, emissive: 0.06, glow: '#FFF4D0' });
+    if (flesh) mouthMat.roughnessNode = mix(float(0.12), float(0.85), G);
+    // D125: the teeth stained from the root (uv.y 0) to a cleaner point, and cracked
+    const toothMat = flesh
+      ? kit.mat('#E2D9BE', { rough: 0.22, emissive: 0.05, glow: '#FFF4D0', paint: (base) => {
+        const v = uv().y, crack = smoothstep(0.82, 0.9, mx_noise_float(positionGeometry.mul(vec3(40, 6, 40))).mul(0.5).add(0.5));
+        let c = mix(base, color('#8C7A4E'), inv(0.0, 0.45, v).mul(0.75));
+        c = mix(c, color('#5B2A22'), inv(0.0, 0.1, v).mul(0.6));
+        return mix(c, color('#5E5440'), crack.mul(0.5));
+      } })
+      : kit.mat('#E6DEC6', { rough: 0.25, emissive: 0.06, glow: '#FFF4D0' });
+    // D125: the gums, swollen and raw, darker where they pull back from a tooth; uv.x along, uv.y round
+    const gumMat = kit.mat('#8E3A3A', { rough: 0.16, emissive: 0.06, glow: '#B8433C', paint: (base) => {
+      const p = positionGeometry, n = mx_noise_float(p.mul(14)).mul(0.5).add(0.5), v = mx_noise_float(p.mul(48)).mul(0.5).add(0.5);
+      let c = mix(base, color('#B5675E'), smoothstep(0.5, 0.8, n).mul(0.7));
+      c = mix(c, color('#3E0D10'), inv(0.25, 0.42, n).mul(0.8));
+      return c.mul(mix(float(0.8), float(1.12), v));
+    } });
+    gumMat.roughnessNode = mix(float(0.1).add(mx_noise_float(positionGeometry.mul(20)).mul(0.08).add(0.08)), float(0.85), G);
+    // D125: the throat, ringed, going down from the colour of the mouth to black
+    const throatMat = kit.mat('#4A0F12', { rough: 0.14, side: 'double', paint: (base) => {
+      const z = positionGeometry.z;
+      return mix(mix(base, color('#1A0405'), inv(0.2, -0.05, z)), color('#020000'), inv(-0.05, -0.55, z));
+    } });
+    const tongueMat = kit.mat('#B5524F', { rough: 0.25, emissive: 0.1, glow: '#D0605A', paint: (base) => {
+      const U = uv(), bud = mx_noise_float(vec3(U.x.mul(60), U.y.mul(26), 3)).mul(0.5).add(0.5);
+      let c = mix(base, color('#7C2B30'), inv(0.0, 0.5, U.x).mul(0.5));
+      c = mix(c, color('#5E1F26'), inv(0.02, 0.05, abs(U.y.sub(0.25))).mul(0.5));     // the groove down its middle
+      return c.mul(mix(float(0.85), float(1.1), bud));
+    } });
     const spitMat = kit.mat('#D2E6DC', { rough: 0.06, emissive: 0.3, glow: '#DFFFF0' });
-    const ez = positionGeometry.z, iris = smoothstep(0.25, 0.35, ez), pupil = smoothstep(0.8, 0.84, ez);
+    // D125: a goat's slit across the iris instead of a round pupil
+    const ez = positionGeometry.z, iris = smoothstep(0.25, 0.35, ez), pupil = flesh ? smoothstep(0.5, 0.56, ez).mul(inv(0.06, 0.1, abs(positionGeometry.y))) : smoothstep(0.8, 0.84, ez);
     const eyeMat = kit.mat('#0B0E12', { rough: 0.14, paint: (base) => {
       let c = mix(base, color('#D9C36A'), iris);
       c = mix(c, color('#7A5F1E'), iris.mul(inv(0.35, 0.55, ez)).mul(0.7));
@@ -229,7 +258,7 @@ export default {
     armMat.roughnessNode = mix(float(0.18).add(an.mul(0.2)).add(sucker.mul(0.3)), float(0.85), G);
     armMat.metalnessNode = float(0.35).mul(float(1).sub(below.mul(0.6))).mul(float(1).sub(G.mul(0.9)));
     armMat.envNode = envOf(smoothstep(-0.1, 0.3, positionLocal.z));
-    for (const m of [hideLips, hideBulk, mouthMat, toothMat, tongueMat, spitMat, armMat]) fogged(m);
+    for (const m of [hideLips, hideBulk, mouthMat, toothMat, tongueMat, spitMat, armMat, gumMat, throatMat]) fogged(m);
     fogged(eyeMat, 0.8);
 
     /* ---- the head: two shells on one hinge, the bulk behind them ----------------------------------- */
@@ -237,7 +266,7 @@ export default {
     // is a dome, the inside the shallow roof (or floor) of the mouth; they meet at the lip. uv.y is 0 at
     // the hinge's middle and 1 at the lip.
     function shell(A, B, C, sgn, prof, outward) {
-      const NA = 40, NR = 12, pos = [], uvs = [], idx = [];
+      const NA = flesh ? (prof === dome ? 76 : 60) : 40, NR = flesh ? (prof === dome ? 32 : 22) : 12, pos = [], uvs = [], idx = [];
       for (let j = 0; j <= NR; j++) {
         const r = Math.sin((j / NR) * Math.PI / 2);
         for (let i = 0; i <= NA; i++) { const a = (i / NA) * Math.PI; pos.push(A * r * Math.cos(a), sgn * B * prof(r), C * r * Math.sin(a)); uvs.push(i / NA, r); }
@@ -283,11 +312,115 @@ export default {
       }
       return merged(list);
     }
+    /* ---- D125: the flesh. Every irregularity is fixed at build from one seeded noise, so the head is the
+     * same head every time and costs nothing per frame. ---- */
+    let fs = 125;
+    const frnd = () => { fs = (fs * 16807) % 2147483647; return fs / 2147483647; };
+    const hash = (x, y, z) => { const h = Math.sin(x * 127.1 + y * 311.7 + z * 74.7) * 43758.5453; return h - Math.floor(h); };
+    const vn = (x, y, z) => {     // value noise, -1 to 1
+      const xi = Math.floor(x), yi = Math.floor(y), zi = Math.floor(z), xf = x - xi, yf = y - yi, zf = z - zi;
+      const u = xf * xf * (3 - 2 * xf), v = yf * yf * (3 - 2 * yf), w = zf * zf * (3 - 2 * zf);
+      const L = (a, b, f) => a + (b - a) * f, H = (i, j, k) => hash(xi + i, yi + j, zi + k);
+      return 2 * L(L(L(H(0, 0, 0), H(1, 0, 0), u), L(H(0, 1, 0), H(1, 1, 0), u), v), L(L(H(0, 0, 1), H(1, 0, 1), u), L(H(0, 1, 1), H(1, 1, 1), u), v), w) - 1;
+    };
+    /** g pushed along its normals by d(x, y, z, u, v), normals made again. */
+    function swell(g, d) {
+      const P = g.attributes.position, N = g.attributes.normal, T = g.attributes.uv;
+      for (let i = 0; i < P.count; i++) {
+        const x = P.getX(i), y = P.getY(i), z = P.getZ(i), k = d(x, y, z, T.getX(i), T.getY(i));
+        P.setXYZ(i, x + N.getX(i) * k, y + N.getY(i) * k, z + N.getZ(i) * k);
+      }
+      g.computeVertexNormals();
+      return g;
+    }
+    // the hide over a jaw: lumps, creases running round from the hinge like growth lines, and folds running
+    // out to the lip that are deepest at the corners of the mouth; nothing at the lip itself, where the gums are
+    const hideOf = (A, B, C, sgn) => swell(shell(A, B, C, sgn, dome, true), (x, y, z, u, r) => {
+      const w = Math.pow(Math.max(0, 1 - sstep(0.8, 0.98, r)), 1.5);
+      const lump = 0.03 * vn(x * 3.2 + 5 * sgn, y * 3.2, z * 3.2) + 0.012 * vn(x * 9, y * 9 + 2, z * 9);
+      const crease = Math.pow(1 - Math.abs(Math.sin(r * Math.PI * 5.5 + 1.8 * vn(x * 2, y * 2, z * 2 + 7))), 4);
+      const corner = Math.exp(-Math.pow(Math.min(u, 1 - u) / 0.16, 2));
+      const fold = Math.pow(1 - Math.abs(Math.sin(u * Math.PI * 9 + 1.4 * vn(x * 2.5 + 3, y * 2, z * 2.5))), 5) * (0.4 + 0.6 * corner);
+      return w * (lump - 0.024 * crease + 0.022 * fold);
+    });
+    // the roof (or floor) of the mouth: ridged across like a palate, lumpy, flat at the lip
+    const palateOf = (A, C, sgn) => swell(shell(A, PD, C, sgn, roof, false), (x, y, z, u, r) => {
+      const w = 1 - sstep(0.85, 0.99, r);
+      return w * (0.011 * Math.pow(0.5 + 0.5 * Math.sin(z * 46 + Math.abs(x) * 9 + 1.2 * vn(x * 3, 1, z * 3)), 2) + 0.008 * vn(x * 7, sgn, z * 7));
+    });
+    // the gum along a lip: a raw roll the teeth come out of, swollen round each root, thinning to the corners
+    function gumOf(A, C, sgn, rho, count, off) {
+      const NS = 110, NT = 9, pos = [], uvs = [], idx = [], c = V(), t = V(), n = V();
+      for (let i = 0; i <= NS; i++) {
+        const f = i / NS, a = (0.02 + 0.96 * f) * Math.PI;
+        c.set(A * rho * Math.cos(a), sgn * 0.012, C * rho * Math.sin(a));
+        t.set(-A * Math.sin(a), 0, C * Math.cos(a)).normalize(); n.set(t.z, 0, -t.x);     // n: out of the mouth
+        const ft = (a / Math.PI - 0.07) / 0.86 * count - off, collar = 0.5 + 0.5 * Math.cos(2 * Math.PI * ft);
+        const R = 0.03 * (1 + 0.35 * vn(f * 14, sgn * 3, 1) + 0.3 * collar) * Math.sqrt(Math.min(1, Math.min(f, 1 - f) / 0.06));
+        for (let j = 0; j <= NT; j++) {
+          const th = (j / NT) * Math.PI * 2, k = R * (1 + 0.15 * vn(f * 40, j * 0.7, sgn));
+          pos.push(c.x + n.x * Math.cos(th) * k * 1.2, c.y + Math.sin(th) * k * 0.85, c.z + n.z * Math.cos(th) * k * 1.2);
+          uvs.push(f, j / NT);
+        }
+      }
+      for (let i = 0; i < NS; i++) for (let j = 0; j < NT; j++) { const a = i * (NT + 1) + j, b = a + 1, d = a + NT + 1, e = d + 1; idx.push(a, b, d, b, e, d); }
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+      g.setIndex(idx); g.computeVertexNormals();
+      return g;
+    }
+    // the teeth: uneven in length and lean, hooked back into the mouth, a few snapped off short and jagged,
+    // and some with a second, smaller one crowding in behind
+    function fangs(A, C, sgn, count, rho, long) {
+      const list = [];
+      const one = (a, rh, len, broken) => {
+        const sa = Math.sin(a), r0 = len * lerp(0.15, 0.23, frnd());
+        let g;
+        if (broken) {
+          const h = len * lerp(0.38, 0.6, frnd());
+          g = new THREE.CylinderGeometry(r0 * (1 - h / len) * 1.1, r0, h, 6, 1);
+          const P = g.attributes.position;
+          for (let k = 0; k < P.count; k++) if (P.getY(k) > 0) P.setY(k, P.getY(k) - h * 0.35 * frnd());
+          g.translate(0, h / 2 - 0.02, 0);
+        } else {
+          g = new THREE.ConeGeometry(r0, len, 6, 3);
+          g.translate(0, len / 2 - 0.02, 0);
+        }
+        if (sgn > 0) g.rotateX(Math.PI);                        // the upper ones hang
+        // hooked back towards the inside of the mouth, more towards the point
+        const ix = -Math.cos(a) / A, iz = -Math.sin(a) / C, il = Math.hypot(ix, iz), hook = lerp(0.05, 0.4, frnd()) * len;
+        const P = g.attributes.position;
+        for (let k = 0; k < P.count; k++) { const q = Math.min(1, Math.abs(P.getY(k)) / len) ** 2; P.setX(k, P.getX(k) + ix / il * hook * q); P.setZ(k, P.getZ(k) + iz / il * hook * q); }
+        g.rotateX(-sgn * (0.16 * sa + lerp(-0.25, 0.25, frnd()))); g.rotateZ(-sgn * 0.16 * Math.cos(a) + lerp(-0.28, 0.28, frnd()));
+        g.translate(A * rh * Math.cos(a), 0, C * rh * sa);
+        g.computeVertexNormals();
+        list.push(g);
+      };
+      for (let i = 0; i < count; i++) {
+        const a = (0.07 + 0.86 * (i + (sgn > 0 ? 0.5 : 0) + lerp(-0.25, 0.25, frnd())) / count) * Math.PI, sa = Math.sin(a);
+        const len = (0.06 + long * sa * sa) * lerp(0.5, 1.25, frnd()) * (i % 3 === 1 ? 0.7 : 1);
+        one(a, rho, len, len > 0.08 && frnd() < 0.2);
+        if (frnd() < 0.3) one(a + lerp(-0.06, 0.06, frnd()), rho - 0.07, len * lerp(0.4, 0.7, frnd()), false);
+      }
+      return merged(list);
+    }
+    function throatOf() {
+      const pts = [];
+      for (let i = 0; i <= 30; i++) { const t = i / 30; pts.push(new THREE.Vector2((1 - 0.9 * Math.pow(t, 0.65)) * (1 + 0.08 * Math.sin(t * Math.PI * 11)), -0.95 * t)); }
+      return new THREE.LatheGeometry(pts, 24).rotateX(Math.PI / 2).scale(0.72, 0.22, 1).translate(0, 0, 0.2);
+    }
+
     const head = new THREE.Group(), upper = new THREE.Group(), lower = new THREE.Group();
-    upper.add(kit.mesh(shell(AU, BU, CU, 1, dome, true), hideLips), kit.mesh(shell(AU, PD, CU, 1, roof, false), mouthMat), kit.mesh(teeth(AU, CU, 1, 15, 0.97, 0.16), toothMat));
-    lower.add(kit.mesh(shell(AL, BL, CL, -1, dome, true), hideLips), kit.mesh(shell(AL, PD, CL, -1, roof, false), mouthMat), kit.mesh(teeth(AL, CL, -1, 13, 0.9, 0.1), toothMat));
-    const bulk = kit.mesh(new THREE.SphereGeometry(1, 30, 18).scale(0.8, 0.42, 0.85).translate(0, 0, -0.55), hideBulk);
-    const throat = kit.mesh(new THREE.SphereGeometry(1, 20, 12).scale(0.74, 0.3, 0.25).translate(0, 0, 0.05), mouthMat);
+    if (flesh) {
+      upper.add(kit.mesh(hideOf(AU, BU, CU, 1), hideLips), kit.mesh(palateOf(AU, CU, 1), mouthMat), kit.mesh(fangs(AU, CU, 1, 15, 0.95, 0.17), toothMat), kit.mesh(gumOf(AU, CU, 1, 0.955, 15, 0.5), gumMat));
+      lower.add(kit.mesh(hideOf(AL, BL, CL, -1), hideLips), kit.mesh(palateOf(AL, CL, -1), mouthMat), kit.mesh(fangs(AL, CL, -1, 13, 0.89, 0.11), toothMat), kit.mesh(gumOf(AL, CL, -1, 0.9, 13, 0), gumMat));
+    } else {
+      upper.add(kit.mesh(shell(AU, BU, CU, 1, dome, true), hideLips), kit.mesh(shell(AU, PD, CU, 1, roof, false), mouthMat), kit.mesh(teeth(AU, CU, 1, 15, 0.97, 0.16), toothMat));
+      lower.add(kit.mesh(shell(AL, BL, CL, -1, dome, true), hideLips), kit.mesh(shell(AL, PD, CL, -1, roof, false), mouthMat), kit.mesh(teeth(AL, CL, -1, 13, 0.9, 0.1), toothMat));
+    }
+    const bulkGeo = new THREE.SphereGeometry(1, flesh ? 44 : 30, flesh ? 26 : 18).scale(0.8, 0.42, 0.85).translate(0, 0, -0.55);
+    const bulk = kit.mesh(flesh ? swell(bulkGeo, (x, y, z) => 0.035 * vn(x * 3, y * 3 + 9, z * 3) + 0.012 * vn(x * 8, y * 8, z * 8)) : bulkGeo, hideBulk);
+    const throat = flesh ? kit.mesh(throatOf(), throatMat) : kit.mesh(new THREE.SphereGeometry(1, 20, 12).scale(0.74, 0.3, 0.25).translate(0, 0, 0.05), mouthMat);
     head.add(upper, lower, bulk, throat);
     root.add(head);
     const eyeGeo = new THREE.SphereGeometry(1, 22, 16);
