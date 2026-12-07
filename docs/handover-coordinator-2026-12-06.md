@@ -35,6 +35,18 @@ Read this top part first.
   update topic 100's `point` in part-H.json and its row in `strategy/2026-11-brand-alignment.md` to the new
   subject, relay contradictions, `tix review`, ack 101653 handled with `--project outreach`.
 
+## Correction at 11:35 on 7 December: the Christmas tree is on the LOADING SCREEN
+
+Frame `~/Notes/voice/2026-12-07-090010/shots/auto-2026-12-07-090017.jpg` shows the loader (a buoy dressed as a
+tree, in haze, "Loading the calendar" under it) with the pointer on the tree as Robin says "make the Christmas
+tree less foggy". Every line below that puts the tree in day 1's or day 2's room is wrong, and so is the
+coordinator's earlier "correction". r11-d1 found this from the frames and is building D103 in the loader shader
+in `public/index.html`. No room is touched by it.
+
+Usage 94% at 11:30. Nothing from round 11 on master yet; all five branches are pushed (r11-d1 6 commits ahead,
+r11-d4 3, r11-d6 6, r11-d10 4, r11-smooth 9). About 15 checks queued for the one Chrome. `wake.mjs 2` on the
+r11-kit branch passed (wakeMax 1, no clock restarts); its two day 7 gates are still queued.
+
 ## State at 09:45 on 7 December
 
 - **Cap**: Robin typed "set cap to 100" at about 09:10. `claude-usage cap 100 100`. Week read 85% at 09:40.
