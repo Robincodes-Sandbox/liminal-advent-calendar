@@ -3,7 +3,7 @@
  * already looking at you, and through the rest it keeps half an eye on the pointer. Then the
  * tentacles creep out at an even, dead speed; each tip finds the lip of the opening and crawls over it.
  * The ones by the hinge drag along the folded door, which gives. The knot is driven back and the eye is
- * suddenly looking past you, the tentacles going on as they were (D122.1; its alt stops each tip on the
+ * suddenly looking past you, the tentacles surging on for a second (D122.1; its alt stops each tip on the
  * lip for a beat, then stops everything for a beat and jumps every tentacle somewhere else in a few
  * frames). Their sway runs from the tip back to the root, as if something outside is moving them, and
  * now and then one is pulled sideways by nothing. Then one hinge-side tentacle gathers itself and shoves the door
@@ -43,7 +43,10 @@ export default {
     // no jump; the lids open and the shove lets go in one quick, continuous move each, still on their sounds;
     // a tip crosses the lip without stopping on it; woken, the stubs lean and are pulled with no stepped frames
     const SMOOTH = chosen('D122.1');
-    const motionTime = SMOOTH ? (t) => t : M.freeze([[HOLD_AT, HOLD_FOR, JUMP]]);
+    // the clock gains the alt's skipped 0.68 s over the second after HOLD_AT (at most twice its speed, eased in
+    // and out), so from 3.15 s every arm is where the approved run had it and neighbours stay out of step
+    const SURGE = 1.0;
+    const motionTime = SMOOTH ? (t) => t + (JUMP - HOLD_FOR) * smooth(HOLD_AT, HOLD_AT + SURGE, t) : M.freeze([[HOLD_AT, HOLD_FOR, JUMP]]);
     // the eye's lids: a crack at once, held, then open (alt: in held frames); half shut as it withdraws
     const lidOpen = M.track(SMOOTH ? [[0.05, 0.15], [0.13, 0.42, 'lunge'], [0.42, 0.42], [1.0, 0.9, 'smooth']]
       : [[0.05, 0.15], [0.13, 0.42, 'snap'], [0.42, 0.42], [1.0, 0.9, 'step6']]);
@@ -405,7 +408,10 @@ export default {
       const h = A[3] * arm.lift * 4 * smooth(0.4, 1, sN) + 0.025 * A[5] * Math.exp(-(((sN - 0.42) / 0.09) ** 2))
         + 0.02 * Math.abs(A[1]) * smooth(front, 1, sN);
       A[1] = cOut;
-      v.set(x, y, arm.thick * arm.gir + 0.012 + h);
+      // D122.1: a point coming over the lip rises from the lip's depth to its height over its first 5 cm out,
+      // short of the opening's edge (alt: at once, which the alt's catch hides in its snap)
+      const zOut = arm.thick * arm.gir + 0.012 + h;
+      v.set(x, y, SMOOTH ? lerp(arm.rim.z, zOut, smooth(0, 0.05, o)) : zOut);
       return h;
     }
 
