@@ -125,6 +125,14 @@ its own key, so any one can go with `?decide=Dn:alt`.
   the choir sinking a quarter-tone each time. At the look-away the lot fades out in 0.2 s. The flute and the wail
   (D91) are as they were. Offline render: layers at 0.5, 2.4, 4.3 and 6.2 s, all faded by 8.3 s, nothing clipped;
   with day 7 opened mid-stare, day 6 is 59 dB down 0.2 s after the cut (D94). Nobody has listened to it yet.
+- **D117, surreal movements.** Robin, 6 Dec: "a few more surreal movements". Through the stare, each slow and each
+  let go as he slides back: the head tips over sideways, further than a neck goes, then over to the other side, the
+  eyes never leaving you; the body turns and leans away beneath the head, which stays put; the legs draw up one then
+  the other, as if he sat on nothing; one arm comes down out of the raise and reaches out to you. The head goes over
+  from 1.0 to 2.5 s (about 60°), across to about 49° the other way by 4.9 s and most of the way back by 7.7 s; the
+  turn (about 46°) from 1.8 s and back by 6.1 s; the legs 2.4 to 4.9 s; the reach 5.1 to 7.5 s. The eyes are off the
+  viewer by at most 1.0° on desk and 1.5° in portrait through all of it. Which movements is the coordinator's
+  reading of "surreal".
 
 ## Status
 

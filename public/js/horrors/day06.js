@@ -305,6 +305,15 @@ export default {
     // time, and 'away' at the look-away; on the director's time
     const MUSIC = NOFREEZE && chosen('D116');
     let prevS = -1;
+    // (D117) "he needs to move a bit more ... a few more surreal movements". Through the stare, on the director's time as
+    // a fraction of it, each let go slowly as he slides back:
+    //   the head tips over, about the line of sight, further than a neck goes, then slowly over to the other side
+    //   the turn under the head: the body tilts and turns away beneath the head, which stays on the viewer, and comes back
+    //   the legs drawn up: one knee to the chest, then the other, as if he sat on nothing
+    //   the reach: one arm comes down out of the raise and reaches out to the viewer, the fingers spread
+    const SURREAL = LIMP && POP && chosen('D117');
+    const sur = { tip: 0, roll: 0, turn: 0, leg: [0, 0], reach: 0 };
+    const REACH = [0.3, 1.45, 0.08, 0.95, 0, 0], DRAWN = [0.12, 1.35, 2.2];
     // (D115) how far he has looked away, and (D111) how fully he stares, on the director's time
     let awayNow = 0, stareNow = 0;
     // (D111) the pop: out along his path in 0.43 s from REPLAY_AT, overshooting by a few per cent (a back-out ease),
@@ -523,7 +532,7 @@ export default {
         A[3].copy(A[2]).addScaledVector(fd, L_FORE);
         // the hand: three long fingers fanned from the wrist, curled the way the forearm bends
         bendDir(td, fd, tgt, 0.25 * curl);
-        if (LIMP) td.lerp(DN, 0.6 * o.limp).normalize();      // (D68) the hand dangles from the wrist
+        if (LIMP) td.lerp(DN, 0.6 * o.limp * (s ? 1 : 1 - 0.7 * (o.reach || 0))).normalize();   // (D68) the hand dangles from the wrist (D117: less as it reaches)
         sv.crossVectors(td, pd).normalize();
         // (D67: a palm, and shorter, thicker fingers rooted inside it)
         if (THICK) AR[s][4].copy(A[3]).addScaledVector(td, L_PALM);
@@ -667,7 +676,7 @@ export default {
     // its postures: [abduct, forward, elbow, finger splay, curl, inward] per arm, [spread, forward, knee] per leg
     const HANG = [0.32, 0.12, 0.3, 0.35, 0.35, 0], OFFER = [0.55, 0.6, 0.5, 0.55, 0.15, 0], RAISE = [1.95, 0.35, 0.2, 0.75, 0.05, 0];
     const FOLD = [0.1, 0.32, 2.3, 0.22, 0.9, 1], LEGH = [0.05, 0.06, 0.14], LEGF = [0.03, 0.72, 1.5];
-    const pst = { pos: new THREE.Vector3(), yaw: 0, pitch: 0, roll: 0, limp: 0, sag: 0, grow: 1, hunch: 0.4, head: [0, 0, 0], arms: [[0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0]], legs: [[0, 0, 0], [0, 0, 0]] };
+    const pst = { pos: new THREE.Vector3(), yaw: 0, pitch: 0, roll: 0, limp: 0, sag: 0, reach: 0, grow: 1, hunch: 0.4, head: [0, 0, 0], arms: [[0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0]], legs: [[0, 0, 0], [0, 0, 0]] };
     const mixA = (out, a, b, k) => { for (let i = 0; i < out.length; i++) out[i] = lerp(a[i], b[i], k); return out; };
     const FBz = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
     function fbez(out, a, b, c, d, u) {
@@ -794,7 +803,9 @@ export default {
         o.pitch = lv ? lerp(lv[0], 0.06 * o.hunch, fold) : 0.06 * o.hunch;
         o.roll = lv ? lv[1] * (1 - fold) : 0;
         if (lv) o.hunch = lerp(0.85, o.hunch, fold), o.yaw += 0.18 * Math.sin(0.8 * tt) * (1 - fold);
+        if (SURREAL && lv) { o.yaw += sur.turn * (1 - fold); o.roll += sur.roll * (1 - fold); }   // (D117) the turn under the head
       }
+      o.reach = SURREAL && lv ? sur.reach * (1 - fold) : 0;
       for (let s = 0; s < 2; s++) {
         const a = o.arms[s];
         if (lv) {
@@ -804,9 +815,11 @@ export default {
           a[3] = 0.3; a[4] = 0.5; a[5] = 0;
           mixA(a, a, OFFER, lv[17]);
           mixA(a, a, RAISE, kl); a[2] += 0.6 * kl; a[0] -= 0.25 * kl;
+          if (SURREAL && s === 0) mixA(a, a, REACH, sur.reach);
           mixA(a, a, FOLD, fold);
           const l = o.legs[s];
           l[0] = Math.max(0, 0.07 + 0.03 * s + sg * (lv[12 + s] - lv[1])); l[1] = lv[0] - lv[10 + s] + (s ? 0.16 : -0.02); l[2] = lv[14 + s];
+          if (SURREAL) mixA(l, l, DRAWN, sur.leg[s]);
           mixA(l, l, LEGF, fold);
           continue;
         }
@@ -843,6 +856,7 @@ export default {
         o.head[0] = lerp(o.head[0], Math.atan2(lp6.x, lp6.z), sk);
         o.head[1] = lerp(o.head[1], Math.atan2(-lp6.y, Math.hypot(lp6.x, lp6.z)), sk);
       }
+      if (SURREAL && mode !== 'static') o.head[2] += sur.tip * (1 - fold);   // (D117) the head tips over
       if (AWAY && mode !== 'static') {
         // (D115) at the height of the stare he looks away: the head turns aside and drops in a quarter of a second, and
         // stays turned as he slides back in
@@ -1203,6 +1217,16 @@ export default {
           const u = !staticPose && !woke ? buildU(s.t) : 0;
           root.userData.dolly = !staticPose && !woke ? (0.15 * kit.smooth(BLD0, BLD0 + 1, s.t) + 0.85 * u) * letGo(s.t, 0.25) : 0;
           root.userData.focus = focus6;
+        }
+        if (SURREAL) {
+          // (D117) the surreal movements, as fractions v of the stare, let go over 1.6 s from its height
+          const v = (s.t - BLD0) / (END_B - BLD0), S = (a, b) => kit.smooth(a, b, v);
+          const g = !staticPose && !woke ? 1 - kit.smooth(END_B, END_B + 1.6, s.t) : 0;
+          sur.tip = g * (1.05 * S(0.06, 0.26) - 1.9 * S(0.32, 0.58) + 0.55 * S(0.7, 0.95));
+          const tw = S(0.16, 0.42) * (1 - S(0.5, 0.74));
+          sur.turn = g * 0.8 * tw; sur.roll = g * 0.35 * tw;
+          sur.leg[0] = g * S(0.24, 0.4); sur.leg[1] = g * S(0.42, 0.58);
+          sur.reach = g * S(0.6, 0.92);
         }
         if (ENDCUT && !staticPose && !woke && s.phase === 'present' && s.t >= CUT_AT) root.userData.cut = CUT_D;
         if (t < prevT) prevT = -1;
