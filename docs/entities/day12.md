@@ -60,6 +60,27 @@ Gills and glow motes emissive. No run-time light.
 - wet for the cap tears and the pulses.
 - No cue per spore puff.
 
+## Round 11 checks (7 Dec, D122.12 chosen)
+
+Before is the alt (`?decide=D122.12:alt`), after is D122.12; figures from the motion lab
+(`tools/motion/out/day12/before-r11-alt` and `after-r11`).
+
+- Longest run of frames where the largest step of any part is under 0.0005: none in the performance before or
+  after; in the settle, 7 frames from 5.75 s before (a held step), none after.
+- Largest change of step between frames: in the performance 0.299 at 2.2 s before and after (mushroom 9's cued
+  snap back, untouched). In the settle it falls from 0.579 at 4.95 s (mushroom 9 stopping dead at the first held
+  step, 0.584 to 0.005 a frame) to 0.062 at 5.62 s (the threads).
+- Standards: 20 of 25 before and after, the same five fails with the same values (S17 crossing 21.7%, S18
+  kissing 51.7%, S19 11 snaps, V2 47%, V3 0.22), all from the performance, which this key does not change.
+  10 of 11 snaps cued; 7 cues in the busiest second. J1 0.23, J2 0.4, J3 0%.
+- Clipping: 0 hits in 436 frames; with waking, 0 hits in 869 and the static form restored exactly (difference 0).
+- Gate (replay, hover, open all, no console errors): desk, portrait and WebGL2 with no fails and no errors. Frame
+  time p50 and p95: desk 8.4 and 18.6 ms, portrait 8.4 and 24, WebGL2 17 and 34.8. Waking (`tools/wake.mjs`):
+  no fails, wake reaches 1, no clock restarts.
+- Sound: no cue moved. Nobody has listened to it.
+- Frames judged from: `docs/rounds/r11/shots/day12/desk-settle-after.jpg` (desk at 3.9, 4.5, 5.1 and 5.7 s, then
+  the static form).
+
 ## Keep and drop
 
 - **Keep from b5e3f9c:** all of it, as Robin asked.
