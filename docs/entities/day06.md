@@ -153,6 +153,18 @@ its own key, so any one can go with `?decide=Dn:alt`.
   frames), but that is the pinned moth breathing under its threshold, now moving 0.0001 to 0.0005 a frame against
   0.00002.
 
+## Static from nothing (D126, 7 Dec)
+
+Robin, typed 7 Dec 14:25: *"make the static appear gradually and also a sort of a black, almost like a ... tunnel
+vision kind of thing. It's like black, kind of encroaching from the sides until all you can see is the little guy"*,
+*"the static increases from nothing ... it slowly appears"*.
+
+- **D126, static from nothing.** The static no longer comes up a quarter of the way within the first second. It
+  starts at nothing and builds over the whole stare, slowly at first: 0.005 at 1 s (not visible), 0.12 at 3 s (a fine
+  grain over the dark), half by about 6 s, full only at the look-away. It still goes in 0.15 s from there.
+
+It stays under reduced motion; the dolly zoom, fisheye, swirl and shake do not (#147).
+
 ## Status
 
 e267c22 scored 24/25. The ring reached only 1.75x of the asked 2x because of the ±1.5 limit. That limit now
