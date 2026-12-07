@@ -35,6 +35,13 @@ Read this top part first.
   update topic 100's `point` in part-H.json and its row in `strategy/2026-11-brand-alignment.md` to the new
   subject, relay contradictions, `tix review`, ack 101653 handled with `--project outreach`.
 
+## State at 14:20 on 7 December
+
+- **Notes 115051 (first minute; the rest is filler) and 133727 picked: day 8 fog and head, #150.** Agent r11-d8 started
+  (keys D124 fog fills the box and the maw emerges from it, D125 higher-quality horrific head; hand-over
+  /tmp/liminal-r7/r11-d8.md; told the cap is 75). "Living on the terrace" left unread, flagged to Robin.
+- Cap 75, reading 68%. Out: r11-smooth (days 5, 7, 9, 11), r11-d10 spirit pass, r11-d8.
+
 ## State at 14:05 on 7 December
 
 - **r11-d10 landed (9f67a5d..3d02faa), #143 in review.** D118 seven spirits circle, D119 on deck on hover, D120 ghost
