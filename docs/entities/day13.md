@@ -96,9 +96,9 @@ on the performance's own time, so they go on through it; under its alt everythin
 | 5.18 to 5.64 | The whirl runs down (D83) and the frame comes round to face the viewer in one ease, flat by 5.64 (D122.13; its alt in two catches with a chatter). The eye opens as it seats. | tick at 5.37 and 5.50, snap at 5.62 |
 | 5.66 | The stare, 0.42 s: the eye stays on the viewer and the frame bobs where it hangs (D122.13; its alt is a dead stop). | |
 | 5.66 (after the stare) | Each band cracks a quarter larger, from the eye outwards, two frames apart. It looms towards the viewer; the frame turns a little. | snap, creak (minor) |
-| 6.32 | The eye shuts. | tick |
-| 6.40, 6.62 | Shrinks in two cuts. | snap on each |
-| 6.52 to 7.02 | Snatched back through the door; drops dead into its cup. | thud |
+| 6.32 | The eye closes over 0.12 s (D123; its alt snaps it shut). | tick |
+| 6.38 to 6.72 | Shrinks in one ease, the inner bands a frame ahead, the crack let go in the same move; the frame stays calm as the lock lets go (D123; its alt shrinks in two cuts at 6.40 and 6.62 and wobbles at 6.82). | snap at 6.40 and 6.62 |
+| 6.52 to 7.02 | Drawn back through the door and set down in its cup, slowing as it lands (D123; its alt is snatched back faster and faster and drops dead into the cup). | thud |
 
 ### Mouse-over and click
 

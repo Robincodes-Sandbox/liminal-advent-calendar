@@ -19,10 +19,11 @@
  * the viewer, and the boss in the hub opens: it was an eye (decision D61: one eye where there were 113). It
  * stares, the frame still bobbing where it hangs (D122.13; its alt holds dead still and the lock catches
  * three times and chatters); then each band cracks larger in turn, from the eye outwards, and the frame
- * begins to turn again while it looms and the eye stays on them. The eye shuts, it shrinks, is snatched
- * back through the door and drops dead into its cup.
+ * begins to turn again while it looms and the eye stays on them. The eye closes, it shrinks in one ease and
+ * is drawn back through the door, slowing as it sets down in its cup (D123; its alt snaps the eye shut,
+ * shrinks in two cuts, wobbles as the lock lets go and is snatched back into a dead stop).
  * How it moves is two things only: slow, even turning (weight) and cuts of three frames or fewer (the
- * snaps). Nothing eases to a stop except the turns.
+ * snaps). Nothing eases to a stop except the turns and the way home.
  * Motion: docs/MOTION.md. Spec: docs/entities/day13.md.
  * Static form: on its stand, the outer band turned on its spindle and the second tipped well back in it,
  * the core facing the door, razors folded flat, rotor still, the eye shut.
@@ -92,8 +93,8 @@ export default {
     const root = new THREE.Group();
     const floorY = -cavity.h / 2;
     const D61 = chosen('D61'), D62 = chosen('D62'), D10 = chosen('D10'), D63 = chosen('D63'), D64 = chosen('D64'), D65 = chosen('D65'), D83 = chosen('D83');
-    // D122.13: the stare is no longer dead still and the lock no longer catches or chatters
-    const D122_13 = chosen('D122.13');
+    // D122.13: the stare is no longer dead still and the lock no longer catches or chatters; D123: the way home is one ease
+    const D122_13 = chosen('D122.13'), D123 = chosen('D123');
     const stage = makeStage(kit);
     const MAT = makeMaterials(kit);
     // burnished bronze, engraved (the print darkens a groove round each band's rim and a ring of degree
@@ -364,7 +365,7 @@ export default {
     const tick = (at, k = 0.3) => ({ at, cue: ['tick', { strength: k, bulk: 0.15, minor: true }] });
     const script = makeBeats({
       init: { rock: 0, lift: 0, fly: 0, shove: 0, face: 0, grow: 0, shrink: 0, turn: 0, a1: 0, yaw: 0, pitch: 0, w0: 0, wr: 0, wz: 0,
-        foldA: 0, foldB: 0, lock: 0, eye: 0, dil: 0, jolt: 0, near: 0, b0: 0, b1: 0, tip: 0, rest: 1, shiver: 0 },
+        foldA: 0, foldB: 0, lock: 0, eye: 0, dil: 0, jolt: 0, near: 0, b0: 0, b1: 0, tip: 0, rest: 1, shiver: 0, home: 0 },
       beats: [
         // in the cup: it starts to rock, the core looks round, the second band unlocks, the rotor spins up
         { at: 0, dur: 0.25, how: 'lunge', set: { rock: 1 } },
@@ -439,16 +440,32 @@ export default {
         { at: HOLD, dur: 0.7, how: 'smooth', set: { b0: 0.12 } },
         { at: HOLD, dur: 0.5, how: 'smooth', set: { b1: 1 } },
         { at: HOLD + 0.08, dur: 0.02, how: 'cut', set: { a1: 0 } },
-        // the eye shuts, it shrinks (the inner bands first), and it is snatched back through the door
-        { at: SHUT, dur: 0.06, how: 'snap', set: { eye: 0, dil: 0 }, cue: ['tick', { strength: 0.5, bulk: 0.3, minor: true }], cueAt: 0.02 },
-        { at: SHUT + 0.08, dur: CUT, how: 'lunge', set: { shrink: 0.5 }, cue: ['snap', { strength: 0.5, bulk: 0.6 }] },
-        { at: SHUT + 0.3, dur: CUT, how: 'lunge', set: { shrink: 1 }, cue: ['snap', { strength: 0.45, bulk: 0.45 }] },
-        { at: SHUT + 0.1, dur: 0.6, how: 'smooth', set: { b0: 0, b1: 0 } },
-        { at: BACK, dur: DROP - BACK, how: 'strike', set: { fly: 0, near: 0 } },
-        { at: BACK, dur: 0.45, how: 'smooth', set: { face: 0, lock: 0 } },
-        { at: BACK + 0.3, dur: 0.02, how: 'cut', set: { jolt: 0 } },
-        // it drops into the cup at the end of the same move and is dead still
-        { at: DROP - 0.14, dur: 0.14, how: 'strike', set: { lift: 0 }, cue: ['thud', { strength: 0.8, bulk: 0.8 }], cueAt: 0.14 },
+        // D123 (Robin, 6 Dec, note 224128: "it doesn't seem to reset itself that well. it kind of glitches too much
+        // on the way back"): the way home is one ease. The eye closes, the bands shrink together (the inner ones
+        // first, a frame apart) with the jolt let go in the same move, the frame stays calm as the lock lets go,
+        // and it is drawn back through the door and set down in its cup, slowing as it lands. The cues sound
+        // where they did.
+        ...(D123 ? [
+          { at: SHUT, dur: 0.12, how: 'smooth', set: { eye: 0, dil: 0 }, cue: ['tick', { strength: 0.5, bulk: 0.3, minor: true }], cueAt: 0.02 },
+          { at: SHUT, dur: 0.2, how: 'smooth', set: { home: 1 } },
+          { at: SHUT + 0.06, dur: 0.34, how: 'smooth', set: { shrink: 1, jolt: 0 }, cue: ['snap', { strength: 0.5, bulk: 0.6 }], cueAt: 0.02 },
+          { at: SHUT + 0.3, cue: ['snap', { strength: 0.45, bulk: 0.45 }] },
+          { at: SHUT + 0.1, dur: 0.6, how: 'smooth', set: { b0: 0, b1: 0 } },
+          { at: BACK, dur: DROP - BACK, how: 'smooth', set: { fly: 0, near: 0 } },
+          { at: BACK, dur: 0.45, how: 'smooth', set: { face: 0, lock: 0 } },
+          { at: DROP - 0.3, dur: 0.3, how: 'smooth', set: { lift: 0 }, cue: ['thud', { strength: 0.8, bulk: 0.8 }], cueAt: 0.3 },
+        ] : [
+          // D123 alt: the eye shuts, it shrinks in two cuts (the inner bands first), and it is snatched back
+          // through the door and drops dead into its cup at the end of the same move
+          { at: SHUT, dur: 0.06, how: 'snap', set: { eye: 0, dil: 0 }, cue: ['tick', { strength: 0.5, bulk: 0.3, minor: true }], cueAt: 0.02 },
+          { at: SHUT + 0.08, dur: CUT, how: 'lunge', set: { shrink: 0.5 }, cue: ['snap', { strength: 0.5, bulk: 0.6 }] },
+          { at: SHUT + 0.3, dur: CUT, how: 'lunge', set: { shrink: 1 }, cue: ['snap', { strength: 0.45, bulk: 0.45 }] },
+          { at: SHUT + 0.1, dur: 0.6, how: 'smooth', set: { b0: 0, b1: 0 } },
+          { at: BACK, dur: DROP - BACK, how: 'strike', set: { fly: 0, near: 0 } },
+          { at: BACK, dur: 0.45, how: 'smooth', set: { face: 0, lock: 0 } },
+          { at: BACK + 0.3, dur: 0.02, how: 'cut', set: { jolt: 0 } },
+          { at: DROP - 0.14, dur: 0.14, how: 'strike', set: { lift: 0 }, cue: ['thud', { strength: 0.8, bulk: 0.8 }], cueAt: 0.14 },
+        ]),
       ],
     });
     const clock = M.freeze(script.holds.map(([at, f]) => [at, f, 0]));
@@ -570,7 +587,7 @@ export default {
         // precesses slowly; at the lock it faces them exactly
         qCam.setFromUnitVectors(Z, toCam);
         qB.copy(qI).slerp(qCam, face * lerp(0.55, 1, L));
-        const free = hang * (1 - L);
+        const free = hang * (1 - L) * (1 - g('home'));   // D123: calm from the shut, so the wobble does not come back as the lock lets go
         qB.multiply(qa.setFromAxisAngle(X, 0.1 * free * wave(ct, 2.9, 0))).multiply(qa.setFromAxisAngle(Z, 0.08 * free * wave(ct, 3.7, 0.3)));
         qB.multiply(qa.setFromAxisAngle(X, TIP * g('tip')));
         const shiver = g('shiver') * live;
@@ -628,7 +645,7 @@ export default {
           // D122.13: the eye's small movements run on real time and with the lids, so it keeps looking through the
           // stare and is still when it shuts; alt: on the script's clock from just after the stare
           else if (D122_13) eye.aim(root.localToWorld(camW.copy(stage.cam.pos)), t, { micro: g('eye') });
-          else eye.aim(root.localToWorld(camW.copy(stage.cam.pos)), ct, { micro: ct > HOLD + 0.07 ? 1 : 0 });
+          else eye.aim(root.localToWorld(camW.copy(stage.cam.pos)), ct, { micro: (ct > HOLD + 0.07 ? 1 : 0) * (D123 && ct >= SHUT ? g('eye') : 1) });
         }
 
         // ---- contact with the room: the cup while it rocks, whatever it passes on its way through
