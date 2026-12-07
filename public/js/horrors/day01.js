@@ -8,7 +8,8 @@
  * frames). Their sway runs from the tip back to the root, as if something outside is moving them, and
  * now and then one is pulled sideways by nothing. Then one hinge-side tentacle gathers itself and shoves the door
  * in (jo-ha-kyu), and they all draw back in the way they came. Motion: docs/MOTION.md.
- * Static form: eight short coiled stubs round an eye that stays half open (D105; seven in its alt).
+ * Static form: eight short coiled stubs round an eye that stays half open (D105; seven in its alt), rooted in a
+ * mass of the same skin behind the eye (D104).
  * Woken by the pointer: the eye turns to it and opens a little further, and the stubs lean after it. */
 import { makeEye } from './eye.js';
 import { makeRig } from '../entities/rig.js';
@@ -99,6 +100,32 @@ export default {
     const eye = theEye.group;
     eye.position.set(0, 0, eyeZ);
     root.add(eye);
+    // D104 (Robin, 7 Dec, note 090010: "there's still gaps ... I can see the wall behind it. can you, like, maybe put a
+    // blob behind it so it fills it?"): a mass of the knot's own skin behind the eye, the arms rooted in it. A
+    // lumpy round of BLOB_R across, flatter at the back; its back stays BLOB_BACK off the wall and its front reaches
+    // into the back of the eye, so it is as deep as the eye stands out and gives when the knot is driven back. It
+    // rides the eye's heave, a little less than the eye does.
+    const BLOB_R = [0.29, 0.27], BLOB_BACK = 0.02;
+    const blob = chosen('D104') ? (() => {
+      const g = new THREE.SphereGeometry(1, 40, 24).rotateX(Math.PI / 2), p = g.attributes.position;
+      for (let n = 0; n < p.count; n++) {
+        const x = p.getX(n), y = p.getY(n), z = p.getZ(n), th = Math.atan2(y, x);
+        const k = 1 + 0.07 * Math.sin(3 * th + 0.6) + 0.04 * Math.sin(5 * th + 2.1);
+        p.setXYZ(n, x * k, y * k, z < 0 ? 0.6 * z : z);
+      }
+      g.computeVertexNormals();
+      const m = kit.mesh(g, kit.mat(kit.blend(PALETTE.purple, PALETTE.slate, 0.3), { rough: 0.6, print: 'dots', printScale: 26 }));
+      root.add(m);
+      return m;
+    })() : null;
+    function placeBlob() {
+      if (!blob) return;
+      const back = wallZ + BLOB_BACK, front = Math.max(back + 0.03, eye.position.z - 0.55 * 0.14 * eye.scale.x);
+      const S = (front - back) / 1.6;   // the shape runs from -0.6 (its back) to 1 (its front)
+      blob.position.set(0.7 * eye.position.x, 0.7 * eye.position.y, back + 0.6 * S);
+      blob.scale.set(BLOB_R[0], BLOB_R[1], S);
+    }
+    placeBlob();
 
     // Tentacles: rooted on a ring round the eye, leaving the opening on every side but the hinge
     // side, where the open door stands (D105: the eighth arm leaves by the hinge side too, over the boards). Each is a rod (entities/rig.js): BONES free bones down a skinned
@@ -662,6 +689,7 @@ export default {
         const mb = motionTime(t - LAG), hv = M.heave(mb, 3, 1.9) - 0.5, hv2 = M.heave(mb, 4, 2.7) - 0.5;
         eye.position.set(0.014 * hv2 * live, 0.018 * hv * live, eyeZ + 0.02 * hv * live - slam).lerp(held.pos, fs);
         eye.position.z -= recede;
+        placeBlob();
         // at rest: this is the form a replay will start from
         if (s.phase === 'static' || live === 0) hold(0, 0, 0.5, 0.22);
         const a0 = arms.find((a) => a.hinge && a.sn < 0), a3 = arms[3];
@@ -750,6 +778,7 @@ export default {
         theEye.setLids(0.5 + 0.2 * s.wake);
         theEye.setPupil(0.22 + 0.2 * s.wake);
         eye.scale.setScalar(0.85 * (1 + 0.03 * s.wake));
+        placeBlob();
         eyeC.copy(eye.position); eyeRad = EYE_R * eye.scale.x;
         // the stubs lean their tips towards the pointer and reach a few percent further
         const lean = SMOOTH ? leanAt(s) : armAim.update(1, 0, s).yaw;   // held, then eased all the way (alt: a step, then slowly)
