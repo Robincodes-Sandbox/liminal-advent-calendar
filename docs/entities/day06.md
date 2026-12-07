@@ -100,6 +100,11 @@ needs to stare at you"*, *"he looks straight up at you, and he doesn't look away
 seconds longer than normal"*, *"but then all of a sudden, he looks away and then slowly slides back"*. Each part is
 its own key, so any one can go with `?decide=Dn:alt`.
 
+- **D111, the pop and the stare.** He is out of the box in 0.43 s, not 1.1, overshooting about 5% towards the
+  viewer and settling back, full size by 0.6 s. From 0.42 s his head turns onto the viewer and by 0.6 s it is on
+  the viewer exactly, worked out every frame from where the head sits on the body as he sways, and the eyes are
+  locked with it; the pointer no longer pulls them. It holds until D115's look-away. D97's halo keeps its smaller
+  size until 0.55 s so the faster pop doesn't push it through the door.
 - **D114, length.** 12 s out in front, against 9.8 under D98. "Two or three seconds longer than normal" read as
   about 12 is the coordinator's reading, not Robin's number. The director held every performance to 3 to 10 s;
   a module can now raise the top with `presentCap`, and day 6 asks for 12. No other day changes.
