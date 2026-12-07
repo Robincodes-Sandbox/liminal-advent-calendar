@@ -41,7 +41,7 @@ A small, tight shell standing on its edge on the tray floor, spines short, the a
 | 0.00 to 0.46 | Knocks against the boards inside the door, then against the back wall. |
 | 0.46 to 1.40 | Spins out, growing as it comes; ribs flick up from the centre outwards; spines pop along the keel. |
 | 1.40 to 2.60 | The arms unroll from the aperture one after another; the eye peeks, opens and finds the pointer. |
-| 2.60 to 3.20 | Lurches at the viewer. Dead stop. |
+| 2.60 to 3.20 | Lurches at the viewer and holds there 0.3 s looking at it, its sway, arms and springs still running (D122.11, 7 Dec; its alt first stands dead still for 0.3 s, and everything after it comes 0.3 s later). |
 | 3.20 to 4.20 | Ducks shyly half into its shell, arms withdrawn in a stagger, then peeks back out. |
 | 4.20 to 5.20 | Taps the air at the viewer twice with its reaching arm. |
 | 5.20 to 6.00 | Preens a wave up its ribs. |
