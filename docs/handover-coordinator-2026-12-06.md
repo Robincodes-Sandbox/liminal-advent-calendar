@@ -35,6 +35,14 @@ Read this top part first.
   update topic 100's `point` in part-H.json and its row in `strategy/2026-11-brand-alignment.md` to the new
   subject, relay contradictions, `tix review`, ack 101653 handled with `--project outreach`.
 
+## State at 13:50 on 7 December
+
+- **Day 4 cue pass landed (cddc8f1, 334a76c, d07cbc1).** S22 6 of 11 to 8 of 11 (still fails, limit 80%); S19 11 and V2
+  40% unchanged. Remaining uncued: fly-out one frame early (try ease end 0.98 s), feeler 7 at 8.133 and 8.733 s. Clip 0,
+  desk gate clean. r11-d4 finished; origin/r11-d4b stale at df4ce86, leave it.
+- **r11-smooth landed day 12 (D122.12: 9333394, 71cf60c).** Days 3, 12, 13 of its set are on master.
+- Cap 75, reading 68%. Still out: r11-d10, r11-smooth (days 5, 7, 9, 11).
+
 ## State at 13:20 on 7 December
 
 - **r11-d4 landed (ec97aa2..6628d50), #142 in review.** D106 smoother opening, D107 feeler jump fixed, D108 sticky
