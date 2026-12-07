@@ -20,6 +20,8 @@ import { hdrRendererOptions } from './render/hdr.js';
 import { chosen } from './entities/decisions.js';
 // (D96) the title top left and the opened count bottom left are off; the other choice puts them back
 if (!chosen('D96')) document.body.classList.add('corner-text');
+// (D130) "App by solarise.dev" bottom right; the other choice leaves it out
+if (chosen('D130')) document.body.classList.add('credit'); else document.querySelector('#credit')?.remove();
 
 const params = new URLSearchParams(location.search);
 if (params.has('reset')) localStorage.removeItem('liminal-advent:opened');
