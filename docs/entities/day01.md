@@ -39,13 +39,16 @@ Door: 2x2 (row 3 and 4, right). Room: dressed washroom, cracked white tiles, wat
 - **One clock, written as beats.** The eye cracks open first (0.05 s, wet cue), already looking at you. The
   arms crawl out at an even, dead speed over 2 s of clock (`REACH`) and straight over the lip. At 2.15 s the
   knot is driven back (thud) and at 2.47 s the eye is suddenly looking past you (snap, `AWAY` 0.35 s), the
-  arms going on as they were. One big move: the hinge-side arm gathers and shoves the door in at 3.35 s
+  arms surging on for two seconds. One big move: the hinge-side arm gathers and shoves the door in at 3.35 s
   (jo-ha-kyu, lands 0.9 s later). Then they draw back the way they came.
 - **No freezes (D122.1, 7 Dec).** Robin, 6 Dec (note 224128): *"take away any of the freezes"*. Gone: the
   clock's dead stop at 2.15 s for 0.32 s and its jump of 1 s of motion in three frames, each tip's beat on the
   lip (`CATCH`), the lids opening in held frames, the shove letting go in three frames, and, woken, the stubs'
   held-then-stepped lean, the eye's re-aim in three held steps and the two-frame sideways pull. In their
-  place: the clock runs on; the lids open and the shove lets go in one quick eased move on the same sounds; the
+  place: the clock gains the skipped 0.68 s over the two seconds after 2.15 s (`SURGE`, eased, at most half as
+  fast again), so from 4.15 s every arm is where the approved run had it, and the arms' own
+  sounds give way once the last second already holds eight cues; a point coming over the lip rises to its
+  height over its first 5 cm out instead of in one frame; the lids open and the shove lets go in one quick eased move on the same sounds; the
   lean eases in from rest; the re-aim moves on every frame of its tenth of a second; the woken pull is smeared
   over eight frames as the live one already was. Kept, as quick moves on a sound: the pupil's snap and the
   eye's look past you, its glances, and the three pushes back against the wall. `?decide=D122.1:alt` brings
@@ -53,7 +56,7 @@ Door: 2x2 (row 3 and 4, right). Room: dressed washroom, cracked white tiles, wat
 - **Per-arm jobs.** Eight actions (`reach, curl, flap, hold, uncurl, sweep, withdraw, fetch`) dealt round the
   arms so no two neighbours do the same thing. Sway runs tip to root (`LAG` 0.08 s, `motion.mass`): the arm
   is pulled by something outside it.
-- **Contact.** Tips crawl over the lip (alt of D122.1: stop on it and flop over); the two hinge-side arms (three with D105's eighth) drag along the folded boards
+- **Contact.** Tips crawl over the lip, each point rising over its first 5 cm out (alt of D122.1: stop on it and flop over); the two hinge-side arms (three with D105's eighth) drag along the folded boards
   and the boards give (`keepOut` with press, `kit.touch`).
 - **Static form.** Eight short coiled stubs (seven under D105:alt) round an eye that stays half open; a pure function of settle = 1.
 - **Woken.** The eye turns to the pointer (`kit.follow`: held stare, one quick re-aim, slow lag), opens a
