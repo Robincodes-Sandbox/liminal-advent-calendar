@@ -93,6 +93,17 @@ Each is its own key, and `alt` is the D23 figure above for that aspect:
 Revert any one: https://liminal-advent-calendar.projects.localhost/?reset&day=6&decide=D67:alt (or D68, D69, D70;
 several as `decide=D67:alt,D68:alt`).
 
+## The stare (D111 to D117, 7 Dec)
+
+From voice note 2026-12-07-090010: *"the little dude is good, but he needs to pop out. as soon as he pops out, he
+needs to stare at you"*, *"he looks straight up at you, and he doesn't look away, and he zooms in. two or three
+seconds longer than normal"*, *"but then all of a sudden, he looks away and then slowly slides back"*. Each part is
+its own key, so any one can go with `?decide=Dn:alt`.
+
+- **D114, length.** 12 s out in front, against 9.8 under D98. "Two or three seconds longer than normal" read as
+  about 12 is the coordinator's reading, not Robin's number. The director held every performance to 3 to 10 s;
+  a module can now raise the top with `presentCap`, and day 6 asks for 12. No other day changes.
+
 ## Status
 
 e267c22 scored 24/25. The ring reached only 1.75x of the asked 2x because of the ±1.5 limit. That limit now
