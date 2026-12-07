@@ -65,6 +65,34 @@ The aperture glow and the shimmer are emissive. No run-time light.
 - snap as the arms are snatched in, and a smaller snap each for the second arm in and the last (D122.11, 7 Dec;
   those two went without a sound of their own in its alt).
 
+## Round 11 checks (7 Dec, D122.11 chosen)
+
+Before is the alt (`?decide=D122.11:alt`), after is D122.11; figures from the motion lab
+(`tools/motion/out/day11/before-r11-alt` and `after-r11`).
+
+- Longest run of frames where the largest step of any part is under 0.0005: 24 frames from 3.72 s before (the
+  dead stop after the lurch), none in the performance after. The settle is still for all its 95 frames either
+  way: it is home and at rest before the performance ends, and this key does not touch that.
+- Largest change of step between frames: 0.187 at 0.63 s before and after (the shell coming through, untouched).
+  Round the hold (3.4 to 4.4 s) 0.039 either way; on the way home (8 to 9 s) 0.076 at 8.4 s before and 0.074
+  after (arm 6).
+- Standards: 23 of 25 before, 24 of 25 after. S22 cued snaps 4 of 6 to 5 of 5: the second arm in (8.317 s) and
+  the last (8.6 s) were quick, strike-eased snatches at about ten times their usual step, so each has a smaller
+  snap on its frame (8.30 and 8.60 s); nothing was slowed. S15 (overlapping parts accent one at a time) fails
+  either way, 70% over 36 pairs to 63% over 34. S23 5 to 7 cues in the busiest second. J1 0.27 to 0.26, J2 0.3,
+  J3 1.3% to 1.2%. Every other cue is on the same frame in both runs.
+- Clipping: 0 hits in 771 frames; with waking, 0 hits in 1204 and the static form restored exactly
+  (difference 0).
+- Gate (replay, hover, open all, no console errors): desk, portrait and WebGL2 with no fails and no errors.
+  Frame time p50 and p95: desk 8.4 and 24.7 ms, portrait 8.4 and 17.6, WebGL2 16.7 and 50.
+- Waking (`tools/wake.mjs`) fails on the eye and its lids jumping in one frame as it wakes: 0.025 at 0.89 s on
+  the alt, 0.047 and 0.046 at 0.71 and 0.77 s on two runs of D122.11. The waking pose runs on the page's wake
+  value with the clock at 0, which this key does not touch, so it predates it; the size and the frame move
+  between runs. Ticketed as liminal-advent-calendar#149.
+- Sound: two smaller snaps added (strength 0.4 and 0.35). Nobody has listened.
+- Frames judged from: `docs/rounds/r11/shots/day11/desk-hold-and-home-after.jpg` (desk at 2.7, 3.3, 3.9, 8.1 and
+  8.7 s).
+
 ## Keep and drop
 
 - **Keep from 353197d:** the shell geometry and texture, the shimmer and translucency, the personality beats
