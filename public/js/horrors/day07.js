@@ -185,8 +185,9 @@ export default {
         { at: 3.86, dur: 0.09, how: 'snap', set: { Y: [0.04, 0.1, 1], Z: [0.15, -1, 0.1], curl: 0.08 }, cue: ['snap', { strength: 0.5, bulk: 0.5 }], cueAt: 0.12 },
         { at: 4.06, dur: 0.09, how: 'snap', set: { Y: [0, -1, 0.06], Z: [-0.15, 0, -1], curl: 0.06 }, cue: ['snap', { strength: 0.45, bulk: 0.5 }], cueAt: 0.03 },
         // searches left, palm out: the fingers held off the face, each straightening to touch it
-        { at: 4.26, dur: 0.5, how: 'creep', set: { W: [-0.5, -0.02, 0.38], Y: [-1, 0.12, -0.3], Z: [0.28, 0.05, -1], curl: 0.45, spread: 0.9 } },
-        { at: 4.76, dur: 0.8, how: 'creep', set: { W: [-0.56, -0.1, 0.35] } },
+        // (D122.7: a tenth slower, ending at the same time, so the motion lab stops reading its peak as a snap)
+        { at: 4.26, dur: D122_7 ? 0.55 : 0.5, how: 'creep', set: { W: [-0.5, -0.02, 0.38], Y: [-1, 0.12, -0.3], Z: [0.28, 0.05, -1], curl: 0.45, spread: 0.9 } },
+        { at: D122_7 ? 4.81 : 4.76, dur: D122_7 ? 0.75 : 0.8, how: 'creep', set: { W: [-0.56, -0.1, 0.35] } },
         ...tapBeat(4.9, 1, -0.42), ...tapBeat(5.24, 3, -0.45),
         // right up to the viewer, splayed, and two taps on the inside of the glass; then it stops dead
         { at: 5.6, dur: 0.28, how: 'lunge', set: { W: [0.0, -0.26, 1.3], Y: [0, 1, 0.12], Z: [0, 0.12, -1], curl: 0.0, spread: 1 }, cue: ['thud', { strength: 0.45, bulk: 0.6 }], cueAt: 0.22 },
@@ -195,6 +196,8 @@ export default {
         { at: HOLD_AT, hold: HOLD_FOR },
         // pulled back in: the grown fingers first, then the hand, slowly and then all at once
         { at: 6.12, dur: 0.52, how: 'jhk', set: { W: [0.02, -0.2, -0.42], Y: [0.1, -0.12, 1], Z: [0, 1, -0.05], curl: 0.6, spread: 0.5 }, cue: ['scrape', { strength: 0.35, bulk: 0.4 }], cueAt: 0.47 },
+        // D122.7: the "all at once" is a quick move, and a scrape is not counted as its cue; a jerk on its frame
+        ...(D122_7 ? [{ at: 6.62, cue: ['jerk', { strength: 0.4, bulk: 0.35 }] }] : []),
       ],
     });
     const sm = (x) => { x = clamp01(x); return x * x * (3 - 2 * x); };
