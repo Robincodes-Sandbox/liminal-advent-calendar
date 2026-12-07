@@ -125,7 +125,8 @@ can make things shriek and scream and gurgle"). So the earlier rules against cre
 and music boxes are dropped. What still holds:
 
 - No stinger on a door opening. The door's own creak and thud are the event.
-- No heartbeats or steady pulse, no risers or "braams".
+- No heartbeats or steady pulse, no risers or "braams". Day 3 is the exception since 7 Dec (D129): Robin asked for "a
+  pulsing sort of drum bass" there.
 - Voices are punctuation on a move, never a bed: one per horror, then that horror rests for seconds.
 - The motif, the roars and the rumbles stay well under the effects (see Measurements).
 - The room is 3.4 s but sits 9 dB down.
@@ -240,6 +241,20 @@ The bed reacts to the scene ten times a second:
   cut silences them with the rest of the day. Two new recordings (`sfx.json`: `ghost-moan` variants 2 and
   3, `ghost-whistle` 1 to 3), lazy, fetched when door 10 opens. Nobody has listened to them; the checks are
   offline renders (Measurements).
+- **Day 3's drum and bass** (D129; Robin, 7 Dec, note 150846: *"slightly creepy rhythms ... a pulsing sort of
+  drum bass ... a bit more gentle"*): the violin score is replaced by a pulse synthesised in the engine
+  (`k.tone` in `engine.js`: a felt kick, a sine falling from 110 to 46 Hz with its second harmonic; a bass of
+  two detuned saws through a closing lowpass with a quiet sine under them and one an octave up), at 112 to the
+  minute in B. The tempo puts a downbeat on the bud's dead stop (the thud at 1.38 s) and the head's first jerk
+  (2.45 s) two beats after it. From the thud, bars of eight eighths: a kick on 1 and 3, ghost taps 35 ms late
+  on the third and sixth eighths, the bass on every eighth (the unaccented ones 30 ms late) accented 3 + 3 + 2,
+  the last accent a semitone up in the first bar and a tritone up in the second. Before the thud, two low beats
+  and a pickup under the crawl. Each jerk of the head (2.45 and 3.12 s, the second off the grid) adds a kick and
+  a bass note a semitone up. At the wrong-angle tilt (4.72 s) the pulse drops out to one low B bending a
+  quarter-tone flat and comes back on the next downbeat (5.66 s); at settle three last beats slow and fall a
+  semitone. Under it, both bowed glass recordings (B and F) at -20 dB, lowpassed at 1.5 kHz. The stalk sounds
+  on day 3 use a softer, duller copy (`MATERIALS.bouquet`, 4 to 6 dB down) and no eye-pops or shrieks; days 12
+  and 15 keep `stalk`. Nobody has listened to it; the checks are offline renders (Measurements).
 - **The sonifier**, for horrors that do not cue: it watches up to eight parts (meshes or single instances
   of instanced meshes, most horrors move through instance matrices) in the horror's own space. A jump after
   stillness is a tick or a snap, a fast part stopping dead is a thud. Parts that move in the same frame give

@@ -100,6 +100,15 @@ export const MATERIALS = {
     creak: [['stalk', -10, 0.75, 0.95, { ...S, len: 0.6, fadeOut: 0.25 }]],
     scrape: 'scratch',
   },
+  // day 3 under D129: the stalk sounds softer and duller, so its touch sits under the drum and bass pulse
+  bouquet: {
+    tick: [['stalk', -18, 0.9, 1.05, { ...S, len: 0.15, lp: 2600 }]],
+    snap: [['stem-snap', -14, 0.75, 0.9, { ...S, len: 0.3, lp: 2400 }], ['stalk', -23, 0.8, 0.9, { ...S, len: 0.2, lp: 2400 }]],
+    thud: [['flesh-slap', -15, 0.6, 0.7, { lp: 1000 }], ['thud', -16, 0.8, 0.9, { lp: 800 }]],
+    wet: [['wet-click', -12, 0.75, 0.95, { ...S, len: 0.22, lp: 2600 }]],
+    creak: [['stalk', -16, 0.7, 0.85, { ...S, len: 0.6, fadeOut: 0.25, lp: 2000 }]],
+    scrape: 'scratch',
+  },
   // hinged panels and lids: dry clacks, a small rusty hinge
   panel: {
     tick: [['panel-clack', -11, 1.05, 1.3, { ...S, len: 0.2, lp: 4500 }]],
@@ -156,7 +165,7 @@ export const VOICES = {
 };
 // Days 1 to 5 were chosen from the horror files and the lab; the rest by their line in docs/HORRORS.md.
 export const DAY_MATERIAL = {
-  1: 'flesh', 2: 'ooze', 3: 'stalk', 4: 'panel', 5: 'bone', 6: 'panel', 7: 'bone', 8: 'flesh', 9: 'ooze', 10: chosen('D30') ? 'wreck' : 'ooze',
+  1: 'flesh', 2: 'ooze', 3: chosen('D129') ? 'bouquet' : 'stalk', 4: 'panel', 5: 'bone', 6: 'panel', 7: 'bone', 8: 'flesh', 9: 'ooze', 10: chosen('D30') ? 'wreck' : 'ooze',
   11: 'bone', 12: 'stalk', 13: 'metal', 14: 'flesh', 15: 'stalk', 16: 'bone', 17: 'metal', 18: 'bone', 19: 'ooze', 20: 'bone',
   21: 'metal', 22: 'panel', 23: 'flesh', 24: 'flesh',
 };
@@ -857,7 +866,60 @@ export function makeEngine(ctx, { seed = 7, bank = {}, mix = {} } = {}) {
       return false;
     });
   }
-  const kit = { note, cancel, release, r: (n) => 2 ** (n / 12) };
+  /** (D129) A synthesised note for a score, through the day's motif bus like k.note: kind 'kick' (a soft felt beater:
+   *  a sine falling from f to f1 with its second harmonic, a little filtered noise on the strike) or 'bass' (two saws
+   *  10 cents apart through a lowpass that closes from lp * 2.5 to lp, a quiet sine under them and one an octave up,
+   *  so a laptop hears the harmonics of a low note), at f Hz, gliding to fTo over the note. level in dB as for k.note
+   *  (0 is an RMS about 0.1 while it sounds). */
+  function tone(P, at, { kind = 'bass', f = 61.74, f1 = 0, fTo = 0, len = 0.3, level = 0, lp = 400, fadeIn = 0.006, fadeOut = 0.08, group = null } = {}) {
+    at = Math.max(at, ctx.currentTime);
+    ends = ends.filter((e) => e > at);
+    if (ends.length >= cap) return null;
+    const amp = 0.14 * dB(level + (P.score.gain || 0)), srcs = [];
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0, at); g.gain.linearRampToValueAtTime(amp, at + fadeIn);
+    if (kind === 'kick') {
+      const o = ctx.createOscillator();
+      o.frequency.setValueAtTime(f, at); o.frequency.exponentialRampToValueAtTime(f1 || f / 2.4, at + 0.09);
+      o.connect(g); srcs.push(o);
+      // its second harmonic, which is what a laptop speaker plays of it
+      const o2 = ctx.createOscillator(), g2 = ctx.createGain(); g2.gain.value = 0.6;
+      o2.frequency.setValueAtTime(2 * f, at); o2.frequency.exponentialRampToValueAtTime(2 * (f1 || f / 2.4), at + 0.09);
+      o2.connect(g2).connect(g); srcs.push(o2);
+      const n = ctx.createBufferSource(); n.buffer = clickNoise;
+      const nf = ctx.createBiquadFilter(); nf.type = 'lowpass'; nf.frequency.value = 700;
+      const ng = ctx.createGain(); ng.gain.value = 0.5;
+      n.connect(nf).connect(ng).connect(g); srcs.push(n);
+      g.gain.setTargetAtTime(0, at + fadeIn + 0.015, len / 4);
+    } else {
+      const lpf = ctx.createBiquadFilter(); lpf.type = 'lowpass'; lpf.Q.value = 0.8;
+      lpf.frequency.setValueAtTime(lp * 2.5, at); lpf.frequency.setTargetAtTime(lp, at + 0.01, 0.07);
+      const sg = ctx.createGain(); sg.gain.value = 0.5;
+      sg.connect(lpf).connect(g);
+      // [type, cents, multiple of f, level straight to the output or null for through the lowpass]
+      for (const [type, det, m, lv] of [['sawtooth', -5, 1, null], ['sawtooth', 5, 1, null], ['sine', 0, 1, 0.25], ['sine', 0, 2, 0.35]]) {
+        const o = ctx.createOscillator(); o.type = type; o.detune.value = det;
+        o.frequency.setValueAtTime(f * m, at);
+        if (fTo) { o.frequency.setValueAtTime(f * m, at + len * 0.25); o.frequency.exponentialRampToValueAtTime(fTo * m, at + len * 0.85); }
+        if (lv) { const og = ctx.createGain(); og.gain.value = lv; o.connect(og).connect(g); } else o.connect(sg);
+        srcs.push(o);
+      }
+      // a pluck falling to just over half, then let go: the value where the fall is met, so the let-go has no step
+      const T = Math.max(fadeIn, len - fadeOut);
+      g.gain.setTargetAtTime(amp * 0.55, at + fadeIn, len / 3);
+      g.gain.setValueAtTime(amp * (0.55 + 0.45 * Math.exp(-(T - fadeIn) / (len / 3))), at + T); g.gain.linearRampToValueAtTime(0, at + len);
+    }
+    const p = ctx.createStereoPanner(); p.pan.value = clamp(P.pan * 0.4, -1, 1);
+    g.connect(p).connect(P.bus.mo);
+    for (const s of srcs) { s.start(at); s.stop(at + len + 0.05); }
+    ends.push(at + len);
+    const s = { g, stop: (t) => { for (const x of srcs) x.stop(Math.max(t, at)); } };
+    const log = { day: P.day, name: 'synth-' + kind, at, fadeIn, from: null };
+    if (notes.length < 5000) notes.push(log);
+    P.notes.push({ s, at, group, log });
+    return s;
+  }
+  const kit = { note, tone, cancel, release, r: (n) => 2 ** (n / 12) };
 
   /** A performing entity, ten times a second and on every change of phase (sound.js): its clock t, its phase,
    *  presentFor. Keeps the audio time of t = 0, starts the day's score at 0 and closes it when it settles. A clock

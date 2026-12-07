@@ -21,6 +21,68 @@ const one = (n) => 0.09 / r(n);
 const blat = (n) => 0.145 / r(n);
 const gap = (P, kind, at, s) => { if (at - (P.last[kind] ?? -9) < s) return false; P.last[kind] = at; return true; };
 
+/* D129 (Robin, voice note 2026-12-07-150846: "slightly creepy rhythms ... a pulsing sort of drum bass ... a bit more
+ * gentle"): day 3's sound as a soft drum and bass pulse, synthesised (k.tone), at 112 to the minute so that the bud's
+ * dead stop (the thud at 1.38 s) is a downbeat and the head's first jerk (2.45 s) lands two beats after it. Bars of
+ * eight eighths: a felt kick on 1 and 3, ghost taps dragging 35 ms late on the third and sixth eighths, the bass on
+ * every eighth (the unaccented ones 30 ms late) accented 3 + 3 + 2, the last accent a semitone up in the first bar
+ * and a tritone up in the second. The crawl before the stop is two low beats and a pickup. Each jerk of the head
+ * adds a kick and a bass note a semitone up (the second lands off the grid). At the wrong-angle tilt the pulse drops
+ * out to one low B bending a quarter-tone flat, and comes back on the next downbeat; as it settles, three last beats
+ * slow and fall away. Under it all, quiet and dull, the day's bowed glass on B and F. */
+const B1 = 61.74, BEAT = 0.535, E = BEAT / 2, THUD3 = 1.38;
+function bar(P, at, k, n) {
+  const top = n % 2 ? 6 : 1;
+  for (let i = 0; i < 8; i++) {
+    const t = at + i * E, acc = i === 0 || i === 3 || i === 6;
+    if (i === 0 || i === 4) k.tone(P, t, { kind: 'kick', f: 110, f1: 46, len: 0.5, level: i ? -9 : -5, group: 'pulse' });
+    if (i === 2 || i === 5) k.tone(P, t + 0.035, { kind: 'kick', f: 190, f1: 95, len: 0.16, level: -19, group: 'pulse' });
+    k.tone(P, t + (acc ? 0 : 0.03), { f: B1 * r(i === 6 ? top : 0), len: acc ? 0.42 : 0.2, level: acc ? -4 : -15, lp: acc ? 900 : 550, group: 'pulse' });
+  }
+}
+const BOUQUET = {
+  gain: 2,
+  names: ['motif-glass'],
+  start(P, at, k) {
+    const T0 = at + THUD3;
+    k.tone(P, T0 - 2 * BEAT, { kind: 'kick', f: 100, f1: 46, len: 0.45, level: -15, group: 'crawl' });
+    k.tone(P, T0 - BEAT, { kind: 'kick', f: 105, f1: 46, len: 0.45, level: -11, group: 'crawl' });
+    k.tone(P, T0 - BEAT, { f: B1, len: 0.3, level: -16, lp: 420, group: 'crawl' });
+    k.tone(P, T0 - E + 0.035, { kind: 'kick', f: 190, f1: 95, len: 0.16, level: -18, group: 'crawl' });
+  },
+  cue(P, name, s, at, k) {
+    const ct = at - P.off;
+    if (name === 'thud' && s >= 0.7 && P.T0 === undefined) {
+      P.T0 = at;
+      k.cancel(P, 'crawl', at);
+      // both glass recordings, B and F (the bank fills in the order they load, so neither pick alone is a fixed pitch)
+      for (const i of [0, 1]) k.note(P, 'motif-glass', at - 0.2, { pick: i, from: 3, len: 6.4, fadeIn: 1.2, fadeOut: 1.5, lp: 1500, level: -20, group: 'glass' });
+      bar(P, at, k, 0);
+      bar(P, at + 8 * E, k, 1);
+      return;
+    }
+    if (name !== 'snap' || P.T0 === undefined || P.tilted) return;
+    if (s >= 0.44 && s < 0.55 && (Math.abs(ct - 2.45) < 0.12 || Math.abs(ct - 3.12) < 0.12) && gap(P, 'jerk', at, 0.4)) {
+      k.tone(P, at, { kind: 'kick', f: 120, f1: 50, len: 0.4, level: -7 });
+      k.tone(P, at, { f: B1 * r(1), len: 0.32, level: -6, lp: 800 });
+    }
+    if (s >= 0.55 && ct > 4.4 && ct < 5.4) {
+      P.tilted = true;
+      k.cancel(P, 'pulse', at);
+      k.tone(P, at, { f: B1, fTo: B1 * r(-0.5), len: 1.0, level: -5, lp: 380, fadeIn: 0.02, fadeOut: 0.35 });
+      bar(P, P.T0 + Math.ceil((at + 0.5 - P.T0) / (8 * E)) * 8 * E, k, 2);
+    }
+  },
+  end(P, at, k) {
+    k.cancel(P, 'pulse', at);
+    for (const [d, n, l] of [[0.2, 0, -8], [0.75, 0, -12], [1.45, -1, -17]]) {
+      k.tone(P, at + d, { kind: 'kick', f: 105, f1: 46, len: 0.45, level: l - 2 });
+      k.tone(P, at + d, { f: B1 * r(n), len: 0.5, level: l, lp: 450 });
+    }
+    k.release(P, 'glass', at + 0.4, 1.4);
+  },
+};
+
 // gain: the day's trim in dB, so the motifs sit at one loudness across the days and under each entity's own sounds
 // (measured with tools/audio/motifs.py: L90 about -34 dBFS, at least 3 dB under the day's effects)
 export const SCORES = {
@@ -62,9 +124,10 @@ export const SCORES = {
     },
   },
 
-  // The bouquet: a violin. A glassy plucked harmonic on each flick, climbing a whole-tone scale and dropping
-  // back; on the thud, a held harmonic with a second a quarter-tone off.
-  3: {
+  // The bouquet (D129): a soft drum and bass pulse in B at 112 to the minute, its downbeat on the bud's dead stop (see
+  // BOUQUET above). D129 alt, the violin: a glassy plucked harmonic on each flick, climbing a whole-tone scale and
+  // dropping back; on the thud, a held harmonic with a second a quarter-tone off.
+  3: chosen('D129') ? BOUQUET : {
     gain: -3,
     names: ['inst-violin', 'inst-violinhold'],
     cue(P, name, s, at, k) {
