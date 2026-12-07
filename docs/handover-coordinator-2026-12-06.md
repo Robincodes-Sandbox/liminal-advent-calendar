@@ -35,6 +35,14 @@ Read this top part first.
   update topic 100's `point` in part-H.json and its row in `strategy/2026-11-brand-alignment.md` to the new
   subject, relay contradictions, `tix review`, ack 101653 handled with `--project outreach`.
 
+## State at 15:05 on 7 December
+
+- **r11-d6c landed (272b2b0, 4eb02ef, 02e50b8, af62b83), #151 and #147 in review.** D126 static pow(v,1.9) over the
+  stare (0.12 at 3 s, 0.95 at 7.9 s); D127 oval tunnel centred on .focus, full from 7.65 s; reduced motion now drops
+  dolly, fisheye, swirl, shake. Clip 0, gates green, motion unchanged. Looked at desk 3, 6, 7.9 s: reads right; his
+  raised arm is clipped by the oval at 7.9 s. origin/r11-d6c and r11-d6c2 are stale; leave them.
+- Cap 75, reading 70%. Out: r11-d10 spirit pass, r11-d8 (#150).
+
 ## State at 14:45 on 7 December
 
 - **r11-smooth finished: D122.3, .5, .7, .9, .11, .12, .13 and D123 on master (to a286fa1), #145 in review.** Open:
