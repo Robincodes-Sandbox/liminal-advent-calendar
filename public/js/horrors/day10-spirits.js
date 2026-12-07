@@ -107,8 +107,9 @@ export function makeSpiritPaths({ sheer, Z0, LEN, HX = 0 }) {
   // on deck as she goes home (the replay from a wake starts from what the wake showed: the galleon's max)
   const show = (i, ct) => sm(0.05 + 0.04 * SPIRITS[i].order, 0.5 + 0.04 * SPIRITS[i].order, ct) * (1 - sm(5.85 + HX, 6.85 + HX, ct));
   // D120, their noises, timed off the paths: [{ ct, i, name, s }] in time order. A moan as the first, third,
-  // fifth and last go over the side; a whistle each time one passes in front of her bow (th = 0 on its orbit,
-  // the near side); a moan from each of the one-lap ones as it passes behind her stern; a moan as the second
+  // fifth and last go over the side; a whistle each time one sweeps round the near end of its orbit, under her
+  // bow (th = 0); a moan from each of the one-lap ones as it goes round the far end, under her waist (th = pi);
+  // a moan as the second
   // and sixth climb back aboard. The angle only grows, so the time it reaches a mark is found by halving
   const reach = (i, a) => {
     let lo = 0, hi = T[i].S;

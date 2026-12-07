@@ -227,6 +227,19 @@ The bed reacts to the scene ten times a second:
   piano, day 5 bowed metal. Days 6 to 24 share these and add reeds and a music box at half speed; day 24
   has strings and reeds. The motif bus is high-passed at 90 Hz and low-passed at 2.6 kHz, at -27 dB.
   Motif files are fetched only when their door opens.
+- **Day 10's spirits** (D120; Robin, 7 Dec, note 090010: *"go lots of ghost noises"*): while the seven
+  spirits circle under the galleon, soft moans and whistles that overlap. The galleon cues them straight to
+  the kit at times fixed by the spirits' paths, from where each spirit's head is: a `moan` as the first,
+  third, fifth and seventh go over her side (2.75 to 3.35 s), a `whistle` each time one sweeps round the
+  near end of its circle, under her bow (ten, 4.04 to 5.39 s), a `moan` as each one-lap spirit rounds the far
+  end, under her waist (5.29 to 5.71 s) and
+  as the second and sixth climb back aboard (6.26 and 6.5 s): twenty in all. The score (`score.js`, day 10)
+  plays `ghost-moan` sliding down 2.5 semitones over 2.1 s and `ghost-whistle` bending up 2.5 semitones over
+  1.3 s, each at the next pitch of its own short row (six for the moans, seven for the whistles) so the
+  overlaps never sound in unison, through the day's effects bus with its small send to the room. So D94's
+  cut silences them with the rest of the day. Two new recordings (`sfx.json`: `ghost-moan` variants 2 and
+  3, `ghost-whistle` 1 to 3), lazy, fetched when door 10 opens. Nobody has listened to them; the checks are
+  offline renders (Measurements).
 - **The sonifier**, for horrors that do not cue: it watches up to eight parts (meshes or single instances
   of instanced meshes, most horrors move through instance matrices) in the horror's own space. A jump after
   stillness is a tick or a snap, a fast part stopping dead is a thud. Parts that move in the same frame give
