@@ -42,8 +42,8 @@ A little cluster of short closed caps in the tray, threads curled on the floor.
 | 0.20 to 1.20 | Four stems punch up in three jerks each (a crack, then a knock as the last lands); the rest push up smoothly and knock as the cap clears the lip. |
 | 1.20 to 1.60 | The caps tear open. |
 | 1.60 to 3.60 | Each stem takes a job for two seconds: one droops and snaps back, two pulse wetly, two nod, three sweep after the pointer, while every cap leans towards it. The caps breathe; each exhale blows a puff of spores. |
-| 3.60 | Dead stop: every cap still, the spores still drifting. |
-| 4.00 onward | Settle: the caps close, the stems sink back, the threads draw in. |
+| 3.40 to 4.10 | The jobs ease off and the breath dies away in one ease, the spores still drifting (D122.12, 7 Dec; in its alt the breath dies in three held steps). |
+| 4.00 onward | Settle: the caps close, the stems sink back, the threads draw in, each stage easing into the next (D122.12; in held steps in its alt). |
 
 ### Mouse-over and click
 
