@@ -48,10 +48,49 @@ material, figurehead lift) was unchecked; `/tmp/r9-a-tools/checks10b.sh` was sta
 push to master, `tix review 'liminal-advent-calendar#127'`. The agent's own open point: around 0.9 s she looks
 tilted and airborne above the sea. Its hand-over: /tmp/liminal-r7/r9-a.md.
 
-## Day 8: agent r10-d8 still working
+## Stopped at the 80% hard cap, 7 December about 00:15
 
-Rebuild from Robin's notes 214832 and 224600 ('#134'), branch origin/r10-day08, worktree /tmp/r10-d8-wt, keys
-D87 to D89 and D103 onward. Ack 224600 handled when it lands.
+The usage gate now refuses everything except reading, git and markdown notes. Robin's last typed words (00:10):
+"Alright, let's just carry on with this then. Yeah, just whatever's left, just make sure it all works on mobile
+as well when I test." Nothing below can move until he changes the cap (`claude-usage cap 85 85` or `cap none`)
+or the week resets on Friday 09:00. He has been told.
+
+## Day 8: built, pushed, NOT on master
+
+Rebuild from Robin's notes 214832 and 224600 ('#134'). Agent r10-d8 stopped at the cap; its hand-over, with the
+report it could not deliver, is `/tmp/liminal-r7/r10-d8.md` (copy the "Final report" section here if `/tmp` is
+at risk). Worktree `/tmp/r10-d8-wt`, local branch `r10-day08`.
+
+- Branch `origin/r10-day08-maw`, head 212c90e, based on master 32cdee6 (so it needs a rebase over D80, D84 to
+  D86 and D97 to D102; expect conflicts in `decisions.js` and `DECISIONS.md`, keep both sides).
+  `origin/r10-day08` is the older oarfish commit and is not the target.
+- D87: day 8 is "The maw" (`public/js/horrors/day08-maw.js`): eight arms out in two groups slapping the
+  calendar, a head too wide for the window, tongue and spit, five jaw snaps, pulled back with a splash, arms
+  dragged in. `?decide=D87:alt` is day 8 as on master. D88:alt is the oarfish, never clip-checked.
+- Green on 212c90e: clip 0 hits (663 frames), clip --wake 0 hits and pose restored, gates desk, portrait and
+  webgl with no fails or errors.
+- Failing: motion 13 of 25. S19 16 snaps (standard 3 to 10), J1 0.61 (standard 0.35). The agent's ways to try:
+  one group of arms, lifts of 0.45 s or more, the slither's writhe at 6 rad/s, the jaw reopening in one 0.3 s
+  move. Motion was last run on cec8c0c, two commits before the head.
+- Not looked at: `/tmp/r10-d8-look/m3/sheet.jpg` (whether the head shows before it arrives); the comparison
+  sheet beside days 1, 4 and 13; arm joints bending up to 63 degrees over the lip.
+- Coordinator's view, not Robin's: five fast snaps and slapping arms are what he asked for, and they are what
+  S19 and J1 count against. Show him it as built (land behind D87, alt one link away) and let him say whether
+  the snaps want to be slower, before retiming to meet the standards.
+- Sound: day 8 has no motif for the maw yet. The cue table is in the agent's hand-over.
+- Housekeeping the cap blocked: a server on port 8808 (`pgrep -fl "http.server 8808"`) and up to eight wait
+  loops (`pgrep -fl "until ! pgrep"`), which only sleep.
+- Ack 224600 and 214832 handled when it lands.
+
+## Mobile, for Robin's phone test
+
+- Portrait gates pass for day 6 (1f99652), day 10 (39d0b99) and day 8's branch. Days 1 to 5, 7, 9 and 11 to 13
+  were not re-run in portrait after tonight's commits (D79, D81 to D83, D90 to D96).
+- To do first once the cap moves: `lockf -k /tmp/liminal-chrome.lock nice -n 15 node tools/sweep.mjs 1-13
+  --modes portrait --skip motion,clip,openall`, then look at a portrait frame per door, day 6's camera pull
+  (`dist * (1 - 0.22 * pullK)`) and D96 with no corner text on a narrow screen.
+- The phone copy is the `liminal` site on smallmill (`deploy.json`, basic auth). It has not been shipped since
+  before tonight's landings, so a phone test there shows the old build until `ship` is run again.
 
 ## Notes still open
 
