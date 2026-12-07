@@ -271,16 +271,27 @@ export default {
     //   D101 the camera is drawn slowly in on it until the cut (alt: the usual lean to an open door)
     //   D102 the moths slow almost to a hover as the pull begins, then swirl round it faster and faster (the
     //   coordinator's reading of "everything else becomes static ... starts to swirl"; alt: the ring at its pace)
-    // (D114) Robin, voice note 2026-12-07-090010: "two or three seconds longer than normal". About 12 s out in front, the
-    // stare taking the extra time (the coordinator's reading; alt: 9.8 s)
-    const TWELVE = NOFREEZE && chosen('D114');
-    const HUGE = BIG && chosen('D97'), LONG = NOFREEZE && chosen('D98'), ENDCUT = NOFREEZE && chosen('D99');
+    // Robin, voice note 2026-12-07-090010, on the figure: "two or three seconds longer than normal", "but then all of a
+    // sudden, he looks away and then slowly slides back. so at the moment, you've got him snapping straight back into
+    // the box, but he slides back slowly. the camera jumps back within like 0.3, 0.2 seconds back to normal".
+    //   D114 about 12 s out in front, the stare taking the extra time (the coordinator's reading; alt: 9.8 s)
+    //   D115 at the height of the stare, PEAK, he looks away and lets go, everything on the screen is back to normal in
+    //   a quarter of a second, and he slides slowly back into the box (alt: D99's cut)
+    const TWELVE = NOFREEZE && chosen('D114'), AWAY = NOFREEZE && chosen('D115');
+    const HUGE = BIG && chosen('D97'), LONG = NOFREEZE && chosen('D98'), ENDCUT = NOFREEZE && chosen('D99') && !AWAY;
     const EYES = FIG && chosen('D100'), CAMPULL = NOFREEZE && chosen('D101'), SWIRL = NOFREEZE && chosen('D102');
+    // (D99, D115) the script crawls through a long stretch on the director's time, so what hangs and sways is on that time
+    const CRAWL = ENDCUT || AWAY;
     const LINGER = TWELVE ? 7.2 : LONG ? 5 : 2, LOST = FIG ? HOLD[0][1] : 0;
     // (D99) the cut: asked of the director CUT_D before the end, on the script's moment CUT_S (arms up, the swarm
-    // closed in: STOP). The pull runs from PULL0 to the cut, on the director's time
-    const TOT = PRESENT + LINGER, CUT_D = 0.1, CUT_AT = TOT - CUT_D, CUT_S = 2.855, PULL0 = 3.6;
-    const pullAt = (x) => kit.smooth(PULL0, CUT_AT, x) * (ENDCUT ? 1 : 1 - kit.smooth(TOT - 1.9, TOT - 1.4, x));
+    // closed in: STOP). The pull runs from PULL0 to the cut, on the director's time. (D115) PEAK: the height of the
+    // stare, when he looks away, on the script's REL
+    const TOT = PRESENT + LINGER, CUT_D = 0.1, CUT_AT = TOT - CUT_D, CUT_S = 2.855, PULL0 = 3.6, PEAK = TOT - 3.9;
+    const LIFT = 2.45, STOP = 2.85, REL = 2.86, RET_F = 3.0, HEAD_AT = 1.32;
+    const pullAt = (x) => (AWAY ? kit.smooth(PULL0, PEAK, x) * (1 - kit.smooth(PEAK, PEAK + 0.15, x))
+      : kit.smooth(PULL0, CUT_AT, x) * (ENDCUT ? 1 : 1 - kit.smooth(TOT - 1.9, TOT - 1.4, x)));
+    // (D115) how far he has looked away, on the director's time
+    let awayNow = 0;
     let pullNow = 0, swirlNow = 0;
     // (D102) how far round the ring the moths are ahead of (or behind) their usual pace: slower, then far faster
     const swirlAt = (() => {
@@ -292,6 +303,25 @@ export default {
     const slowed = (() => {
       // the rate dips between A and B (director time) by as much as loses LOST + LINGER seconds of script
       const A0 = 1.0, A1 = 1.5, B0 = TOT - 1.9, B1 = TOT - 1.4, END = TOT, H = 1 / 240, n = Math.round(END / H);
+      if (AWAY) {
+        // (D115) the pace drops to PA from A0 as before, by as much as brings the script to REL (he lets go) at PEAK;
+        // there it rises to PS over 0.3 s, so the slide back fills the time to the end, and to full pace over the last
+        // 0.7 s, where the script is where it always was at the end. Never still
+        const sA = (x) => kit.smooth(A0, A1, x), sD = (x) => kit.smooth(PEAK, PEAK + 0.3, x), sE = (x) => kit.smooth(TOT - 0.7, TOT, x);
+        let IAp = 0, IAt = 0, IDt = 0, IEt = 0;
+        for (let i = 0; i < n; i++) {
+          const x = (i + 0.5) * H, a = sA(x) * H;
+          IAt += a; if (x < PEAK) IAp += a; IDt += sD(x) * H; IEt += sE(x) * H;
+        }
+        const PA = 1 - (PEAK - REL) / IAp, PS = (PRESENT - LOST - TOT + (1 - PA) * IAt + PA * IDt - IEt) / (IDt - IEt), tab = [0];
+        for (let i = 0; i < n; i++) { const x = (i + 0.5) * H; tab.push(tab[i] + (1 - (1 - PA) * sA(x) + (PS - PA) * sD(x) + (1 - PS) * sE(x)) * H); }
+        return (x) => {
+          if (x <= 0) return x;
+          if (x >= END) return tab[n] + (x - END);
+          const f = x / H, i = Math.min(n - 1, Math.floor(f));
+          return tab[i] + (tab[i + 1] - tab[i]) * (f - i);
+        };
+      }
       if (ENDCUT) {
         // (D99) no return to play: the pace drops to P1 as before, then again from the start of the pull to
         // whatever brings the script to CUT_S as the cut is asked for. If no one cuts, it runs on at full pace
@@ -324,7 +354,6 @@ export default {
     let ahead = 0;
     // a move that was a cut in held steps: under D80 an ease over three times as long
     const stepUp = (tt, at, d, n) => (NOFREEZE ? kit.smooth(at, at + 3 * d, tt) : M.snap(tt, at, d, n));
-    const LIFT = 2.45, STOP = 2.85, REL = 2.86, RET_F = 3.0, HEAD_AT = 1.32;
     const FS = 0.85;                                        // the figure's size, about 0.6 tall
     const FO = new THREE.Vector3(0.04, BIG ? 0.02 : -0.03, HUGE ? 0.92 : BIG ? 0.72 : 0.56);   // out in front, in the middle of the ring (D69: further out)
     const FB = new THREE.Vector3(0.06, -0.12, -0.62);       // where it rises from, low at the back
@@ -564,7 +593,7 @@ export default {
         // half way between where the head faces and where the viewer is, so they find the viewer before the head does
         ev1.copy(cam).sub(fig.head.p).normalize();
         ev2.set(0, 0, 1).applyQuaternion(fig.head.q);
-        ev1.multiplyScalar(0.9).add(ev2).normalize();
+        ev1.multiplyScalar(0.9 * (fig.eyeCam ?? 1)).add(ev2).normalize();
         ev3.set(0, 1, 0).applyQuaternion(fig.head.q);
         ev4.crossVectors(ev3, ev1).normalize();
         evq.copy(fig.head.q).invert();
@@ -646,8 +675,8 @@ export default {
       fbez(out, FBz[0], FBz[1], FBz[2], FBz[3], SM(REPLAY_AT, 1.25, tt));
       out.y += 0.012 * Math.sin(1.9 * tt) * SM(0.8, 1.4, tt);
       out.x += 0.02 * kit.noise1(tt * 0.4, 71) * SM(0.6, 1.2, tt);
-      if (ENDCUT) {
-        // (D99) the script crawls through the long pull, so it hangs and sways on the director's time: never still
+      if (CRAWL) {
+        // (D99, D115) the script crawls through the long pull, so it hangs and sways on the director's time: never still
         const d = tt + ahead, k = kit.smooth(1.5, 3.2, d);
         out.x += 0.024 * Math.sin(0.8 * d + 1.3) * k; out.y += 0.017 * Math.sin(1.15 * d) * k; out.z += 0.02 * Math.sin(0.6 * d + 0.4) * k;
       }
@@ -674,7 +703,7 @@ export default {
     //   10-13 leg pitch and roll, 14-15 knees, 16 the lift of the arms, 17 the offer
     // (D80) the springs step on the script's clock, which runs at about two fifths of its pace while he lingers: at the
     // usual 1/120 one frame in four would have no step and the hang would stand still for it, so the step is an eighth
-    const LS = LIMP ? makeSprings(18, { omega: [4.2, 4.2, 5, 4.4, 3.4, 3.4, 3.8, 3.8, 4.5, 4.1, 3.9, 3.9, 3.5, 3.5, 3.4, 3.1, 10, 6], step: ENDCUT ? 1 / 3840 : NOFREEZE ? 1 / 960 : 1 / 120 }) : null;
+    const LS = LIMP ? makeSprings(18, { omega: [4.2, 4.2, 5, 4.4, 3.4, 3.4, 3.8, 3.8, 4.5, 4.1, 3.9, 3.9, 3.5, 3.5, 3.4, 3.1, 10, 6], step: CRAWL ? 1 / 3840 : NOFREEZE ? 1 / 960 : 1 / 120 }) : null;
     const lpA = new THREE.Vector3(), lpB = new THREE.Vector3(), lpC = new THREE.Vector3();
     const GL = 12, cl6 = (x, a) => Math.max(-a, Math.min(a, x));
     function limpGoal(tt, g) {
@@ -705,7 +734,7 @@ export default {
       // static, or a replay that has not set off yet: folded in the cocoon
       const yk = (seed, a) => a * M.yank(tt, seed, { every: 1.1, chance: 0.6, hit: 0.04, hold: 0.3, back: 0.7, from: 0.5 });
       let fold, glow;
-      o.yaw = 0.22 * kit.noise1((tt + (ENDCUT ? ahead : 0)) * 0.35, 73);
+      o.yaw = 0.22 * kit.noise1((tt + (CRAWL ? ahead : 0)) * 0.35, 73);
       o.hunch = 0.4;
       if (mode === 'static') {
         o.pos.copy(CC); o.yaw = 0.1; fold = 1; o.grow = 1;
@@ -787,9 +816,16 @@ export default {
         const hp = EYES ? pullNow : 0;
         o.head[0] *= lerp(0.7, 1, hp); o.head[1] = lerp(lv[2], o.head[1], fold); o.head[2] = lv[3] * (1 - fold) * (1 - 0.7 * hp);
       } else o.head[2] = 0;
+      if (AWAY && mode !== 'static') {
+        // (D115) at the height of the stare he looks away: the head turns aside and drops in a quarter of a second, and
+        // stays turned as he slides back in
+        const ak = awayNow * (1 - fold);
+        o.head[0] = lerp(o.head[0], 1.05, ak); o.head[1] = lerp(o.head[1], 0.55, ak); o.head[2] += 0.3 * ak;
+      }
       posture(o);
       fig.glow = Math.max(0, glow);
       fig.eyeK = mode === 'static' ? 0 : 1 - fold;
+      fig.eyeCam = mode === 'static' ? 1 : 1 - awayNow;   // (D115) the eyes go with the head when he looks away
       // D97: the halo is a quad of light, and at half as big again its corners crossed the door's face for a frame as
       // he came through (clip check, 0.029 deep at 0.72 s). It keeps the size it had under D69 until he is clear.
       { const g = SM(0.35, 1.15, tt); fig.haloK = HUGE && mode !== 'static' ? lerp((1 + 0.45 * g) / (1 + 1.175 * g), 1, SM(1.1, 2.0, tt) * (1 - fold)) : 1; }
@@ -1131,6 +1167,7 @@ export default {
         // (D99 to D102) the pull, on the director's time: the head and eyes, the camera, the swirl, and the cut
         pullNow = NOFREEZE && !staticPose && !woke ? pullAt(s.t) : 0;
         swirlNow = SWIRL && !staticPose && !woke ? swirlAt(s.t) : 0;
+        awayNow = AWAY && !staticPose && !woke ? kit.smooth(PEAK, PEAK + 0.25, s.t) : 0;
         root.userData.pull = CAMPULL ? pullNow : 0;
         if (ENDCUT && !staticPose && !woke && s.phase === 'present' && s.t >= CUT_AT) root.userData.cut = CUT_D;
         if (t < prevT) prevT = -1;
