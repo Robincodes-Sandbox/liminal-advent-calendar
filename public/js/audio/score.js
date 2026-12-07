@@ -183,11 +183,24 @@ export const SCORES = {
   },
 
   // The galleon: a contrabassoon. A lurching two-note roll on each wave, the second a little after, a different
-  // pair each time; a heavy accent on the slams.
+  // pair each time; a heavy accent on the slams. Her spirits' noises are D120: a breathy moan sliding down as
+  // one goes over the side, rounds the far end of its circle or climbs back aboard, a hollow whistle bending up
+  // as one sweeps round the near end, under her bow; each at its own pitch, so the overlaps never sound in
+  // unison.
   10: {
     gain: -6,
-    names: ['inst-bassoon'],
+    names: ['inst-bassoon', ...(chosen('D120') ? ['ghost-moan', 'ghost-whistle'] : [])],
     cue(P, name, s, at, k) {
+      if (name === 'moan' && gap(P, 'gm', at, 0.1)) {
+        const n = [0, -2, 1, -3, 2, -1][(P.gm = (P.gm ?? -1) + 1) % 6];
+        k.note(P, 'ghost-moan', at, { fx: true, rate: r(n), rateTo: r(n - 2.5), len: 2.1, fadeIn: 0.3, fadeOut: 0.9, level: -2 + 6 * (s - 0.6) });
+        return;
+      }
+      if (name === 'whistle' && gap(P, 'gw', at, 0.08)) {
+        const n = [0, 3, -2, 5, 1, -1, 4][(P.gw = (P.gw ?? -1) + 1) % 7];
+        k.note(P, 'ghost-whistle', at, { fx: true, rate: r(n - 1), rateTo: r(n + 1.5), len: 1.3, fadeIn: 0.12, fadeOut: 0.7, level: -7 + 6 * (s - 0.6) });
+        return;
+      }
       if (name === 'wet' && s >= 0.5 && gap(P, 'w', at, 0.2)) {
         const [a, b] = [[0, -1], [2, -3], [0, 1], [-2, -1]][P.n++ % 4];
         k.cancel(P, 'fig', at);

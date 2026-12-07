@@ -556,6 +556,30 @@
     "pick": "1 is swell with one far voice at 7 s, 2 has five short far cries over it; both under -24 dB RMS"
   },
   {
+    "name": "ghost-moan",
+    "variants": 3,
+    "lazy": true,
+    "use": "day 10 under Decision D120: the spirits circling under the galleon, a soft moan as one leaves her deck or passes under her (Robin, 7 Dec: \"lots of ghost noises\")",
+    "duration": 2.5,
+    "influence": 0.6,
+    "text": "a soft breathy ghostly moan, one thin airy wordless voice swelling and sliding slowly down, eerie and hollow, quiet, close, dry, no music, no words, no reverb",
+    "ship": [
+      2,
+      3
+    ],
+    "pick": "2 and 3: one breathy voice from the start, centroid 287 and 227 Hz; 1 is the quietest (mean -38 dB), 44% of it under 200 Hz where laptop speakers play almost nothing, with a gap in the middle"
+  },
+  {
+    "name": "ghost-whistle",
+    "variants": 3,
+    "lazy": true,
+    "use": "day 10 under Decision D120: the spirits circling under the galleon, a thin whistle as one sweeps past (Robin, 7 Dec: \"lots of ghost noises\")",
+    "duration": 2,
+    "influence": 0.6,
+    "text": "a soft high hollow ghostly whistle, like wind across the neck of a bottle, wavering and gliding up then down, eerie, quiet, close, dry, no music, no voice, no reverb",
+    "pick": "all three: a single clean wavering tone, centroid 671 to 959 Hz, nothing under 200 Hz; 3 is a short swell (tail 0.9 s)"
+  },
+  {
     "name": "inst-bass",
     "variants": 2,
     "lazy": true,

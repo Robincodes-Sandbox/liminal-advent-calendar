@@ -940,7 +940,7 @@ export default {
     // with the door, and emissive only, so they light nothing.
     const D118 = D85 && chosen('D118'), D119 = D118 && chosen('D119');
     const SPN = SPIRITS.length, SNT = 8, LAG = 0.025, DROOP = 0.0035;
-    const spirit = { mesh: null, at: null };
+    const spirit = { mesh: null, at: null, cues: [] };
     let writeSpirits = () => {};
     if (D118) {
       const SPIRIT = kit.blend(PALETTE.green, PALETTE.paper, 0.3);
@@ -952,6 +952,7 @@ export default {
       root.add(strands.mesh);
       spirit.mesh = strands.mesh;
       const paths = makeSpiritPaths({ sheer, Z0, LEN, HX });
+      if (chosen('D120')) spirit.cues = paths.cues;
       // what they must keep clear of, in the ship's frame: the hull's table, the spars, tops, stays, lantern and
       // figurehead as capsules, the shroud panels as triangles (for the probe; the paths were laid out against it)
       const A3 = (v) => [v.x, v.y, v.z], upAt = (k, f) => A3(MASTS[k].base.clone().lerp(MASTS[k].top, f));
@@ -1098,7 +1099,7 @@ export default {
     const aim = kit.follow({ hold: 0.35, cut: 0.7, rate: 1.0 });
     let woke = null, lastPull = null;
     const replayPull = { lift: 0, yaw: 0, pitch: 0, stir: 0 };
-    const at = V(0, 0, 0), at2 = V(0, 0, 0);
+    const at = V(0, 0, 0), at2 = V(0, 0, 0), gq = V(0, 0, 0);
     const bob = { p: 0, v: 0, at: -1 };
 
     return {
@@ -1189,6 +1190,12 @@ export default {
         if (ct < bob.at) bob.at = -1;
         if (sound && heard.t > -1e8 && bob.v < -0.02 && pv >= 0 && live > 0.3 && ct - bob.at > 0.18 && (bob.at = ct)) cue('wet', { p: cueAt.bow, strength: Math.min(1, 0.45 + 2.5 * -bob.v), bulk: 1 });
         bob.p = SH.pitch; bob.v = pv;
+        // D120: the spirits' moans and whistles, at the times their paths give, from where each one is (straight to
+        // the kit: they are few and fixed, and must not use up the script's budget)
+        if (sound && heard.t > -1e8) for (const e of spirit.cues) if (e.ct > heard.ct && e.ct <= ct) {
+          const h = spirit.at(e.i)[0];
+          kit.cue(e.name, { p: gq.set(h[0], h[1], h[2]), strength: e.s, bulk: 0.2 });
+        }
         if (!woke) {
           if (t < heard.t || (heard.t <= -1e8 && !staticPose)) { heard.last = {}; heard.recent.length = 0; }
           heard.t = staticPose || s.settle >= 1 ? -1e9 : t;
