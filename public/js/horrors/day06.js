@@ -312,9 +312,11 @@ export default {
     // (D113) the screen as he stares (render/pipeline.js draws it): the edges blur and swirl, static builds, the
     // fisheye comes up, and the shake comes in late; each 0 to 1, dropped in 0.15 s at the look-away
     const FX = NOFREEZE && chosen('D113');
-    const screen6 = { blur: 0, swirl: 0, noise: 0, fish: 0, shake: 0 };
-    // (D126) the static comes up from nothing: barely there for the stare's first second, full only at its height
-    const NOISE0 = FX && chosen('D126');
+    const screen6 = { blur: 0, swirl: 0, noise: 0, fish: 0, shake: 0, tunnel: 0 };
+    // (D126) the static comes up from nothing: barely there for the stare's first second, full only at its height.
+    // (D127) tunnel vision: black closes in from the edges over the stare until only he is left, and clears with the
+    // static; main.js centres it on .focus and sizes the window from .focusR
+    const NOISE0 = FX && chosen('D126'), TUNNEL = FX && chosen('D127');
     // (D116) the music under the stare (audio/score.js): a 'stare' cue about every 1.9 s from the pop, stronger each
     // time, and 'away' at the look-away; on the director's time
     const MUSIC = NOFREEZE && chosen('D116');
@@ -1254,6 +1256,8 @@ export default {
           screen6.swirl = (0.25 * at(1) + 0.75 * u) * g;
           const v = clamp01((x - BLD0) / (END_B - BLD0));
           screen6.noise = (NOISE0 ? Math.pow(v, 1.9) : 0.25 * at(0.6) + 0.75 * Math.pow(u, 1.2)) * g;
+          screen6.tunnel = TUNNEL ? kit.smooth(0.04, 0.94, v) * g : 0;
+          if (TUNNEL) root.userData.focus = focus6;
           screen6.fish = u * g;
           screen6.shake = kit.smooth(0.35, 1, u) * u * g;
           root.userData.screen = screen6;
@@ -1276,7 +1280,7 @@ export default {
           figureAt(t, staticPose ? 'static' : 'live', lf, k, woke);
           drawFigure();
           // (D111) how far the head is turned off the viewer, in degrees, for the measuring tools
-          if (DOLLY) focus6.lerpVectors(fig.centre, fig.head.p, 0.5);
+          if (DOLLY || TUNNEL) { focus6.lerpVectors(fig.centre, fig.head.p, 0.5); root.userData.focusR = fig.centre.distanceTo(fig.head.p); }
           if (POP) root.userData.gaze = staticPose ? null : Math.round(gz6.set(0, 0, 1).applyQuaternion(fig.head.q).angleTo(lp6.copy(cam).sub(fig.head.p)) * 573) / 10;
         }
 

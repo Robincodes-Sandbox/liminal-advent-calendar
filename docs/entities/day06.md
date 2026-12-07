@@ -153,7 +153,7 @@ its own key, so any one can go with `?decide=Dn:alt`.
   frames), but that is the pinned moth breathing under its threshold, now moving 0.0001 to 0.0005 a frame against
   0.00002.
 
-## Static from nothing (D126, 7 Dec)
+## Static and tunnel vision (D126, D127, 7 Dec)
 
 Robin, typed 7 Dec 14:25: *"make the static appear gradually and also a sort of a black, almost like a ... tunnel
 vision kind of thing. It's like black, kind of encroaching from the sides until all you can see is the little guy"*,
@@ -162,8 +162,14 @@ vision kind of thing. It's like black, kind of encroaching from the sides until 
 - **D126, static from nothing.** The static no longer comes up a quarter of the way within the first second. It
   starts at nothing and builds over the whole stare, slowly at first: 0.005 at 1 s (not visible), 0.12 at 3 s (a fine
   grain over the dark), half by about 6 s, full only at the look-away. It still goes in 0.15 s from there.
+- **D127, tunnel vision.** Black closes in from the edges over the stare: an oval the shape of the screen that
+  narrows round him, past halfway by 4.5 s, both sides black by 6 s, and from about 7.65 s a soft-edged window a
+  little taller than wide with only him and his box in it. It is part of D113's pass, after the corner darkening,
+  so the static goes black too. Day 6 says where he is (`.focus`) and how big (`.focusR`); `main.js` projects it to
+  the screen every frame, so the window follows him through the dolly zoom and the movements. It clears with the
+  static, in 0.15 s from the look-away.
 
-It stays under reduced motion; the dolly zoom, fisheye, swirl and shake do not (#147).
+Both stay under reduced motion; the dolly zoom, fisheye, swirl and shake do not (#147).
 
 ## Status
 
