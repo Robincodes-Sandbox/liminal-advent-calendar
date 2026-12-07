@@ -85,7 +85,7 @@
   {
     const loader = (port, init) => {
       let goal = 0, shown = 0, fast = false, pct = -1, raf = 0, last = -1e9, prev = 0, stop = false, redraw = false, face = 'Georgia, serif';
-      let still, t0, origin, cv, sea = null, armCv, armX, valCv, valX, dpr = 1;
+      let still, t0, origin, clear, cv, sea = null, armCv, armX, valCv, valX, dpr = 1;
       const stats = { first: 0, frames: 0, maxGap: 0, gaps: [] };
       const page = () => performance.timeOrigin + performance.now() - origin;   // ms on the page's clock
       // reduced motion ticks on a timer: a worker's rAF can stall when most callbacks submit no frame
@@ -144,6 +144,8 @@
       const makeSea = () => {
         const gl = cv.getContext('webgl2', { alpha: true, antialias: false, depth: false, stencil: false });
         if (!gl) return null;
+        // D103: the tree out of the fog. [haze on the buoy and tree, bulbs lighting the iron, hot point, glow]
+        const K = clear ? [.15, 3.2, 1.6, 1.9] : [1, 1, 1, 1];
         // Swell first (also moves the buoy), then ripples that only shade the surface:
         // [direction, wavelength m, amplitude m] -> [kx, kz, angular speed, amplitude].
         const W = [[.3, 23, .34], [-.9, 14, .2], [1.7, 9, .12], [2.6, 6.3, .07], [-2.1, 4.1, .045],
@@ -159,6 +161,7 @@
   uniform vec3 C[21];
   out vec4 o;
   #define SQ(c) ((c) * (c))
+  const float BF = ${K[0].toFixed(2)}, BL = ${K[1].toFixed(2)}, BH = ${K[2].toFixed(2)}, BG = ${K[3].toFixed(2)};
   const float S = 1.3, FAR = 260., F = 5.2, GLOW = .001374, HMAX = .95, HMIN = -.52, SEC = 6.2831853 / 7., PENT = 3.14159265 / 5.;
   const vec3 RO = vec3(0., 2.4, 0.), GD = normalize(vec3(-.3, 0., -1.));
   const vec4 W[9] = vec4[9](${W.map((w) => `vec4(${w.map((v) => v.toFixed(5)).join(',')})`).join(',')});
@@ -273,7 +276,7 @@
     else al = WEED;
     vec3 li = mix(SQ(vec3(.05, .04, .06)), SKYL, n.y * .5 + .5);
     li += GLW * pow(1. - max(dot(n, -rd), 0.), 3.) * (.5 + .7 * max(dot(n, GD), 0.));   // the glow behind catches the edges
-    for (int i = 0; i < 21; i++) { vec3 v = L[i].xyz - wp; float d2 = dot(v, v); li += C[i] * L[i].w * max(dot(n, v) * inversesqrt(d2), 0.) * .012 / (d2 + .01); }
+    for (int i = 0; i < 21; i++) { vec3 v = L[i].xyz - wp; float d2 = dot(v, v); li += C[i] * L[i].w * max(dot(n, v) * inversesqrt(d2), 0.) * .012 * BL / (d2 + .01); }
     return al * li;
   }
   float hullShadow(vec3 hp, vec3 rf) {   // the buoy's dark shape in the reflection, roughly
@@ -345,7 +348,7 @@
       }
       cov = smoothstep(1.1, .25, best);
       if (tw > 0. && bt > tw) cov *= smoothstep(.15, 0., bt - tw);
-      if (cov > 0.) col = mix(col, mix(shade(lo + ld * bt, rd, bt), haze(rd), fogK(bt)), cov);
+      if (cov > 0.) col = mix(col, mix(shade(lo + ld * bt, rd, bt), haze(rd), fogK(bt) * BF), cov);
     }
 
     // bulbs: a hot point, a small glow and a wider bloom in the haze
@@ -353,7 +356,7 @@
       if (L[i].w <= 0.) continue;
       vec3 v = L[i].xyz - RO; float dl = length(v), gp = max(PX, GLOW), a2 = max(2. - 2. * dot(rd, v / dl), 0.) / (gp * gp);
       float hid = bt > 0. && bt < dl - .06 ? 1. - .85 * cov : 1.;
-      col += C[i] * L[i].w * (exp(-a2 * .55) * 1.2 * hid + exp(-a2 * .04) * .09 + exp(-a2 * .004) * .02) * (1. - .6 * fogK(dl));
+      col += C[i] * L[i].w * (exp(-a2 * .55) * 1.2 * hid * BH + (exp(-a2 * .04) * .09 + exp(-a2 * .004) * .02) * BG) * (1. - .6 * fogK(dl) * BF);
     }
 
     col = sqrt(max(col, 0.)) + (hs(gl_FragCoord.xy + fract(T * 7.) * 517.) - .5) / 150.;
@@ -445,7 +448,7 @@
         sea?.size(m.seaPx); pct = -1; last = -1e9;
       };
       const start = (m) => {
-        ({ still, t0, origin } = m); cv = m.sea; armCv = m.arm; valCv = m.val;
+        ({ still, t0, origin, clear } = m); cv = m.sea; armCv = m.arm; valCv = m.val;
         armX = armCv.getContext('2d'); valX = valCv.getContext('2d');
         sea = makeSea();
         if (!sea) port.postMessage({ flat: true });
@@ -474,6 +477,9 @@
     };
 
     const t0 = performance.now(), hold = new URLSearchParams(location.search).has('loader');
+    // D103 in js/entities/decisions.js. This runs before any module, so the decided option is written here as well
+    // and ?decide=D103:alt is read from the URL; turning it back for good means setting both.
+    const clear = !(new URLSearchParams(location.search).get('decide') || '').split(',').some((p) => p.replace(/\s/g, '') === 'D103:alt');
     const box = document.querySelector('#loader'), bar = box.querySelector('.bar');
     const seaCv = box.querySelector('canvas.sea'), armCv = bar.querySelector('canvas'), valCv = box.querySelector('canvas.val');
     const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -490,7 +496,7 @@
       return { size: true, dpr, seaPx: Math.round(Math.min(720, Math.max(120, Math.min(.92 * innerWidth, .91 * innerHeight - 100, 960)) * Math.min(devicePixelRatio || 1, 1.5))),
         armW: Math.round(w * dpr), armH: Math.round(w * 96 / 252 * dpr), valW: Math.round(46 * dpr), valH: Math.round(22 * dpr) };
     };
-    const init = { init: true, still, t0, origin: performance.timeOrigin, font: new URL('fonts/im-fell-english-sc.woff2', location.href).href, ...dims() };
+    const init = { init: true, still, clear, t0, origin: performance.timeOrigin, font: new URL('fonts/im-fell-english-sc.woff2', location.href).href, ...dims() };
     try {
       if (!seaCv.transferControlToOffscreen || !self.Worker) throw 0;
       worker = new Worker(URL.createObjectURL(new Blob([`(${loader})(self, null)`], { type: 'text/javascript' })));
