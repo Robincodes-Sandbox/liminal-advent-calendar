@@ -57,9 +57,9 @@ cord runs back into the hole. Feelers fully inside. (Robin: "hovering in the spa
 | t (s) | beat |
 |---|---|
 | 0.00 | The plaster gives in three frames (crumble); the present noses out of the hole on its cord. |
-| 0.30 to 0.90 | It flies out of the door (Robin: "fly out of the door") on a curved track to a point in front of the calendar, growing to 3x as it comes (Robin: "pops out and grows three times"). Stops dead. |
+| 0.30 to 0.90 | It flies out of the door (Robin: "fly out of the door") on a curved track to a point in front of the calendar, growing to 3x as it comes (Robin: "pops out and grows three times"). Brakes into its stop (D106; it stopped dead before 7 Dec). |
 | 0.90 to 1.40 | The bow loops pull through in two cuts; the knot slips; the ribbon slides off and falls, hanging from the cord. |
-| 1.40 to 2.40 | The unfolding, in held steps, several times (Robin): lid flips, each wall drops open, then its fold chain keeps opening panel after panel into the crown. Each step is a fast hinge move and a hold, never a smooth blend. |
+| 1.40 to 2.40 | The unfolding, in held steps, several times (Robin): lid flips, each wall drops open, then its fold chain keeps opening panel after panel into the crown. Each step is a quick hinge move, 0.18 s from rest to rest with a slight overshoot, and a hold (D106; before 7 Dec each left at full speed and was done in 0.07 s). |
 | 1.80 to 2.60 | The eyes open in a cascade as the walls fall and swell outward; they glance, then all turn on the viewer at once. |
 | 2.40 to 3.40 | The grapple: feelers shoot out in quick succession, each tip slapping onto a surface (the calendar face, a neighbouring door's frame, the sill) and sticking. Where a neighbouring door is open, a feeler goes in (kit.neighbours()). |
 | 3.40 to 4.60 | Held: the crown hangs in front of the calendar on its stretched feelers, which flex as it breathes; one feeler taps. |
@@ -105,6 +105,11 @@ Each change is its own decision key; `?decide=Dn:alt` gives the 6 Dec behaviour.
 - **D107, the feeler glitch.** A feeler point behind the face outside every opening takes the shortest way out of
   the calendar's body, not a jump into the present's own room; a held tip stays where it holds. Tip jumps 664 to 137
   (largest 4.04 to 0.099 a frame), stretched links 2614 to 248 (longest link 9.26 to 0.65).
+- **D106, a smoother opening.** The fly-out brakes into its stop; the bow loops draw in over 0.12 s; the lid, walls
+  and folds each open over 0.18 s from rest to rest with a slight overshoot, on the same beats and sounds. Over the
+  box (centre, wall tips, lid tip), stepped at 60 fps, the largest change of step from one frame to the next: in the
+  fly-out 0.544 to 0.057, in the unfolding 1.037 to 0.135; the slide starts at about 0.004 a frame, not 0.023 from
+  rest.
 
 ## Open questions for Robin
 
