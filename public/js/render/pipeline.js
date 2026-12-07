@@ -6,7 +6,7 @@ import * as THREE from 'three/webgpu';
 import {
   pass, mrt, output, diffuseColor, normalView, packNormalToRGB, unpackRGBToNormal, velocity, sample, vec4, vec3, add, uniform, mix, float,
   Fn, max, min, select, exp, smoothstep, perspectiveDepthToViewZ, getViewPosition, uv, normalize, length, dot, rtt,
-  vec2, If, sin, cos, fract, floor, mod, step, screenSize,
+  vec2, If, sin, cos, fract, floor, mod, step, screenSize, screenUV,
 } from 'three/tsl';
 import { ssgi } from 'three/addons/tsl/display/SSGINode.js';
 import { traa } from 'three/addons/tsl/display/TRAANode.js';
@@ -165,7 +165,10 @@ export function makePipeline(renderer, scene, camera, tierName = 'high') {
   // TRAA output so the history never sees it: a fisheye, the edges swirled and blurred in towards the middle, static
   // over it, a shake, the corners darkened. All inside one branch on fx.k, so while no door asks for it the pass is a
   // uniform test per pixel. Without TRAA (?off=traa) there is no texture to bend and it does nothing.
-  const fx = { k: uniform(0), blur: uniform(0), swirl: uniform(0), noise: uniform(0), fish: uniform(0), shake: uniform(new THREE.Vector2()), time: uniform(0) };
+  // (D127) and last, tunnel vision: black closing in on an oval round tc (his place on the screen, from the top left)
+  // until only a soft-edged window of tw (in screen heights) is left
+  const fx = { k: uniform(0), blur: uniform(0), swirl: uniform(0), noise: uniform(0), fish: uniform(0), shake: uniform(new THREE.Vector2()), time: uniform(0),
+    tunnel: uniform(0), tc: uniform(new THREE.Vector2(0.5, 0.5)), tw: uniform(0.3) };
   if (aa) {
     const src = aa.getTextureNode();
     pipeline.outputNode = Fn(() => {
@@ -200,6 +203,12 @@ export function makePipeline(renderer, scene, camera, tierName = 'high') {
         col.assign(mix(col, vec3(grain.mul(0.5).add(0.45)), torn.mul(fx.noise).mul(0.5)));
         // the corners darken as it closes in
         col.mulAssign(float(1).sub(fx.blur.mul(0.5).mul(smoothstep(0.45, 1.1, rn))));
+        // (D127) the oval starts at the screen's own shape, reaching in from the corners, and narrows to a little taller
+        // than wide round him; the static goes under the black with the rest of the picture
+        const tk = fx.tunnel, dq = screenUV.sub(fx.tc).mul(box);
+        const td = length(vec2(dq.x.div(mix(box.x, 0.75, tk)), dq.y));
+        const tW = mix(0.72, fx.tw, tk);
+        col.mulAssign(float(1).sub(smoothstep(tW, tW.add(mix(0.45, fx.tw.mul(0.6), tk)), td).mul(smoothstep(0, 0.25, tk))));
         c.assign(vec4(col, 1));
       });
       return c;
