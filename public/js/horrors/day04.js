@@ -426,6 +426,56 @@ export default {
     const hookM = new THREE.Matrix4(), hx = new THREE.Vector3(), hy = new THREE.Vector3();
     // tips land on the panel, inside the frame's moulding and studs round the calendar's edge
     const EDGE = 0.45;
+    // (D107: kit.keepOut takes any point behind the face into this door's own room, from wherever it is. A
+    // feeler gone into a neighbour's room, or hanging past the calendar's edge, has points and link middles
+    // behind the face outside both openings, and those were thrown into this room in one frame and left there
+    // as long straight sticks. Here such a point takes the shortest way out of the calendar's body instead: out
+    // in front of the face, into this opening or an open neighbour's, or past the calendar's edge.)
+    const SAFE = chosen('D107');
+    const keepOutF = (v, r, press, thr) => {
+      if (!SAFE || v.z >= 0 || (Math.abs(v.x) < W2 && Math.abs(v.y) < H2)) return kit.keepOut(v, r, press, thr);
+      if (thr) for (const n of thr) if (Math.abs(v.x - n.x) < n.w / 2 && Math.abs(v.y - n.y) < n.h / 2) return kit.keepOut(v, r, press, thr);
+      const cal = kit.calendar();
+      if (cal && (v.x >= cal.x1 + r || v.x <= cal.x0 - r || v.y >= cal.y1 + r || v.y <= cal.y0 - r || v.z <= cal.z0 - r)) return v;
+      let best = r - v.z, ox = v.x, oy = v.y, oz = r, open = false;
+      const into = (cx, cy, hw, hh) => {
+        const fx = Math.max(0, hw - r), fy = Math.max(0, hh - r);
+        const tx = cx + Math.max(-fx, Math.min(fx, v.x - cx)), ty = cy + Math.max(-fy, Math.min(fy, v.y - cy)), dd = Math.hypot(tx - v.x, ty - v.y);
+        if (dd < best) { best = dd; ox = tx; oy = ty; oz = v.z; open = false; }
+      };
+      into(0, 0, W2, H2);
+      if (thr) for (const n of thr) into(n.x, n.y, n.w / 2, n.h / 2);
+      if (cal) {
+        const past = (dd, x, y, z) => { if (dd < best) { best = dd; ox = x; oy = y; oz = z; open = true; } };
+        past(cal.x1 + r - v.x, cal.x1 + r, v.y, v.z); past(v.x - cal.x0 + r, cal.x0 - r, v.y, v.z);
+        past(cal.y1 + r - v.y, v.x, cal.y1 + r, v.z); past(v.y - cal.y0 + r, v.x, cal.y0 - r, v.z);
+        past(v.z - cal.z0 + r, v.x, v.y, cal.z0 - r);
+      }
+      v.set(ox, oy, oz);
+      return open ? v : kit.keepOut(v, r, press, thr);
+    };
+    // keepOutChain through keepOutF; a gripped tip (pin) stays where it holds and its link's push goes to the
+    // point behind it
+    const chainMid = new THREE.Vector3(), chainWas = new THREE.Vector3();
+    function keepChain(P, rad, n, press, thr, pin) {
+      for (let i = 1; i < n; i++) keepOutF(P[i], rad[i], press, thr);
+      for (let pass = 0; pass < 2; pass++) {
+        let moved = false;
+        for (let i = 1; i < n; i++) {
+          chainMid.addVectors(P[i - 1], P[i]).multiplyScalar(0.5);
+          chainWas.copy(chainMid);
+          keepOutF(chainMid, (rad[i - 1] + rad[i]) / 2, 0, thr);
+          chainMid.sub(chainWas);
+          if (chainMid.lengthSq() < 1e-12) continue;
+          moved = true;
+          const endPinned = pin && i === n - 1;
+          if (i - 1 >= 1) keepOutF(P[i - 1].addScaledVector(chainMid, endPinned ? 2 : 1), rad[i - 1], 0, thr); else chainMid.multiplyScalar(2);
+          if (!endPinned) keepOutF(P[i].add(chainMid), rad[i], 0, thr);
+        }
+        if (!moved) break;
+      }
+      return P;
+    }
 
     // where feeler f takes hold (T), whether that is inside an opening, and the way out to it (d, across the
     // face from the crown's centre). The crown's centre and size as seen on the face, from the live camera.
@@ -1051,7 +1101,9 @@ export default {
           // whipped back in, an outer feeler coils up across the face, tighter towards the tip, a step at a
           // time with the reach (about the face's normal, so no point moves nearer the face than it was), and
           // uncoiling again as the last of it goes in, so the loop never collapses at once
-          const coil = outer && ct > fe.rel ? 3.6 * fe.sn * sm(clamp01((ct - fe.rel) / 0.2)) * sm(clamp01((e - 0.04) / 0.3)) * live : 0;
+          // (D107: one gone into a neighbour's room draws straight back out of it, uncoiled: coiling, its points
+          // were swung behind the face beside the opening)
+          const coil = outer && ct > fe.rel && !(SAFE && fe.inside) ? 3.6 * fe.sn * sm(clamp01((ct - fe.rel) / 0.2)) * sm(clamp01((e - 0.04) / 0.3)) * live : 0;
           if (coil !== 0) {
             let turn = 0;
             v2.copy(fe.goal[0]);   // the previous point as it was before the coil
@@ -1108,13 +1160,14 @@ export default {
 
         // the feelers keep out of each other and the cord, bending round where they meet (makeChains); where
         // they leave the base together is the base's
-        if (anyShown && !feelSame) feelSet.solve(ct, (ch, c, p) => { if (ch.fe && c > 0) kit.keepOut(p, ch.fe.rk[c], 0); });
+        if (anyShown && !feelSame) feelSet.solve(ct, (ch, c, p) => { if (ch.fe && c > 0) { if (SAFE) keepOutF(p, ch.fe.rk[c], 0, through.length ? through : null); else kit.keepOut(p, ch.fe.rk[c], 0); } });
         for (let f = 0; f < NF; f++) {
           const fe = feelers[f];
           if (!fe.chain.on) continue;
           if (feelSame) { if (fe.grip && fe.tg.side === 'boards') kit.touch(fe.pts[FN - 1], 0.25 + 0.1 * wave(ct, 0.7, fe.ph)); continue; }
           if (fe.grip) fe.pts[FN - 1].lerp(fe.goal[FN - 1], fe.gk);
-          kit.keepOutChain(fe.pts, fe.rk, FN, { from: 1, passes: 2, press: presenting && fe.tg.side === 'boards' ? 0.6 : 0, through: through.length ? through : null });
+          if (SAFE) keepChain(fe.pts, fe.rk, FN, presenting && fe.tg.side === 'boards' ? 0.6 : 0, through.length ? through : null, fe.grip);
+          else kit.keepOutChain(fe.pts, fe.rk, FN, { from: 1, passes: 2, press: presenting && fe.tg.side === 'boards' ? 0.6 : 0, through: through.length ? through : null });
           const grip = fe.grip;
           // where a hook lands: the boards give under it, the room's things are knocked
           if (presenting && grip && !fe.gripped) {

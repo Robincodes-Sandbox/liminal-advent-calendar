@@ -292,6 +292,9 @@ export const DECISIONS = {
   D123: { day: 13, value: 'chosen',
     chosen: 'the way home is one smooth move (Robin, 6 Dec, note 224128: "it doesn\'t seem to reset itself that well. it kind of glitches too much on the way back"): the eye closes, the bands shrink in one ease instead of two cuts, the frame does not start to wobble again, and it is drawn back through the door and set down in its cup slowing as it lands, where it had been snatched back faster and faster into a dead stop',
     alt: 'the eye snapped shut, the bands shrank in two cuts, the frame wobbled as the lock let go, and it was snatched back faster and faster into the cup' },
+  D107: { day: 4, value: 'chosen',
+    chosen: 'Robin, voice notes 2026-12-06-224128 ("the tendrils aren\'t attaching that well to things. they\'re looking a bit glitchy") and 2026-12-07-090010 ("there\'s a glitch, I think. I think you\'re trying to connect them to it"): a feeler point or link middle that falls behind the face outside every opening (beside a neighbour\'s opening, or below the calendar\'s bottom edge) takes the shortest way out of the calendar\'s body, to the front, into an opening or past the edge, instead of being thrown into the present\'s own room; a gripped tip stays where it holds when its last link is pushed; feelers inside a neighbour\'s room draw straight back out without coiling',
+    alt: 'kit.keepOut as on 6 Dec: any point behind the face is taken into the present\'s own room, so links stretch into long straight sticks across the calendar for a frame or for most of the let-go' },
 };
 
 const override = (() => {

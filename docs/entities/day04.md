@@ -20,6 +20,13 @@ master; WIP 039ff6d on r6-b. Material panel, presentFor 4.4, replayFrom 2.55.
   it"*; *"the present has to fly out of the door, and it comes back in, and then when it folds back up, it
   just goes into present form"*; *"a ribbon around it which ties and unties"*; *"as it's static ... hovering
   in the space, rotating soft, slowly when you move the mouse over it"*.
+- 2026-12-06-224128: *"for the present the tendrils aren't attaching that well to things. they're looking a bit
+  glitchy as well."*
+- 2026-12-07-090010: *"I like the present, the present's good. maybe make the box opening slightly smoother. the
+  tentacles as well, there's a glitch, I think. I think you're trying to connect them to it. they don't have hooks on
+  the end of them either. it's like the ends of them are sticky, not hooks. and the bubbly bits, the knobbly bits
+  along the arms, can you make them kind of bubbly and dripping? and have them textured as well, like sort of
+  different splotches and more kind of like not uniform pink."*
 
 ## What must exist
 
@@ -90,6 +97,14 @@ from the room's existing light. No run-time light.
   the ribbon tie and untie, aimFeeler and the surface probes.
 - **Drop:** feelers as straight rays; they become limbs with lead and lag. Any crown path that passes through
   the calendar front (r6-b failed the clip check on 112 frames). Aim for about 9 snaps in total, not 20 cues.
+
+## Round 11 (7 Dec)
+
+Each change is its own decision key; `?decide=Dn:alt` gives the 6 Dec behaviour.
+
+- **D107, the feeler glitch.** A feeler point behind the face outside every opening takes the shortest way out of
+  the calendar's body, not a jump into the present's own room; a held tip stays where it holds. Tip jumps 664 to 137
+  (largest 4.04 to 0.099 a frame), stretched links 2614 to 248 (longest link 9.26 to 0.65).
 
 ## Open questions for Robin
 
