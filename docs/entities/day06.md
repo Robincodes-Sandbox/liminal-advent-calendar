@@ -100,11 +100,13 @@ needs to stare at you"*, *"he looks straight up at you, and he doesn't look away
 seconds longer than normal"*, *"but then all of a sudden, he looks away and then slowly slides back"*. Each part is
 its own key, so any one can go with `?decide=Dn:alt`.
 
-- **D111, the pop and the stare.** He is out of the box in 0.43 s, not 1.1, overshooting about 5% towards the
-  viewer and settling back, full size by 0.6 s. From 0.42 s his head turns onto the viewer and by 0.6 s it is on
-  the viewer exactly, worked out every frame from where the head sits on the body as he sways, and the eyes are
-  locked with it; the pointer no longer pulls them. It holds until D115's look-away. D97's halo keeps its smaller
-  size until 0.55 s so the faster pop doesn't push it through the door.
+- **D111, the pop and the stare.** He is out of the box in 0.43 s, not 1.1, overshooting about 5% towards the viewer
+  and settling back, full size by 0.6 s. He starts from rest and is quickest 0.12 s in, near halfway out; leaving
+  at full speed put his skin into the door's boards while it was still swinging. From 0.42 s his head turns onto the
+  viewer and by 0.6 s it is on the viewer exactly, worked out every frame from where the head sits on the body as he
+  sways, and the eyes are locked with it; the pointer no longer pulls them. It holds until D115's look-away. D97's
+  halo starts from almost nothing and grows to its smaller size as he clears the door (0.22 to 0.42 s), keeping it
+  until 0.55 s, so the faster pop doesn't push it through the door.
 - **D112, the dolly zoom.** Robin asked for "a mix of zoom and dolly". The camera moves in on him while the
   field of view widens, which on its own would keep him the same size and stretch the room away behind him (the
   Vertigo shot); a plain zoom on top makes him grow as well, 1.8 times at the height of it. At the full the camera
