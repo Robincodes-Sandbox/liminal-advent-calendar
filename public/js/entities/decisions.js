@@ -295,6 +295,9 @@ export const DECISIONS = {
   D107: { day: 4, value: 'chosen',
     chosen: 'Robin, voice notes 2026-12-06-224128 ("the tendrils aren\'t attaching that well to things. they\'re looking a bit glitchy") and 2026-12-07-090010 ("there\'s a glitch, I think. I think you\'re trying to connect them to it"): a feeler point or link middle that falls behind the face outside every opening (beside a neighbour\'s opening, or below the calendar\'s bottom edge) takes the shortest way out of the calendar\'s body, to the front, into an opening or past the edge, instead of being thrown into the present\'s own room; a gripped tip stays where it holds when its last link is pushed; feelers inside a neighbour\'s room draw straight back out without coiling',
     alt: 'kit.keepOut as on 6 Dec: any point behind the face is taken into the present\'s own room, so links stretch into long straight sticks across the calendar for a frame or for most of the let-go' },
+  D106: { day: 4, value: 'chosen',
+    chosen: 'Robin, voice note 2026-12-07-090010: "maybe make the box opening slightly smoother": the fly-out keeps its slow start and brakes into its stop at 0.9 s instead of arriving at full speed; the bow loops draw into the knot over 0.12 s instead of going in one frame; the lid, each wall and each fold of the crown open over 0.18 s from rest to rest with about 1% of overshoot, on the same starts and the same sounds; the crown spreads over 0.3 s',
+    alt: 'as on 6 Dec: the fly-out ends at full speed at 0.9 s, the loops go in one frame, and each unfolding step leaves at full speed and is done in 0.07 s' },
 };
 
 const override = (() => {
