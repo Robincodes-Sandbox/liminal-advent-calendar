@@ -284,8 +284,8 @@ let pullK = 0;
 // (D112) the dolly zoom a horror asks for (root.userData.dolly, 0 to 1, on a point root.userData.focus in its own units)
 let dollyK = 0;
 const dollyAt = new THREE.Vector3();
-// (D113) the screen a horror asks for (root.userData.screen, each 0 to 1), handed to the pipeline's last pass. No swirl
-// or shake for anyone who asks the browser for reduced motion
+// (D113) the screen a horror asks for (root.userData.screen, each 0 to 1), handed to the pipeline's last pass. No swirl,
+// shake or fisheye for anyone who asks the browser for reduced motion (#147)
 const scr = { blur: 0, swirl: 0, noise: 0, fish: 0, shake: 0 };
 const REDUCE = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const lean = { day: 0, at: 0, out: null, from: 0 };
@@ -400,8 +400,9 @@ renderer.setAnimationLoop((ms) => {
   // (D112) day 6's stare: the horror shapes it on its own clock; once it stops being the live door (cut by another,
   // frozen, settled) the camera is back in about 0.2 s of real time
   const hold = live ? director.runtimeFor(a.day)?.horror?.root : null;
+  // No dolly zoom (and, below, no fisheye) for anyone who asks the browser for reduced motion (#147)
   if (hold && typeof hold.userData.dolly === 'number') {
-    dollyK = hold.userData.dolly;
+    dollyK = REDUCE ? 0 : hold.userData.dolly;
     if (hold.userData.focus) hold.localToWorld(dollyAt.copy(hold.userData.focus));
   } else dollyK = dollyK < 1e-4 ? 0 : dollyK * Math.exp(-dt * 25);
   // (D113) the screen follows the horror while it is the live door, and is gone in 0.2 s of real time once it is not
@@ -409,7 +410,7 @@ renderer.setAnimationLoop((ms) => {
   let fxOn = false;
   for (const n in scr) {
     scr[n] = want ? want[n] || 0 : scr[n] < 1e-3 ? 0 : scr[n] * Math.exp(-dt * 30);
-    if (REDUCE && (n === 'swirl' || n === 'shake')) scr[n] = 0;
+    if (REDUCE && (n === 'swirl' || n === 'shake' || n === 'fish')) scr[n] = 0;
     if (scr[n] > 0) fxOn = true;
   }
   if (pipe.fx) {
