@@ -4,12 +4,13 @@
  * stops dead (jo-ha-kyu); the outer petals spring open hard in quick succession, throwing a puff of pollen
  * out of its heart, and the inner ring follows. Eleven green stalks unroll out of its heart, tip first,
  * each carrying an eye, some with a branchlet or two; the hinge side catches on the folded door, leans on
- * it and slips past. Once out, every stalk goes about its own business, no two neighbours at the same
+ * it, creeping (D122.3; its alt holds), and slips past. Once out, every stalk goes about its own business, no two neighbours at the same
  * thing, and the whole head looks about the room: the eyes go to the hinge side, across to the far wall,
  * up, and back to the viewer, each move rippling across the bouquet with the heads following their eyes a
- * beat late, while the flower itself jerks left and right on its stem. Then everything stops dead; every
- * head tilts to the same wrong angle in one quick cut, the bud's eye draws its third lid across once, and
- * it holds. As it settles, the stalks coil and draw back in, the petals close to the rosette and the bud
+ * beat late, while the flower itself jerks left and right on its stem. Then every head tilts to the same
+ * wrong angle in one quick cut, the bud's eye draws its third lid across once, and it holds the angle while
+ * the stalks go on about their business (D122.3; its alt stops everything dead for a quarter of a second
+ * first). As it settles, the stalks coil and draw back in, the petals close to the rosette and the bud
  * withdraws.
  *
  * Robin's notes on round 6 (2026-12-05, voice notes 223307 and 233423, docs/TOMORROW-2026-12-06.md): "it needs
@@ -158,7 +159,11 @@ export default {
         { at: TILT + 0.12, cue: ['wet', { strength: 0.25, bulk: 0.05, at: 'eye', minor: true }] },
       ],
     });
-    const clock = M.freeze(script.holds.map(([at, f]) => [at, f, 0]));
+    // D122.3 (Robin, 6 Dec, note 224128: "take away any of the freezes"): the clock runs on through the tilt, so
+    // the stalks, the petals and the pollen never stop dead; everything after HOLD_AT comes HOLD sooner.
+    // D122.3 alt: the clock stands for HOLD at HOLD_AT and everything holds dead still together
+    const D122_3 = chosen('D122.3');
+    const clock = D122_3 ? (t) => t : M.freeze(script.holds.map(([at, f]) => [at, f, 0]));
     const LK = [0, 0, 0];
 
     // ---- Materials. The petals glow from the heart and the rim (Robin: "much more luminous"); the glow is
@@ -647,9 +652,20 @@ export default {
       return u;
     }
 
-    // The hinge side's unrolling, caught on the boards: it reaches 0.42, is held there while the length behind
-    // it piles up, then slips past in a few frames.
-    const catchAt = (s) => (s <= 0.42 ? s : s <= 0.72 ? 0.42 : s - 0.3 * (1 - smooth(0, 1, (s - 0.72) / 0.1)));
+    // The hinge side's unrolling, caught on the boards: it slows into them from 0.36 and creeps on at an eighth
+    // of its pace while the length behind it piles up, then slips past quickly, with its scrape and snap, and
+    // runs on at its own pace from 0.84 (D122.3). Its alt reaches 0.42, holds there and slips past in a few frames.
+    const C0 = 0.36, C1 = 0.46, CR = 0.12, CS = 0.72, CE = 0.84;
+    const CL = CS - (C1 - 0.44 * (C1 - C0) + CR * (CS - C1)), CM = -(1 - CR) * (CE - CS) / CL;
+    const catchAt = D122_3 ? (s) => {
+      if (s <= C0 || s >= CE) return s;
+      if (s <= C1) { const u = (s - C0) / (C1 - C0); return s - (1 - CR) * (C1 - C0) * (u * u * u - u * u * u * u / 2); }
+      if (s <= CS) return C1 - 0.44 * (C1 - C0) + CR * (s - C1);
+      const w = (s - CS) / (CE - CS);
+      return s - CL * (1 - (3 * w * w - 2 * w * w * w) - CM * (w * w * w - 2 * w * w + w));
+    } : (s) => (s <= 0.42 ? s : s <= 0.72 ? 0.42 : s - 0.3 * (1 - smooth(0, 1, (s - 0.72) / 0.1)));
+    // how hard the boards hold it (1 at the catch, 0.4 off it): eased in and out with the creep (D122.3), a flag (alt)
+    const catchPress = (s) => (D122_3 ? smooth(0, 1, (s - C0) / (C1 - C0)) * (1 - smooth(0, 1, (s - CS) / (CE - CS))) : s >= 0.42 && s <= 0.72 ? 1 : 0);
     // A yank from the script, smeared: the pull lands over eight frames, most of it on the first two, holds,
     // and eases back.
     const YW = [14, 8, 5, 3, 2, 2, 1, 1];
@@ -719,6 +735,7 @@ export default {
     const ST = { g: 0, Lv: 0, Lfull: 1, spread: 0, ext: 1, tilt: 0 };
     function stalkState(k, i, ct, live) {
       let gr = clamp01((ct - k.delay) / k.T);
+      ST.s = gr;
       if (k.catches) gr = catchAt(gr);
       ST.g = gr;
       const ub = jhk(ct / LUNGE), feel = k.catches ? 1 - clamp01((ub - 0.15) / 0.5) : 0;
@@ -769,7 +786,7 @@ export default {
       // stalks have weight), each point on its own late time, the tips turning a little less than the roots
       const yw = live * 0.8 * (script.get('yaw', ct) + script.get('yaw', ct - 0.05) + script.get('yaw', ct - 0.1)) / 3 * (1 - 0.5 * u);
       if (yw !== 0) { const cy = Math.cos(yw), sy = Math.sin(yw), x = out.x - Bp.x, z = out.z - Bp.z; out.x = Bp.x + x * cy + z * sy; out.z = Bp.z - x * sy + z * cy; }
-      if (c === CP - 1) { k.yk = yk; k.g = ST.g; k.gir = lerp(1, 1 / Math.sqrt(Math.max(0.6, ST.ext)), live); }
+      if (c === CP - 1) { k.yk = yk; k.g = ST.g; k.gs = ST.s; k.gir = lerp(1, 1 / Math.sqrt(Math.max(0.6, ST.ext)), live); }
       return out;
     }
 
@@ -1261,8 +1278,9 @@ export default {
           // (a yank is across the line of sight, so it reads as one)
           k.yd.copy(k.tang).addScaledVector(vF, -k.tang.dot(vF)); if (k.yd.lengthSq() > 1e-6) k.yd.normalize(); else k.yd.copy(k.tang);
           for (let c = 0; c < CP; c++) stalkPoint(k, i, c, ct, live, k.pts[c]);
-          k.held = k.catches && live > 0 && k.g > 0.4199 && k.g < 0.4201;
-          for (let c = 1; c < CP; c++) keepH(k.pts[c], rStalk(k, c) + 0.012 + (c === CP - 1 ? k.R * 1.25 : 0), staticPose ? 0 : (k.held ? 1 : 0.4) * live);
+          k.held = k.catches && live > 0 && (D122_3 ? k.gs >= 0.42 && k.gs < CS : k.g > 0.4199 && k.g < 0.4201);
+          const press = k.catches ? 0.4 + 0.6 * catchPress(k.gs) : 0.4;
+          for (let c = 1; c < CP; c++) keepH(k.pts[c], rStalk(k, c) + 0.012 + (c === CP - 1 ? k.R * 1.25 : 0), staticPose ? 0 : (D122_3 ? press : k.held ? 1 : 0.4) * live);
           // the eye swells into being as the stalk starts to unroll, overshooting a little
           const x = clamp01((ct - k.delay + 0.2) / 0.45);
           k.grow = i === 0 ? lerp(0.8, 1, live) : live * (1 - Math.pow(1 - x, 3) + 0.15 * Math.sin(Math.PI * x));
