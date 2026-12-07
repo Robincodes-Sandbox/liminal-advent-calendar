@@ -180,10 +180,28 @@ seconds."* The ship and the way she deforms going back in are kept as they were.
   hand-stepped: hull and rig 0.0132 (woken, on deck), face 0.2116 (7.0 s), and -0.0277 against the highest crest
   within 0.08 across and 0.07 along (woken, on deck; frames at twice the size show them on her deck, not in the
   water).
+- **D118, second pass (7 Dec, after the coordinator saw flat mint shards in the desk frames):** each spirit is
+  now a hot core inside an additive glow, no light added. The core is half the body's radius, #C4FFD0 face-on
+  going to #28D45C at its rim; round it a shell of #28D45C that falls off towards its silhouette, a ball 1.7
+  times the head's radius at the head and a wisp 1.45 times the tail's radius along the tail, fading to 45% at
+  the tip, so each reads as a small glowing head with a trailing wisp. At 4.5 s a lone spirit's glowing head is
+  13 px across at desk size and 10 px on portrait, head and wisp 18 to 43 px long at desk and 15 to 27 px on
+  portrait; core hue 124 to 135 at desk and 129 to 134 on portrait (pixels at least 40 greener than their red
+  and blue). The first pass's palette green read hue 152 to 154, mint. That an emissive shell (rather than
+  sprites) gives the glow, and its sizes, are the builder's (r11-d10).
 - **D119, on deck when hovered:** at rest with no pointer the spirits are not seen. While the door is
   hovered they come up with the wake, on their deck spots, each bobbing 0.007 and drifting 0.004 to 0.005 on its
   own phase, so a spirit that is seen is never still. Robin did not say whether they show at rest; not seen at
   rest is the coordinator's reading. Only the spirits are green; the ship stays pale grey at rest and woken.
+- **D119, second pass (7 Dec, after the coordinator found them about 3 px across behind the glass):** on deck
+  they are twice their size out front, their glow ball 2.4 times the head's radius and 1.6 times as bright,
+  risen 0.04 with the wake so the head clears the rail by 0.057, bobbing 0.011 where it was 0.007, the tail
+  hanging 1.5 times as far; spirits 1 and 6 stand 0.025 and 0.02 further to port there, off the fore yard and
+  the mizzen's stay (checked offline first: least body clearance 0.0098). Hovered frames at desk size: spirit 1
+  is 9 to 12 by 9 px, the other six show as two clumps of three, 16 to 21 by 8 to 11 px; on portrait 6 by 8 px
+  and 12 to 15 by 7 to 8 px; core hue 118 to 133, the low end where the glow sits over her warm deck. The spots
+  of spirits 2 to 4 and 5 to 7 are closer together than a hovered spirit is wide, so each three reads as one
+  lump with bumps. The sizes are the builder's.
 - **D120, ghost noises:** while the spirits circle, soft breathy moans and hollow whistles that overlap, each
   panned from where its spirit's head is. The four one-lap spirits each moan as they go over her side (2.75 to
   3.35 s), whistle as they sweep round the near end of their circle, under her bow (4.21 to 4.75 s), and moan
@@ -245,12 +263,14 @@ On the tree rebased onto master (with the kit's D122.follow), one headless Chrom
   S23 (at most eight cues in a second) passes at 8 (4 before); the first D120, a whistle for every spirit on
   every lap, had 11.
 - **Sound:** offline renders only (figures in the D120 bullet). Nobody has listened.
-- **Not checked:** the spirits on deck when hovered at full desk size: at twice the size they read as faint green
-  specks on her deck, at desk size they are about 3 px across behind the door's glass and hard to pick out.
-  Portrait frame time on the rebased tree. Phone hardware.
+- **Not checked:** portrait frame time on the rebased tree. Phone hardware. The motion lab and the sound
+  renders were not run again after the second pass (it changes how the spirits look, not where they go, except
+  on deck when hovered).
 
 Shots: `docs/rounds/r11/shots/day10/` (desk and portrait at 1x on the rebased tree; `desk-2x-woke1.jpg` is
-the spirits on deck when hovered at twice the size, same colour, before the rebase).
+the spirits on deck when hovered at twice the size, same colour, before the rebase). Second pass, `-r2`:
+`desk-t4.50-r2.jpg`, `portrait-t4.50-r2.jpg`, and hovered close-ups `desk-hover-z3-r2.jpg` (three times the
+size) and `portrait-hover-z2-r2.jpg` (twice), with `desk-hover-r2.jpg` and `portrait-hover-r2.jpg` at 1x.
 
 ## Before D30: the tide
 
