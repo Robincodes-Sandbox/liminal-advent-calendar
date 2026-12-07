@@ -53,11 +53,11 @@ The bell deflated on the tray floor, eyes shut, tendrils pooled round it, the ti
 
 | t (s) | beat |
 |---|---|
-| 0.00 to 0.80 | The bell fills in held frames; the rim eyes open one at a time, out of order, all on the viewer. |
+| 0.00 to 0.80 | The bell fills in one ease (D122.9, 7 Dec; in held frames in its alt); the rim eyes open one at a time, out of order, all on the viewer. |
 | 0.80, 1.50, 2.15 | Three contractions: each squeeze arrives at full force, then a slow even release; the bell lurches forward on each and is still between. |
 | 0.80 to 2.80 | The fronds drag over the sill and slip off it one by one, dropping to dangle down the calendar face (Robin: "drag out of the room and dangle down"). |
 | 1.50 | The room dims (dim hook ramps over 0.6 s); the rings light and start to spiral. |
-| 3.45 | The tied frond goes taut: the bell is pulled up short, tilted all at once, and holds 0.42 s. |
+| 3.45 | The tied frond goes taut: the bell is pulled up short, tilted all at once, and holds 0.42 s. This is D41's alt; under D41 (chosen) the bell is carried to the end of the line, stopped over a sixth of a second, pitched crown-forward and swings on the line, with no dead stop (see the head of `day09.js`). The taut tie trembles continuously (D122.9; on held frames in its alt). |
 | 3.90 to 8.40 | It bobs, held by the tie: slow pulses, the fronds swaying with long lag, the rings spiralling. |
 | 8.40 onward | Settle: the rings go out, the dim lifts, the bell deflates and is drawn back in on the tie, fronds following. |
 
