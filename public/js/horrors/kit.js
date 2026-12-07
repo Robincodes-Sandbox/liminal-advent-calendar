@@ -7,6 +7,7 @@ import {
   max, length, attribute,
 } from 'three/tsl';
 import * as motion from './motion.js';
+import { chosen } from '../entities/decisions.js';
 
 /* The house motion language (docs/MOTION.md): every horror and the doors move with it. */
 export { motion };
@@ -366,17 +367,20 @@ export function makeKit({ day, cavity, fold = null, touch = null, cue = null, ne
 
   /**
    * Attention that follows a target the way the contract asks: on waking it holds its stare for
-   * `hold` seconds, then re-aims most of the way in one stepped cut of a few frames, then follows
+   * `hold` seconds, then re-aims most of the way in one quick eased move (D122.follow; the alternative is a cut in a few held steps), then follows
    * slowly and evenly, never overshooting. `update(yaw, pitch, s)` takes the wanted angles and the
    * look state ({wake, dt, t}); returns {yaw, pitch}, scaled to nothing as wake falls back to 0.
    */
   function follow({ hold = 0.45, cut = 0.7, rate = 1.1, steps = 3, stepTime = 0.1 } = {}) {
     const st = { yaw: 0, pitch: 0, cutFrom: null, out: { yaw: 0, pitch: 0 } };
+    const smoothAim = chosen('D122.follow');
     st.update = (yaw, pitch, s) => {
       if (s.t <= s.dt + 1e-6 || s.t < hold) { st.yaw = 0; st.pitch = 0; st.cutFrom = null; }
       if (s.t >= hold && st.cutFrom === null) st.cutFrom = { t: s.t, yaw: st.yaw, pitch: st.pitch };
       if (st.cutFrom) {
-        const k = Math.min(1, Math.floor(clamp01((s.t - st.cutFrom.t) / stepTime) * steps + 1e-6) / steps);
+        /* D122.follow: the re-aim is one eased move over the same time; the alternative is the cut in held steps. */
+        const u = clamp01((s.t - st.cutFrom.t) / stepTime);
+        const k = smoothAim ? u * u * (3 - 2 * u) : Math.min(1, Math.floor(u * steps + 1e-6) / steps);
         if (k < 1) {
           st.yaw = st.cutFrom.yaw + (yaw - st.cutFrom.yaw) * cut * k;
           st.pitch = st.cutFrom.pitch + (pitch - st.cutFrom.pitch) * cut * k;
