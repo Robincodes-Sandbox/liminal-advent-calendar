@@ -7,10 +7,10 @@
  * seconds"): for two seconds the whole mouth sweeps slowly across the room and snaps to a new bearing,
  * the eye darting ahead of it, the petals pulsing in a beat that runs round the ring, rippling along
  * their length and shimmering where the light runs out along them. It finds the viewer, the pupil
- * pinches, it holds dead still for a beat, swings on again, gulps once (the petals snap half shut one
+ * pinches, it stares, the petals still pulsing (D122.5; its alt holds dead still for a beat), swings on again, gulps once (the petals snap half shut one
  * after another, the rings jump, the eye blinks, then it opens again slowly), lurches a little closer and
- * stays there, drifting, each petal at its own job. As it settles, in smeared steps, the petals close and
- * shrink first and the neck draws it back into the dark. Motion: docs/MOTION.md.
+ * stays there, drifting, each petal at its own job. As it settles, in one ease (D122.5; its alt in smeared
+ * steps), the petals close and shrink first and the neck draws it back into the dark. Motion: docs/MOTION.md.
  * Static form: a small closed bud on its neck, the tips just parted on the first ring of ridges, the eye
  * all but shut inside.
  * Woken by the pointer: the head turns a little after it, the tips part a crack wider and the eye opens a
@@ -19,7 +19,7 @@
  * where the static one sits; the clicked form opens out of the settle in reverse.
  *
  * Round 7 (docs/entities/day05.md): a port of a9eaade onto the entity system with the same beats. The
- * search, the dead stop and every sound cue are one beat script; the neck is a rod through ten points, each
+ * search, the stare and every sound cue are one beat script; the neck is a rod through ten points, each
  * on a spring on the performance's clock, kept out of the calendar as a chain; each petal is a blade on six
  * bones, posed from the same bend, ripple and growth as before; the eye is the shared one. No light at run
  * time: the shimmer and the throat's glow are emissive.
@@ -30,7 +30,7 @@
  * them with rings drawn inward through both, its middle never quite in the middle. It widens as the petals
  * peel, jolts round on each of the eye's old ticks, winds tight and turns back the other way when it finds
  * the viewer, and clenches in the gulp. Static: small, grey and still. Woken: it widens a little and twists
- * with the pointer. All of it is a function of the performance's clock, so the dead stop holds it. The eye
+ * with the pointer. All of it is a function of the performance's clock, so the alt's dead stop holds it. The eye
  * is the alt. */
 
 import { makeEyes } from './eye.js';
@@ -57,8 +57,8 @@ export default {
 
     // ---- The timing. The search's bearings off the line to the viewer [yaw, pitch], each reached over its
     // own time: a slow sweep across (a searchlight's), a snap to a new bearing (lunge), or a strike (gathering
-    // speed into a dead stop); then found (AIM[0]), the swing on (AIM[1]) and the last cut (AIM[2]). One dead
-    // stop, after the find. The script itself is written once the petals' own times are drawn (below).
+    // speed into a dead stop); then found (AIM[0]), the swing on (AIM[1]) and the last cut (AIM[2]). One stare
+    // after the find (D122.5; a dead stop in its alt). The script itself is written once the petals' own times are drawn (below).
     const HOLD = 4.2;
     const ARRIVE = 1.2, BREAK = 0.62, CRAWL = 0.28, AIM = [3.35, 4.6, 5.55], GULP = 5.0, LURCH = 5.75;
     const LEAD = 0.2;   // the eye is where the mouth will be this long from now
@@ -344,7 +344,7 @@ export default {
       if (e.snap) petalCues.push({ at: e.ease === M.ease.strike ? e.at + e.dur * 0.85 : e.at + 0.01, cue: [p === order[0] ? 'wet' : 'tick', { strength: 0.35, bulk: 0.15, minor: p !== order[0] }] });
     });
 
-    // ---- The script: the search, the dead stop and every sound cue, on the one clock.
+    // ---- The script: the search, the stare and every sound cue, on the one clock.
     const script = makeBeats({
       init: { brg: [-0.55, -0.22] },
       beats: [
@@ -367,7 +367,11 @@ export default {
         ...petalCues,
       ],
     });
-    const clock = M.freeze(script.holds.map(([at, f]) => [at, f, 0]));
+    // D122.5 (Robin, 6 Dec, note 224128: "take away any of the freezes"): the clock runs on through the stare, so
+    // the petals, the neck and the disc never stop dead; the creak still sounds at HOLD and everything after it
+    // comes 0.45 s sooner. D122.5 alt: the clock stands for 0.45 s at HOLD and everything holds dead still
+    const D122_5 = chosen('D122.5');
+    const clock = D122_5 ? (t) => t : M.freeze(script.holds.map(([at, f]) => [at, f, 0]));
     const brgNow = [0, 0], brgAhead = [0, 0];
 
     let woke = null, lastWoke = null;   // lastWoke: the woken form as it was last on screen, for a replay
@@ -413,10 +417,10 @@ export default {
       root,
       update(s) {
         const staticPose = s.phase === 'static';
-        // the settle in smeared steps; a replay runs it the other way, starting on the form that was on
-        // screen at the click (fromStatic 1, already eased) and coming out of it
+        // the settle in one ease (D122.5; its alt in smeared steps); a replay runs it the other way, starting on
+        // the form that was on screen at the click (fromStatic 1, already eased) and coming out of it
         const fs = staticPose ? 0 : (s.fromStatic || 0);
-        const K = staticPose ? 1 : Math.max(smeared(s.settle, 10), fs), live = 1 - K;
+        const K = staticPose ? 1 : Math.max(D122_5 ? sm(clamp01(s.settle || 0)) : smeared(s.settle, 10), fs), live = 1 - K;
         if (staticPose && !woke) lastWoke = null;
         const Wk = woke || (fs > 0 && lastWoke && s.fromWake > 0 ? { wake: s.fromWake * fs, yaw: lastWoke.yaw * fs, pitch: lastWoke.pitch * fs } : null);
         const t = staticPose ? 0 : s.t, ct = clock(t);
@@ -428,8 +432,8 @@ export default {
         // the settle in two overlapping parts: the petals close, then the neck draws it back
         const shut = clamp01(K / 0.5), away = clamp01((K - 0.3) / 0.7);
 
-        // ---- the head: out along its arc, then alive where it stops, drifting, rolling, never still but
-        // in the one dead stop
+        // ---- the head: out along its arc, then alive where it stops, drifting, rolling, never still (in D122.5's
+        // alt, still in the one dead stop)
         const u = reach(ct), on = sm((ct - ARRIVE) / 0.6) * live;
         const gulpIn = M.snap(ct, GULP, 0.06, 2), gulpOut = clamp01((ct - GULP - 0.3) / 0.55);
         const gulp = gulpIn * (1 - gulpOut), gulpHead = sm((ct - GULP - 0.05) / 0.14) * (1 - gulpOut);
@@ -594,7 +598,7 @@ export default {
 
         // ---- the neck: out of the back wall, sagging and swaying on its own slow clock, into the back of
         // the head. The goal is a sagging curve through five knots, sampled at ten points; each point
-        // follows its goal on a spring (on the performance's clock, so the dead stop holds it too), no link
+        // follows its goal on a spring (on the performance's clock, so the alt's dead stop holds it too), no link
         // stretches past the goal's own, and the chain is kept out of the calendar.
         axis.set(0, 0, 1).applyQuaternion(q);
         knot[0].copy(ROOT);

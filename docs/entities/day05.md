@@ -39,7 +39,7 @@ The rebuild is a port onto the shared system with the same beats, not a redesign
   that circles slowly off the middle so it never reads as a pupil. Wherever the script below says the eye, the
   disc does the matching thing: it widens as the petals peel, jolts round on each tick, winds tight and turns
   back the other way when the mouth finds the viewer, clenches and flares in the gulp. Every term is a function
-  of the performance's clock, so the dead stop holds it. Static: small, grey, the three arms alone, still.
+  of the performance's clock, so the alt's dead stop (D122.5) holds it. Static: small, grey, the three arms alone, still.
   Woken: a little wider, twisting and leaning with the pointer. The eye is `?decide=D21:alt`.
 - **Surfaces.** Petals deep red, wet, with a shimmer band: an emissive stripe that runs out along each petal
   (the Death Stranding pulse Robin named).
@@ -58,10 +58,10 @@ but shut.
 | 0.75 to 1.10 | Breaks into speed and shoots it well out of the opening; stops dead in front of the box. |
 | 1.10 to 2.00 | Petals peel back one at a time, tip first, growing as they open until they spread far past the window. |
 | 2.00 to 4.00 | The search (Robin's two seconds): the mouth sweeps slowly across the room and snaps to a new bearing, the eye darting ahead; petals pulse in a beat that runs round the ring, ripple along their length, shimmer bands running out. |
-| 4.00 | It finds the viewer, the pupil pinches; dead stop for a beat. |
+| 4.00 | It finds the viewer, the pupil pinches, and it stares, the petals still pulsing and the neck still swaying (D122.5, 7 Dec; its alt is a dead stop of 0.45 s at 4.20 in the build, and everything after it comes 0.45 s later). |
 | 4.40 to 5.00 | Swings on; gulps once (petals snap half shut one after another, rings jump, eye blinks, opens slowly). |
 | 5.00 to 6.40 | Lurches a little closer and drifts, each petal at its own job. |
-| settle (1.6) | In smeared steps the petals close and shrink first, then the neck draws it back into the dark. |
+| settle (1.6) | In one ease (D122.5; in smeared steps in its alt) the petals close and shrink first, then the neck draws it back into the dark. |
 
 ### Mouse-over and click
 
