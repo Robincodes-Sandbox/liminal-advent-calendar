@@ -286,7 +286,10 @@ let dollyK = 0;
 const dollyAt = new THREE.Vector3();
 // (D113) the screen a horror asks for (root.userData.screen, each 0 to 1), handed to the pipeline's last pass. No swirl,
 // shake or fisheye for anyone who asks the browser for reduced motion (#147)
-const scr = { blur: 0, swirl: 0, noise: 0, fish: 0, shake: 0 };
+const scr = { blur: 0, swirl: 0, noise: 0, fish: 0, shake: 0, tunnel: 0 };
+// (D127) where the tunnel's window sits, projected from the horror's .focus, and how big, from its .focusR
+const tunAt = new THREE.Vector3();
+let tunR = 0;
 const REDUCE = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const lean = { day: 0, at: 0, out: null, from: 0 };
 const smoother = (x) => { x = Math.min(1, Math.max(0, x)); return x * x * x * (x * (x * 6 - 15) + 10); };
@@ -401,10 +404,12 @@ renderer.setAnimationLoop((ms) => {
   // frozen, settled) the camera is back in about 0.2 s of real time
   const hold = live ? director.runtimeFor(a.day)?.horror?.root : null;
   // No dolly zoom (and, below, no fisheye) for anyone who asks the browser for reduced motion (#147)
-  if (hold && typeof hold.userData.dolly === 'number') {
-    dollyK = REDUCE ? 0 : hold.userData.dolly;
-    if (hold.userData.focus) hold.localToWorld(dollyAt.copy(hold.userData.focus));
-  } else dollyK = dollyK < 1e-4 ? 0 : dollyK * Math.exp(-dt * 25);
+  if (hold?.userData.focus) {
+    hold.localToWorld(dollyAt.copy(hold.userData.focus));
+    tunR = (hold.userData.focusR || 0) * hold.getWorldScale(tunAt).y;
+  }
+  if (hold && typeof hold.userData.dolly === 'number') dollyK = REDUCE ? 0 : hold.userData.dolly;
+  else dollyK = dollyK < 1e-4 ? 0 : dollyK * Math.exp(-dt * 25);
   // (D113) the screen follows the horror while it is the live door, and is gone in 0.2 s of real time once it is not
   const want = hold?.userData.screen;
   let fxOn = false;
@@ -416,7 +421,7 @@ renderer.setAnimationLoop((ms) => {
   if (pipe.fx) {
     const f = pipe.fx, w = performance.now() / 1000;
     f.k.value = fxOn ? 1 : 0;
-    f.blur.value = scr.blur; f.swirl.value = scr.swirl; f.noise.value = scr.noise; f.fish.value = scr.fish;
+    f.blur.value = scr.blur; f.swirl.value = scr.swirl; f.noise.value = scr.noise; f.fish.value = scr.fish; f.tunnel.value = scr.tunnel;
     f.time.value = w % 100;
     // a shake of up to about 2% of the screen's height, on two unrelated beats a side
     const sh = 0.012 * scr.shake;
@@ -447,6 +452,15 @@ renderer.setAnimationLoop((ms) => {
   }
   if (fov !== camera.fov) { camera.fov = fov; camera.updateProjectionMatrix(); }
   camera.lookAt(lookAt);
+  if (pipe.fx && scr.tunnel > 0) {
+    // (D127) the window on his place on the screen, a little bigger than he is there: from the middle of him to his
+    // head is a third of the window's height
+    camera.updateMatrixWorld();
+    const dist = Math.max(0.3, tunAt.copy(dollyAt).applyMatrix4(camera.matrixWorldInverse).z * -1);
+    tunAt.copy(dollyAt).project(camera);
+    pipe.fx.tc.value.set(tunAt.x * 0.5 + 0.5, 0.5 - tunAt.y * 0.5);
+    pipe.fx.tw.value = Math.min(0.5, Math.max(0.1, 1.5 * tunR / (2 * dist * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)))));
+  }
 
   updateAtmosphere(key, calendar, t, camera);
   world.update(t, camera);
