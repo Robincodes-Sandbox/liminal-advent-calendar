@@ -122,6 +122,10 @@ Each change is its own decision key; `?decide=Dn:alt` gives the 6 Dec behaviour.
   frames through the face, walls and neighbours' boards in clip before this was found). clip 0 of 711 frames, clip
   --wake 0. Swellings mesh peak 86 of 344 instances (82 of 320 with the hook), prints and threads included; no new
   lights.
+- **D109, bubbly and dripping.** Two or three round bubbles over each swelling, pulsing on their own beats; under
+  about half of them a drop gathers, draws out on a thread and falls, or runs down the face where the feeler lies on
+  it. Peak instanced triangles 57,560 (bubbles and drops 172 of 320 at 180 triangles each), against 112,040 for the
+  alt, whose swellings mesh draws every slot.
 
 ## Open questions for Robin
 

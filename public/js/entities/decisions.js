@@ -301,6 +301,9 @@ export const DECISIONS = {
   D108: { day: 4, value: 'chosen',
     chosen: 'Robin, voice note 2026-12-07-090010: "they don\'t have hooks on the end of them either. it\'s like the ends of them are sticky, not hooks": each feeler ends in a soft round pad in place of the cone and two barbs; in flight it is a bulb drawn out along the feeler, and as it lands it flattens and spreads on what it holds (never below the surface); held, it swells and settles a little; let go, it pulls off with a thread of the same flesh from the spot to the pad that thins and parts within a quarter of a second, and the spot it held keeps a flat wet print that shrinks away',
     alt: 'as on 6 Dec: a hooked tip, a cone with two barbs, laid flat on what it grips' },
+  D109: { day: 4, value: 'chosen',
+    chosen: 'Robin, voice note 2026-12-07-090010: "the bubbly bits, the knobbly bits along the arms, can you make them kind of bubbly and dripping?": each swelling along a feeler becomes a cluster of two or three round bubbles of different sizes that swell and sink each on its own beat; under some of them a drop gathers, draws out on a thread and lets go, falling, or where the feeler lies on the face running down it and shrinking. The bubbles and drops are a second instanced mesh sharing the swellings\' material, drawing only as many as are out, and the swellings mesh now draws only as many as are in use; no new lights',
+    alt: 'as on 6 Dec: each swelling is one smooth elongated knot set into the feeler, still' },
 };
 
 const override = (() => {
