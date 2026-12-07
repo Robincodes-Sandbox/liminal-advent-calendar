@@ -53,9 +53,9 @@ proposed, as r6-a has)
 | 0.55 to 0.80 | The shoot: the rest of the way at once, out past the frame to about z +0.9 (Robin: "come out further", "shoots out more"). Stops dead. |
 | 0.80 to 1.60 | Petals peel back one at a time, outer whorl first, tip curling first, each overshooting and settling part-way. |
 | 1.00 | The pollen puff: grains thrown out from the heart in one burst along a cone, fast then dragging (Robin: "more forceful"). |
-| 1.10 to 2.00 | Stalks unroll tip first; hinge-side ones catch on the folded boards (keepOut), lean on them and slip past. Branchlets unfurl a beat after their stalk. |
+| 1.10 to 2.00 | Stalks unroll tip first; hinge-side ones catch on the folded boards (keepOut), lean on them still creeping, and slip past (D122.3; in its alt they stop on the boards and slip past in a few frames). Branchlets unfurl a beat after their stalk. |
 | 2.00 to 3.80 | The look-around: each stalk on its own job and clock (reach, curl, flap, sweep, kink, hold; no two neighbours alike). The head turns left, holds, cuts right, holds (Robin: "looking left and right"), the stalk eyes leading their stalks. |
-| 3.80 | Dead stop; every head tilts to the same wrong angle in one cut; the bud's third lid crosses once. Hold 0.4 s. |
+| 3.80 | Every head tilts to the same wrong angle in one cut; the bud's third lid crosses once. The stalks, petals and pollen run on through it (D122.3, 7 Dec; its alt is a dead stop, 0.25 s at 4.70 in the 6.0 s build, and everything after it comes 0.25 s later). |
 | 4.20 onward | Settle (1.6 s): stalks coil and draw back along their paths, petals close inner whorl last, the bud withdraws on the neck. |
 
 The ±1.5 limit holds only for the static state; the opened flower may grow to about 1.5x while it is out.
