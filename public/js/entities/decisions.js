@@ -253,6 +253,9 @@ export const DECISIONS = {
   D122: { day: 'all', value: 'chosen',
     chosen: 'no entity freezes, holds dead still or stutters on purpose during its performance (Robin, 6 Dec, note 224128: "take away any of the freezes. I think it\'s starting to look glitchy ... just remove all of the attempted glitches. I think it\'s really hard to pull off properly"); a module asks for its own day as D122.N, so one day can be turned back alone',
     alt: 'the freezes, holds and catches each entity had on 6 Dec' },
+  D107: { day: 4, value: 'chosen',
+    chosen: 'Robin, voice notes 2026-12-06-224128 ("the tendrils aren\'t attaching that well to things. they\'re looking a bit glitchy") and 2026-12-07-090010 ("there\'s a glitch, I think. I think you\'re trying to connect them to it"): a feeler point or link middle that falls behind the face outside every opening (beside a neighbour\'s opening, or below the calendar\'s bottom edge) takes the shortest way out of the calendar\'s body, to the front, into an opening or past the edge, instead of being thrown into the present\'s own room; a gripped tip stays where it holds when its last link is pushed; feelers inside a neighbour\'s room draw straight back out without coiling',
+    alt: 'kit.keepOut as on 6 Dec: any point behind the face is taken into the present\'s own room, so links stretch into long straight sticks across the calendar for a frame or for most of the let-go' },
 };
 
 const override = (() => {
