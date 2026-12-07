@@ -21,7 +21,10 @@
  * Static form: the head gone, the eight tips lying on the floor of the room. Woken, the snout slides in from
  * the sea at the back and the eyes find the pointer. */
 
-import { uv, float, vec2, vec3, color, mix, smoothstep, sin, cos, abs, fract, uniform, reflectVector, positionLocal, positionGeometry, mx_noise_float } from 'three/tsl';
+import { uv, float, vec2, vec3, vec4, color, mix, smoothstep, sin, cos, abs, fract, max, exp, uniform, reflectVector, positionLocal, positionGeometry, positionWorld,
+  mx_noise_float, time, output, diffuseColor, mrt, instanceColor } from 'three/tsl';
+import { chosen } from '../entities/decisions.js';
+import { bankBehind } from '../world/fogbank.js';
 import { makeRig } from '../entities/rig.js';
 import { makeBeats } from '../entities/beats.js';
 import { makeStage } from '../entities/stage.js';
@@ -146,6 +149,33 @@ export default {
     };
     const uOut = uniform(0);
 
+    // The fog (D124). The room is full of it (interiors.js, 'fogbank'), and every surface here is drawn through
+    // as much of it as lies between the opening and that point: thin near the front, thickening with depth, so
+    // that at the room's back a surface is the fog's own colour and runs into the card behind it without an
+    // edge. Patchy (one noise, drifting), and for a while round the opening as the head comes and goes (wreath),
+    // the fog it drags out with it. Its colour is the bank's own on the same ray (world/fogbank.js). No light:
+    // the fog only covers what is there.
+    const fogOn = chosen('D124');
+    const toRoot = uniform(new THREE.Matrix4());
+    toRoot.onRenderUpdate(() => { toRoot.value.copy(root.matrixWorld).invert(); });
+    const uWreath = uniform(0), uHeadC = uniform(new THREE.Vector3(0, 0, -9)), uHeadR = uniform(new THREE.Vector3(1, 1, 1));
+    const PR = toRoot.mul(vec4(positionWorld, 1)).xyz;
+    const fogN = mx_noise_float(PR.mul(vec3(1.3, 1.9, 1.1)).add(vec3(time.mul(0.06), time.mul(-0.015), time.mul(0.03)))).mul(0.5).add(0.5);
+    const deep = float(0.04).sub(PR.z).max(0).div(D);                    // 0 at the opening, 1 at the room's back
+    const offHole = max(abs(PR.x).sub(W2), abs(PR.y).sub(H2)).max(0);
+    const wreath = uWreath.mul(exp(PR.z.sub(0.04).max(0).div(0.3).negate())).mul(smoothstep(0.4, 0.0, offHole)).mul(fogN.mul(2).sub(0.85).max(0));
+    const fogF = float(1).sub(exp(deep.pow(2.8).mul(6.5).mul(fogN.mul(0.9).add(0.55)).add(wreath).negate())).min(0.99);
+    const fogC = bankBehind(positionWorld);
+    /** m drawn through the fog; k < 1 lets something (the eyes) show through more than it should. */
+    const fogged = (m, k = 1) => {
+      if (!fogOn) return m;
+      const f = k === 1 ? fogF : fogF.mul(k);
+      m.outputNode = vec4(mix(output.rgb, fogC, f), output.a);
+      // and none of its colour bounced into the room from under the fog (pipeline.js, the SSGI's diffuse)
+      m.mrtNode = mrt({ diffuseColor: vec4(diffuseColor.rgb.mul(float(1).sub(f)), diffuseColor.a) });
+      return m;
+    };
+
     // The head's hide, drawn in the shell's own space: dark slate, blotched, warty, pale underneath, and
     // (lips) a pale raw edge where the teeth stand.
     const hide = (lips) => {
@@ -172,12 +202,6 @@ export default {
       return mix(c, color('#C98F86'), smoothstep(0.9, 1, uv().y).mul(0.6));
     } });
     const toothMat = kit.mat('#E6DEC6', { rough: 0.25, emissive: 0.06, glow: '#FFF4D0' });
-    const tongueMat = kit.mat('#B5524F', { rough: 0.25, emissive: 0.1, glow: '#D0605A', paint: (base) => {
-      const U = uv(), bud = mx_noise_float(vec3(U.x.mul(60), U.y.mul(26), 3)).mul(0.5).add(0.5);
-      let c = mix(base, color('#7C2B30'), inv(0.0, 0.5, U.x).mul(0.5));
-      c = mix(c, color('#5E1F26'), inv(0.02, 0.05, abs(U.y.sub(0.25))).mul(0.5));     // the groove down its middle
-      return c.mul(mix(float(0.85), float(1.1), bud));
-    } });
     const spitMat = kit.mat('#D2E6DC', { rough: 0.06, emissive: 0.3, glow: '#DFFFF0' });
     const ez = positionGeometry.z, iris = smoothstep(0.25, 0.35, ez), pupil = smoothstep(0.8, 0.84, ez);
     const eyeMat = kit.mat('#0B0E12', { rough: 0.14, paint: (base) => {
@@ -205,6 +229,8 @@ export default {
     armMat.roughnessNode = mix(float(0.18).add(an.mul(0.2)).add(sucker.mul(0.3)), float(0.85), G);
     armMat.metalnessNode = float(0.35).mul(float(1).sub(below.mul(0.6))).mul(float(1).sub(G.mul(0.9)));
     armMat.envNode = envOf(smoothstep(-0.1, 0.3, positionLocal.z));
+    for (const m of [hideLips, hideBulk, mouthMat, toothMat, tongueMat, spitMat, armMat]) fogged(m);
+    fogged(eyeMat, 0.8);
 
     /* ---- the head: two shells on one hinge, the bulk behind them ----------------------------------- */
     // A shell over the half disc of a jaw seen from above (x across, z forward from the hinge): the outside
@@ -358,6 +384,32 @@ export default {
     const SEA = Array.from({ length: NSEA }, () => ({ x: lerp(-0.6, 0.85, rnd()), late: 0.14 * rnd(), vx: lerp(-0.9, 0.9, rnd()), vy: lerp(1.2, 2.6, rnd()), vz: lerp(1.2, 4.2, rnd()), r: 0.016 + 0.03 * rnd() * rnd() }));
     const m4 = new THREE.Matrix4(), q1 = new THREE.Quaternion(), sc = V(), a1 = V(), a2 = V(), a3 = V();
     const ZERO = new THREE.Matrix4().makeScale(0, 0, 0);
+
+    /* ---- wisps (D124): fog pushed out over the lip as the head comes in, and closing round it as it goes ---- */
+    // Soft flat puffs facing the room's front, a little out from the face (never down among the boards), each
+    // one living a second or two. Seen through, never lit, and thinned out where they meet the head (an
+    // ellipsoid round the jaws, uHeadC and uHeadR), so a puff never shows the line where it cuts the head.
+    const NW = fogOn ? 10 : 0;
+    const WISP = Array.from({ length: NW }, (_, i) => ({ leave: i >= 5, x: lerp(-0.7, 0.7, rnd()), y: lerp(-0.35, 0.3, rnd()), vx: lerp(-0.45, 0.45, rnd()),
+      vy: lerp(0.05, 0.3, rnd()), late: 0.4 * rnd(), life: lerp(1.4, 2.2, rnd()), s: lerp(0.3, 0.55, rnd()), z: lerp(0.42, 0.66, rnd()), seed: rnd() }));
+    let wisps = null;
+    if (NW) {
+      const wm = kit.mat('#000000', { rough: 1, opacity: 0.999 });
+      const W = uv().sub(0.5).mul(2), seedW = instanceColor.g, aW = instanceColor.r;
+      const nW = mx_noise_float(vec3(W.x.mul(1.3).add(seedW.mul(17)), W.y.mul(1.8).sub(time.mul(0.22)), time.mul(0.12).add(seedW.mul(9)))).mul(0.5).add(0.5);
+      const body = smoothstep(1.0, 0.1, W.length().add(nW.sub(0.5).mul(0.8)));
+      const clear = smoothstep(0.95, 1.45, PR.sub(uHeadC).div(uHeadR).length());
+      wm.outputNode = vec4(fogC.mul(nW.mul(0.3).add(0.95)), body.mul(smoothstep(0.3, 0.75, nW)).mul(aW).mul(clear));
+      wm.mrtNode = mrt({ diffuseColor: vec4(0), normal: vec4(0), velocity: vec4(0) });
+      wisps = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), wm, NW);
+      wisps.frustumCulled = false; wisps.castShadow = false; wisps.receiveShadow = false; wisps.renderOrder = 3;
+      wisps.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      wisps.raycast = () => {};
+      for (let i = 0; i < NW; i++) { wisps.setMatrixAt(i, ZERO); wisps.setColorAt(i, new THREE.Color(0, WISP[i].seed, 0)); }
+      wisps.visible = false;
+      root.add(wisps);
+    }
+    const wc = new THREE.Color();
     /** Is a ball here in open space: in the room clear of its walls and the folded boards, or in front of the face? */
     const free = (p, r) => p.z > 0.12 + r || (p.z > -D + r + 0.01 && Math.abs(p.x) < W2 - r - 0.012 && Math.abs(p.y) < H2 - r - 0.012 && !(p.x < -0.83 + r + 0.015 && p.z > -0.4 - r - 0.015));
     /** Instance i as a spindle from a to b, r thick; hidden if either end is not in open space. */
@@ -422,6 +474,7 @@ export default {
         upper.rotation.x = -thU; lower.rotation.x = thL;
         uOut.value = sstep(-1.2, -0.3, hz);
         rot(0, 0, CU, thU, jawTip);
+        uHeadC.value.set(HXC, 0.1 * (thU - thL), hz + 0.5); uHeadR.value.set(0.95, 0.42 + 0.9 * Math.max(thU, thL), 1.05).multiplyScalar(shown);
 
         // ---- the eyes: on the snout, turned to the viewer (or the pointer, woken)
         const tgt = woke && woke.p ? a3.copy(woke.p) : a3.copy(stage.cam.pos);
@@ -500,6 +553,28 @@ export default {
           spit.setMatrixAt(n, m4.compose(a2, q1.setFromUnitVectors(Y, a1), sc.set(rr, rr * 1.9, rr)));
         }
         spit.instanceMatrix.needsUpdate = true;
+
+        // ---- the fog round the opening: dragged out as the head comes in and closing over it as it goes
+        if (fogOn) {
+          const env = (T, up, down) => sstep(T, T + up, t) * (1 - sstep(T + up, T + up + down, t));
+          uWreath.value = still ? 0 : live * (0.6 * env(2.2, 0.3, 1.2) + 1.1 * env(6.15, 0.35, 1.5));
+          let any = false;
+          for (let i = 0; i < NW; i++) {
+            const w = WISP[i], ph = (t - (w.leave ? 6.2 : 2.3) - w.late) / w.life;
+            if (still || ph <= 0 || ph >= 1) { wisps.setMatrixAt(i, ZERO); continue; }
+            const e = 1 - (1 - ph) * (1 - ph), a = Math.pow(Math.sin(Math.PI * ph), 1.3) * 0.55 * live;
+            // in: thrown out and up ahead of the snout; out: drawn in towards the middle of the opening and down over the lip
+            if (!w.leave) a1.set(HXC + w.x + w.vx * e, w.y + w.vy * e, w.z + 0.28 * e);
+            else a1.set(HXC + w.x * (1 - 0.45 * e) + 0.25 * w.vx * e, w.y * (1 - 0.3 * e) - 0.22 * e, w.z + 0.1 * e);
+            const sz = w.s * (0.75 + 0.6 * e);
+            wisps.setMatrixAt(i, m4.compose(a1, q1.identity(), sc.set(sz * 1.7, sz, 1)));
+            wisps.setColorAt(i, wc.setRGB(a, w.seed, 0));
+            any = any || a > 0.004;
+          }
+          wisps.visible = any;
+          wisps.instanceMatrix.needsUpdate = true;
+          if (wisps.instanceColor) wisps.instanceColor.needsUpdate = true;
+        }
 
         // ---- sound and contact
         const sounding = !still && !woke && fs < 0.5 && (s.settle || 0) < 1;
