@@ -35,6 +35,16 @@ Read this top part first.
   update topic 100's `point` in part-H.json and its row in `strategy/2026-11-brand-alignment.md` to the new
   subject, relay contradictions, `tix review`, ack 101653 handled with `--project outreach`.
 
+## State at 14:45 on 7 December
+
+- **r11-smooth finished: D122.3, .5, .7, .9, .11, .12, .13 and D123 on master (to a286fa1), #145 in review.** Open:
+  #148 day 3 settle whip, #149 day 11 one-frame eye jump on wake (alt too), #152 day 7 fingertips jump to the lip in
+  one frame while settling (alt worse; fix sketched in the ticket). Lab finding: the relative snap threshold falls
+  when freezes become slow frames. Nobody has listened to the new cues on days 7 and 11.
+- **Typed 14:25: gradual static and tunnel vision, read as day 6 (he said 11), #151.** r11-d6 resumed: D126 static
+  from nothing, D127 black closing in to the little guy, and #147 reduced motion.
+- Stale servers 8750 and 8785 stopped. Cap 75, reading 69%. Out: r11-d6 (#151), r11-d10 spirit pass, r11-d8 (#150).
+
 ## State at 14:20 on 7 December
 
 - **Notes 115051 (first minute; the rest is filler) and 133727 picked: day 8 fog and head, #150.** Agent r11-d8 started
