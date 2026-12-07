@@ -938,7 +938,7 @@ export default {
     // each, all seven in one strand mesh. The tail is springs chasing the head's own path a moment behind, so it
     // trails through the turns and the climb. Their green is their own: a constant colour and glow, not greyed
     // with the door, and emissive only, so they light nothing.
-    const D118 = D85 && chosen('D118');
+    const D118 = D85 && chosen('D118'), D119 = D118 && chosen('D119');
     const SPN = SPIRITS.length, SNT = 8, LAG = 0.025, DROOP = 0.0035;
     const spirit = { mesh: null, at: null };
     let writeSpirits = () => {};
@@ -1000,14 +1000,16 @@ export default {
       const shipRows = Array.from({ length: SPN * SNT }, () => [0, 0, 0, 0]), rootP = Array.from({ length: SPN * SNT }, () => [0, 0, 0, 0]);
       const seen = { ct: 0, gain: 0, on: false };
       spirit.at = (i) => spP[i];
-      // at rest they are not seen
-      writeSpirits = (t, ct, staticPose, fs, from, Mx, scale, gain) => {
-        const X = staticPose ? null : springs.advance(ct, goal);
-        seen.ct = ct; seen.gain = gain; seen.on = !staticPose;
+      // D119: at rest they are seen only while the door is hovered, on deck, bobbing, coming up with the wake (wk)
+      writeSpirits = (t, ct, staticPose, fs, from, Mx, scale, gain, wokeNow) => {
+        let X = null, wk = 0;
+        if (staticPose) wk = D119 && wokeNow ? wokeNow.w : 0;
+        else X = springs.advance(ct, goal);
+        seen.ct = ct; seen.gain = gain; seen.on = !staticPose || wk > 0;
         strands.mesh.visible = seen.on;
         for (let i = 0; i < SPN; i++) {
           let k;
-          if (staticPose) { k = 0; deckRows(i, 0, PA); }
+          if (staticPose) { k = wk; deckRows(i, wokeNow ? wokeNow.t : 0, PA); }
           else {
             for (let q = 0; q < SNT; q++) { const o = (i * SNT + q) * 3; PA[q].set(X[o], X[o + 1], X[o + 2]); }
             followLeader(PA, link, SNT, 1);
@@ -1164,7 +1166,7 @@ export default {
         sailGeo.attributes.position.needsUpdate = true;
         sailGeo.computeVertexNormals();
         writeDrops(ct, live);
-        writeSpirits(t, ct, staticPose, fs, !woke && fs > 0 && lastPull && s.fromWake > 0 ? lastPull : null, Mx, sShip.x, gain);
+        writeSpirits(t, ct, staticPose, fs, !woke && fs > 0 && lastPull && s.fromWake > 0 ? lastPull : null, Mx, sShip.x, gain, woke);
 
         // probes and the cue points
         keelP.forEach((p, k) => { warp(at.copy(p).applyMatrix4(Mx)); hp[k][0] = at.x; hp[k][1] = at.y; hp[k][2] = at.z; });
@@ -1206,7 +1208,7 @@ export default {
         const a = aim.update(Math.max(-0.16, Math.min(0.16, yaw * 0.25)), 0, s);
         const w = smooth(0.05, 1, s.wake);
         stirT = s.t;
-        woke = { lift: 0.025 * w, yaw: a.yaw * w, pitch: 0.04 * w, stir: 0.03 * w, t: s.t };
+        woke = { lift: 0.025 * w, yaw: a.yaw * w, pitch: 0.04 * w, stir: 0.03 * w, t: s.t, w: D119 ? w : 0 };
         try { this.update({ phase: 'static', settle: 1, t: 0, dt: s.dt }); } finally { lastPull = woke; woke = null; }
       },
     };
