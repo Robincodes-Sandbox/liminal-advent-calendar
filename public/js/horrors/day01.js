@@ -163,7 +163,9 @@ export default {
       arms.push({
         m, rig, rod, armRef, suckers, a, c, sn, radius, thick,
         base: new THREE.Vector3(c * ROOT, sn * ROOT, ROOT_Z),
-        rim: new THREE.Vector3(c * toRim, rimY, 0.02),
+        rim: new THREE.Vector3(c * toRim, rimY, i < COUNT ? 0.02 : 0.04),
+        // the eighth's inside run goes round the stack's front corner (livePoint), so it crosses the lip in front of the boards
+        round: i === COUNT,
         out: r.range(0.75, 1.0),          // how far it crawls over the face
         stub: r.range(0.42, 0.55),
         speed: r.range(0.55, 0.85),
@@ -358,11 +360,23 @@ export default {
       }
       return k;
     }
+    // D105: the eighth's lip is in front of the folded boards, so a straight run from its root would pass through
+    // the stack, and as the hug lets go in the settle keepOut would throw its points from one face to another.
+    // Instead it runs forward beside the stack's open side, lying on it as the hug does, round the front corner
+    // and across the front of the boards to the lip: clear of them by its own thickness all the way, at every pose.
+    function roundRun(arm, u, v) {
+      const b = arm.base, r = arm.rim, wx = kit.fold.x1 + arm.thick + 0.022, wz = Math.max(r.z, kit.fold.z1 + arm.thick + 0.03);
+      const d1 = Math.hypot(wx - b.x, wz - b.z), d2 = Math.hypot(r.x - wx, r.z - wz), uW = d1 / (d1 + d2);
+      if (u <= uW) { const f = u / uW; v.x = lerp(b.x, wx, f); v.z = lerp(b.z, wz, f); }
+      else { const f = (u - uW) / (1 - uW); v.x = lerp(wx, r.x, f); v.z = lerp(wz, r.z, f); }
+      v.y = lerp(b.y, r.y, u);
+    }
     // returns the point's height off the face as well, for the suckers
     function livePoint(arm, i, sAlong, total, tau, A, v, hug = 0, jerk = 0, turn = 0) {
       const L1 = inLen(arm);
       if (sAlong <= L1) {
         const u = sAlong / L1;
+        if (arm.round && kit.fold) { roundRun(arm, u, v); return 0; }
         v.lerpVectors(arm.base, arm.rim, u);
         if (hug > 0 && kit.fold) {
           const onBoards = kit.fold.x1 + arm.thick + 0.022;

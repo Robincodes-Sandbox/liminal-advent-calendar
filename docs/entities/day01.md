@@ -1,6 +1,6 @@
 # Day 1: The knot (reference, not rebuilt)
 
-**The idea:** seven tentacles round one eye, in a flooded washroom. It is the quality bar for the round.
+**The idea:** eight tentacles round one eye (seven until D105, 7 Dec), in a flooded washroom. It is the quality bar for the round.
 It is not rebuilt; this page records why it works, so the other 23 can be measured against it.
 
 Door: 2x2 (row 3 and 4, right). Room: dressed washroom, cracked white tiles, water behind glass
@@ -20,13 +20,22 @@ Door: 2x2 (row 3 and 4, right). Room: dressed washroom, cracked white tiles, wat
 - 2026-12-05-233423 +161s (frames 233700 to 233713, day 1 presenting): *"The tentacles are good. They still clip
   the background, don't they? ... I think we can get away with that."*
 - 6 Dec brief: *"note 1 and the slime blob are good"*.
+- 2026-12-07-090010 +17s to +34s (frames 090026 to 090043, day 1 on screen): *"there's still gaps. it's still clipping
+  the wall slightly. I can see the wall behind it. can you, like, maybe put a blob behind it so it fills it?
+  also, it's missing a tentacle. I know seven tentacles kind of looks kind of weird, but I think let's give that
+  tentacle here on the left. I feel bad for it. it's looking really good, though."* (D104, D105)
 
 ## Why it works (what the system has to be able to express)
 
-- **Anatomy.** One shared eye (eye.js: cornea, iris, limbal ring, lids with thickness). Seven tentacles of 14
-  control points each, swept as tubes with a taper, a paler underside (`under`) and 16 suckers in two alternating
-  rows that shrink to the tip. Webs between neighbouring arms (6 by 10 grid). The tentacles grow from behind the
-  eye, so the eye is the anchor and the arms frame it.
+- **Anatomy.** One shared eye (eye.js: cornea, iris, limbal ring, lids with thickness). Eight tentacles of 14
+  control points each (D105: the eighth sits in the gap on the left, by the hinge, with its own seed and its own
+  place in the deal of actions; its lip is in front of the folded boards, so its inside run goes forward beside the stack, round its front corner and across its front, never through it; seven under `?decide=D105:alt`), swept as tubes with a taper, a paler underside (`under`) and 16 suckers in two alternating
+  rows that shrink to the tip. Webs between neighbouring arms (6 by 10 grid), closing the ring when there are
+  eight. The tentacles grow from behind the eye, so the eye is the anchor and the arms frame it.
+- **Mass behind the eye (D104, 7 Dec).** A flattened lump of the same skin (purple into slate, dotted print)
+  sits between the wall and the back of the eye, a little wider than the eye, so the wall no longer shows
+  between the roots. Its back stays 0.02 off the wall; its front follows the eye as it heaves, recedes and is
+  pushed back, so it thins rather than going through. Not a measured part. `?decide=D104:alt` removes it.
 - **One clock, written as beats.** The eye cracks open first (0.05 s, wet cue), already looking at you. The
   arms crawl out at an even, dead speed over 2 s of clock (`REACH`) and straight over the lip. At 2.15 s the
   knot is driven back (thud) and at 2.47 s the eye is suddenly looking past you (snap, `AWAY` 0.35 s), the
@@ -44,9 +53,9 @@ Door: 2x2 (row 3 and 4, right). Room: dressed washroom, cracked white tiles, wat
 - **Per-arm jobs.** Eight actions (`reach, curl, flap, hold, uncurl, sweep, withdraw, fetch`) dealt round the
   arms so no two neighbours do the same thing. Sway runs tip to root (`LAG` 0.08 s, `motion.mass`): the arm
   is pulled by something outside it.
-- **Contact.** Tips crawl over the lip (alt of D122.1: stop on it and flop over); the two hinge-side arms drag along the folded boards
+- **Contact.** Tips crawl over the lip (alt of D122.1: stop on it and flop over); the two hinge-side arms (three with D105's eighth) drag along the folded boards
   and the boards give (`keepOut` with press, `kit.touch`).
-- **Static form.** Seven short coiled stubs round an eye that stays half open; a pure function of settle = 1.
+- **Static form.** Eight short coiled stubs (seven under D105:alt) round an eye that stays half open; a pure function of settle = 1.
 - **Woken.** The eye turns to the pointer (`kit.follow`: held stare, one quick re-aim, slow lag), opens a
   little further, the stubs ease after it.
 - **Replay** from 1.1 s, out of the clicked form, no jump.
