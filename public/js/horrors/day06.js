@@ -320,9 +320,10 @@ export default {
     const REACH = [0.3, 1.45, 0.08, 0.95, 0, 0], DRAWN = [0.12, 1.35, 2.2];
     // (D115) how far he has looked away, and (D111) how fully he stares, on the director's time
     let awayNow = 0, stareNow = 0;
-    // (D111) the pop: out along his path in 0.43 s from REPLAY_AT, overshooting by a few per cent (a back-out ease),
-    // which carries him a little past his place towards the viewer and back
-    const popU = (tt) => { const x = clamp01((tt - REPLAY_AT) / 0.43) - 1; return 1 + 2.2 * x * x * x + 1.2 * x * x; };
+    // (D111) the pop: out along his path in 0.43 s from REPLAY_AT, overshooting by about 5%, which carries him a
+    // little past his place towards the viewer and back. It starts from rest and is quickest 0.12 s in, near halfway
+    // out: leaving at full speed took him through the door's boards while the door was still swinging
+    const popU = (tt) => { const u = clamp01((tt - REPLAY_AT) / 0.43); return u * u * (9 - 14 * u + 6 * u * u); };
     let pullNow = 0, swirlNow = 0;
     // (D102) how far round the ring the moths are ahead of (or behind) their usual pace: slower, then far faster
     const swirlAt = (() => {
@@ -875,6 +876,9 @@ export default {
       // D97: the halo is a quad of light, and at half as big again its corners crossed the door's face for a frame as
       // he came through (clip check, 0.029 deep at 0.72 s). It keeps the size it had under D69 until he is clear.
       { const g = POP ? SM(0.22, 0.6, tt) : SM(0.35, 1.15, tt), c = POP ? SM(0.55, 0.9, tt) : SM(1.1, 2.0, tt); fig.haloK = HUGE && mode !== 'static' ? lerp((1 + 0.45 * g) / (1 + 1.175 * g), 1, c * (1 - fold)) : 1; }
+      // (D111) coming out this fast, even at that size, and at 0.7 of it, the quad touched the door's boards as the door
+      // swung (clip check, 0.20 and 0.22 s); it starts from almost nothing and grows to it as he clears the door
+      if (POP && mode !== 'static') fig.haloK *= lerp(0.05, 1, SM(0.22, 0.42, tt));
     }
 
     // the cocoon: moth m's place on the egg round the figure, turning slowly until it stops dead
