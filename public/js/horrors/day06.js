@@ -301,6 +301,10 @@ export default {
     const buildU = (x) => Math.pow(clamp01((x - BLD0) / (END_B - BLD0)), 1.6);
     const letGo = (x, d) => (AWAY ? 1 - kit.smooth(PEAK, PEAK + d, x) : ENDCUT ? 1 : 1 - kit.smooth(TOT - 1.9, TOT - 1.4, x));
     const focus6 = new THREE.Vector3();
+    // (D113) the screen as he stares (render/pipeline.js draws it): the edges blur and swirl, static builds, the
+    // fisheye comes up, and the shake comes in late; each 0 to 1, dropped in 0.15 s at the look-away
+    const FX = NOFREEZE && chosen('D113');
+    const screen6 = { blur: 0, swirl: 0, noise: 0, fish: 0, shake: 0 };
     // (D116) the music under the stare (audio/score.js): a 'stare' cue about every 1.9 s from the pop, stronger each
     // time, and 'away' at the look-away; on the director's time
     const MUSIC = NOFREEZE && chosen('D116');
@@ -1227,6 +1231,15 @@ export default {
           sur.turn = g * 0.8 * tw; sur.roll = g * 0.35 * tw;
           sur.leg[0] = g * S(0.24, 0.4); sur.leg[1] = g * S(0.42, 0.58);
           sur.reach = g * S(0.6, 0.92);
+        }
+        if (FX) {
+          const on = !staticPose && !woke, x = s.t, u = on ? buildU(x) : 0, g = on ? letGo(x, 0.15) : 0, at = (d) => kit.smooth(BLD0, BLD0 + d, x);
+          screen6.blur = (0.3 * at(0.8) + 0.7 * u) * g;
+          screen6.swirl = (0.25 * at(1) + 0.75 * u) * g;
+          screen6.noise = (0.25 * at(0.6) + 0.75 * Math.pow(u, 1.2)) * g;
+          screen6.fish = u * g;
+          screen6.shake = kit.smooth(0.35, 1, u) * u * g;
+          root.userData.screen = screen6;
         }
         if (ENDCUT && !staticPose && !woke && s.phase === 'present' && s.t >= CUT_AT) root.userData.cut = CUT_D;
         if (t < prevT) prevT = -1;

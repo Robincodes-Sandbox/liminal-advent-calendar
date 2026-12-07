@@ -6,6 +6,7 @@ import * as THREE from 'three/webgpu';
 import {
   pass, mrt, output, diffuseColor, normalView, packNormalToRGB, unpackRGBToNormal, velocity, sample, vec4, vec3, add, uniform, mix, float,
   Fn, max, min, select, exp, smoothstep, perspectiveDepthToViewZ, getViewPosition, uv, normalize, length, dot, rtt,
+  vec2, If, sin, cos, fract, floor, mod, step, screenSize,
 } from 'three/tsl';
 import { ssgi } from 'three/addons/tsl/display/SSGINode.js';
 import { traa } from 'three/addons/tsl/display/TRAANode.js';
@@ -159,6 +160,51 @@ export function makePipeline(renderer, scene, camera, tierName = 'high') {
   // TRAA resolves in display space, where its variance clip sees what the eye sees.
   const aa = off.has('traa') ? null : traa(mapped, depthTex, velocityTex, camera);
   pipeline.outputNode = aa || mapped;
+
+  // (D113) the screen under a horror's hold (root.userData.screen: day 6's stare, set from main.js), taken off the
+  // TRAA output so the history never sees it: a fisheye, the edges swirled and blurred in towards the middle, static
+  // over it, a shake, the corners darkened. All inside one branch on fx.k, so while no door asks for it the pass is a
+  // uniform test per pixel. Without TRAA (?off=traa) there is no texture to bend and it does nothing.
+  const fx = { k: uniform(0), blur: uniform(0), swirl: uniform(0), noise: uniform(0), fish: uniform(0), shake: uniform(new THREE.Vector2()), time: uniform(0) };
+  if (aa) {
+    const src = aa.getTextureNode();
+    pipeline.outputNode = Fn(() => {
+      const c = vec4(aa).toVar();
+      If(fx.k.greaterThan(0), () => {
+        const box = vec2(screenSize.x.div(screenSize.y), 1);
+        const p = uv().sub(0.5).mul(box);                          // from the middle, in screen heights
+        const rn = length(p).div(length(box.mul(0.5)));            // 0 in the middle, 1 in the corners
+        const edge = smoothstep(0.25, 1, rn);
+        // the fisheye: the middle magnified (by up to 1.28), the corners where they were
+        const a = fx.fish.mul(0.22);
+        const q = p.mul(float(1).sub(a).add(a.mul(rn).mul(rn))).toVar();
+        // the swirl, turning the edges more than the middle, and breathing a little
+        const th = fx.swirl.mul(0.45).mul(smoothstep(0.15, 1, rn)).mul(sin(fx.time.mul(1.3)).mul(0.2).add(0.8));
+        const cs = cos(th), sn = sin(th);
+        q.assign(vec2(q.x.mul(cs).sub(q.y.mul(sn)), q.x.mul(sn).add(q.y.mul(cs))));
+        // the shake, scaled in a touch so the edge of the picture never shows
+        q.assign(q.add(fx.shake).mul(float(1).sub(length(fx.shake).mul(1.5))));
+        const m = q.div(box);
+        // the blur: eight taps along the line to the middle, reaching further towards the edges
+        const reach = fx.blur.mul(0.09).mul(edge);
+        const sum = vec3(0).toVar();
+        for (let i = 0; i < 8; i++) sum.addAssign(src.sample(m.mul(float(1).sub(reach.mul(i / 7))).add(0.5)).level(0).rgb);
+        const col = sum.mul(1 / 8).toVar();
+        // static: grey grain in cells of three pixels, new 30 times a second, heavier at the edges; and torn lines
+        const fr = mod(floor(fx.time.mul(30)), 64);
+        const cell = floor(uv().mul(screenSize).div(3));
+        const grain = fract(sin(dot(cell.add(vec2(fr.mul(7.13), fr.mul(3.71))), vec2(12.9898, 78.233))).mul(43758.5453));
+        const row = floor(uv().y.mul(screenSize.y).div(2));
+        const torn = step(0.985, fract(sin(row.mul(91.7).add(fr.mul(13.1))).mul(43758.5453)));
+        col.assign(mix(col, vec3(grain), fx.noise.mul(0.55).mul(edge.mul(0.7).add(0.3))));
+        col.assign(mix(col, vec3(grain.mul(0.5).add(0.45)), torn.mul(fx.noise).mul(0.5)));
+        // the corners darken as it closes in
+        col.mulAssign(float(1).sub(fx.blur.mul(0.5).mul(smoothstep(0.45, 1.1, rn))));
+        c.assign(vec4(col, 1));
+      });
+      return c;
+    })();
+  }
   // ?debug=shafts|gi|ao shows one buffer on its own
   const dbg = params.get('debug');
   if (dbg === 'shafts') pipeline.outputNode = vec4(air.r.mul(0.05), air.g.mul(0.01), 0, 1);
@@ -178,7 +224,7 @@ export function makePipeline(renderer, scene, camera, tierName = 'high') {
   setTier(tierName);
 
   return {
-    pipeline, scenePass, gi, giAmount, aoAmount, bloomAmount, exposure, gradeAmount, shafts, shaftAmount, beamAmount,
+    pipeline, scenePass, gi, giAmount, aoAmount, bloomAmount, exposure, gradeAmount, shafts, shaftAmount, beamAmount, fx,
     get tier() { return tier; },
     setTier,
     render() { shafts?.tick(); pipeline.render(); },

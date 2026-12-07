@@ -284,6 +284,10 @@ let pullK = 0;
 // (D112) the dolly zoom a horror asks for (root.userData.dolly, 0 to 1, on a point root.userData.focus in its own units)
 let dollyK = 0;
 const dollyAt = new THREE.Vector3();
+// (D113) the screen a horror asks for (root.userData.screen, each 0 to 1), handed to the pipeline's last pass. No swirl
+// or shake for anyone who asks the browser for reduced motion
+const scr = { blur: 0, swirl: 0, noise: 0, fish: 0, shake: 0 };
+const REDUCE = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const lean = { day: 0, at: 0, out: null, from: 0 };
 const smoother = (x) => { x = Math.min(1, Math.max(0, x)); return x * x * x * (x * (x * 6 - 15) + 10); };
 
@@ -305,7 +309,7 @@ for (const e of ['pointermove', 'pointerdown', 'pointerup', 'keydown', 'wheel', 
 function resting(now) {
   return IDLE_FPS > 0 && now - inputAt > IDLE_AFTER * 1000 && !director.isActive() && lean.day === 0
     && lagP.distanceToSquared(target) < 1e-8 && smoothP.distanceToSquared(target) < 1e-8
-    && Math.abs(torchWant - torchK) < 1e-3 && beamLight.intensity === 0 && dollyK === 0;
+    && Math.abs(torchWant - torchK) < 1e-3 && beamLight.intensity === 0 && dollyK === 0 && !(pipe.fx?.k.value > 0);
 }
 
 // Shadow redraws. Each shadow map redraws every caster in it (about 400 with every door open), and on a
@@ -400,6 +404,23 @@ renderer.setAnimationLoop((ms) => {
     dollyK = hold.userData.dolly;
     if (hold.userData.focus) hold.localToWorld(dollyAt.copy(hold.userData.focus));
   } else dollyK = dollyK < 1e-4 ? 0 : dollyK * Math.exp(-dt * 25);
+  // (D113) the screen follows the horror while it is the live door, and is gone in 0.2 s of real time once it is not
+  const want = hold?.userData.screen;
+  let fxOn = false;
+  for (const n in scr) {
+    scr[n] = want ? want[n] || 0 : scr[n] < 1e-3 ? 0 : scr[n] * Math.exp(-dt * 30);
+    if (REDUCE && (n === 'swirl' || n === 'shake')) scr[n] = 0;
+    if (scr[n] > 0) fxOn = true;
+  }
+  if (pipe.fx) {
+    const f = pipe.fx, w = performance.now() / 1000;
+    f.k.value = fxOn ? 1 : 0;
+    f.blur.value = scr.blur; f.swirl.value = scr.swirl; f.noise.value = scr.noise; f.fish.value = scr.fish;
+    f.time.value = w % 100;
+    // a shake of up to about 2% of the screen's height, on two unrelated beats a side
+    const sh = 0.012 * scr.shake;
+    f.shake.value.set(sh * (Math.sin(w * 37) + 0.6 * Math.sin(w * 61 + 1)), sh * (Math.sin(w * 43 + 2) + 0.6 * Math.sin(w * 71)));
+  }
   if (PORTRAIT && lean.day) {
     // On an upright phone a door is a tenth of the screen, so the camera comes right in: close
     // enough that the door, with room round it for anything that reaches out, fills the width.
@@ -477,6 +498,8 @@ window.__advent = {
   frames: () => stats(frames),
   idle: () => ({ idle: idleNow, fps: IDLE_FPS, since: +idleSince.toFixed(2), skipped: idleSkipped }),
   backend: () => (renderer.backend.isWebGPUBackend ? 'webgpu' : 'webgl2'),
+  // (D112, D113) what a horror is doing to the camera and the screen this frame
+  fx: () => ({ k: pipe.fx?.k.value ?? 0, ...scr, dolly: +dollyK.toFixed(4), fov: +camera.fov.toFixed(2) }),
   pipe, scene, camera, doors, director, lights: { key, hemi, beam: beamLight, lamp }, camHome: CAM_HOME, lookHome: LOOK_HOME,
 };
 
