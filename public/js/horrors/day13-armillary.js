@@ -17,9 +17,10 @@
  * way while the core looks across the calendar and up at it; then the outer bands whirl about the core,
  * which holds its aim on them. At the height of the whirl everything locks flat in one cut, facing
  * the viewer, and the boss in the hub opens: it was an eye (decision D61: one eye where there were 113). It
- * holds dead still; then each band cracks larger in turn, from the eye outwards, and the frame begins to
- * turn again while it looms and the eye stays on them. The eye shuts, it shrinks, is snatched back through
- * the door and drops dead into its cup.
+ * stares, the frame still bobbing where it hangs (D122.13; its alt holds dead still and the lock catches
+ * three times and chatters); then each band cracks larger in turn, from the eye outwards, and the frame
+ * begins to turn again while it looms and the eye stays on them. The eye shuts, it shrinks, is snatched
+ * back through the door and drops dead into its cup.
  * How it moves is two things only: slow, even turning (weight) and cuts of three frames or fewer (the
  * snaps). Nothing eases to a stop except the turns.
  * Motion: docs/MOTION.md. Spec: docs/entities/day13.md.
@@ -29,7 +30,7 @@
  * Replay (HORROR-CONTRACT.md, "Replay"): from 0.12 s, where it has barely begun to rock.
  *
  * Built on the entity system: one beat script for every move and cue (entities/beats.js) on a clock that
- * freezes for the dead stop; one rig and one skin for the bands, pins, rotor, razors and stand
+ * holds for the stare (the bob runs on real time under D122.13); one rig and one skin for the bands, pins, rotor, razors and stand
  * (entities/rig.js, rigid solids on flat bones); one spring for the core's aim (entities/spring.js); the
  * stage for where and how large it may be out of the door (entities/stage.js). The gimbal is solved, not
  * keyed: the two outer angles are scripted and the two inner ones are whatever points the core where it is
@@ -91,6 +92,8 @@ export default {
     const root = new THREE.Group();
     const floorY = -cavity.h / 2;
     const D61 = chosen('D61'), D62 = chosen('D62'), D10 = chosen('D10'), D63 = chosen('D63'), D64 = chosen('D64'), D65 = chosen('D65'), D83 = chosen('D83');
+    // D122.13: the stare is no longer dead still and the lock no longer catches or chatters
+    const D122_13 = chosen('D122.13');
     const stage = makeStage(kit);
     const MAT = makeMaterials(kit);
     // burnished bronze, engraved (the print darkens a groove round each band's rim and a ring of degree
@@ -407,13 +410,22 @@ export default {
         ...(D83 ? [
           { at: STOP - 0.42, dur: 0.42, how: 'smooth', set: { w0: 0, wr: 0, wz: 0 } },
           { at: STOP - 0.34, dur: 0.36, how: 'smooth', set: { foldA: 0, foldB: 0, tip: 0 } },
-          { at: STOP - 0.34, dur: 0.13, how: 'smooth', set: { lock: 0.45 }, cue: ['tick', { strength: 0.4, bulk: 0.4, minor: true }], cueAt: 0.11 },
-          { at: STOP - 0.18, dur: 0.1, how: 'smooth', set: { lock: 0.8 }, cue: ['tick', { strength: 0.5, bulk: 0.5, minor: true }], cueAt: 0.08 },
-          { at: STOP - 0.06, dur: 0.1, how: 'smooth', set: { lock: 1 }, cue: ['snap', { strength: 0.9, bulk: 0.9 }], cueAt: 0.08 },
+          // D122.13 (Robin, 6 Dec, note 224128: "just remove all of the attempted glitches"): the frame comes round
+          // in one ease with no catches and no chatter; the three cues sound where the catches were.
+          // D122.13 alt: two catches on the way round and a chatter of a degree or two in the frame
+          ...(D122_13 ? [
+            { at: STOP - 0.34, dur: 0.38, how: 'smooth', set: { lock: 1 } },
+            { at: STOP - 0.23, cue: ['tick', { strength: 0.4, bulk: 0.4, minor: true }] },
+            { at: STOP - 0.1, cue: ['tick', { strength: 0.5, bulk: 0.5, minor: true }] },
+            { at: STOP + 0.02, cue: ['snap', { strength: 0.9, bulk: 0.9 }] },
+          ] : [
+            { at: STOP - 0.34, dur: 0.13, how: 'smooth', set: { lock: 0.45 }, cue: ['tick', { strength: 0.4, bulk: 0.4, minor: true }], cueAt: 0.11 },
+            { at: STOP - 0.18, dur: 0.1, how: 'smooth', set: { lock: 0.8 }, cue: ['tick', { strength: 0.5, bulk: 0.5, minor: true }], cueAt: 0.08 },
+            { at: STOP - 0.06, dur: 0.1, how: 'smooth', set: { lock: 1 }, cue: ['snap', { strength: 0.9, bulk: 0.9 }], cueAt: 0.08 },
+            { at: STOP - 0.3, dur: 0.12, how: 'smooth', set: { shiver: 1 } },
+            { at: STOP - 0.12, dur: 0.15, how: 'smooth', set: { shiver: 0 } },
+          ]),
           { at: STOP - 0.1, dur: 0.15, how: 'smooth', set: { eye: 1 } },
-          // the little jitter: the frame chatters a degree or two as the bands catch, and is still when it seats
-          { at: STOP - 0.3, dur: 0.12, how: 'smooth', set: { shiver: 1 } },
-          { at: STOP - 0.12, dur: 0.15, how: 'smooth', set: { shiver: 0 } },
         ] : [
           { at: STOP, dur: 0.01, how: 'cut', set: { w0: 0, wr: 0, wz: 0 } },
           { at: STOP, dur: CUT, how: 'lunge', set: { lock: 1, eye: 1, foldA: 0, foldB: 0, tip: 0 }, cue: ['snap', { strength: 0.9, bulk: 0.9 }] },
@@ -533,7 +545,10 @@ export default {
         uOut.value = hang;
         toCam.subVectors(stage.cam.pos, P).normalize();
         P.addScaledVector(toCam, 0.5 * g('near'));
-        P.x += 0.06 * hang * wave(ct, 3.1, 0.1) - 0.14 * g('shove'); P.y += 0.05 * hang * wave(ct, 2.3, 0.4); P.z += 0.04 * hang * wave(ct, 2.7, 0.2);
+        // the hover runs on real time under D122.13, so it is still hanging and drifting through the stare while the
+        // script's clock stands (D122.13 alt: on the script's clock, dead still with everything else)
+        const bt = D122_13 ? t : ct;
+        P.x += 0.06 * hang * wave(bt, 3.1, 0.1) - 0.14 * g('shove'); P.y += 0.05 * hang * wave(bt, 2.3, 0.4); P.z += 0.04 * hang * wave(bt, 2.7, 0.2);
         // it keeps off the walls and shoulders the folded boards as a whole
         if (P.z < 0.45 && (fly > 0 || g('shove') > 0)) kit.keepOut(P, RB * S0, presenting ? 0.7 : 0);
 
@@ -610,6 +625,9 @@ export default {
           eye.setLids(0.85 * open);
           eye.setPupil(lerp(0.25, 0.8, g('dil')));
           if (Wk && !g('eye')) eye.aim(root.localToWorld(camW.set(Wk.yaw * 2, Wk.pitch * 2, 1.5)), s.t || 0, { micro: 1 });
+          // D122.13: the eye's small movements run on real time and with the lids, so it keeps looking through the
+          // stare and is still when it shuts; alt: on the script's clock from just after the stare
+          else if (D122_13) eye.aim(root.localToWorld(camW.copy(stage.cam.pos)), t, { micro: g('eye') });
           else eye.aim(root.localToWorld(camW.copy(stage.cam.pos)), ct, { micro: ct > HOLD + 0.07 ? 1 : 0 });
         }
 

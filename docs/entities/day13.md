@@ -77,9 +77,10 @@ On its stand with its bands crossed (D65): the outer band turned on its spindle,
 back in it, the core facing the door; razors folded, rotor still, the eye shut. D65 alt: all four in one
 upright plane facing the door.
 
-### Presentation (7.47 s, of which 0.42 s is the dead stop)
+### Presentation (7.47 s, of which 0.42 s is the stare)
 
-Times are on the script's clock, which freezes for the dead stop.
+Times are on the script's clock, which stands for the stare. Under D122.13 the frame's bob and the eye's aim run
+on the performance's own time, so they go on through it; under its alt everything holds dead still there.
 
 | t (s) | beat | cue |
 |---|---|---|
@@ -92,9 +93,9 @@ Times are on the script's clock, which freezes for the dead stop.
 | 2.20, 2.52 | The razors flick upright and spin. | snap (minor) |
 | 3.00 | The second band tips the other way; the core looks across the calendar and up at it. | creak |
 | 4.20 | The outer bands spin up and whirl about the core, which holds its aim. | creak, scrape while it whirls |
-| 5.60 | Everything locks flat in one cut, facing the viewer. The eye opens. | snap |
-| 5.66 | Dead stop, 0.42 s. | |
-| 5.66 (after the stop) | Each band cracks a quarter larger, from the eye outwards, two frames apart. It looms towards the viewer; the frame turns a little. | snap, creak (minor) |
+| 5.18 to 5.64 | The whirl runs down (D83) and the frame comes round to face the viewer in one ease, flat by 5.64 (D122.13; its alt in two catches with a chatter). The eye opens as it seats. | tick at 5.37 and 5.50, snap at 5.62 |
+| 5.66 | The stare, 0.42 s: the eye stays on the viewer and the frame bobs where it hangs (D122.13; its alt is a dead stop). | |
+| 5.66 (after the stare) | Each band cracks a quarter larger, from the eye outwards, two frames apart. It looms towards the viewer; the frame turns a little. | snap, creak (minor) |
 | 6.32 | The eye shuts. | tick |
 | 6.40, 6.62 | Shrinks in two cuts. | snap on each |
 | 6.52 to 7.02 | Snatched back through the door; drops dead into its cup. | thud |
