@@ -83,6 +83,28 @@ dim hook plus emissive, as on day 9.
 - crumble or tick for the ratcheting rings.
 - thud at the gulp.
 
+## Round 11 checks (7 Dec, D122.5 chosen)
+
+Before is the alt (`?decide=D122.5:alt`), after is D122.5; figures from the motion lab
+(`tools/motion/out/day05/before-r11-alt` and `after-r11`).
+
+- Longest run of frames where the largest step of any part is under 0.0005: 27 frames from 4.22 s before (the
+  dead stop), none after. No still run in the settle either way.
+- Largest change of step between frames: in the performance 0.516 either way (petal 2's snap, now at 5.03 s
+  instead of 5.48 s as everything after the stare comes 0.45 s sooner). In the settle it falls from 0.103 at
+  7.0 s (petal 2 setting off from a smeared step) to 0.025 (petal 3).
+- Standards: 25 of 25 before and after. 6 of 7 snaps cued either way (the one at 1.7 s, untouched). S23 6 cues
+  in the busiest second. J1 0.29 to 0.28, J2 0.33 to 0.32, J3 2.0% to 1.9%.
+- Clipping: 0 hits in 556 frames; with waking, 0 hits in 989 and the static form restored exactly
+  (difference 0).
+- Gate (replay, hover, open all, no console errors): desk, portrait and WebGL2 with no fails and no errors.
+  Frame time p50 and p95: desk 8.6 and 24.9 ms, portrait 8.4 and 18.1, WebGL2 17 and 50. Waking
+  (`tools/wake.mjs`): no fails.
+- Sound: the creak still sounds at 4.20 s; every cue after it comes 0.45 s sooner, so the last tick (6.62 s in
+  the alt, after the performance had ended) now falls inside it at 6.17 s. Nobody has listened.
+- Frames judged from: `docs/rounds/r11/shots/day05/desk-stare-and-settle-after.jpg` (desk at 3.9, 4.5, 5.1 and
+  6.9 s, then the static form).
+
 ## Keep and drop
 
 - **Keep:** all of a9eaade's beats, the search timing, the pulse running round the ring, the ratcheting rings,
