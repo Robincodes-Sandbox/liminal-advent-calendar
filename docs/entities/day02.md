@@ -33,7 +33,8 @@ Code: `public/js/horrors/day02.js`, last change 1b89cdf (see-through and refract
   runs on. Beads hang; two neck into a string that snaps.
 - **Material.** See-through green jelly refracting the room behind it, cheaply: `viewportSharedTexture`
   sampled at a screen UV bent by the view normal (`backdropNode`), tinted green. Day 11 reuses it.
-- **One dead stop** after the biggest push lands.
+- **No dead stop** (D122.2, 7 Dec): the biggest push lands with its thud at 2.0 s and the slump runs straight on;
+  everything after it comes 0.24 s sooner than it did. `?decide=D122.2:alt` brings back the 0.24 s stop.
 - **Static form:** a low lumpy puddle on the floor with three bubbles and one eye open. **Woken:** the eye
   turns and widens, the puddle swells a little on that side, a second eye opens a crack. **Replay** from 0.7 s.
 - **Sound:** material ooze (bubble, squelch, slither), gurgle voices, reed organ motif.

@@ -10,7 +10,8 @@
  * and the string springing back up. Bubbles rise under the skin, swell into thin domes and burst open in
  * ragged holes, the film collapsing a few frames later, and the crater left behind relaxes. Small amber
  * eyes open in it one by one, bunched together, half sunk in the skin, and two more roll under it,
- * showing only as bulges. None of them blinks. After the biggest push lands, everything stops dead.
+ * showing only as bulges. None of them blinks. The biggest push lands with a thud and the mass slumps on
+ * without a pause (D122.2; its alt stops everything dead there for a quarter of a second).
  * Motion: docs/MOTION.md. The mass is one metaball surface (marching cubes over a compact-kernel field);
  * the sheet on the face is a height field over the panel, cut out by a signed distance.
  * As it settles it draws back over the sill and sinks.
@@ -44,7 +45,7 @@ export default {
   build(kit) {
     const { THREE, PALETTE, clamp01, lerp, cavity, motion: M } = kit;
     const sm = (x) => { x = clamp01(x); return x * x * (3 - 2 * x); };
-    // One clock for the whole creature with one dead stop in it: the biggest push lands, the slump
+    // One clock for the whole creature. D122.2 alt: one dead stop in it, the biggest push lands, the slump
     // after it thuds, and everything (mass, tongues, bubbles, eyes) holds dead for a quarter of a second.
     const HOLD_AT = 2.0, HOLD_FOR = 0.24;
     // The written moments (docs/ENTITY-SYSTEM.md, "Beats"): the dead stop as the biggest push lands, and its
@@ -52,7 +53,9 @@ export default {
     const script = makeBeats({
       beats: [{ at: HOLD_AT, hold: HOLD_FOR, cue: ['thud', { strength: 0.85, bulk: 1 }] }],
     });
-    const motionTime = M.freeze(script.holds.map(([at, dur]) => [at, dur, 0]));
+    // D122.2 (Robin, 6 Dec, note 224128: "take away any of the freezes"): the dead stop is gone and the clock runs
+    // on through the landing; the thud still lands at HOLD_AT, so everything after it comes HOLD_FOR sooner
+    const motionTime = chosen('D122.2') ? (t) => t : M.freeze(script.holds.map(([at, dur]) => [at, dur, 0]));
 
     // ---- Growth: pushes from behind. Each feeds a share of the volume on a jo-ha-kyu curve (slow to
     // start, fastest late, ending sharply), swells one lobe ahead of the rest and shoves the front.
