@@ -35,6 +35,17 @@ Read this top part first.
   update topic 100's `point` in part-H.json and its row in `strategy/2026-11-brand-alignment.md` to the new
   subject, relay contradictions, `tix review`, ack 101653 handled with `--project outreach`.
 
+## State at 12:10 on 7 December
+
+- **Usage cap is off.** Another chat (~/Work, session 03dd4079) ran `claude-usage cap none` at 11:03 on Robin's
+  words there: "yeah don't worry about the cap I've got a fable reset to use". Week read 98% at 12:05. Agents
+  are not stopped at 100; keep reading usage at each report and say the figure.
+- **D122.follow is on master (8385021)**, ticket #146 in review. Checks: wake 2 passed, gate 7 desk passed with
+  the change and with its alt. Server 8821 stopped. The stale origin/r11-kit branch points at the pre-rebase
+  commit 4bf39c4; leave it (never force-push).
+- Round 11 branches still not on master: r11-d1, r11-d4, r11-d6, r11-d10, r11-smooth. Each agent rebases on
+  master at landing (kit.js changed under them; no agent edits kit.js).
+
 ## Correction at 11:35 on 7 December: the Christmas tree is on the LOADING SCREEN
 
 Frame `~/Notes/voice/2026-12-07-090010/shots/auto-2026-12-07-090017.jpg` shows the loader (a buoy dressed as a
