@@ -1,11 +1,12 @@
 /* Day 1: a knot of tentacles round an eye, floating in front of the back wall of a flooded washroom, the
  * water sloshing behind a glass pane. The tentacles grow from behind the eye. The eye cracks open first,
  * already looking at you, and through the rest it keeps half an eye on the pointer. Then the
- * tentacles creep out at an even, dead speed; each tip finds the lip of the opening, stops on it, and
- * flops over it in a few frames. The two by the hinge drag along the folded door, which gives. Everything
- * stops for a beat; then, in a few frames, every tentacle is somewhere else and the eye is looking past
- * you. Their sway runs from the tip back to the root, as if something outside is moving them, and now and
- * then one is pulled sideways by nothing. Then one hinge-side tentacle gathers itself and shoves the door
+ * tentacles creep out at an even, dead speed; each tip finds the lip of the opening and crawls over it.
+ * The ones by the hinge drag along the folded door, which gives. The knot is driven back and the eye is
+ * suddenly looking past you, the tentacles going on as they were (D122.1; its alt stops each tip on the
+ * lip for a beat, then stops everything for a beat and jumps every tentacle somewhere else in a few
+ * frames). Their sway runs from the tip back to the root, as if something outside is moving them, and
+ * now and then one is pulled sideways by nothing. Then one hinge-side tentacle gathers itself and shoves the door
  * in (jo-ha-kyu), and they all draw back in the way they came. Motion: docs/MOTION.md.
  * Static form: seven short coiled stubs round an eye that stays half open.
  * Woken by the pointer: the eye turns to it and opens a little further, and the stubs lean after it. */
@@ -19,7 +20,8 @@ const POINTS = 14;       // control points per tentacle
 const SUCKERS = 16;      // per tentacle, in two alternating rows
 const BONES = 22;        // bones per tentacle's skin (three rings each)
 
-// The creature's own clock: running, then one dead stop, then a jump of 1 s of motion in three frames.
+// The beat after the arms are out: the knot is driven back at HOLD_AT and the eye looks past you at
+// HOLD_AT + HOLD_FOR. Alt of D122.1: the creature's clock stops dead there, then jumps 1 s of motion in three frames.
 const HOLD_AT = 2.15, HOLD_FOR = 0.32, JUMP = 1.0;
 const LAG = 0.08;        // how late a tentacle's root is behind its tip, in seconds (motion.mass)
 const REACH = 2.0;       // seconds of clock to crawl from the root to full length, at an even speed
@@ -36,11 +38,16 @@ export default {
 
   build(kit) {
     const { THREE, PALETTE, ease, smooth, clamp01, lerp, cavity, motion: M } = kit;
-    const motionTime = M.freeze([[HOLD_AT, HOLD_FOR, JUMP]]);
-    // the eye's lids: a crack at once, held, then open in held frames; half shut as it withdraws
-    const lidOpen = M.track([[0.05, 0.15], [0.13, 0.42, 'snap'], [0.42, 0.42], [1.0, 0.9, 'step6']]);
-    // the shove: gathers slowly against the boards, breaks, ends at once; holds; lets go in a snap
-    const shove = M.track([[SHOVE_AT, 0], [SHOVE_AT + 0.9, 1, 'jhk'], [SHOVE_AT + SHOVE_HOLD, 1], [SHOVE_AT + SHOVE_HOLD + 0.07, 0.35, 'snap']]);
+    // D122.1 (Robin, 6 Dec, note 224128: "take away any of the freezes"): the clock runs on, with no dead stop and
+    // no jump; the lids open and the shove lets go in one quick, continuous move each, still on their sounds;
+    // a tip crosses the lip without stopping on it; woken, the stubs lean and are pulled with no stepped frames
+    const SMOOTH = chosen('D122.1');
+    const motionTime = SMOOTH ? (t) => t : M.freeze([[HOLD_AT, HOLD_FOR, JUMP]]);
+    // the eye's lids: a crack at once, held, then open (alt: in held frames); half shut as it withdraws
+    const lidOpen = M.track(SMOOTH ? [[0.05, 0.15], [0.13, 0.42, 'lunge'], [0.42, 0.42], [1.0, 0.9, 'smooth']]
+      : [[0.05, 0.15], [0.13, 0.42, 'snap'], [0.42, 0.42], [1.0, 0.9, 'step6']]);
+    // the shove: gathers slowly against the boards, breaks, ends at once; holds; lets go quickly (alt: in a snap)
+    const shove = M.track([[SHOVE_AT, 0], [SHOVE_AT + 0.9, 1, 'jhk'], [SHOVE_AT + SHOVE_HOLD, 1], [SHOVE_AT + SHOVE_HOLD + 0.07, 0.35, SMOOTH ? 'lunge' : 'snap']]);
     const r = kit.rng(101);
     const root = new THREE.Group();
     const dir = new THREE.Vector3(), m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), sc = new THREE.Vector3();
@@ -350,11 +357,12 @@ export default {
       return h;
     }
 
-    // Length crawled: an even speed (no ease), stopped at the lip for a beat, then over it in a snap.
-    const CATCH = 0.05;   // the beat on the lip, as a share of the whole crawl
+    // Length crawled: an even speed (no ease), straight over the lip (alt: stopped at it for a beat, then over
+    // it in a snap).
+    const CATCH = SMOOTH ? 0 : 0.05;   // the beat on the lip, as a share of the whole crawl
     function reachOf(arm, mt) {
       const L = inLen(arm) + arm.out;
-      return M.caught(freeOf(arm, mt), inLen(arm) + 0.03, (L / REACH) * CATCH);
+      return SMOOTH ? freeOf(arm, mt) : M.caught(freeOf(arm, mt), inLen(arm) + 0.03, (L / REACH) * CATCH);
     }
     // it comes in surges and slips back a little between them, each arm out of step with the next
     function freeOf(arm, mt) {
@@ -499,8 +507,19 @@ export default {
     for (const arm of arms) coilPose(arm);
 
     // Woken: the eye's stare, then the stubs' slower lean after it.
-    const eyeAim = kit.follow({ hold: 0.5, cut: 0.75, rate: 1.0 });
+    // D122.1: the eye's re-aim moves on every frame of its tenth of a second (alt: three held steps), and the
+    // stubs ease into their lean from rest, half of it in about 0.7 s and the rest slowly (two critically
+    // damped approaches; alt: held, a stepped cut half way, then slowly)
+    const eyeAim = kit.follow(SMOOTH ? { hold: 0.5, cut: 0.75, rate: 1.0, steps: 6, stepTime: 0.1 } : { hold: 0.5, cut: 0.75, rate: 1.0 });
     const armAim = kit.follow({ hold: 0.9, cut: 0.5, rate: 0.7 });
+    const cd = (x) => 1 - (1 + x) * Math.exp(-x);
+    const leanAt = (s) => { const x = Math.max(0, s.t - 0.9); return clamp01(s.wake / 0.35) * (0.5 * cd(4.8 * x) + 0.5 * cd(x)); };
+    // woken, an arm pulled sideways is pulled over eight frames, as it is live (alt: in two)
+    const WOKEN_YANK = { every: 0.9, chance: 0.5, hold: 0.25, back: 0.6 };
+    const wokenYank = (t, seed) => {
+      if (!SMOOTH) return M.yank(t, seed, WOKEN_YANK);
+      let v = 0; for (let k = 0; k < 8; k++) v += YW[k] * M.yank(t - k / 60, seed, WOKEN_YANK); return v / YS;
+    };
     const eyeAt = new THREE.Vector3(0, 0, eyeZ), tip = new THREE.Vector3(), lagged = new THREE.Vector3();
 
     const JUMPED = HOLD_AT + HOLD_FOR;
@@ -723,7 +742,7 @@ export default {
         eye.scale.setScalar(0.85 * (1 + 0.03 * s.wake));
         eyeC.copy(eye.position); eyeRad = EYE_R * eye.scale.x;
         // the stubs lean their tips towards the pointer and reach a few percent further
-        const lean = armAim.update(1, 0, s).yaw;   // held, a step, then slowly all the way
+        const lean = SMOOTH ? leanAt(s) : armAim.update(1, 0, s).yaw;   // held, then eased all the way (alt: a step, then slowly)
         if (s.t <= s.dt + 1e-6) lagged.copy(p); else lagged.lerp(p, 1 - Math.exp(-s.dt * 0.8));
         for (const arm of arms) {
           for (let k = 0; k < POINTS; k++) {
@@ -734,7 +753,7 @@ export default {
             if (len > 1e-4) tip.multiplyScalar((Math.min(len, 0.07) / len) * lean);
             arm.pts[k].copy(c).addScaledVector(tip, f).addScaledVector(at.subVectors(c, arm.base), 0.05 * s.wake);
             // now and then one is pulled sideways, hard, and creeps back
-            arm.pts[k].x += M.yank(s.t, arm.seed, { every: 0.9, chance: 0.5, hold: 0.25, back: 0.6 }) * 0.045 * f * s.wake;
+            arm.pts[k].x += wokenYank(s.t, arm.seed) * 0.045 * f * s.wake;
             if (k > 0) kit.keepOut(arm.pts[k], arm.radius(k / (POINTS - 1)) + 0.01, 0.5 * s.wake);
             clearEye(arm.pts[k], arm.radius(k / (POINTS - 1)), arm);
           }

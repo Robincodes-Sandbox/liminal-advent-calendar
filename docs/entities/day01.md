@@ -28,20 +28,30 @@ Door: 2x2 (row 3 and 4, right). Room: dressed washroom, cracked white tiles, wat
   rows that shrink to the tip. Webs between neighbouring arms (6 by 10 grid). The tentacles grow from behind the
   eye, so the eye is the anchor and the arms frame it.
 - **One clock, written as beats.** The eye cracks open first (0.05 s, wet cue), already looking at you. The
-  arms crawl out at an even, dead speed over 2 s of clock (`REACH`), each tip catching on the lip (`CATCH`)
-  and flopping over in a few frames. One held stop at 2.15 s for 0.32 s, then a jump: every arm somewhere
-  else and the eye looking past you (`AWAY` 0.35 s). One big move: the hinge-side arm gathers and shoves the
-  door in at 3.35 s (jo-ha-kyu, lands 0.9 s later). Then they draw back the way they came.
+  arms crawl out at an even, dead speed over 2 s of clock (`REACH`) and straight over the lip. At 2.15 s the
+  knot is driven back (thud) and at 2.47 s the eye is suddenly looking past you (snap, `AWAY` 0.35 s), the
+  arms going on as they were. One big move: the hinge-side arm gathers and shoves the door in at 3.35 s
+  (jo-ha-kyu, lands 0.9 s later). Then they draw back the way they came.
+- **No freezes (D122.1, 7 Dec).** Robin, 6 Dec (note 224128): *"take away any of the freezes"*. Gone: the
+  clock's dead stop at 2.15 s for 0.32 s and its jump of 1 s of motion in three frames, each tip's beat on the
+  lip (`CATCH`), the lids opening in held frames, the shove letting go in three frames, and, woken, the stubs'
+  held-then-stepped lean, the eye's re-aim in three held steps and the two-frame sideways pull. In their
+  place: the clock runs on; the lids open and the shove lets go in one quick eased move on the same sounds; the
+  lean eases in from rest; the re-aim moves on every frame of its tenth of a second; the woken pull is smeared
+  over eight frames as the live one already was. Kept, as quick moves on a sound: the pupil's snap and the
+  eye's look past you, its glances, and the three pushes back against the wall. `?decide=D122.1:alt` brings
+  back all of the above.
 - **Per-arm jobs.** Eight actions (`reach, curl, flap, hold, uncurl, sweep, withdraw, fetch`) dealt round the
   arms so no two neighbours do the same thing. Sway runs tip to root (`LAG` 0.08 s, `motion.mass`): the arm
   is pulled by something outside it.
-- **Contact.** Tips stop on the lip and flop over it; the two hinge-side arms drag along the folded boards
+- **Contact.** Tips crawl over the lip (alt of D122.1: stop on it and flop over); the two hinge-side arms drag along the folded boards
   and the boards give (`keepOut` with press, `kit.touch`).
 - **Static form.** Seven short coiled stubs round an eye that stays half open; a pure function of settle = 1.
-- **Woken.** The eye turns to the pointer (`kit.follow`: held stare, one stepped re-aim, slow lag), opens a
-  little further, the stubs lean after it.
+- **Woken.** The eye turns to the pointer (`kit.follow`: held stare, one quick re-aim, slow lag), opens a
+  little further, the stubs ease after it.
 - **Replay** from 1.1 s, out of the clicked form, no jump.
-- **Sound.** Cues on the beats it already has: wet at the eye opening, thud at the hold, snap at the jump.
+- **Sound.** Cues on the beats it already has: wet at the eye opening, thud as the knot is driven back, snap as
+  the eye looks past you.
   Material flesh, motif strings.
 - **Rendering detail kept by 7ad3fcb:** arms and webs carry their previous positions so TRAA does not smear
   them see-through over the boards.
@@ -50,7 +60,8 @@ Door: 2x2 (row 3 and 4, right). Room: dressed washroom, cracked white tiles, wat
 
 - One anchor part that the viewer reads first (here the eye), and limbs that frame it.
 - Real structure that changes the silhouette (suckers, taper, underside), not surface noise.
-- One even-speed crawl, one held stop, one cut, one big move, one retreat on the same path.
+- One even-speed crawl, one cut of the eye on a sound, one big move, one retreat on the same path (the held stop
+  it had until 7 Dec went with D122.1).
 - Each limb has its own job and its own clock; tips lead, roots follow.
 - It touches the room and the door, and the door answers.
 
