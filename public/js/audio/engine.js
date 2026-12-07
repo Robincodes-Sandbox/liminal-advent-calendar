@@ -482,6 +482,7 @@ export function makeEngine(ctx, { seed = 7, bank = {}, mix = {} } = {}) {
     else out(g, pan, send);
     s.start(at, off); s.stop(at + dur + 0.02);
     ends.push(at + dur);
+    s.g = g;   // for release()
     return s;
   }
 
@@ -841,7 +842,22 @@ export function makeEngine(ctx, { seed = 7, bank = {}, mix = {} } = {}) {
       return true;
     });
   }
-  const kit = { note, cancel, r: (n) => 2 ** (n / 12) };
+  /** (D116) Let the notes of a group (or all) go from at: those sounding fade to nothing over d, those not started are
+   *  dropped. */
+  function release(P, group, at, d = 0.2) {
+    P.notes = P.notes.filter((n) => {
+      if (group !== null && n.group !== group) return true;
+      if (n.at > at + 0.005) { n.s.stop(at); n.log.stopped = at; return false; }
+      const g = n.s.g?.gain;
+      if (g) {
+        if (g.cancelAndHoldAtTime) g.cancelAndHoldAtTime(at); else { g.cancelScheduledValues(at); g.setValueAtTime(g.value, at); }
+        g.linearRampToValueAtTime(0, at + d);
+      }
+      n.s.stop(at + d + 0.02); n.log.stopped = at + d;
+      return false;
+    });
+  }
+  const kit = { note, cancel, release, r: (n) => 2 ** (n / 12) };
 
   /** A performing entity, ten times a second and on every change of phase (sound.js): its clock t, its phase,
    *  presentFor. Keeps the audio time of t = 0, starts the day's score at 0 and closes it when it settles. A clock

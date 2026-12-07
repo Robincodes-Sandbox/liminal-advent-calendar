@@ -111,8 +111,20 @@ export const SCORES = {
   // turning round a small set of pitches. The figure's wail is D91.
   6: {
     gain: 2,
-    names: ['inst-flute', 'figure-wail'],
+    names: ['inst-flute', 'figure-wail', 'inst-violinhold', 'inst-choir', 'inst-bassbow'],
     cue(P, name, s, at, k) {
+      if (chosen('D116') && (name === 'stare' || name === 'away')) {
+        // (D116) the stare: on each 'stare' pulse (about every 1.9 s) a layer of a held violin harmonic, a choir
+        // through the soft distortion and a low bowed drone, each slow in and overlapping the next, the violin a
+        // semitone higher each time and the choir drifting down a quarter-tone, louder as it builds. On 'away', the
+        // look-away, all of it goes in 0.2 s
+        if (name === 'away') { k.release(P, 'stare', at, 0.2); return; }
+        const n = P.sn = (P.sn ?? -1) + 1, lv = -18 + 12 * Math.min(1, s);
+        k.note(P, 'inst-bassbow', at, { group: 'stare', from: 0.3, rate: r(-5), rateTo: r(-6), len: 2.5, fadeIn: 0.7, fadeOut: 0.8, level: lv });
+        k.note(P, 'inst-violinhold', at + 0.05, { group: 'stare', from: 0.2, rate: r(-2 + n), len: 2.7, fadeIn: 0.9, fadeOut: 0.9, level: lv - 3 });
+        k.note(P, 'inst-choir', at + 0.1, { group: 'stare', dirty: true, rate: r(-5 - 0.5 * n), len: 3.0, fadeIn: 1.2, fadeOut: 1.0, level: lv - 5 });
+        return;
+      }
       if (name === 'tick' && gap(P, 't', at, 0.15)) {
         const step = [0, 3, 1, 4, 2, 5, 1][P.n++ % 7];
         k.note(P, 'inst-flute', at, { rate: r(step), level: -10 + 10 * (s - 0.2) });

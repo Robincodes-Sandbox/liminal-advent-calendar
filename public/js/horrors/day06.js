@@ -301,6 +301,10 @@ export default {
     const buildU = (x) => Math.pow(clamp01((x - BLD0) / (END_B - BLD0)), 1.6);
     const letGo = (x, d) => (AWAY ? 1 - kit.smooth(PEAK, PEAK + d, x) : ENDCUT ? 1 : 1 - kit.smooth(TOT - 1.9, TOT - 1.4, x));
     const focus6 = new THREE.Vector3();
+    // (D116) the music under the stare (audio/score.js): a 'stare' cue about every 1.9 s from the pop, stronger each
+    // time, and 'away' at the look-away; on the director's time
+    const MUSIC = NOFREEZE && chosen('D116');
+    let prevS = -1;
     // (D115) how far he has looked away, and (D111) how fully he stares, on the director's time
     let awayNow = 0, stareNow = 0;
     // (D111) the pop: out along his path in 0.43 s from REPLAY_AT, overshooting by a few per cent (a back-out ease),
@@ -1202,6 +1206,8 @@ export default {
         }
         if (ENDCUT && !staticPose && !woke && s.phase === 'present' && s.t >= CUT_AT) root.userData.cut = CUT_D;
         if (t < prevT) prevT = -1;
+        if (s.t < prevS) prevS = -1;
+        const crossedS = (at) => prevS >= 0 && prevS < at && s.t >= at;
         const fs = staticPose ? 0 : (s.fromStatic || 0);
         // a new run: a replay when it starts from the form that was on screen
         if (!staticPose && !woke && prevT < 0) rep = fs > 0.5;
@@ -1289,6 +1295,10 @@ export default {
             if (crossed(LIFT)) cue('snap', { p: SP[2], strength: 0.45, bulk: 0.4 });
             if (crossed(STOP)) cue('thud', { p: SP[2], strength: 0.5, bulk: 0.6 });
             if (crossed(REL + 0.02)) cue('tick', { p: SP[2], strength: 0.3, bulk: 0.2 });
+            if (MUSIC) {
+              for (let i = 0, at = 0.5; at < END_B - 0.6; at = 0.5 + 1.9 * ++i) if (crossedS(at)) cue('stare', { p: fig.head.p, strength: 0.4 + 0.8 * at / END_B, bulk: 0.1 });
+              if (AWAY && crossedS(PEAK)) cue('away', { p: fig.head.p, strength: 0.5, bulk: 0.1 });
+            }
           }
           if (k > 0 && prevK === 0) cue('creak', { p: P0, strength: 0.2, bulk: 0.2 });
           if (pA.n !== pn && t > 0.3) cue('tick', { p: P0, strength: 0.1, bulk: 0.03 });
@@ -1300,7 +1310,7 @@ export default {
         wings.count = 2 * n;
         for (const x of parts) x.instanceMatrix.needsUpdate = true;
         wa.needsUpdate = true;
-        if (!staticPose && !woke) { prevT = t; prevK = k; }
+        if (!staticPose && !woke) { prevT = t; prevK = k; prevS = s.t; }
         if (!woke) probe = { t, out, glow: +fig.glow.toFixed(3), thR: +thR.toFixed(2), thL: +thL.toFixed(2), lookK, live, rep };
       },
 

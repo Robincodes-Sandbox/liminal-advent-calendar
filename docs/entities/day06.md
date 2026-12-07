@@ -120,6 +120,11 @@ its own key, so any one can go with `?decide=Dn:alt`.
   How: his own clock runs at about a quarter of the director's from 1.5 s, chosen so the lift (arms up) comes at
   6.35 s and the release exactly at the look-away; then at a third, so the arms come down and the slide back fills
   the time left; then full pace for the last 0.7 s, so he is where he always was at the end. It never stops.
+- **D116, the music.** Under the stare, a cue every 1.9 s from 0.5 s: a held violin harmonic, a low bowed drone and
+  a slightly dirty choir chord, each swelling in and a little louder than the last, the violin rising a semitone and
+  the choir sinking a quarter-tone each time. At the look-away the lot fades out in 0.2 s. The flute and the wail
+  (D91) are as they were. Offline render: layers at 0.5, 2.4, 4.3 and 6.2 s, all faded by 8.3 s, nothing clipped;
+  with day 7 opened mid-stare, day 6 is 59 dB down 0.2 s after the cut (D94). Nobody has listened to it yet.
 
 ## Status
 
