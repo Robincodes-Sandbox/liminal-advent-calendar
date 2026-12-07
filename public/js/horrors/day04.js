@@ -377,13 +377,26 @@ export default {
       { side: 'room', j: OUTER, at: [-0.22, FLOOR + 0.03, -0.32] }, { side: 'boards', j: OUTER + 1 },
     ];
     const feelRig = fleshRig;
+    // (D108: the ends are sticky, not hooks (Robin, 7 Dec): a soft pad on the tip, a bulb in flight that
+    // flattens on what it holds; its local Z is the surface's normal once it is laid flat)
+    const STICKY = chosen('D108'), PAD_R = 0.036;
+    let padGeo = null;
+    if (STICKY) {
+      padGeo = new THREE.IcosahedronGeometry(PAD_R, 2); padGeo.deleteAttribute('normal'); padGeo.deleteAttribute('uv'); padGeo = mergeVertices(padGeo);
+      const pa = padGeo.attributes.position, bv = new THREE.Vector3();
+      for (let i = 0; i < pa.count; i++) { bv.fromBufferAttribute(pa, i).multiplyScalar(1 / PAD_R); const k = 1 + 0.06 * Math.sin(bv.x * 3.1 + 0.7) * Math.sin(bv.y * 2.7 + 1.9) + 0.04 * Math.cos(bv.z * 4.3 + bv.x * 1.7); pa.setXYZ(i, bv.x * k * PAD_R, bv.y * k * PAD_R, bv.z * k * PAD_R); }
+      padGeo.computeVertexNormals();
+    }
     const feelers = TARGETS.map((tg, f) => {
       const omega = Array.from({ length: FN }, (_, i) => lerp(13, 30, i / (FN - 1))).flatMap((x) => [x, x, x]);
       const hook = feelRig.bone(`hook${f}`, null);
-      const hg = new THREE.ConeGeometry(0.032, 0.13, 6); hg.translate(0, 0.065, 0);
-      const barb = new THREE.ConeGeometry(0.02, 0.09, 5); barb.translate(0, 0.045, 0); barb.rotateZ(2.3); barb.translate(0, 0.1, 0);
-      const barb2 = barb.clone(); barb2.rotateY(Math.PI);
-      feelRig.solid(hook, hg); feelRig.solid(hook, barb); feelRig.solid(hook, barb2);
+      if (STICKY) feelRig.solid(hook, padGeo);
+      else {
+        const hg = new THREE.ConeGeometry(0.032, 0.13, 6); hg.translate(0, 0.065, 0);
+        const barb = new THREE.ConeGeometry(0.02, 0.09, 5); barb.translate(0, 0.045, 0); barb.rotateZ(2.3); barb.translate(0, 0.1, 0);
+        const barb2 = barb.clone(); barb2.rotateY(Math.PI);
+        feelRig.solid(hook, hg); feelRig.solid(hook, barb); feelRig.solid(hook, barb2);
+      }
       // the outer ten fire in three volleys, neighbours round the crown never in the same one; the last two
       // with the second volley; they let go in three steps the same way
       const j = tg.j, slot = j < OUTER ? j % 2 : 1 - (j - OUTER);
@@ -406,7 +419,7 @@ export default {
     const fRad = Array.from({ length: FN }, (_, i) => fR(i / (FN - 1)) + 0.006);
     // the growths' knots: where a spreading feeler stopped, its flesh swells into a knot on the boards with a
     // bud beside it (two to a stop, up to WP stops on each of the ten that spread over the face)
-    const WP = 14, NBUD = OUTER * 32;
+    const WP = 14, NBUD = OUTER * 32 + (chosen('D108') ? NF * 2 : 0);
     // (D28: welded and finer, so the knots shade round like flesh rather than showing their facets)
     const FLUID = chosen('D28');
     let budGeo = new THREE.IcosahedronGeometry(1, FLUID ? 3 : 1);
@@ -425,7 +438,12 @@ export default {
     for (const fe of feelers) { fe.chain = feelSet.add({ pts: fe.pts, radius: (c) => fe.rk[c], give: (c) => c / (FN - 1) }); fe.chain.fe = fe; }
     feelSet.add({ pts: cordPts, radius: (c) => cordRad[c], give: () => 0 });
     // how far the tip stands off what it grips: the hook's widest, at its largest, lies flat on the surface
-    const HOOK_UP = 0.032 * 1.6 + 0.014;
+    // (D108: the pad, flattened at its largest, just clear of it)
+    const PAD_FLAT = 0.45, PAD_UP = PAD_R * 1.1 * PAD_FLAT * 1.6 + 0.006;
+    const HOOK_UP = STICKY ? PAD_UP : 0.032 * 1.6 + 0.014;
+    // (D108: let go, a pad pulls off on a thread from the spot it held, which thins and parts; the spot keeps a
+    // flat wet print that shrinks away)
+    const STR_T = 0.26, PRINT_T = 0.7;
     const hookM = new THREE.Matrix4(), hx = new THREE.Vector3(), hy = new THREE.Vector3();
     // tips land on the panel, inside the frame's moulding and studs round the calendar's edge
     const EDGE = 0.45;
@@ -1247,7 +1265,40 @@ export default {
               fe.hook.quaternion.setFromRotationMatrix(hookM.makeBasis(hx, hy, v1));
             } else fe.hook.quaternion.setFromUnitVectors(YA, hy);
           } else fe.hook.quaternion.setFromUnitVectors(YA, hy);
-          fe.hook.scale.setScalar(Math.max(1e-4, gth * Math.min(1.6, 0.8 + 0.25 * sc)));
+          const hS = Math.max(1e-4, gth * Math.min(1.6, 0.8 + 0.25 * sc));
+          if (STICKY) {
+            // a bulb drawn out along the feeler in flight, flattened and spread on what it holds as it nears it;
+            // held, it swells and settles on its own slow beat, and never reaches below the surface
+            const hk = fe.gk * (1 - sm(clamp01((ct - fe.rel) / 0.15)));
+            const b = 0.06 * hk * Math.sin(ct * 2.3 + fe.ph * 6.28);
+            let kz = lerp(0.88, PAD_FLAT, flat) * (1 - b);
+            if (flat > 0) { const h = PAD_UP + v1.subVectors(fe.pts[FN - 1], fe.T).dot(fe.nrm); kz = Math.min(kz, Math.max(0.12, (h - 0.004) / (PAD_R * 1.1 * hS))); }
+            fe.hook.scale.set(hS * lerp(0.88, 1.38, flat) * (1 + b), hS * lerp(1.22, 1.3, flat) * (1 + b), hS * kz);
+            // the thread and the print, from the moment it lets go of a hold
+            const k = (ct - fe.rel) / STR_T, kp = (ct - fe.rel) / PRINT_T;
+            if (k > 0 && kp < 1 && fe.gk > 0.99 && fe.nrm.lengthSq() > 0 && nbud < NBUD - 1) {
+              v2.copy(fe.T).addScaledVector(fe.nrm, -PAD_UP);   // the spot on the surface
+              // the print: flat on the spot, shrinking
+              const pr = PAD_R * 1.3 * hS * (1 - sm(kp)), pz = 0.004 * (1 - kp) + 0.0015;
+              if (pr > 1e-3) {
+                v3.set(Math.abs(fe.nrm.y) < 0.9 ? 0 : 1, Math.abs(fe.nrm.y) < 0.9 ? 1 : 0, 0).cross(fe.nrm).normalize(); g.crossVectors(fe.nrm, v3);
+                Mp.makeBasis(v3, g, fe.nrm).scale(u3.set(pr, pr * 0.85, pz)).setPosition(v1.copy(v2).addScaledVector(fe.nrm, pz * 0.6 + 0.002));
+                buds.setMatrixAt(nbud++, Mp);
+              }
+              // the thread: from just off the spot to the pad, thinner as it draws out, gone at its full reach
+              const LMAX = fe.inside ? 0.22 : 0.34;
+              v1.subVectors(fe.pts[FN - 1], v2); const len = v1.length();
+              const rS = 0.012 * hS * (1 - sm(clamp01(k))) * (1 - sm(clamp01(len / LMAX))) * Math.min(1, 0.05 / Math.max(0.05, len)) ** 0.5;
+              if (k < 1 && rS > 6e-4 && len > 1e-3) {
+                v2.addScaledVector(fe.nrm, rS + 0.002);
+                v1.subVectors(fe.pts[FN - 1], v2); const l2 = v1.length();
+                v3.copy(v1).normalize(); g.set(Math.abs(v3.y) < 0.9 ? 0 : 1, Math.abs(v3.y) < 0.9 ? 1 : 0, 0).cross(v3).normalize();
+                bdY.crossVectors(v3, g);
+                Mp.makeBasis(v3, g, bdY).scale(u3.set(l2 / 2, rS, rS / 0.55)).setPosition(v1.multiplyScalar(0.5).add(v2));
+                buds.setMatrixAt(nbud++, Mp);
+              }
+            }
+          } else fe.hook.scale.setScalar(hS);
           fe.shown = true;
         }
         if (!feelSame) {
