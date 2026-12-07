@@ -1,11 +1,12 @@
 /* Day 7: the fingers. A skeletal hand lies on the waiting-room chair at the back of the box, palm down, its
  * fingers curled under it like a dead spider's legs, and on every fingertip two to four more fingers, shrunk
  * to stubs. It twitches. It rises and creeps to the opening on its fingertips, comes out with its back to the
- * viewer, turned so it reads as a hand, and the stubs grow out in jerks into fingers of their own, each a
- * different length. Then it searches: it reaches over the face to the right and taps along it, pulls back
+ * viewer, turned so it reads as a hand, and the stubs grow out into fingers of their own, each a
+ * different length (D122.7; its alt grows them in jerks). Then it searches: it reaches over the face to the right and taps along it, pulls back
  * from the window, comes at it again, closer; flips over in held steps, palm out, and looks on the left; then
- * comes right up to the viewer, fingers splayed, taps twice on the inside of the glass and stops dead. It is
- * pulled back in, the grown fingers shrinking first, and lies down on the chair again.
+ * comes right up to the viewer, fingers splayed, taps twice on the inside of the glass and lingers there,
+ * slowing almost to a stop while the fingers still feel about (D122.7; its alt stops dead). It is pulled back
+ * in, the grown fingers shrinking first, and lies down on the chair again in one ease (its alt in held steps).
  *
  * Built on the entity system (docs/ENTITY-SYSTEM.md, "Worked example: day 7's hand"):
  *  - Anatomy as a hand is built: the forearm's two bones (radius and ulna) running back into the dark, a
@@ -15,7 +16,8 @@
  *    knobbed at the joints, darker there, the last bone pointed. Joints are hinges, 0 to 100 degrees of
  *    flexion and at most 10 of hyperextension; the knuckle also spreads. Proportions are by eye.
  *  - One beat script (makeBeats) for the wrist, the hand's turn, the curl, the spread and each finger's taps,
- *    with the sound cued from it. The dead stop at the glass freezes the script's clock (motion.freeze).
+ *    with the sound cued from it. At the glass the script's clock slows and catches up (D122.7; the alt freezes
+ *    it with motion.freeze).
  *  - One spring set (makeSprings) for the fingers' joints, stiff at the knuckle and softer to the tip, so
  *    the tips arrive late (mass), and for the forearm's middle.
  *  - makeChains so no finger passes through another: the five main fingers first, round each other, then
@@ -39,6 +41,12 @@ import { chosen } from '../entities/decisions.js';
 const PRESENT = 7.0;
 const SC = 2.0;          // about 1.5 times the 1.35 of the hand it replaces ("one and a half times bigger")
 const HOLD_AT = 6.04, HOLD_FOR = 0.36;   // the dead stop at the glass, in the script's clock
+// D122.7 (Robin, 6 Dec, note 224128: "take away any of the freezes"): instead of the dead stop the script's clock
+// slows from HOLD_AT over DIP seconds, to about three tenths of its pace at the middle, and loses the same HOLD_FOR
+// seconds, so everything after it (the pull, its scrape, the settle) keeps its time; the settle and the grown
+// fingers ease where they went in held steps, and the grown fingers feel about continuously where they moved on
+// held frames. ?decide=D122.7:alt is the old stop and steps.
+const D122_7 = chosen('D122.7'), DIP = 0.77;
 // each finger feeling about at a slow swing (at 2 Hz and over, a finger's bend reads as a shiver at the 30 poses
 // a second it is judged at), each neighbour about half a swing from the next and no two in step
 const FEEL_HZ = 1.2, FEEL_PH = [0, 3.1, 0.5, 3.6, 1.0];
@@ -138,7 +146,7 @@ export default {
 
     // ---- The performance, written down. W the wrist; Y where the fingers point; Z the back of the hand;
     // curl (0 open, 1 closed) and spread; tap0..tap4 each finger's taps (added to its curl: down fast,
-    // lifted slowly). Times are the script's clock, which stops dead for HOLD_FOR at HOLD_AT.
+    // lifted slowly). Times are the script's clock, which falls HOLD_FOR behind at HOLD_AT (slowing, D122.7; dead, alt).
     // the static form: the wrist against the back wall, the palm level over the seat, every finger folded
     // tight under it so the fingertips rest on the seat (a hand this size lies flat only out of the box)
     // (it points along the line of sight from the calendar's own view of this door, so the folded fingers are
@@ -189,7 +197,10 @@ export default {
         { at: 6.12, dur: 0.52, how: 'jhk', set: { W: [0.02, -0.2, -0.42], Y: [0.1, -0.12, 1], Z: [0, 1, -0.05], curl: 0.6, spread: 0.5 }, cue: ['scrape', { strength: 0.35, bulk: 0.4 }], cueAt: 0.47 },
       ],
     });
-    const clock = M.freeze([[HOLD_AT, HOLD_FOR]]);
+    const sm = (x) => { x = clamp01(x); return x * x * (3 - 2 * x); };
+    const clock = D122_7 ? (t) => t - HOLD_FOR * sm((t - HOLD_AT) / DIP) : M.freeze([[HOLD_AT, HOLD_FOR]]);
+    // the settle, from where it was pulled to the seat: one ease (D122.7), or fourteen held steps (alt)
+    const settleK = (x) => (D122_7 ? sm(x) : M.steps(clamp01(x), 14));
 
     // ---- Kinematics: the hand's frame, then each finger hinged at its joints.
     const qx = V(0, 0, 0), qy = V(0, 0, 0), qz = V(0, 0, 0), qm = new THREE.Matrix4();
@@ -233,7 +244,8 @@ export default {
       else { L.W.fromArray(script.get('W', tc, ga)); ay.fromArray(script.get('Y', tc, ga)); az.fromArray(script.get('Z', tc, ga)); }
       quatOf(ay, az, L.q);
       L.curl = script.get('curl', tc); L.spread = script.get('spread', tc);
-      // while out it is never quite still: a slow wander, held still in the dead stop (the clock is)
+      // while out it is never quite still: a slow wander on the script's clock (slowed at the glass, D122.7; held
+      // still in the alt's dead stop)
       const out1 = kit.smooth(1.2, 1.6, tc) * (1 - kit.smooth(6.1, 6.3, tc));
       L.W.x += out1 * 0.03 * kit.noise1(tc * 0.9, 71); L.W.y += out1 * 0.025 * kit.noise1(tc * 0.8, 72); L.W.z += out1 * 0.035 * kit.noise1(tc * 0.7, 73);
       // the twitch on the seat
@@ -245,7 +257,7 @@ export default {
         L.W.x += (aim.x - L.W.x) * 0.3 * k; L.W.y += (aim.y - L.W.y) * 0.3 * k;
       }
       // the settle: from where it was pulled to the seat; a replay: out of the form it was clicked in
-      const kk = M.steps(clamp01((t - PRESENT) / 1.6), 14);
+      const kk = settleK((t - PRESENT) / 1.6);
       out.W.lerpVectors(L.W, STATIC.W, kk); out.q.slerpQuaternions(L.q, Sq, kk);
       out.curl = lerp(L.curl, STATIC.curl, kk); out.spread = lerp(L.spread, STATIC.spread, kk);
       if (c.fs > 0) { out.W.lerp(HELD.W, c.fs); out.q.slerp(HELD.q, c.fs); out.curl = lerp(out.curl, HELD.curl, c.fs); out.spread = lerp(out.spread, HELD.spread, c.fs); }
@@ -256,7 +268,7 @@ export default {
     /** Every main finger's joints at script time tc, in the world (written into f.G). */
     function fingersAt(tc, t) {
       handAt(tc, t, P);
-      const c = ctx, live = c.staticPose ? 0 : (1 - M.steps(clamp01((t - PRESENT) / 1.6), 14)) * (1 - c.fs);
+      const c = ctx, live = c.staticPose ? 0 : (1 - settleK((t - PRESENT) / 1.6)) * (1 - c.fs);
       const creep = kit.smooth(0.2, 0.35, tc) * (1 - kit.smooth(0.95, 1.15, tc));
       const amp = 0.08 + 0.14 * creep + 0.36 * kit.smooth(1.2, 1.6, tc);
       SCV.setScalar(P.s); Mh.compose(P.W, P.q, SCV);
@@ -364,10 +376,12 @@ export default {
         head: { radius: () => gRad(g, m - 1) * 0.8, ahead: () => 0.3 * gRad(g, m - 1), back: 1 } });
     }
 
-    // the grown fingers: out in jerks, each in its own time, back in before the hand is pulled
+    // the grown fingers: out, each in its own time, back in before the hand is pulled; in one ease each way
+    // (D122.7), or in three jerks (alt)
     const SUBW = [0.3, 0.45, 0.45];
+    const growK = (x) => (D122_7 ? sm(x) : M.steps(x, 3));
     function growAt(g, tc, live) {
-      const up = M.steps((tc - g.grow0) / 0.3, 3), dn = M.steps((tc - g.shrink0) / 0.16, 3);
+      const up = growK((tc - g.grow0) / 0.3), dn = growK((tc - g.shrink0) / 0.16);
       return lerp(0.22, 1, ctx.staticPose ? 0 : up * (1 - dn) * live);
     }
     function poseGrown(tc, live) {
@@ -386,7 +400,8 @@ export default {
           if (d0.z < lo && h > 1e-6) { const k = Math.sqrt(1 - lo * lo) / h; d0.set(d0.x * k, d0.y * k, lo); }
         }
         ax.crossVectors(d0, nn).normalize();
-        const R = g.rate, q = Math.floor(tc * R + g.k * 0.37) / R;
+        // each feels about on its own clock: continuously (D122.7), or on held frames, R a second (alt)
+        const R = g.rate, q = D122_7 ? tc + (g.k * 0.37) / R : Math.floor(tc * R + g.k * 0.37) / R;
         const bend = lerp(0.55, 0.12, live) + live * 0.25 * kit.noise1(q * 2.2, g.seed) - (ctx.woke ? 0.2 * ctx.woke.wake : 0);
         g.J[0].copy(tip);
         // the stub leaves the pad straight out, clear of it, before the first joint
@@ -421,7 +436,7 @@ export default {
     };
 
     // ---- Sound, waking, probe.
-    let heard = -1, lastTick = -1e9;
+    let heard = -1, lastTick = -1e9, lastK = 0;
     const palmC = V(0, 0, 0), carpW = CARP.map(() => V(0, 0, 0));
     const armPts = [0, 1].map(() => [0, 1, 2, 3, 4].map(() => V(0, 0, 0)));
     const spine = [0, 1, 2, 3, 4].map(() => V(0, 0, 0));
@@ -465,7 +480,7 @@ export default {
         const staticPose = s.phase === 'static';
         const t = staticPose ? 0 : s.t;
         const tc = staticPose ? 0 : clock(t);
-        const kk = staticPose ? 1 : M.steps(s.settle || 0, 14);
+        const kk = staticPose ? 1 : settleK(s.settle || 0);
         const fs = staticPose ? 0 : (s.fromStatic || 0);
         const live = staticPose ? 0 : (1 - kk) * (1 - fs);
         const press = staticPose || woke ? 0 : 0.6 * (1 - kk);
@@ -551,7 +566,8 @@ export default {
           });
           // the grown fingers arriving: one quiet tick a fingertip, on its first jerk out
           grown.forEach((g, j) => { if (g.parent.grown[0] === g && prevG[j] < 0.3 && g.g >= 0.3) kit.cue('tick', { p: g.parent.J[g.parent.n], strength: 0.16, bulk: 0.05 }); prevG[j] = g.g; });
-          if (kk > 0 && kk < 0.08) kit.cue('scrape', { p: palmC, strength: 0.2, bulk: 0.3 });
+          if (D122_7 ? kk > 0 && lastK === 0 : kk > 0 && kk < 0.08) kit.cue('scrape', { p: palmC, strength: 0.2, bulk: 0.3 });
+          lastK = kk;
           heard = tc;
         }
         if (!staticPose && !woke && kit.interior && kit.interior.touch && (t < 0.3 || kk > 0.85)) kit.interior.touch(palmC, 0.5, 0.12 * SC);
