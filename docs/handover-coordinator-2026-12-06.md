@@ -82,6 +82,50 @@ at risk). Worktree `/tmp/r10-d8-wt`, local branch `r10-day08`.
   loops (`pgrep -fl "until ! pgrep"`), which only sleep.
 - Ack 224600 and 214832 handled when it lands.
 
+## Voice note 2026-12-07-090010 (09:00, 234 s): picked, NOT ticketed, not started
+
+The cap blocked `tix`, so there is no ticket yet: make one first (one per door is tidier), attach the frames
+named here, then start. Transcript and 153 frames: `~/Notes/voice/2026-12-07-090010/note.md`. Robin was on the
+live page with doors 1 to 8 open. His words, by door (which door is read from where the pointer was):
+
+- **Day 1, the knot** (frames 090023, 090031, 090037): "make the Christmas tree less foggy. remove some of the
+  fog here. make it stand out a lot more"; "there's still gaps. it's still clipping the wall slightly. I can see
+  the wall behind it. can you, like, maybe put a blob behind it so it fills it?"; "it's missing a tentacle. I
+  know seven tentacles kind of looks kind of weird, but I think let's give that tentacle here on the left."
+  Coordinator's reading: the tree is in day 1's room (the pointer crossed door 2 on the way, and `interiors.js`
+  has no "christmas" or "tree" in a room's code, so find it by eye first). He lifts the room freeze for that fog.
+- **Day 6, the figure** (frames 090056, 090105 to 090145): "he needs to pop out. as soon as he pops out, he needs
+  to stare at you"; "the edges of the screen start to blur, and it's like a swirling effect, like you're being
+  drawn in"; "lots of static starts appearing on the screen"; "he doesn't look away, and he zooms in. two or
+  three seconds longer than normal, and it's like the screen starts to shake, and there's lots of eerie music.
+  but then all of a sudden, he looks away and then slowly slides back. so at the moment, you've got him snapping
+  straight back into the box, but he slides back slowly. the camera jumps back within like 0.3, 0.2 seconds back
+  to normal. the static disappears within 0.2 seconds"; "the his motions are good"; "a dolly zoom, a little bit.
+  you can also do a bit of fisheye, just for fun."
+  So D99 changes: the snap back becomes camera, static, blur and shake cutting out in 0.2 to 0.3 s while he looks
+  away and slides back slowly. D101 becomes a dolly zoom (camera moves in while the field of view widens, or the
+  reverse) with screen-space edge blur, swirl, static, shake and a little fisheye: these are post effects on the
+  whole page, new work in `main.js`, and need a WebGL2 and a phone check. Whether "two or three seconds longer"
+  is on top of the 9.8 s is not clear: ask, or take it as 12 s and keep the key.
+- **Day 4, the present** (frames 090226 to 090252): "I like the present, the present's good. maybe make the box
+  opening slightly smoother. the tentacles as well, there's a glitch, I think. I think you're trying to connect
+  them to it. they don't have hooks on the end of them either. it's like the ends of them are sticky, not hooks.
+  and the bubbly bits, the knobbly bits along the arms, can you make them kind of bubbly and dripping? and have
+  them textured as well, like sort of different splotches and more kind of like not uniform pink."
+- **Day 8**: "eight still needs a lot of work. are you working on eight?" He was looking at the old day 8; the
+  maw is on its branch (above).
+- **Day 10, the ship** (frames 090309 to 090352): "that looks really good. it looks weird though, it kind of
+  deforms as it's going back in, but that kind of works actually. I think, as it comes out, I think I have
+  little green ghosts that are kind of circling it. underneath, so like six or seven kind of little spirits go
+  lots of ghost noises. and when you hover over it, you see the tiny little green spirits kind of on this on
+  deck of the ship. and as soon as it comes out, they start like circling it round and round. give it one or two
+  more seconds."
+- Liked as they are: 2, 3 ("these are all good"), "hand's good" (7), 9, 11 ("really cute"), 12.
+- "let's just tidy these up and get out of there. test on mobile thoroughly as well, please".
+
+Note 2026-12-07-085513 (08:55, the "who we are" section for the Solarise and II sites) is not calendar work:
+left unpicked for the chat that owns those sites.
+
 ## Mobile, for Robin's phone test
 
 - Portrait gates pass for day 6 (1f99652), day 10 (39d0b99) and day 8's branch. Days 1 to 5, 7, 9 and 11 to 13
