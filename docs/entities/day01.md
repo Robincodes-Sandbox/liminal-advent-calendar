@@ -46,8 +46,10 @@ Door: 2x2 (row 3 and 4, right). Room: dressed washroom, cracked white tiles, wat
   lip (`CATCH`), the lids opening in held frames, the shove letting go in three frames, and, woken, the stubs'
   held-then-stepped lean, the eye's re-aim in three held steps and the two-frame sideways pull. In their
   place: the clock gains the skipped 0.68 s over the two seconds after 2.15 s (`SURGE`, eased, at most half as
-  fast again), so from 4.15 s every arm is where the approved run had it, and the arms' own
-  sounds give way once the last second already holds eight cues; a point coming over the lip rises to its
+  fast again), so from 4.15 s every arm is where the approved run had it; inside it each arm's action values
+  are eased toward the mean of their neighbouring keys (`actsOn`, most at the surge's fastest), so the
+  catch-up sweeps rather than whips; and the arms' own sounds give way once the last second and the beats
+  due in the next make eight cues, scrapes not counted; a point coming over the lip rises to its
   height over its first 5 cm out instead of in one frame; the lids open and the shove lets go in one quick eased move on the same sounds; the
   lean eases in from rest; the re-aim moves on every frame of its tenth of a second; the woken pull is smeared
   over eight frames as the live one already was. Kept, as quick moves on a sound: the pupil's snap and the

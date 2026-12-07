@@ -340,6 +340,19 @@ export default {
       o[3] = Math.max(0, o[3]); o[4] = Math.max(0, o[4]); o[5] = Math.max(0, o[5]);
       return o;
     }
+    // D122.1: inside the surge each value is eased toward the mean of itself and its key either side (most at
+    // the surge's fastest, none at its ends), so the catch-up reads as a sweep to where the arm is going, not as
+    // its moves played half again as fast: the motion study read those whips as snaps (alt: no surge to ease)
+    const Ab = [0, 0, 0, 0, 0, 0], Ac = [0, 0, 0, 0, 0, 0];
+    function actsOn(arm, i, tau, ts, o) {
+      actsAt(arm, i, tau, o);
+      const x = (ts - HOLD_AT) / SURGE;
+      if (!SMOOTH || x <= 0 || x >= 1) return o;
+      const e = 4 * x * (1 - x);
+      actsAt(arm, i, tau - arm.D, Ab); actsAt(arm, i, tau + arm.D, Ac);
+      for (let n = 0; n < 6; n++) o[n] += e * ((Ab[n] + 2 * o[n] + Ac[n]) / 4 - o[n]);
+      return o;
+    }
     function curvature(arm, sN, OUT, tau, A) {
       const c = A[1], front = 1 - 0.75 * Math.min(1, Math.abs(c));
       let k = c * (11 / OUT) * smooth(front, 1, sN);
@@ -459,14 +472,14 @@ export default {
     function poseArm(arm, i, t, mt, back, live) {
       const nx = -arm.sn, ny = arm.c;
       // how thick it is now: volume kept, so 1/sqrt of its stretch, on the root's time
-      actsAt(arm, i, live < 1 ? mt - LAG : motionTime(t - LAG), Aroot);
+      actsOn(arm, i, live < 1 ? mt - LAG : motionTime(t - LAG), t - LAG, Aroot);
       arm.gir = lerp(1, 1 / Math.sqrt(Math.max(0.6, Aroot[0])), live);
       for (let k = 0; k < POINTS; k++) {
         const u = k / (POINTS - 1), w = Math.pow(1 - u, 1.1), ms = M.mass(w, { lag: LAG, from: 0.35, to: 0.7 });
         const ts = t - ms.lag, mts = live < 1 ? mt - ms.lag : motionTime(ts);
         const hv = M.heave(mts, arm.seed, 2.2) - 0.5, hv2 = M.heave(mts, arm.seed + 11, 3.1) - 0.5;
         const S = stateAt(arm, ts, mts, back, live);
-        actsAt(arm, i, mts, Acur);
+        actsOn(arm, i, mts, ts, Acur);
         arm.hgt[k] = livePoint(arm, i, along(arm, u, S.total), S.total, mts, Acur, at, S.hug, S.jerk, S.turn);
         // the body's weight: a slow heave at the root, stirring from the first frame
         const hw = 0.4 + 0.6 * w * w;
@@ -588,6 +601,8 @@ export default {
     // weight, at the dead stop, and as the shove lands (pushing off the door, it is pushed back). Pressed
     // back slowly, then the last of it in two frames; let go once it holds. A function of t, so it replays.
     const PUSHES = [{ at: 0.95, slam: 0.012, hold: 0.95 }, { at: HOLD_AT, slam: 0.02, hold: JUMPED }, { at: SHOVE_AT + 0.9, slam: 0.022, hold: SHOVE_AT + SHOVE_HOLD }];
+    // the beats that always sound, whatever else the second holds
+    const BEATS = [0.05, 0.75, PUSHES[0].at, HOLD_AT, JUMPED, JUMPED + AWAY, SHOVE_AT, SHOVE_AT + 0.9, SHOVE_AT + SHOVE_HOLD];
     const slamOf = (b, t) => b.slam * lerp(0.45 * smooth(b.at - 0.3, b.at - 2 / 60, t), 1, smooth(b.at - 2 / 60, b.at, t))
       * (1 - smooth(b.hold, b.hold + 0.5, t));
     const SLAM = 0.022;
@@ -731,13 +746,15 @@ export default {
           // the small sounds share a budget, so the busiest second never crowds: one every 8 frames at most
           const MINOR = new Set(['tick']);
           // D122.1: the surge plays more motion in a second than the approved run did, so the arms' own sounds
-          // (jolts, swishes, flops, glances) give way when the last second already holds eight (alt: no budget)
+          // (jolts, swishes, flops, glances) give way when the last second and the beats due in the next one
+          // already make eight; the drag of a scrape is not counted (alt: no budget)
           heard.recent = heard.recent.filter((x) => t - x < 1);
-          const full = () => SMOOTH && heard.recent.length >= 8;
+          const due = BEATS.filter((x) => x > t && x < t + 1).length;
+          const full = () => SMOOTH && heard.recent.length + due >= 8;
           const cue = (name, o, force = false) => {
             if (!force && MINOR.has(name) && t - heard.minor < 10 / 60) return false;
             if (MINOR.has(name)) heard.minor = t;
-            kit.cue(name, o); heard.recent.push(t); return true;
+            kit.cue(name, o); if (name !== 'scrape') heard.recent.push(t); return true;
           };
           const crossed = (x) => heard.t < x && t >= x;
           if (crossed(0.05)) cue('wet', { p: eye.position, strength: 0.3, bulk: 0.1 });
