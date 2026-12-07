@@ -256,6 +256,14 @@ export default {
     //   move in eases, not snaps; the moths go round and beat on the director's time, so they keep their pace
     //   (alt: the frozen clock, 4.8 s, the snaps)
     const NOFREEZE = FIG && chosen('D80');
+    // (D122.6) Robin, 6 Dec: "take away any of the freezes". What still went in held steps or stopped dead goes on a
+    // smooth ease: the pinned moth's wings opening, its tremble against the pin, the glow stepping up as it feeds, the
+    // cocoon's crawl braking into its stop and the wings folding down there, and the settle. Snaps cued with a sound
+    // stay (the darts, the jerks out of the box and against the pin, the look to the pointer); so do the yanks, which
+    // never stop the moth
+    const NF6 = chosen('D122.6');
+    // a clock that runs into s and stops there, braking over d either side instead of stopping dead
+    const brake = (t, s, d) => { if (!NF6) return Math.min(t, s); const x = (t - s + d) / (2 * d); return x <= 0 ? t : x >= 1 ? s : s - d + 2 * d * (x - x * x * x + 0.5 * x * x * x * x); };
     // Robin, voice note 2026-12-06-224506, on the figure: "it's almost like he's pulling the camera in and everything
     // else becomes static, and it's like he's sort of overwriting your mind as he pulls you in and everything else
     // starts to swirl. and his eyes, he's got tiny little eyes that kind of fix on you, and it lasts about 3 seconds
@@ -781,9 +789,9 @@ export default {
         o.hunch = 0.4 + 0.6 * SM(REL, REL + 0.3, tt) * (1 - SM(RET_F + 0.3, RET_F + 1, tt));
         // (D69) bigger once it is out, back to its size as it goes in
         if (BIG) o.grow *= 1 + (HUGE ? 1.175 : 0.45) * (POP ? SM(0.22, 0.6, tt) : SM(0.35, 1.15, tt)) * (1 - SM(RET_F, RET_F + 0.9, tt));
-        // fed: each moth that reaches its chest steps the glow up, in two frames
+        // fed: each moth that reaches its chest steps the glow up, in two frames (D122.6: over 0.15 s)
         let fed = 0;
-        for (const m of FEED) fed += M.snap(tt, fedAt(m), 0.034, 2);
+        for (const m of FEED) fed += NF6 ? kit.smooth(fedAt(m), fedAt(m) + 0.15, tt) : M.snap(tt, fedAt(m), 0.034, 2);
         glow = (rep ? lerp(0.18, 0.3, SM(t0, 0.6, tt)) : 0.3 * SM(t0, 0.9, tt)) + 0.11 * fed + 0.45 * SM(LIFT, LIFT + 0.2, tt) - 0.3 * SM(REL, REL + 0.3, tt);
         if (BRIGHT) glow = Math.min(0.9, glow + 0.25 * SM(t0, 0.9, tt) * (1 - SM(RET_F, RET_F + 1, tt)));   // (D70) brighter while it is out, never blown out
         if (tt > RET_F) {
@@ -884,8 +892,8 @@ export default {
     // the cocoon: moth m's place on the egg round the figure, turning slowly until it stops dead
     const cn = new THREE.Vector3(), cl = new THREE.Vector3(), EYE_N = new THREE.Vector3();
     function cocoon(m, t, out, vel, dAng = 0, dLay = 0) {
-      const tc = Math.min(t, m.stop);
-      // they crawl round it, and the whole egg heaves, until it stops dead
+      const tc = brake(t, m.stop, 0.15);
+      // they crawl round it, and the whole egg heaves, until it stops dead (D122.6: braking into it over 0.3 s)
       const ang = m.cphi + 1.2 * tc + 0.3 * kit.noise1(tc * 1.4 + m.bs, m.seed + 11) + dAng;
       const ca = Math.cos(ang), sa = Math.sin(ang), R = FS * fig.grow * (m.lay + dLay) * (1 + 0.05 * Math.sin(4 * (tc - m.stop) + 2 * m.cy));
       cl.set(CR.x * m.cr * ca, CR.y * m.cy, CR.z * m.cr * sa).multiplyScalar(R).applyQuaternion(fig.q);
@@ -1047,21 +1055,21 @@ export default {
         st.press = 0.2;
       } else {
         if (FIG) {
-          // on the cocoon, crawling round it; in the settle it stops dead all at once, wings down round it
+          // on the cocoon, crawling round it; in the settle it stops dead all at once, wings down round it (D122.6: braking)
           cocoon(m, t, P, V);
           orient(Q, P, V, EYE_N);
           st.sc = m.scC;
-          st.th = lerp(crawl(m, t), m.thC, M.snap(t, m.stop, 0.06, 2));
+          st.th = lerp(crawl(m, t), m.thC, (NF6 ? kit.smooth(m.stop - 0.1, m.stop + 0.15, t) : M.snap(t, m.stop, 0.06, 2)));
           if (t >= m.stop) st.smooth = false;
           return finish(m, t);
         }
-        // the swirl, fast; in the settle it stops dead all at once, wings flat, then draws back in steps
-        const wd = M.steps((settle - 0.55) / 0.4, 4);
+        // the swirl, fast; in the settle it stops dead all at once, wings flat, then draws back in steps (D122.6: in one ease)
+        const wd = NF6 ? kit.smooth(0.55, 0.95, settle) : M.steps((settle - 0.55) / 0.4, 4);
         swirl(m, swirlPhase(m, t), wd, P, V);
         st.eye = EYE.lerpVectors(cam, EYE_S, Math.min(1, settle / 0.5));
         orient(Q, P, V, st.eye);
         st.sc = lerp(m.scI, m.scS, wd);
-        st.th = lerp(flapFast(m, t), m.thS, M.snap(t, m.stop, 0.06, 2));
+        st.th = lerp(flapFast(m, t), m.thS, (NF6 ? kit.smooth(m.stop - 0.1, m.stop + 0.15, t) : M.snap(t, m.stop, 0.06, 2)));
         if (t >= m.stop) st.smooth = false;
       }
       return finish(m, t);
@@ -1208,7 +1216,7 @@ export default {
       root,
       update(s) {
         const staticPose = s.phase === 'static';
-        const live = 1 - M.steps(s.settle, 14), k = 1 - live;
+        const live = 1 - (NF6 ? kit.smooth(0, 1, s.settle) : M.steps(s.settle, 14)), k = 1 - live;
         // (the performance runs on the warped clock, which stands still through the dead stop: D23)
         const t = clock(staticPose ? 0 : s.t);
         const cue = !staticPose && !woke && s.settle < 1 ? say : null;
@@ -1302,14 +1310,14 @@ export default {
           m.ykPrev = m.yk || 0;
         }
 
-        // the pinned one: wings shut, open in one cut; eyes on the viewer; at rest, open and uneven
-        const open = rep ? 1 : M.snap(t, 0.02, 0.08, 3);
+        // the pinned one: wings shut, open in one cut (D122.6: over 0.2 s); eyes on the viewer; at rest, open and uneven
+        const open = rep ? 1 : NF6 ? kit.smooth(0.02, 0.22, t) : M.snap(t, 0.02, 0.08, 3);
         const base = lerp(1.3, 0.08, open);
         const wk = clamp01(k / 0.6), lk = (t >= 0.3 || rep ? 1 : 0) * (1 - clamp01((k - 0.35) / 0.65));
         // and pinned, it still breathes against the pin, a few hundredths of a radian, on smooth time
         const br = staticPose ? 0 : live * open;
-        // and it trembles against the pin on eighths of a second, never quite still while the swarm is out
-        const tq = Math.floor(t * 8), trem = br * (tq % 2 ? 1 : -1) * (0.02 + 0.02 * M.hash(tq, 7));
+        // and it trembles against the pin on eighths of a second (D122.6: on smooth noise), never quite still while the swarm is out
+        const tq = Math.floor(t * 8), trem = br * (NF6 ? 0.035 * kit.noise1(t * 8, 7) : (tq % 2 ? 1 : -1) * (0.02 + 0.02 * M.hash(tq, 7)));
         let thR = lerp(base + twR + trem + 0.07 * br * Math.sin(t * 3.3), 0.3, wk), thL = lerp(base + twL - 0.8 * trem + 0.06 * br * Math.sin(t * 2.7 + 1.2), 0.1, wk);
         let look = lookAt, lookK = staticPose ? 0 : lk;
         if (woke) {

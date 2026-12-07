@@ -53,7 +53,7 @@ below about the swirl and the hung swarm describes that alternative.
 | 2.85 to 3.25 | Everything stops dead: figure, moths, wings. |
 | 3.25 | It lets go: arms down, the swarm thrown wide, it sags and stoops. |
 | 3.40 to 4.45 | It drifts back into the box, folding arms over its chest and drawing its knees up; the moths are pulled back in one at a time and settle on a long egg round it, wing over wing in four layers, crawling round it. |
-| about 5.5 | The cocoon stops dead all at once, wings bent round it, every eye-spot outward; the glow drops to a glimmer. |
+| about 5.5 | The cocoon stops, wings bent round it, every eye-spot outward; the glow drops to a glimmer. Under D122.6 it brakes into the stop over 0.3 s and the wings fold down over a quarter of a second; before, it stopped dead all at once. |
 
 - **Static form.** The cocoon in the box, dead still, the figure a faint glow inside it.
 - **Woken.** The cocoon stirs: the moths crawl a little way round and back, every fifth opens and works its
@@ -143,6 +143,13 @@ its own key, so any one can go with `?decide=Dn:alt`.
   turn (about 46°) from 1.8 s and back by 6.1 s; the legs 2.4 to 4.9 s; the reach 5.1 to 7.5 s. The eyes are off the
   viewer by at most 1.0° on desk and 1.5° in portrait through all of it. Which movements is the coordinator's
   reading of "surreal".
+- **D122.6, no freezes.** Robin, 6 Dec: "take away any of the freezes". Everything on day 6 that went in held steps
+  or stopped dead now eases: the pinned moth's wings opening (0.2 s) and its tremble against the pin (smooth noise),
+  the glow as each moth reaches him (0.15 s), the cocoon braking into its stop (0.3 s), the swirl's wings drawing
+  back and the settle (one ease each). Snaps with a sound stay, the pin's jerks among them. Against the base, dead
+  stops go from 15 to 0 (14 were the pinned moth's tremble). The motion tool's longest hold reads longer (165 to 490
+  frames), but that is the pinned moth breathing under its threshold, now moving 0.0001 to 0.0005 a frame against
+  0.00002.
 
 ## Status
 
