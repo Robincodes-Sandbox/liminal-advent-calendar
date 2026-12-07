@@ -364,8 +364,10 @@ export default {
     // the stack, and as the hug lets go in the settle keepOut would throw its points from one face to another.
     // Instead it runs forward beside the stack's open side, lying on it as the hug does, round the front corner
     // and across the front of the boards to the lip: clear of them by its own thickness all the way, at every pose.
+    // Never further right than its root: while the door is still folding (its edge out across the opening) the
+    // run would cross the eye, and clearEye would throw its points from one side of it to the other each frame.
     function roundRun(arm, u, v) {
-      const b = arm.base, r = arm.rim, wx = kit.fold.x1 + arm.thick + 0.022, wz = Math.max(r.z, kit.fold.z1 + arm.thick + 0.03);
+      const b = arm.base, r = arm.rim, wx = Math.min(kit.fold.x1 + arm.thick + 0.022, b.x), wz = Math.max(r.z, kit.fold.z1 + arm.thick + 0.03);
       const d1 = Math.hypot(wx - b.x, wz - b.z), d2 = Math.hypot(r.x - wx, r.z - wz), uW = d1 / (d1 + d2);
       if (u <= uW) { const f = u / uW; v.x = lerp(b.x, wx, f); v.z = lerp(b.z, wz, f); }
       else { const f = (u - uW) / (1 - uW); v.x = lerp(wx, r.x, f); v.z = lerp(wz, r.z, f); }
