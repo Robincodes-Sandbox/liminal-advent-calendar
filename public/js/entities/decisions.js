@@ -265,6 +265,9 @@ export const DECISIONS = {
   D109: { day: 4, value: 'chosen',
     chosen: 'Robin, voice note 2026-12-07-090010: "the bubbly bits, the knobbly bits along the arms, can you make them kind of bubbly and dripping?": each swelling along a feeler becomes a cluster of two or three round bubbles of different sizes that swell and sink each on its own beat; under some of them a drop gathers, draws out on a thread and lets go, falling, or where the feeler lies on the face running down it and shrinking. The bubbles and drops are a second instanced mesh sharing the swellings\' material, drawing only as many as are out, and the swellings mesh now draws only as many as are in use; no new lights',
     alt: 'as on 6 Dec: each swelling is one smooth elongated knot set into the feeler, still' },
+  D110: { day: 4, value: 'chosen',
+    chosen: 'Robin, voice note 2026-12-07-090010: "have them textured as well, like sort of different splotches and more kind of like not uniform pink": the flesh of the feelers, the cord, the pads and the bubbles is mottled in splotches of bruise purple, raw red and a pale sickly yellow-pink, with darker fine speckle, from noise on the surface itself, so each part has its own pattern; the buds also each take their own tone. Applied before the grey, so at rest and when woken it is the same pale grey as before',
+    alt: 'as on 6 Dec: one flat dark pink-red on all the flesh' },
 };
 
 const override = (() => {
