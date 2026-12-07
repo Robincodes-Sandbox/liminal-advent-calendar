@@ -111,13 +111,13 @@ its own key, so any one can go with `?decide=Dn:alt`.
   field of view widens, which on its own would keep him the same size and stretch the room away behind him (the
   Vertigo shot); a plain zoom on top makes him grow as well, 1.8 times at the height of it. At the full the camera
   is 78% of the way to him and the field of view about 60°, from 26°. It replaces D101's slow pull. Day 6 says how
-  far (`root.userData.dolly`) and on what (`.focus`); `main.js` moves the camera. The fisheye is part of D113.
+  far (`root.userData.dolly`) and on what (`.focus`); `main.js` moves the camera. The fisheye is part of D113. Under reduced motion there is no dolly zoom (#147).
 - **D113, the screen.** From the pop the edges of the screen blur in towards the middle and turn, grey static comes
   up over it (heavier at the edges, with the odd torn line), a slight fisheye swells the middle, and in the last
   third the screen shakes. About a quarter of it comes up in the first second; the rest gathers until he looks away,
   and it is gone in 0.15 s from then. It is one extra pass at the end of the render (`render/pipeline.js`), after
   TRAA, behind a single uniform test while no door asks for it; `main.js` drops it in 0.2 s whenever day 6 stops
-  being the live door. Reduced motion keeps the blur, static and fisheye and loses the swirl and shake. On this Mac
+  being the live door. Reduced motion keeps the blur and static and loses the swirl, shake and (since 7 Dec, #147) the fisheye. On this Mac
   it costs nothing measurable: frame time p95 9.0 ms on desk with it drawing and without, 17.3 against 17.2 under
   WebGL2; not measured on a phone.
 - **D114, length.** 12 s out in front, against 9.8 under D98. "Two or three seconds longer than normal" read as
