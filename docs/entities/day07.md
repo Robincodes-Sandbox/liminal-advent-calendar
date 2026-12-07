@@ -49,7 +49,8 @@ From 2026-12-06-162956 (frames 163126 and 163127, door 7 open):
   hyperextension past about 10), and the knuckle (metacarpophalangeal) also allows a little spread.
 - **Grown fingers.** At each of the five fingertips, two to four extra fingers, each two or three phalanges
   of a random length, rooted at the tip joint and splaying outward so they never cross each other or their
-  parent (the S17/S18 failure on 9e83269). They grow in jerks: each phalanx scales up in held steps.
+  parent (the S17/S18 failure on 9e83269). They grow out in one ease (D122.7; in its alt in jerks, each phalanx
+  scaling up in held steps).
 - **Size.** About 1.5x the earlier hand (SC 1.35 in 9e83269), turned a little so the palm and fingers read as
   a hand from the front (Robin: "Rotate it slightly so I can see").
 - Surfaces: old bone, a darker joint colour, a slight wet sheen at the tips.
@@ -65,15 +66,16 @@ grown fingers shrunk to stubs.
 |---|---|
 | 0.02 | It twitches. |
 | 0.10 to 1.00 | Rises; creeps to the opening on its fingertips. |
-| 1.00 to 1.60 | Comes out with its back to the viewer, turned so it reads as a hand; the stubs grow out in jerks into fingers of their own. |
+| 1.00 to 1.60 | Comes out with its back to the viewer, turned so it reads as a hand; the stubs grow out into fingers of their own (D122.7; in jerks in its alt). |
 | 1.60 to 3.20 | Searches right: reaches over the calendar face, taps along it (a tap is down fast, lifted slowly); pulls back from the window. |
 | 3.20 to 3.80 | Comes at it again, closer (Robin: "further from the window and then closer"). |
 | 3.80 to 4.20 | Flips over in held steps, palm out (Robin: "it flips and it looks on the other side"). |
 | 4.20 to 5.60 | Searches left the same way. |
-| 5.60 to 6.40 | Comes right up to the viewer, fingers splayed; taps on the inside of the glass twice. Dead stop 0.4 s. |
-| 6.40 to 7.00 | Pulled back in, the grown fingers shrinking first; lies down on the chair. |
+| 5.60 to 6.40 | Comes right up to the viewer, fingers splayed; taps on the inside of the glass twice, and slows there to about a third of its pace without stopping (D122.7, 7 Dec; its alt is a dead stop of 0.36 s at 6.04). The pull back keeps its time. |
+| 6.40 to 7.00 | Pulled back in, the grown fingers shrinking first; lies down on the chair in one ease (D122.7; in held steps in its alt). |
 
-Every finger feels on its own held-frame clock; no two fingers in phase (Robin: "moving too regularly").
+Every finger feels about on its own clock, the grown ones continuously (D122.7; on held frames in its alt); no two
+fingers in phase (Robin: "moving too regularly").
 The hand may leave the room and grow outside it; it must not pass through the calendar front or the
 folded boards.
 
