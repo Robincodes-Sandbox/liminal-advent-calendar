@@ -47,7 +47,8 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 export default {
   name: 'The galleon',
-  presentFor: 6.3,
+  // D121 (Robin, note 2026-12-07-090010: "give it one or two more seconds"): 1.5 s longer, spent out front
+  presentFor: chosen('D85') && chosen('D121') ? 7.8 : 6.3,
   replayFrom: 0,
 
   build(kit) {
@@ -85,6 +86,10 @@ export default {
     // the opening first, then the turn, then the heel, where before every channel was blended in a straight
     // line to the rest pose from the first frame of the settle, which dragged her sideways through the opening.
     const D85 = chosen('D85');
+    // D121: the extra 1.5 s is spent out front, where the spirits circle her (D118): she heels and pitches on the
+    // swell for longer (a channel holds between beats, but the swell under her never stops), and every beat
+    // that brings her home is 1.5 s later
+    const D121 = D85 && chosen('D121'), HX = D121 ? 1.5 : 0;
     const script = makeBeats(D85 ? {
       init: { ...S0, sea: 0, gain: 0.55 },
       beats: [
@@ -105,12 +110,19 @@ export default {
         { at: 4.4, dur: 0.7, how: 'smooth', set: { roll: 0.03 } },
         { at: 4.5, dur: 0.45, how: 'smooth', set: { pitch: 0.02, y: SEA + 0.015 }, cue: ['wet', { at: 'bow', strength: 0.8 }], cueAt: 0.14 },
         { at: 4.95, dur: 0.7, how: 'smooth', set: { pitch: 0.09, y: SEA + 0.05 } },
+        ...(D121 ? [
+          { at: 5.4, dur: 0.95, how: 'smooth', set: { roll: -0.06 } },
+          { at: 5.75, dur: 0.85, how: 'smooth', set: { pitch: 0.035, y: SEA + 0.025 } },
+          { at: 6.45, dur: 0.9, how: 'smooth', set: { roll: 0.025 } },
+          { at: 6.7, dur: 0.85, how: 'smooth', set: { pitch: 0.075, y: SEA + 0.045 } },
+        ] : []),
         // home: astern from 5.3 s (she is still half out when the settle begins at 6.3), the turn from 6.55, the heel last
-        { at: 5.3, dur: 2.56, how: 'smooth', set: { z: S0.z, x: S0.x } },
-        { at: 6.3, dur: 1.5, how: 'smooth', set: { pitch: S0.pitch, y: S0.y } },
-        { at: 6.3, dur: 1.56, how: 'smooth', set: { sea: 0 } },
-        { at: 6.55, dur: 1.3, how: 'smooth', set: { yaw: S0.yaw } },
-        { at: 7.0, dur: 0.86, how: 'smooth', set: { roll: S0.roll } },
+        // (D121: each 1.5 s later)
+        { at: 5.3 + HX, dur: 2.56, how: 'smooth', set: { z: S0.z, x: S0.x } },
+        { at: 6.3 + HX, dur: 1.5, how: 'smooth', set: { pitch: S0.pitch, y: S0.y } },
+        { at: 6.3 + HX, dur: 1.56, how: 'smooth', set: { sea: 0 } },
+        { at: 6.55 + HX, dur: 1.3, how: 'smooth', set: { yaw: S0.yaw } },
+        { at: 7.0 + HX, dur: 0.86, how: 'smooth', set: { roll: S0.roll } },
       ],
     } : {
       init: { ...S0, sea: 0, gain: 0.55 },
@@ -657,7 +669,7 @@ export default {
       tB.makeRotationFromQuaternion(qY); tA.premultiply(tB);
       tB.makeTranslation(SH.x, SH.y, SH.z); tA.premultiply(tB);
       // it fills the room at rest; it grows to K only once it has turned for the window, and shrinks back as it settles
-      const k = lerp(1, K, lv * smooth(0.3, 1.4, ct) * (D85 ? 1 - smooth(6.4, 7.8, ct) : 1));
+      const k = lerp(1, K, lv * smooth(0.3, 1.4, ct) * (D85 ? 1 - smooth(6.4 + HX, 7.8 + HX, ct) : 1));
       return out.copy(tA).multiply(SK.makeScale(k, k, k));
     }
     // the hull's outline for keeping it out of the calendar: points on the sheer, the bilge and the keel,

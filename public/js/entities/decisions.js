@@ -307,6 +307,9 @@ export const DECISIONS = {
   D110: { day: 4, value: 'chosen',
     chosen: 'Robin, voice note 2026-12-07-090010: "have them textured as well, like sort of different splotches and more kind of like not uniform pink": the flesh of the feelers, the cord, the pads and the bubbles is mottled in splotches of bruise purple, raw red and a pale sickly yellow-pink, with darker fine speckle, from noise on the surface itself, so each part has its own pattern; the buds also each take their own tone. Applied before the grey, so at rest and when woken it is the same pale grey as before',
     alt: 'as on 6 Dec: one flat dark pink-red on all the flesh' },
+  D121: { day: 10, value: 'chosen',
+    chosen: 'Robin, voice note 2026-12-07-090010, on the galleon: "give it one or two more seconds": the performance runs 7.8 s where it ran 6.3 s, and the extra 1.5 s is spent out in front of the calendar, where the spirits circle her (D118): she heels and pitches gently on the swell for longer, then goes home on the same beats as before, each 1.5 s later',
+    alt: 'the length as landed on 6 Dec (D85): she starts home at 5.3 s and the performance is 6.3 s' },
 };
 
 const override = (() => {
