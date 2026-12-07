@@ -1149,10 +1149,12 @@ export default {
     const eyeAim = kit.follow({ hold: 0.5, cut: 0.8, rate: 0.9 });
     const g = new THREE.Vector3(), aim = new THREE.Vector3();
     let prevT = -1, prevK = 0;
-    let now = 0, lastName = '', lastAt = -1, lastTick = -1;
+    let now = 0, nowS = 0, lastName = '', lastAt = -1, lastTick = -1;
     function say(name, o) {
       if (name === lastName && now === lastAt) return;
-      if (name === 'tick') { if (now - lastTick < 0.1 && now >= lastTick) return; lastTick = now; }
+      // ticks a tenth of a second apart on the director's time: on the script's, which runs at about a quarter through
+      // D115's stare, the gap came to 0.4 s and swallowed the tick on the second dart
+      if (name === 'tick') { if (nowS - lastTick < 0.1 && nowS >= lastTick) return; lastTick = nowS; }
       lastName = name; lastAt = now;
       kit.cue(name, o);
     }
@@ -1220,7 +1222,7 @@ export default {
         // (the performance runs on the warped clock, which stands still through the dead stop: D23)
         const t = clock(staticPose ? 0 : s.t);
         const cue = !staticPose && !woke && s.settle < 1 ? say : null;
-        now = t;
+        now = t; nowS = s.t;
         ahead = NOFREEZE && !staticPose ? Math.max(0, s.t - t) : 0;
         // (D99 to D102) the pull, on the director's time: the head and eyes, the camera, the swirl, and the cut
         pullNow = NOFREEZE && !staticPose && !woke ? pullAt(s.t) : 0;

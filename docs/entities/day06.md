@@ -129,7 +129,9 @@ its own key, so any one can go with `?decide=Dn:alt`.
   resting form at 12 s. Under D99 he was cut to his resting form in a tenth of a second; that cut is off under D115.
   How: his own clock runs at about a quarter of the director's from 1.5 s, chosen so the lift (arms up) comes at
   6.35 s and the release exactly at the look-away; then at a third, so the arms come down and the slide back fills
-  the time left; then full pace for the last 0.7 s, so he is where he always was at the end. It never stops.
+  the time left; then full pace for the last 0.7 s, so he is where he always was at the end. It never stops. The
+  moths' ticks are spaced 0.1 s apart on the director's time; on the slowed clock the gap was 0.4 s and the second
+  dart's tick was lost.
 - **D116, the music.** Under the stare, a cue every 1.9 s from 0.5 s: a held violin harmonic, a low bowed drone and
   a slightly dirty choir chord, each swelling in and a little louder than the last, the violin rising a semitone and
   the choir sinking a quarter-tone each time. At the look-away the lot fades out in 0.2 s. The flute and the wail
