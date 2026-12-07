@@ -23,6 +23,9 @@
  * and drawn back, then swings on the line, each swing smaller. There is no dead stop now: the wind does not
  * stop with the bell. The three strokes gather speed over their squeeze rather than leaving at full speed on
  * its first frame.
+ * D122.9 (Robin, 6 Dec, note 224128: "take away any of the freezes ... remove all of the attempted glitches"):
+ * the bell fills in one ease where it filled in held frames, and the taut tie trembles continuously where it
+ * trembled on held frames. ?decide=D122.9:alt brings back both.
  *
  * Built from:
  *  - the bell and the gas: one surface of revolution evaluated in the vertex shader from four numbers
@@ -93,7 +96,7 @@ export default {
     const lit = float(1).sub(kit.uniforms.grey);
     const rimOf = (p) => float(1).sub(abs(dot(normalView, normalize(positionView.negate())))).pow(p);
     // Decision D41 (see the head of this file): half the size out front, no eyes, the wind, the core, the catch
-    const NEW = chosen('D41');
+    const NEW = chosen('D41'), D122_9 = chosen('D122.9');
     const NTEN = NEW ? FINE : TENDRILS, ROUT = NEW ? R_OUT / 2 : R_OUT, HOUT = NEW ? H_OUT / 2 : H_OUT;
     // Decision D8: on a narrow screen the grown bell is scaled to keep it in view (stage.fitView). Read at
     // build and again on the first frames of a presentation, once the camera has leant in, before it is out.
@@ -493,9 +496,9 @@ export default {
       const x = Math.max(0, Math.min(NT - 1.001, t * POSE_HZ)), f = Math.floor(x), u = x - f, a = f * 3;
       return out.set(PT[a] + (PT[a + 3] - PT[a]) * u, PT[a + 1] + (PT[a + 4] - PT[a + 1]) * u, PT[a + 2] + (PT[a + 5] - PT[a + 2]) * u);
     };
-    /** The bell's shape at t: it fills in held frames, fast then slower, and grows once more as it rises. */
+    /** The bell's shape at t: it fills, fast then slower (in one ease, D122.9; on held frames, alt), and grows once more as it rises. */
     function shapeAt(t, sh) {
-      const fill = script.get('fill', t < 0.8 ? Math.floor(t * 12) / 12 : t), grow = script.get('grow', t);
+      const fill = script.get('fill', t < 0.8 && !D122_9 ? Math.floor(t * 12) / 12 : t), grow = script.get('grow', t);
       sh.R = 0.2 + 0.13 * fill + Math.max(0, ROUT * fit.G - 0.33) * grow;
       sh.H = 0.05 + 0.23 * fill + Math.max(0, HOUT * fit.G - 0.28) * grow;
       sh.c = script.get('c', t);
@@ -780,8 +783,9 @@ export default {
               P[i].x += Math.sin(u * Math.PI * 2) * Math.sin(u * Math.PI) * amp;
             }
           } else {
-            // taut: it trembles on held frames between the bell and the sill
-            for (let i = 1; i < rowsN - 1; i++) { const u = i / (rowsN - 1); P[i].y += Math.sin(Math.floor(tc * 24) / 24 * 29 + i * 0.7) * 0.004 * Math.sin(u * Math.PI) * live; }
+            // taut: it trembles between the bell and the sill (continuously, D122.9; on held frames, alt)
+            const tq = D122_9 ? tc : Math.floor(tc * 24) / 24;
+            for (let i = 1; i < rowsN - 1; i++) { const u = i / (rowsN - 1); P[i].y += Math.sin(tq * 29 + i * 0.7) * 0.004 * Math.sin(u * Math.PI) * live; }
           }
           if (down > 0) for (let i = 0; i < rowsN; i++) P[i].lerp(staticP[n][i], down);
         } else {
