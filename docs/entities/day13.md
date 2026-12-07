@@ -151,3 +151,30 @@ beat in the same script.
 - Each key alone on its other side (`?decide=D63:alt`, `D64:alt`, `D65:alt`): the page loads, plays to the
   lock at 5.75 s and returns to its static state with no console errors.
 - Close-ups before and after: `docs/rounds/r7/shots/day13/look-before-*.jpg` and `look-after-*.jpg`.
+
+## Round 11 checks (7 Dec, D122.13 and D123 chosen)
+
+Before is the base the round started from (f648734); the alt is `?decide=D122.13:alt,D123:alt`. Figures from the
+motion lab (`tools/motion/out/day13/before-r11` and `after-r11`) and from bone traces of the way home.
+
+- Longest run of frames where the largest step of any part is under 0.0005: 24 frames from 5.68 s before (the
+  dead stop at the lock), 1 frame after (the last frame of the performance). There is no dead stop now; the
+  longest moment with everything still is 1 frame.
+- Largest change of step between frames: before 0.358 at 6.93 s, the outer band as it is snatched home. After,
+  0.349 at 1.37 s over the whole performance (the core spinning up, not touched this round) and 0.034 from the
+  shut at 6.7 s on. The bone traces from the shut (script clock 6.30 on) give the bands 0.384 before and 0.036
+  after, and the eye 0.205 and 0.027; a second trace of the committed code gives the same figures, and the alt's
+  matches the before. The step into the static form is 0 (the eye's was 0.0002).
+- Standards: before 24 of 25 (J1 at 0.35 failed), after 25 of 25. J1 0.29, J2 0.32, J3 2.8%. 6 snaps (before 8),
+  5 cued; the one without a cue is the shrink's fastest frame at 6.97 s, five frames before the second shrink snap
+  at 7.05 s. 5 cues in the busiest second. The settle is 95 still frames from 7.48 s.
+- Clipping: 0 hits in 620 frames; with waking, 0 hits. The wake restore leaves a largest difference of 2.92e-6
+  from the static form (the alt 2.53e-7), over `clip.mjs`'s 1e-6, so `clip.mjs 13 --wake` exits 1. These keys do
+  not change the static or waking code and the cause was not found. Days 1 and 3 landed with 9.15e-6 and 1.17e-6.
+- Gate (replay, hover, open all, no console errors): desk, portrait and WebGL2 with no fails and no errors. Frame
+  time p50 and p95: desk 8.4 and 17.1 ms, portrait 8.4 and 17.5, WebGL2 16.4 and 50 (the long frames while the
+  door opens). Waking (`tools/wake.mjs`): no fails, wake reaches 1, no clock restarts.
+- Sound: the lock's three cues sound at 5.37, 5.50 and 5.62 s and the way home's where they did. Nobody has
+  listened to it and nothing was rendered offline.
+- Frames judged from: `docs/rounds/r11/shots/day13/desk-way-home-after.jpg` (desk at 5.7, 6.3, 6.9 and 7.5 s,
+  then the static form).
