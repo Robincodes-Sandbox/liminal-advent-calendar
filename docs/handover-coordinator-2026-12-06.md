@@ -3,6 +3,38 @@
 The sections below the line "Record from 6 December" are the earlier hand-over, corrected where they were wrong.
 Read this top part first.
 
+## State at 10:50 on 7 December (read this first; the 09:45 section below still holds except where this differs)
+
+- **Usage**: week 89% of a hard cap of 100 at 10:45, rising about 1% every 10 to 15 minutes with the agents running.
+- **Master**: 7ccafad plus this doc. **Day 8 (the maw) is landed** (D87; D88 alt is the oarfish, never
+  clip-checked). '#134' is in review, notes 224600 and 214832 are handled, the server on 8808 is stopped. Open on
+  day 8: motion S19 (16 snaps against 3 to 10) and J1 0.61 as built, not retimed until Robin has seen it; no
+  sound motif.
+- **Nothing from round 11 is on master yet.** Every agent has pushed its branch: origin/r11-d1 (D104 so far),
+  origin/r11-d4 (D122.4 and others), origin/r11-d6 (D112 and others), origin/r11-smooth (D122.3, .5, .7, .9, .11,
+  .12, .13 and D123). r11-d10 had not pushed at 10:45. Each agent lands itself; if one is stopped at the cap,
+  restart it from its branch and `/tmp/liminal-r7/<name>.md`.
+- **r11-smooth** handed back once with nothing committed and was sent back to commit per key, push, and land a
+  day at a time. Its runners are `chain2.sh` A and B and a server on 8813 (`pgrep -fl "chain2.sh|checks2.sh"`
+  first); its land script is `/tmp/liminal-r7/r11s/land.sh DAY`. Only day 13 was measured when it reported:
+  24 still frames from 5.683 s before, none after. Day 11's two uncued snaps on the way home were not found.
+  Sound cue times shift on days 3, 5, 7, 11 and 13 and nobody has listened.
+- **D122.follow** ('#146', coordinator's own): `kit.follow` turned every woken entity to the pointer in a cut of
+  3 held steps over 0.1 s; it is now one eased move over the same time. Branch `r11-kit` (4bf39c4, pushed),
+  worktree `/tmp/r11-kit-wt`, server on 8821. Queued behind the Chrome lock: `wake.mjs 2`, `gate.mjs 7 --mode
+  desk`, and the same gate with `--query "decide=D122.follow:alt"` (outputs `/tmp/kit-wake2.out`,
+  `/tmp/kit-gate7.out`, `/tmp/kit-gate7alt.out`). If all three are clean: `git fetch -q origin && git rebase
+  origin/master`, `git push -q origin HEAD:master`, ff the main tree, `tix review` '#146', stop 8821. Reading
+  that is the coordinator's: Robin's "remove all of the attempted glitches" covers the stepped re-aim.
+- **The Chrome lock is the bottleneck**: 33 waiters at 10:45. Do not add checks that are not needed.
+- **Corner text**: the gate frames show "Sound: on" top right and "Open all / Reset / Quality: auto (high)"
+  bottom right. D96 is "no corner text": check what D96 covers during the portrait sweep.
+- **Outreach topic 100** ('outreach#158', doing): board stored (127 cards), then note 101653 moved the subject
+  to how a person keeps from handing over more and more control to a persuasive tool. Draft 3 is stored with
+  feedback; the board agent (a79673dc7558935e0) is adding a section on that. When it reports: check the board,
+  update topic 100's `point` in part-H.json and its row in `strategy/2026-11-brand-alignment.md` to the new
+  subject, relay contradictions, `tix review`, ack 101653 handled with `--project outreach`.
+
 ## State at 09:45 on 7 December
 
 - **Cap**: Robin typed "set cap to 100" at about 09:10. `claude-usage cap 100 100`. Week read 85% at 09:40.
