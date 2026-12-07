@@ -160,7 +160,8 @@ fit();
 
 const today = new Date();
 const allowAll = params.has('all') || today.getMonth() !== 11 || /(^|\.)localhost$/.test(location.hostname);
-const allowed = (day) => allowAll || day <= today.getDate();
+const LAST_READY = chosen('D128') ? 13 : 24; // (D128) the last door good enough to open on a public host
+const allowed = (day) => allowAll || (day <= today.getDate() && day <= LAST_READY);
 
 let precompile = null;
 let markDrawn;
@@ -247,7 +248,7 @@ canvas.addEventListener('click', (ev) => {
 function tryOpen(day) {
   if (!allowed(day)) {
     director.rattle(day);
-    live.textContent = `Day ${day} stays shut until ${day} December.`;
+    live.textContent = day > LAST_READY && day <= today.getDate() ? `Day ${day} stays shut for now.` : `Day ${day} stays shut until ${day} December.`;
     return;
   }
   if (!director.replay(day)) director.open(day);
