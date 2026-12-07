@@ -8,7 +8,7 @@
  * frames). Their sway runs from the tip back to the root, as if something outside is moving them, and
  * now and then one is pulled sideways by nothing. Then one hinge-side tentacle gathers itself and shoves the door
  * in (jo-ha-kyu), and they all draw back in the way they came. Motion: docs/MOTION.md.
- * Static form: seven short coiled stubs round an eye that stays half open.
+ * Static form: eight short coiled stubs round an eye that stays half open (D105; seven in its alt).
  * Woken by the pointer: the eye turns to it and opens a little further, and the stubs lean after it. */
 import { makeEye } from './eye.js';
 import { makeRig } from '../entities/rig.js';
@@ -48,7 +48,10 @@ export default {
       : [[0.05, 0.15], [0.13, 0.42, 'snap'], [0.42, 0.42], [1.0, 0.9, 'step6']]);
     // the shove: gathers slowly against the boards, breaks, ends at once; holds; lets go quickly (alt: in a snap)
     const shove = M.track([[SHOVE_AT, 0], [SHOVE_AT + 0.9, 1, 'jhk'], [SHOVE_AT + SHOVE_HOLD, 1], [SHOVE_AT + SHOVE_HOLD + 0.07, 0.35, SMOOTH ? 'lunge' : 'snap']]);
-    const r = kit.rng(101);
+    const rS = kit.rng(101);
+    // D105 (Robin, 7 Dec, note 090010: "it's missing a tentacle ... let's give that tentacle here on the left. I feel
+    // bad for it"): an eighth arm in the gap on the hinge side, from its own seed so the seven keep theirs
+    const EIGHTH = chosen('D105'), NARMS = EIGHTH ? COUNT + 1 : COUNT, r8 = kit.rng(102);
     const root = new THREE.Group();
     const dir = new THREE.Vector3(), m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), sc = new THREE.Vector3();
 
@@ -98,7 +101,7 @@ export default {
     root.add(eye);
 
     // Tentacles: rooted on a ring round the eye, leaving the opening on every side but the hinge
-    // side, where the open door stands. Each is a rod (entities/rig.js): BONES free bones down a skinned
+    // side, where the open door stands (D105: the eighth arm leaves by the hinge side too, over the boards). Each is a rod (entities/rig.js): BONES free bones down a skinned
     // tube, stood each frame on the curve through its POINTS control points, so the pose below is
     // unchanged and only the bones go to the GPU.
     const arms = [];
@@ -106,8 +109,12 @@ export default {
     // the side its bones' local x is turned to (kit.tube's shading: 1 past 0.25, 0 under 0.05)
     const underOf = (arm) => (T, s, U) => U.set(-T.y * arm.side, T.x * arm.side, 0).normalize().multiplyScalar(0.75).add(sc.set(0, 0, -0.66)).normalize();
     const pale = (u, d) => (d.x > 0.25 ? 1 : d.x > 0.05 ? (d.x - 0.05) / 0.2 : 0);
-    for (let i = 0; i < COUNT; i++) {
-      const a = -2.2 + (i / (COUNT - 1)) * 4.4 + r.range(-0.12, 0.12);
+    for (let i = 0; i < NARMS; i++) {
+      // the eighth: in the gap between the last arm and the first, a little nearer the last and above the
+      // middle (so it never takes the shove, which is the lower hinge arm's)
+      const r = i < COUNT ? rS : r8;
+      const a = i < COUNT ? -2.2 + (i / (COUNT - 1)) * 4.4 + r.range(-0.12, 0.12)
+        : Math.min((arms[COUNT - 1].a + arms[0].a + 2 * Math.PI) / 2 - 0.1, Math.PI - 0.06);
       const thick = r.range(0.042, 0.056);
       const radius = (s) => thick * Math.pow(1 - s, 1.1) + 0.004;
       const rig = makeRig(kit, { radial: 12 });
@@ -137,7 +144,7 @@ export default {
         delay: 0.05 + (r.range(0.35, 1.1) - 0.35) * 0.6,
         lift: r.range(0.18, 0.3),
         curl: r.sign() * r.range(0.5, 0.7),
-        // the two by the hinge run their inside length along the folded boards
+        // the ones by the hinge run their inside length along the folded boards
         hinge: c < -0.4,
         seed: 17 + i * 13,
         // the outer length on its own pose grid (twos or threes, shifted), so no two step together;
@@ -161,7 +168,8 @@ export default {
         gAt: i === 1 || i === 3 || i === 6 ? [[0.05 + 0.15 * M.hash(i, 87), 2.4]] : [],
       });
       // the side it curls to and carries its suckers on: the arms either side of the middle curl the same
-      // way round as their neighbours, never towards them
+      // way round as their neighbours, never towards them (the eighth as the seventh does, into the wider
+      // side of its gap)
       arms[i].side = i < 3 ? -1 : 1;
       // the three that roll up wait in the dark, then come after the others: two waves, not one
       if (arms[i].gAt.length) { arms[i].delay += 0.45; arms[i].gAt[0][0] += 0.45; }
@@ -173,7 +181,8 @@ export default {
     const WR = 6, WC = 10;
     const webMat = withPrev(kit.mat(kit.blend(PALETTE.purple, PALETTE.slate, 0.3), { rough: 0.62, print: 'dots', printScale: 26, side: 'double' }));
     const webs = [];
-    for (let i = 0; i < COUNT - 1; i++) {
+    // (D105: with the eighth arm the ring closes, a web either side of it)
+    for (let i = 0; i < (EIGHTH ? NARMS : COUNT - 1); i++) {
       const geo = new THREE.BufferGeometry(), idx = [];
       geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array((WR + 1) * (WC + 1) * 3), 3));
       geo.setAttribute('uv', new THREE.BufferAttribute(Float32Array.from({ length: (WR + 1) * (WC + 1) * 2 }, (_, n) => (n % 2 ? Math.floor(n / 2 / (WC + 1)) / WR : ((n / 2) % (WC + 1)) / WC)), 2));
@@ -186,7 +195,7 @@ export default {
       mesh.frustumCulled = false; mesh.visible = false;
       trackPrev(mesh);
       root.add(mesh);
-      webs.push({ a: arms[i], b: arms[i + 1], mesh, depth: 0.2 + 0.08 * M.hash(i, 93), slack: M.hash(i, 95) });
+      webs.push({ a: arms[i], b: arms[(i + 1) % NARMS], mesh, depth: 0.2 + 0.08 * M.hash(i, 93), slack: M.hash(i, 95) });
     }
     const wA = new THREE.Vector3(), wB = new THREE.Vector3();
     const alongArm = (arm, f, o) => {
@@ -444,8 +453,9 @@ export default {
     const sepB = new THREE.Vector2(), tan = new THREE.Vector2();
     function separate(live) {
       if (live <= 0) return;
-      for (let pass = 0; pass < 3; pass++) for (let i = 0; i + 1 < arms.length; i++) {
-        const A = arms[i], B = arms[i + 1];
+      // (D105: the ring is closed, so the eighth and the first are a pair as well)
+      for (let pass = 0; pass < 3; pass++) for (let i = 0; i < arms.length - (EIGHTH ? 0 : 1); i++) {
+        const A = arms[i], B = arms[(i + 1) % arms.length];
         for (let ka = 3; ka < POINTS; ka++) for (let kb = 3; kb < POINTS - 1; kb++) {
           const p = A.pts[ka], b0 = B.pts[kb], b1 = B.pts[kb + 1];
           sepB.set(b1.x - b0.x, b1.y - b0.y);
