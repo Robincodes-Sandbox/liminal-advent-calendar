@@ -202,10 +202,15 @@ export default {
     const HIDE = V(0, floorY + 0.05, -D * 0.5);
 
     // Timing. Nothing moves until the boards are nearly down (WAIT); then each stem punches up in three
-    // lunges with dead holds between, the cap snaps half open, holds, and opens the rest of the way at once.
-    // Breath draws in evenly, holds full, and lets go in one quick drop, which is the puff.
+    // lunges with a slow creep between, the cap snaps half open, eases a little wider, and opens the rest of
+    // the way at once. Breath draws in evenly, holds full while the stem sways, and lets go in one quick
+    // drop, which is the puff.
     const MO = kit.motion;
     const WAIT = 0.1;
+    // D122.12 (Robin, 6 Dec, note 224128: "take away any of the freezes ... remove all of the attempted glitches"):
+    // the breath dies away and the settle runs in eases where both went in held steps. ?decide=D122.12:alt: the steps.
+    const D122_12 = chosen('D122.12');
+    const held3 = (x, n) => (D122_12 ? MO.ease.smooth(x) : MO.steps(x, n));
     const GROW = MO.track([[-0.6, 0], [0, 0.06, 'smooth'], [0.1, 0.4, 'lunge'], [0.24, 0.46, 'smooth'], [0.4, 0.72, 'smooth'], [0.48, 0.78, 'smooth'], [0.58, 1, 'lunge']]);
     const PUSH = MO.track([[-0.6, 0], [0, 0.06, 'smooth'], [0.62, 1, 'smooth']]);
     const OPEN = MO.track([[0.6, 0], [0.68, 0.45, 'lunge'], [0.9, 0.52, 'smooth'], [1.0, 1.08, 'lunge'], [1.2, 1, 'smooth']]);
@@ -221,7 +226,7 @@ export default {
       const x = t - breathStart(m); if (x <= 0) return 0;
       const f = (x / m.period) % 1;
       const v = f < 0.65 ? f / 0.65 : f < 0.8 ? 1 : f < 0.86 ? 1 - MO.ease.lunge((f - 0.8) / 0.06) : 0;
-      return v * (1 - MO.steps((t - 3.7) / 0.4, 3));
+      return v * (1 - held3((t - 3.7) / 0.4, 3));
     };
     const puffTime = (m, n) => breathStart(m) + (n + 0.8) * m.period;
     const threadAt = (inf, t, n) => MO.ease.smooth(clamp01((t - inf.d) / 0.7));
@@ -395,8 +400,8 @@ export default {
         // a replay starts from the form that was clicked and eases out of it over fromStatic
         const fs = isStatic ? 0 : (s.fromStatic || 0);
         if (isStatic) { held.on = woke.on; held.wake = woke.wake; held.yaw = woke.yaw; held.t = woke.t; }
-        // settling, in three stepped stages: the caps shut and shrink, the stems draw back down their
-        // own paths through the opening, then the little closed cluster pushes up in the tray
+        // settling, in three stages: the caps shut and shrink, the stems draw back down their own paths
+        // through the opening, then the little closed cluster pushes up in the tray (eased, D122.12; stepped, alt)
         const k = isStatic ? 1 : s.phase === 'present' ? 0 : s.settle;
         // the pointer: sampled every 0.3 s and followed smoothly, so the caps turn to it a beat late
         if (!isStatic) {
@@ -405,11 +410,15 @@ export default {
           const a = 1 - Math.exp(-dt * 3);
           pAim.x += (pAim.tx - pAim.x) * a; pAim.y += (pAim.ty - pAim.y) * a;
         } else { pAim.x = pAim.y = 0; pAim.at = -1; }
-        const kc = MO.steps(k / 0.25, 3), kr = MO.steps((k - 0.25) / 0.5, 6), ks = MO.steps((k - 0.75) / 0.25, 3);
+        // (eased, the caps' stage runs into the stems' so the settle never stands between them; the stems are
+        // all the way down at 0.75, where the live form gives way to the static one)
+        const kc = D122_12 ? MO.ease.smooth(k / 0.3) : MO.steps(k / 0.25, 3);
+        const kr = D122_12 ? MO.ease.smooth((k - 0.2) / 0.55) : MO.steps((k - 0.25) / 0.5, 6);
+        const ks = held3((k - 0.75) / 0.25, 3);
         const liveSide = k < 0.75;
         const passed = (at) => !isStatic && k === 0 && fs < 0.9 && prevT < at && t >= at;
 
-        // threads: they creep out at an even, dead speed on held frames, then are drawn back the same way
+        // threads: they creep out in one ease, then are drawn back the same way
         for (let n = 0; n < THREADS; n++) {
           const inf = thInfo[n];
           const g = liveSide ? threadAt(inf, t, n) * (1 - kr) : ks;
