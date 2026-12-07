@@ -26,6 +26,7 @@ import {
 } from 'three/tsl';
 import { planarST } from '../world/weathered.js';
 import { chosen } from '../entities/decisions.js';
+import { bankColour, frame as fogFrame } from '../world/fogbank.js';
 import { beamAz, glareU, place } from '../world/lighthouse.js';
 
 /* ---------------------------------------------------------------- shared nodes */
@@ -589,7 +590,7 @@ const STRAIGHT = new THREE.Vector3(0, 0, -1);
  * it throws on the bars and boards round its opening. The spaces past day 13 are dark on purpose and have no entry. */
 const SHINE = {
   6: { gain: 1.3, spill: ['#BCD0E4', 0.34] },     // the sky
-  8: { gain: 1.35, spill: ['#74DDB4', 0.32] },   // the aurora
+  8: chosen('D124') ? { gain: 1, spill: ['#A9BDB8', 0.26] } : { gain: 1.35, spill: ['#74DDB4', 0.32] },   // the fog bank (D124), or the aurora
   10: { gain: 1.3, spill: ['#A9BECB', 0.3] },   // the sea
   11: { gain: 1.9, spill: ['#FFE0AE', 0.7] },   // the desert
   12: { gain: 1.15 },                            // the wood: its shafts are its light out (D22)
@@ -1135,6 +1136,27 @@ const BEYOND = {
         col = mix(col, fc, dens.mul(0.85 - 0.2 * i));
       }
       return { col: col.mul(ctx.lamp.mul(0.2).add(0.8)), far: float(1) };
+    });
+  },
+
+  /** Day 8 under D124 (Robin, 7 Dec, notes 115051: "it should be coming out like a sort of foggy bank ... make a
+   * kind of sort of liminal fog layer", and 133727: "have it like the whole box is just full of fog, and you can't see
+   * like the plane that is clipping through"). Nothing but fog: a bank with no far side, darker low down and paler
+   * high up where some light comes down into it, and four layers of it drifting across each other, the far ones
+   * slow and broad, the near ones quicker and finer, each slid by its own depth as the eye moves so it reads as
+   * depth and not a picture. No sky, no horizon, nothing in it but what comes out of it. The maw fogs its own
+   * surfaces by how deep in the room they are, to the colour this card has on the same ray (world/fogbank.js), so
+   * where the head runs back past the room's back into the card there is no edge. */
+  fogbank(ctx) {
+    const lamp = ctx.lamp;
+    return portalCard(ctx, ({ R, C, C0, F }) => {
+      // the frame shared with the maw's fog (world/fogbank.js), so both draw the same colour on the same ray
+      fogFrame.lamp.onRenderUpdate(() => {
+        fogFrame.toLocal.value.copy(ctx.w.matrixWorld).invert();
+        fogFrame.F.value.copy(ctx.lean.F); fogFrame.C0.value.copy(ctx.lean.C0);
+        fogFrame.lamp.value = lamp.value ?? 1;
+      });
+      return { col: bankColour({ R, C, C0, F }), far: float(1) };
     });
   },
 
@@ -1840,7 +1862,7 @@ export const INTERIORS = {
   5: { kind: 'dressed', surface: ['paint', { lowHex: '#24443A', highHex: '#B3A684', stripeHex: '#7A2620', dado: 0.42, seed: 5 }], props: [['bulb', { x: -0.12, z: 0.4, cord: 0.42 }], ['picture', { x: -0.24, y: 0.17, w: 0.2, h: 0.24, tilt: 0.07 }], ['jars', { x: 0.27, y: 0.1, count: 4, width: 0.3 }], ['chair', { x: -0.3, z: 0.86, size: 0.3, turn: 0.65 }]] },
   6: { kind: 'beyond', space: ['sky', {}] },
   7: { kind: 'dressed', surface: ['paint', { lowHex: '#2C2723', highHex: '#5E584C', stripeHex: '#3B2420', seed: 7 }], ...(chosen('D66') ? { damage: { holes: 1, tile: 10, plasterHex: '#9C927C' } } : {}), props: [['chair', { x: 0.03, z: 0.6, size: 0.4, turn: -0.12 }], ['picture', { x: -0.22, y: chosen('D66') ? 0.25 : 0.12, tilt: -0.09 }]] },   // D66: painted plaster breaks in no squares (a tile wider than the wall knocks none off); the picture hangs clear above the hole
-  8: { kind: 'beyond', space: chosen('D20') ? ['aurora', {}] : ['cavern', {}] },
+  8: { kind: 'beyond', space: chosen('D124') ? ['fogbank', {}] : chosen('D20') ? ['aurora', {}] : ['cavern', {}] },
   9: { kind: 'dressed', surface: ['planks', { woodHex: '#3F3830', seed: 9, board: 0.14 }], props: [['ring', { x: -0.2, z: 0.9 }]] },
   10: { kind: 'beyond', space: ['sea', { choppy: chosen('D30') }] },
   11: { kind: 'beyond', space: ['desert', {}] },

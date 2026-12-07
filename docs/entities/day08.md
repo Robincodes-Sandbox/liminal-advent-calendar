@@ -69,6 +69,27 @@ The room is the aurora, unchanged. It follows Robin's 22:46 words above, beat fo
 - **Sound cues** (`kit.cue`): 'thud' on each slap and on the ram, 'snap' on each jaw snap, 'wet' on the arms
   coming out, the tongue and the splash, 'creak' as the jaws open, 'scrape' as it is dragged back.
 
+### The fog bank (D124, 7 Dec)
+
+Robin, notes 2026-12-07-115051 (*"it should be coming out like a sort of foggy bank ... make a kind of sort of
+liminal fog layer"*) and 133727 (*"the whole box is just full of fog, and you can't see like the plane that is
+clipping through"*). `?decide=D124:alt` is the aurora as before.
+
+- **The plane he saw** was the aurora space's portal card (`interiors.js`, `portalCard`): the flat sheet at the
+  room's back that every beyond-the-window space is painted on. Woken, the maw's head sits at 0.42, which puts most
+  of it behind that card, so the card cut the head and the green sky showed through the open mouth and over the
+  lower jaw. It was the room's back, not a stray mesh.
+- **The room** (`interiors.js`, `fogbank`; colour in `world/fogbank.js`). The card is fog: a dark grey-green base
+  lifting towards a paler glow low in the middle, under four layers of noise at different depths of parallax,
+  each drifting its own way and slower the further back. No sky, no tower, no light added.
+- **The head in the fog.** Every material on the maw is mixed towards the same fog colour, read along the same
+  ray, by how far behind the opening that point is (nothing at the door, nearly all at the card), with drifting
+  noise in the depth. So the snout comes out of the bank first, the head is never cut off at the card, and fog
+  meets fog where it was. The SSGI bounce is fogged by the same amount.
+- **Wisps.** Ten soft sheets of fog colour, one instanced mesh, curl out over the lip round the head as it rams in
+  (from 2.3 s) and as it pulls out (from 6.2 s), and a wreath of fog thickens on the head's back half on its way
+  out. They fade where they would cross the head. Hidden at rest.
+
 ### The herald (D88's alternative)
 
 The first rebuild that night, before the 22:46 note: an oarfish, one silver ribbon of 115 bones with a crimson
