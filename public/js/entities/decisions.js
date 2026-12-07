@@ -259,6 +259,9 @@ export const DECISIONS = {
   D106: { day: 4, value: 'chosen',
     chosen: 'Robin, voice note 2026-12-07-090010: "maybe make the box opening slightly smoother": the fly-out keeps its slow start and brakes into its stop at 0.9 s instead of arriving at full speed; the bow loops draw into the knot over 0.12 s instead of going in one frame; the lid, each wall and each fold of the crown open over 0.18 s from rest to rest with about 1% of overshoot, on the same starts and the same sounds; the crown spreads over 0.3 s',
     alt: 'as on 6 Dec: the fly-out ends at full speed at 0.9 s, the loops go in one frame, and each unfolding step leaves at full speed and is done in 0.07 s' },
+  D108: { day: 4, value: 'chosen',
+    chosen: 'Robin, voice note 2026-12-07-090010: "they don\'t have hooks on the end of them either. it\'s like the ends of them are sticky, not hooks": each feeler ends in a soft round pad in place of the cone and two barbs; in flight it is a bulb drawn out along the feeler, and as it lands it flattens and spreads on what it holds (never below the surface); held, it swells and settles a little; let go, it pulls off with a thread of the same flesh from the spot to the pad that thins and parts within a quarter of a second, and the spot it held keeps a flat wet print that shrinks away',
+    alt: 'as on 6 Dec: a hooked tip, a cone with two barbs, laid flat on what it grips' },
 };
 
 const override = (() => {

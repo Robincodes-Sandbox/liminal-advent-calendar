@@ -42,7 +42,7 @@ master; WIP 039ff6d on r6-b. Material panel, presentFor 4.4, replayFrom 2.55.
 - **The knot of eyes.** 20 to 30 shared eyes packed in a ball inside, more set on the inner faces of the
   walls. Different sizes. They open in a cascade, glance, then all turn on the viewer at once.
 - **Feelers (grappling tendrils).** 12 to 16 limbs (Robin: "maybe 10, 20"), each a chain of 12 to 16 points,
-  thin, with a hooked tip and an eye or a barb. They are limbs with lead and lag (the r6-b lesson): the tip
+  thin, with a soft sticky pad at the tip (D108; a hooked tip with barbs before 7 Dec). They are limbs with lead and lag (the r6-b lesson): the tip
   leads, the root follows, one solver per feeler. Tips that land stick to the surface they hit.
 - **The cord.** One thick flesh chain from the base of the box back into the hole, always attached.
 - **The wall.** The cracked hole and broken plaster are room dressing and stay as they are.
@@ -115,6 +115,13 @@ Each change is its own decision key; `?decide=Dn:alt` gives the 6 Dec behaviour.
   frame) for 6 frames or more: before, 23 frames at 7.13 s and held steps of 7, 10 and 25 frames in the settle;
   after, none until the settle's last ease into rest, under 0.0005 from 9.8 s to the end at 10.58 s and slowing all
   the way. Largest change of step on the way back 0.040 to 0.022.
+- **D108, sticky ends.** Each feeler ends in a soft round pad, not a hook: a bulb in flight, flattened and spread on
+  what it holds, swelling a little while held; let go, it pulls off on a thread that thins and parts, and leaves a
+  wet print that shrinks away. The feeler's tube keeps its pointed end under the pad: a round end is built along the
+  last link and stretched with it (about 2.8 times here), and reached up to 0.10 behind the calendar's face (180
+  frames through the face, walls and neighbours' boards in clip before this was found). clip 0 of 711 frames, clip
+  --wake 0. Swellings mesh peak 86 of 344 instances (82 of 320 with the hook), prints and threads included; no new
+  lights.
 
 ## Open questions for Robin
 
