@@ -294,6 +294,13 @@ export default {
     const LIFT = 2.45, STOP = 2.85, REL = 2.86, RET_F = 3.0, HEAD_AT = 1.32;
     const pullAt = (x) => (AWAY ? kit.smooth(PULL0, PEAK, x) * (1 - kit.smooth(PEAK, PEAK + 0.15, x))
       : kit.smooth(PULL0, CUT_AT, x) * (ENDCUT ? 1 : 1 - kit.smooth(TOT - 1.9, TOT - 1.4, x)));
+    // (D112) the stare builds from the pop to its height (D115's look-away, or the end) on the director's time: a
+    // little at once, the rest gathering towards the end (u), and let go in 0.15 to 0.25 s
+    const DOLLY = NOFREEZE && chosen('D112');
+    const BLD0 = 0.55, END_B = AWAY ? PEAK : ENDCUT ? CUT_AT : TOT - 1.9;
+    const buildU = (x) => Math.pow(clamp01((x - BLD0) / (END_B - BLD0)), 1.6);
+    const letGo = (x, d) => (AWAY ? 1 - kit.smooth(PEAK, PEAK + d, x) : ENDCUT ? 1 : 1 - kit.smooth(TOT - 1.9, TOT - 1.4, x));
+    const focus6 = new THREE.Vector3();
     // (D115) how far he has looked away, and (D111) how fully he stares, on the director's time
     let awayNow = 0, stareNow = 0;
     // (D111) the pop: out along his path in 0.43 s from REPLAY_AT, overshooting by a few per cent (a back-out ease),
@@ -1186,7 +1193,13 @@ export default {
         swirlNow = SWIRL && !staticPose && !woke ? swirlAt(s.t) : 0;
         awayNow = AWAY && !staticPose && !woke ? kit.smooth(PEAK, PEAK + 0.25, s.t) : 0;
         stareNow = POP && !staticPose && !woke ? kit.smooth(0.42, 0.6, s.t) * (1 - awayNow) : 0;
-        root.userData.pull = CAMPULL ? pullNow : 0;
+        root.userData.pull = CAMPULL && !DOLLY ? pullNow : 0;
+        if (DOLLY) {
+          // (D112) how far the camera is drawn in on him (main.js does the dolly zoom), and on what
+          const u = !staticPose && !woke ? buildU(s.t) : 0;
+          root.userData.dolly = !staticPose && !woke ? (0.15 * kit.smooth(BLD0, BLD0 + 1, s.t) + 0.85 * u) * letGo(s.t, 0.25) : 0;
+          root.userData.focus = focus6;
+        }
         if (ENDCUT && !staticPose && !woke && s.phase === 'present' && s.t >= CUT_AT) root.userData.cut = CUT_D;
         if (t < prevT) prevT = -1;
         const fs = staticPose ? 0 : (s.fromStatic || 0);
@@ -1203,6 +1216,7 @@ export default {
           figureAt(t, staticPose ? 'static' : 'live', lf, k, woke);
           drawFigure();
           // (D111) how far the head is turned off the viewer, in degrees, for the measuring tools
+          if (DOLLY) focus6.lerpVectors(fig.centre, fig.head.p, 0.5);
           if (POP) root.userData.gaze = staticPose ? null : Math.round(gz6.set(0, 0, 1).applyQuaternion(fig.head.q).angleTo(lp6.copy(cam).sub(fig.head.p)) * 573) / 10;
         }
 
