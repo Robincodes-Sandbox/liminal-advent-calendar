@@ -1,4 +1,53 @@
-# Coordinator hand-over, 6 December 2026, about 23:40
+# Coordinator hand-over, updated 7 December 2026, about 09:45
+
+The sections below the line "Record from 6 December" are the earlier hand-over, corrected where they were wrong.
+Read this top part first.
+
+## State at 09:45 on 7 December
+
+- **Cap**: Robin typed "set cap to 100" at about 09:10. `claude-usage cap 100 100`. Week read 85% at 09:40.
+  Work and start agents as normal up to 100; at the cap everything stops where it stands.
+- **Master**: f648734 (D122 registered as a family key, no per-day work under it yet). Main tree clean on it.
+- **Round 11 agents running** (brief `/tmp/liminal-r7/BRIEF-r11.md`, hand-overs `/tmp/liminal-r7/<name>.md`),
+  each in its own worktree and landing on master itself:
+
+  | Agent | Ticket | Work | Keys |
+  |---|---|---|---|
+  | r11-d1 | '#140' | day 1 blob behind the knot, eighth arm; day 2 room's tree fog | D103 to D105 |
+  | r11-d4 | '#142' | day 4 smoother lid, tendril glitch, sticky ends, bubbly dripping splotched arms | D106 to D110 |
+  | r11-d6 | '#141' | day 6 stare, dolly zoom, edge blur, swirl, static, shake, look away, slow slide back | D111 to D117 |
+  | r11-d10 | '#143' | day 10 six or seven green spirits on deck, circling when she is out, ghost noises, longer | D118 to D121 |
+  | r11-smooth | '#145' | note 224128: freezes out of days 3, 5, 7, 9, 11, 12, 13 (D122.N); day 13's return | D123 |
+
+  D124 onward is spare. D89 and D95 are unused. Each r11 agent also takes the freezes out of its own day.
+- **After each agent report**: `claude-usage`; `git fetch -q origin && git merge -q --ff-only origin/master` in
+  the main tree (the live URL serves it); `~/Notes/liminal-process/sync.sh`; look at the landed work;
+  `tix review` its ticket. Ack 090010 and 224128 handled when all their parts are on master.
+- **The Christmas tree is in day 2's room**, not day 1's (the 6 December text had this wrong; Robin's pointer was
+  on door 2). Robin's words lift the room freeze for that fog only.
+- **Note 2026-12-06-224128** (picked, '#145'): "take away any of the freezes ... just remove all of the attempted
+  glitches"; "for the present the tendrils aren't attaching that well"; "Biblical Angel is looking good. it
+  doesn't seem to reset itself that well ... that needs to be snuggled as well"; "little dude ... needs to move a
+  bit more ... a few more surreal movements". Coordinator's readings: "snuggled" is smoothed, the angel is day 13,
+  the little dude is day 6.
+- **Day 8** (worktree `/tmp/r10-d8-wt`, branch `r10-day08`, head d2a7b52, rebased on f648734, not on master):
+  landing checks in `/tmp/d8land.out`. Passed on the rebased head: clip 0 hits (663 frames), clip --wake 0 hits
+  with the pose restored, gates desk, portrait and webgl with `fails: []` and no errors (long frames on opening
+  only: 174 ms desk, 144 ms portrait, 696 ms and 151 ms webgl), wake (wakeMax 1, no clock restarts). Last step
+  is the gate with `?decide=D87:alt`. Then: rebase if master moved (decisions.js and DECISIONS.md conflicts keep
+  both sides), `git push -q origin HEAD:master`, ff the main tree, `tix review` '#134', ack 224600 and 214832
+  handled, stop the server on 8808. Still true: motion fails S19 (16 snaps) and J1 0.61 as built, and the maw has
+  no sound motif.
+- **Mobile** ('#144'): after the day work lands, the portrait sweep below, a portrait frame per door looked at,
+  day 6's camera on portrait, D96 on a narrow screen, then `ship` so the phone copy is current.
+- **Not calendar work, same chat**: outreach topic 100 ('outreach#158'), notes 090450 and 093740. Draft 2 is on
+  the topic page; a research agent is building its board.
+- **Housekeeping when the agents are done**: stale `http.server` processes on 8750, 8785 and 8808 and old wait
+  loops (`pgrep -fl` first), branch r10-sound-2. Old worktrees stay: Robin wants comparisons with first versions.
+
+---
+
+# Record from 6 December, about 23:40
 
 Written as the weekly usage cap (80%) came up, so the next session can carry on without the conversation.
 Robin's standing direction: "let's now focus entirely on getting the appearance of the entities for 1-13 finalised now".
@@ -48,7 +97,7 @@ material, figurehead lift) was unchecked; `/tmp/r9-a-tools/checks10b.sh` was sta
 push to master, `tix review 'liminal-advent-calendar#127'`. The agent's own open point: around 0.9 s she looks
 tilted and airborne above the sea. Its hand-over: /tmp/liminal-r7/r9-a.md.
 
-## Stopped at the 80% hard cap, 7 December about 00:15
+## Stopped at the 80% hard cap, 7 December about 00:15 (lifted: the cap is 100 since 09:10)
 
 The usage gate now refuses everything except reading, git and markdown notes. Robin's last typed words (00:10):
 "Alright, let's just carry on with this then. Yeah, just whatever's left, just make sure it all works on mobile
@@ -82,18 +131,16 @@ at risk). Worktree `/tmp/r10-d8-wt`, local branch `r10-day08`.
   loops (`pgrep -fl "until ! pgrep"`), which only sleep.
 - Ack 224600 and 214832 handled when it lands.
 
-## Voice note 2026-12-07-090010 (09:00, 234 s): picked, NOT ticketed, not started
+## Voice note 2026-12-07-090010 (09:00, 234 s): picked, ticketed '#140' to '#144', being built
 
-The cap blocked `tix`, so there is no ticket yet: make one first (one per door is tidier), attach the frames
-named here, then start. Transcript and 153 frames: `~/Notes/voice/2026-12-07-090010/note.md`. Robin was on the
-live page with doors 1 to 8 open. His words, by door (which door is read from where the pointer was):
+Transcript and 153 frames: `~/Notes/voice/2026-12-07-090010/note.md`. Robin was on the live page with doors 1 to
+8 open. His words, by door (which door is read from where the pointer was):
 
-- **Day 1, the knot** (frames 090023, 090031, 090037): "make the Christmas tree less foggy. remove some of the
-  fog here. make it stand out a lot more"; "there's still gaps. it's still clipping the wall slightly. I can see
-  the wall behind it. can you, like, maybe put a blob behind it so it fills it?"; "it's missing a tentacle. I
+- **Day 2's room** (frame 090023): "make the Christmas tree less foggy. remove some of the fog here. make it
+  stand out a lot more".
+- **Day 1, the knot** (frames 090031, 090037): "there's still gaps. it's still clipping the wall slightly. I can
+  see the wall behind it. can you, like, maybe put a blob behind it so it fills it?"; "it's missing a tentacle. I
   know seven tentacles kind of looks kind of weird, but I think let's give that tentacle here on the left."
-  Coordinator's reading: the tree is in day 1's room (the pointer crossed door 2 on the way, and `interiors.js`
-  has no "christmas" or "tree" in a room's code, so find it by eye first). He lifts the room freeze for that fog.
 - **Day 6, the figure** (frames 090056, 090105 to 090145): "he needs to pop out. as soon as he pops out, he needs
   to stare at you"; "the edges of the screen start to blur, and it's like a swirling effect, like you're being
   drawn in"; "lots of static starts appearing on the screen"; "he doesn't look away, and he zooms in. two or
