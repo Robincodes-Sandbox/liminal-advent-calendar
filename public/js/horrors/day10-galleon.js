@@ -40,6 +40,8 @@ import { makeBeats } from '../entities/beats.js';
 import { chosen } from '../entities/decisions.js';
 import { makeXPBD } from '../entities/xpbd.js';
 import { makeStrands } from '../entities/strands.js';
+import { makeSprings, followLeader } from '../entities/spring.js';
+import { makeSpiritPaths, makeClearance, SPIRITS, HEAD } from './day10-spirits.js';
 import { makeMaterials } from '../entities/materials.js';
 import { makeSurface, gerstner } from '../entities/surface.js';
 import { float, color, attribute, vec3, luminance, smoothstep, fract, hash, fwidth, mx_noise_float, uv as texUV, mix as blendN, abs as absN, floor as floorN } from 'three/tsl';
@@ -47,7 +49,8 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 export default {
   name: 'The galleon',
-  presentFor: 6.3,
+  // D121 (Robin, note 2026-12-07-090010: "give it one or two more seconds"): 1.5 s longer, spent out front
+  presentFor: chosen('D85') && chosen('D121') ? 7.8 : 6.3,
   replayFrom: 0,
 
   build(kit) {
@@ -85,6 +88,10 @@ export default {
     // the opening first, then the turn, then the heel, where before every channel was blended in a straight
     // line to the rest pose from the first frame of the settle, which dragged her sideways through the opening.
     const D85 = chosen('D85');
+    // D121: the extra 1.5 s is spent out front, where the spirits circle her (D118): she heels and pitches on the
+    // swell for longer (a channel holds between beats, but the swell under her never stops), and every beat
+    // that brings her home is 1.5 s later
+    const D121 = D85 && chosen('D121'), HX = D121 ? 1.5 : 0;
     const script = makeBeats(D85 ? {
       init: { ...S0, sea: 0, gain: 0.55 },
       beats: [
@@ -105,12 +112,19 @@ export default {
         { at: 4.4, dur: 0.7, how: 'smooth', set: { roll: 0.03 } },
         { at: 4.5, dur: 0.45, how: 'smooth', set: { pitch: 0.02, y: SEA + 0.015 }, cue: ['wet', { at: 'bow', strength: 0.8 }], cueAt: 0.14 },
         { at: 4.95, dur: 0.7, how: 'smooth', set: { pitch: 0.09, y: SEA + 0.05 } },
+        ...(D121 ? [
+          { at: 5.4, dur: 0.95, how: 'smooth', set: { roll: -0.06 } },
+          { at: 5.75, dur: 0.85, how: 'smooth', set: { pitch: 0.035, y: SEA + 0.025 } },
+          { at: 6.45, dur: 0.9, how: 'smooth', set: { roll: 0.025 } },
+          { at: 6.7, dur: 0.85, how: 'smooth', set: { pitch: 0.075, y: SEA + 0.045 } },
+        ] : []),
         // home: astern from 5.3 s (she is still half out when the settle begins at 6.3), the turn from 6.55, the heel last
-        { at: 5.3, dur: 2.56, how: 'smooth', set: { z: S0.z, x: S0.x } },
-        { at: 6.3, dur: 1.5, how: 'smooth', set: { pitch: S0.pitch, y: S0.y } },
-        { at: 6.3, dur: 1.56, how: 'smooth', set: { sea: 0 } },
-        { at: 6.55, dur: 1.3, how: 'smooth', set: { yaw: S0.yaw } },
-        { at: 7.0, dur: 0.86, how: 'smooth', set: { roll: S0.roll } },
+        // (D121: each 1.5 s later)
+        { at: 5.3 + HX, dur: 2.56, how: 'smooth', set: { z: S0.z, x: S0.x } },
+        { at: 6.3 + HX, dur: 1.5, how: 'smooth', set: { pitch: S0.pitch, y: S0.y } },
+        { at: 6.3 + HX, dur: 1.56, how: 'smooth', set: { sea: 0 } },
+        { at: 6.55 + HX, dur: 1.3, how: 'smooth', set: { yaw: S0.yaw } },
+        { at: 7.0 + HX, dur: 0.86, how: 'smooth', set: { roll: S0.roll } },
       ],
     } : {
       init: { ...S0, sea: 0, gain: 0.55 },
@@ -657,7 +671,7 @@ export default {
       tB.makeRotationFromQuaternion(qY); tA.premultiply(tB);
       tB.makeTranslation(SH.x, SH.y, SH.z); tA.premultiply(tB);
       // it fills the room at rest; it grows to K only once it has turned for the window, and shrinks back as it settles
-      const k = lerp(1, K, lv * smooth(0.3, 1.4, ct) * (D85 ? 1 - smooth(6.4, 7.8, ct) : 1));
+      const k = lerp(1, K, lv * smooth(0.3, 1.4, ct) * (D85 ? 1 - smooth(6.4 + HX, 7.8 + HX, ct) : 1));
       return out.copy(tA).multiply(SK.makeScale(k, k, k));
     }
     // the hull's outline for keeping it out of the calendar: points on the sheer, the bilge and the keel,
@@ -918,6 +932,131 @@ export default {
       dropMesh.instanceMatrix.needsUpdate = true;
     }
 
+    // ---- D118: the spirits. Seven small green ghosts that live on her deck (day10-spirits.js has their paths).
+    // From the moment she comes out they leave the deck one by one and circle under her keel, each on its own
+    // orbit, until she turns for home; then they climb back aboard and fade as she goes in. A head and a tail
+    // each, all seven in one strand mesh. The tail is springs chasing the head's own path a moment behind, so it
+    // trails through the turns and the climb. Their green is their own: a constant colour and glow, not greyed
+    // with the door, and emissive only, so they light nothing.
+    const D118 = D85 && chosen('D118'), D119 = D118 && chosen('D119');
+    const SPN = SPIRITS.length, SNT = 8, LAG = 0.025, DROOP = 0.0035;
+    const spirit = { mesh: null, at: null, cues: [] };
+    let writeSpirits = () => {};
+    if (D118) {
+      // (a dark green body and the palette's green glowing through it at 1.3: with 30% paper in the body and the
+      // pale GLOW they rendered near white out front, saturation 0.10, and as white specks on her deck)
+      const SPIRIT = kit.blend(PALETTE.ink, PALETTE.green, 0.4);
+      const spMat = kit.mat(SPIRIT, { rough: 0.6 });
+      spMat.colorNode = color(SPIRIT);
+      spMat.emissiveNode = color(PALETTE.green).mul(1.3);
+      const strands = makeStrands(kit, spMat, { count: SPN, rows: SNT, radial: 6 });
+      strands.mesh.castShadow = false;
+      root.add(strands.mesh);
+      spirit.mesh = strands.mesh;
+      const paths = makeSpiritPaths({ sheer, Z0, LEN, HX });
+      if (chosen('D120')) spirit.cues = paths.cues;
+      // what they must keep clear of, in the ship's frame: the hull's table, the spars, tops, stays, lantern and
+      // figurehead as capsules, the shroud panels as triangles (for the probe; the paths were laid out against it)
+      const A3 = (v) => [v.x, v.y, v.z], upAt = (k, f) => A3(MASTS[k].base.clone().lerp(MASTS[k].top, f));
+      const caps = [], cap = (a, b, rr) => caps.push({ a, b, r: rr }), tris = [];
+      for (const m of MASTS) cap(A3(m.base), A3(m.head || m.top), 0.026);
+      cap(A3(SPRIT.a), A3(SPRIT.b), 0.02); cap(A3(YARD.a), A3(YARD.b), 0.013);
+      if (D84) {
+        cap(A3(MAINYARD.a), A3(MAINYARD.b), 0.04); cap(A3(LATEEN.a), A3(LATEEN.b), 0.012);
+        for (const [k, f] of [[0, 1.2], [1, 1.24]]) { const c = upAt(k, f); cap([c[0], c[1] - 0.007, c[2]], [c[0], c[1] + 0.007, c[2]], 0.053); }
+        cap(upAt(1, 1.24), [0, 0.1, 0.4], 0.006); cap(upAt(2, 1.45), [0, 0.1, -0.12], 0.006); cap(upAt(0, 1.45), A3(SPRIT.a.clone().lerp(SPRIT.b, 0.55)), 0.006);
+        for (const sd of [-1, 1]) { cap(upAt(1, 1.5), A3(hullPtC(0.27, sd)), 0.006); cap(upAt(0, 1.45), A3(hullPtC(0.6, sd)), 0.006); }
+        cap(A3(MASTS[2].head), A3(LATEEN.b), 0.005); cap(A3(LATEEN.a), [0.1, sheer(0.3), -0.3], 0.005);
+        for (const sd of [-1, 1]) for (const [ap, u0, u1] of [[upAt(0, 1.2), 0.62, 0.75], [upAt(1, 1.24), 0.37, 0.47], [upAt(2, 1.45), 0.05, 0.13]]) tris.push([ap, A3(hullPtC(u0, sd)), A3(hullPtC(u1, sd))]);
+      }
+      cap([0, sheer(0), Z0 - 0.02], [0, sheer(0) + 0.105, Z0 - 0.02], 0.022);   // the lantern and its post
+      if (FIG) cap(A3(FIG[0]), A3(FIG[3]), 0.035);
+      const clear = makeClearance({ half, keel, sheer, Z0, LEN, capsules: caps, tris });
+      // the tail: row 0 caps the head, row 1 is the head, rows 2 on taper to a point; each row's goal is the head's
+      // path LAG later per row, hanging a little lower each row
+      const taper = (rw) => (rw === 0 ? 0.15 : rw === 1 ? 1 : Math.pow(1 - (rw - 1) / (SNT - 1), 0.9) * 0.85 + (rw === SNT - 1 ? 0 : 0.15));
+      const OM = [];
+      for (let i = 0; i < SPN; i++) for (let rw = 0; rw < SNT; rw++) for (let c = 0; c < 3; c++) OM.push(rw <= 1 ? 60 : lerp(30, 14, (rw - 2) / (SNT - 3)));
+      const springs = makeSprings(SPN * SNT * 3, { omega: OM });
+      const hq = { x: 0, y: 0, z: 0, phase: 0 };
+      const rowY = (rw) => (rw === 0 ? 0.6 * HEAD : -Math.max(0, rw - 1) * DROOP);
+      const goal = (tt, g) => {
+        const c = clock(tt);
+        for (let i = 0; i < SPN; i++) for (let rw = 0; rw < SNT; rw++) {
+          paths.head(i, c - Math.max(0, rw - 1) * LAG, hq);
+          const o = (i * SNT + rw) * 3;
+          g[o] = hq.x; g[o + 1] = hq.y + rowY(rw); g[o + 2] = hq.z;
+        }
+      };
+      const link = (rw) => (rw === 1 ? 0.6 * HEAD : 1.3 * HEAD);
+      // on deck, analytic: the rows on the deck spot's own drift a moment behind
+      const deckRows = (i, T, out) => {
+        for (let rw = 0; rw < SNT; rw++) { paths.deck(i, T - Math.max(0, rw - 1) * LAG, hq); out[rw].set(hq.x, hq.y + rowY(rw), hq.z); }
+        followLeader(out, link, SNT, 1);
+      };
+      const PA = Array.from({ length: SNT }, () => V(0, 0, 0)), PB = Array.from({ length: SNT }, () => V(0, 0, 0)), PG = Array.from({ length: SNT }, () => V(0, 0, 0));
+      const RG = new Float32Array(SNT);
+      // the probes: head and three points down the tail, root frame [x, y, z, r]; and every row kept for the
+      // clearance probe, ship frame and root frame, with its radius in each
+      const PROBE_ROWS = [1, 3, 5, 7];
+      const spP = Array.from({ length: SPN }, () => PROBE_ROWS.map(() => [0, 0, 0, 0]));
+      const shipRows = Array.from({ length: SPN * SNT }, () => [0, 0, 0, 0]), rootP = Array.from({ length: SPN * SNT }, () => [0, 0, 0, 0]);
+      const seen = { ct: 0, gain: 0, on: false };
+      spirit.at = (i) => spP[i];
+      // D119: at rest they are seen only while the door is hovered, on deck, bobbing, coming up with the wake (wk)
+      writeSpirits = (t, ct, staticPose, fs, from, Mx, scale, gain, wokeNow) => {
+        let X = null, wk = 0;
+        if (staticPose) wk = D119 && wokeNow ? wokeNow.w : 0;
+        else X = springs.advance(ct, goal);
+        seen.ct = ct; seen.gain = gain; seen.on = !staticPose || wk > 0;
+        strands.mesh.visible = seen.on;
+        for (let i = 0; i < SPN; i++) {
+          let k;
+          if (staticPose) { k = wk; deckRows(i, wokeNow ? wokeNow.t : 0, PA); }
+          else {
+            for (let q = 0; q < SNT; q++) { const o = (i * SNT + q) * 3; PA[q].set(X[o], X[o + 1], X[o + 2]); }
+            followLeader(PA, link, SNT, 1);
+            k = paths.show(i, ct);
+            // a replay from a woken door starts from the deck it showed, and eases out of it with the ship
+            if (from) { deckRows(i, from.t + t, PB); for (let q = 0; q < SNT; q++) PA[q].lerp(PB[q], fs); k = lerp(k, from.w || 0, fs); }
+          }
+          for (let q = 0; q < SNT; q++) {
+            const g = warp(PG[q].copy(PA[q]).applyMatrix4(Mx)), rad = HEAD * taper(q) * k;
+            RG[q] = rad * scale * g;
+            const a = shipRows[i * SNT + q], b = rootP[i * SNT + q];
+            a[0] = PA[q].x; a[1] = PA[q].y; a[2] = PA[q].z; a[3] = rad;
+            b[0] = PG[q].x; b[1] = PG[q].y; b[2] = PG[q].z; b[3] = RG[q];
+          }
+          if (seen.on) strands.set(i, PG, RG);
+          PROBE_ROWS.forEach((q, j) => { const p = spP[i][j]; p[0] = PG[q].x; p[1] = PG[q].y; p[2] = PG[q].z; p[3] = RG[q]; });
+        }
+        if (seen.on) strands.done();
+      };
+      // for the checks (day10-tmp, by hand): the least clearance of any row of any spirit that is there, from the
+      // hull and rig (ship frame, less its radius), from the calendar's face (z1 0.096) where it is outside the
+      // opening, and from the water's surface while it is behind the face (the highest wave within reach)
+      const wq = { x: 0, y: 0, z: 0 };
+      spirit.clearance = () => {
+        if (!seen.on) return null;
+        let hull = 1e9, face = 1e9, sea = 1e9;
+        for (let j = 0; j < SPN * SNT; j++) {
+          if (j % SNT === 0) continue;
+          const a = shipRows[j], b = rootP[j];
+          if (a[3] < 0.0003) continue;
+          hull = Math.min(hull, clear(a[0], a[1], a[2]) - a[3]);
+          const R = b[3];
+          if (Math.abs(b[0]) > W2 - R || b[1] < -H2 + R || b[1] > H2 - R) face = Math.min(face, b[2] - R - 0.096);
+          if (b[2] < 0.12) {
+            const ramp = smooth(ZF - LIP, ZF, b[2]), rr = smooth(RAKE0, ZB, b[2]);
+            let top = -1;
+            for (const dx of [-0.08, -0.04, 0, 0.04, 0.08]) for (const dz of [-0.07, -0.035, 0, 0.035, 0.07]) { wave(b[0] + dx, b[2] + dz, seen.ct, wq, seen.gain); top = Math.max(top, wq.y); }
+            sea = Math.min(sea, b[1] - R - (lerp(SEA, -H2 + 0.02, ramp) + RISE * rr * rr + top * (1 - 0.35 * ramp)));
+          }
+        }
+        return { hull: +hull.toFixed(4), face: +face.toFixed(4), sea: +sea.toFixed(4) };
+      };
+    }
+
     // ---- The parts, for the motion lab: the hull (stern, middle, bow), the bowsprit, the stumps, each line of
     // rigging root to end, each sail head to foot
     const D31 = chosen('D31');
@@ -935,6 +1074,8 @@ export default {
       // (the lines and sails are measured in the ship's frame: they hang from it, so its turning is not theirs)
       ...RIG.map((s, k) => ({ name: `rigging ${k + 1}`, group: 'rigging', objects: [ropes.mesh], ...(D31 ? { frame: shipQ } : {}), probe: () => ropeP[k] })),
       ...SAILS.map((s, k) => ({ name: `sail ${k + 1}`, group: 'rigging', objects: [sailMesh], ...(D31 ? { frame: shipQ } : {}), probe: () => sailP[k] })),
+      // D118: each spirit, head and tail
+      ...(D118 ? SPIRITS.map((_, i) => ({ name: `spirit ${i + 1}`, group: 'spirits', objects: [spirit.mesh], probe: () => spirit.at(i) })) : []),
     ];
     // D31: the lines and rags hang from the ship; over its three lurches they move as its wake (scene seconds)
     if (D31) root.userData.wake = { groups: ['rigging'], at: [[0.3, 1.95], [2.4, 3.2], [4.35, 4.9]] };
@@ -960,7 +1101,7 @@ export default {
     const aim = kit.follow({ hold: 0.35, cut: 0.7, rate: 1.0 });
     let woke = null, lastPull = null;
     const replayPull = { lift: 0, yaw: 0, pitch: 0, stir: 0 };
-    const at = V(0, 0, 0), at2 = V(0, 0, 0);
+    const at = V(0, 0, 0), at2 = V(0, 0, 0), gq = V(0, 0, 0);
     const bob = { p: 0, v: 0, at: -1 };
 
     return {
@@ -1028,6 +1169,7 @@ export default {
         sailGeo.attributes.position.needsUpdate = true;
         sailGeo.computeVertexNormals();
         writeDrops(ct, live);
+        writeSpirits(t, ct, staticPose, fs, !woke && fs > 0 && lastPull && s.fromWake > 0 ? lastPull : null, Mx, sShip.x, gain, woke);
 
         // probes and the cue points
         keelP.forEach((p, k) => { warp(at.copy(p).applyMatrix4(Mx)); hp[k][0] = at.x; hp[k][1] = at.y; hp[k][2] = at.z; });
@@ -1050,11 +1192,17 @@ export default {
         if (ct < bob.at) bob.at = -1;
         if (sound && heard.t > -1e8 && bob.v < -0.02 && pv >= 0 && live > 0.3 && ct - bob.at > 0.18 && (bob.at = ct)) cue('wet', { p: cueAt.bow, strength: Math.min(1, 0.45 + 2.5 * -bob.v), bulk: 1 });
         bob.p = SH.pitch; bob.v = pv;
+        // D120: the spirits' moans and whistles, at the times their paths give, from where each one is (straight to
+        // the kit: they are few and fixed, and must not use up the script's budget)
+        if (sound && heard.t > -1e8) for (const e of spirit.cues) if (e.ct > heard.ct && e.ct <= ct) {
+          const h = spirit.at(e.i)[0];
+          kit.cue(e.name, { p: gq.set(h[0], h[1], h[2]), strength: e.s, bulk: 0.2 });
+        }
         if (!woke) {
           if (t < heard.t || (heard.t <= -1e8 && !staticPose)) { heard.last = {}; heard.recent.length = 0; }
           heard.t = staticPose || s.settle >= 1 ? -1e9 : t;
           heard.ct = ct;
-          probe = { ct, live, pushed, pushedBy: PUSH[3], pushV: [PUSH[0], PUSH[1], PUSH[2]] };
+          probe = { ct, live, pushed, pushedBy: PUSH[3], pushV: [PUSH[0], PUSH[1], PUSH[2]], get spirits() { return spirit.clearance ? spirit.clearance() : null; } };
         }
       },
 
@@ -1069,7 +1217,7 @@ export default {
         const a = aim.update(Math.max(-0.16, Math.min(0.16, yaw * 0.25)), 0, s);
         const w = smooth(0.05, 1, s.wake);
         stirT = s.t;
-        woke = { lift: 0.025 * w, yaw: a.yaw * w, pitch: 0.04 * w, stir: 0.03 * w, t: s.t };
+        woke = { lift: 0.025 * w, yaw: a.yaw * w, pitch: 0.04 * w, stir: 0.03 * w, t: s.t, w: D119 ? w : 0 };
         try { this.update({ phase: 'static', settle: 1, t: 0, dt: s.dt }); } finally { lastPull = woke; woke = null; }
       },
     };

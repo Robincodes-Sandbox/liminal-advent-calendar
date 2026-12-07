@@ -307,6 +307,18 @@ export const DECISIONS = {
   D110: { day: 4, value: 'chosen',
     chosen: 'Robin, voice note 2026-12-07-090010: "have them textured as well, like sort of different splotches and more kind of like not uniform pink": the flesh of the feelers, the cord, the pads and the bubbles is mottled in splotches of bruise purple, raw red and a pale sickly yellow-pink, with darker fine speckle, from noise on the surface itself, so each part has its own pattern; the buds also each take their own tone. Applied before the grey, so at rest and when woken it is the same pale grey as before',
     alt: 'as on 6 Dec: one flat dark pink-red on all the flesh' },
+  D118: { day: 10, value: 'chosen',
+    chosen: 'Robin, voice note 2026-12-07-090010, on the galleon: "as it comes out, I think I have little green ghosts that are kind of circling it. underneath, so like six or seven kind of little spirits ... as soon as it comes out, they start like circling it round and round": seven small green spirits, a head and a trailing tail each, leave her deck one by one as she comes out and circle under her keel, each on its own orbit, height, speed and phase, eased on and off it, then climb back to the deck as she turns for home and fade as she goes in. Green from their own emissive material, no light added',
+    alt: 'no spirits: the galleon as landed on 6 Dec' },
+  D119: { day: 10, value: 'chosen',
+    chosen: 'Robin, voice note 2026-12-07-090010, on the galleon: "when you hover over it, you see the tiny little green spirits kind of on this on deck of the ship. and as soon as it comes out, they start like circling it": while the door is hovered the seven spirits are seen on her deck, bobbing, coming up with the wake; as she comes out they leave the deck and circle (D118). At rest with no pointer they are not seen (the coordinator\'s reading). The green is theirs alone; the ship stays pale grey',
+    alt: 'not seen on deck when hovered: they first show on her deck as the performance starts (D118 alone)' },
+  D120: { day: 10, value: 'chosen',
+    chosen: 'Robin, voice note 2026-12-07-090010, on the galleon\'s spirits: "go lots of ghost noises": while they circle, soft breathy moans and hollow whistles that overlap, each from where its spirit is: the four one-lap spirits each moan as they go over her side, whistle as they sweep round the near end of their circle, under her bow, and moan round the far end, under her waist; the three two-lap ones circle quietly and moan as they climb back aboard; fifteen cues from 2.75 s to 6.5 s, all of which sound, through the day\'s own bus so the cut (D94) silences them',
+    alt: 'no ghost noises: the spirits circle in silence' },
+  D121: { day: 10, value: 'chosen',
+    chosen: 'Robin, voice note 2026-12-07-090010, on the galleon: "give it one or two more seconds": the performance runs 7.8 s where it ran 6.3 s, and the extra 1.5 s is spent out in front of the calendar, where the spirits circle her (D118): she heels and pitches gently on the swell for longer, then goes home on the same beats as before, each 1.5 s later',
+    alt: 'the length as landed on 6 Dec (D85): she starts home at 5.3 s and the performance is 6.3 s' },
 };
 
 const override = (() => {

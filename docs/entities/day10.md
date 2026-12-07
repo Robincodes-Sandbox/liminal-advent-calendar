@@ -150,6 +150,108 @@ the ship a bit more ship-shaped."
   Not compared with the before frames: the moment around 0.9 s where she looks tilted above the sea.
 - Frames: `docs/rounds/r7/shots/day10/ship-before-*` and `ship-after-*`.
 
+### D118 to D121, D122.10: spirits, ghost noises, longer out (7 Dec)
+
+Robin, voice note 2026-12-07-090010 (frames 090309 to 090352): *"ten, the ship, I think, still needs work.
+we'll wait until I change that. actually, that looks really good. it looks weird though, it kind of deforms
+as it's going back in, but that kind of works actually. I think, as it comes out, I think I have little green
+ghosts that are kind of circling it. underneath, so like six or seven kind of little spirits go lots of ghost
+noises. and when you hover over it, you see the tiny little green spirits kind of on this on deck of the
+ship. and as soon as it comes out, they start like circling it round and round. give it one or two more
+seconds."* The ship and the way she deforms going back in are kept as they were.
+
+- **D121, longer:** the performance runs 7.8 s where it ran 6.3 s. The extra 1.5 s is spent out in
+  front, on four more slow beats on the swell, before she starts home at 6.8 s. That it belongs out in front is
+  the coordinator's reading.
+- **D118, the spirits:** seven small green ghosts, a head and a tapering tail each
+  (eight rows, one strand mesh, the tail springs chasing the head's own path a moment behind, so it trails
+  through the turns). They live on her port deck, where the rail is free to cross between shrouds and backstays.
+  From 2.6 s they leave one by one (0.1 s apart), over the port rail and down her side, and circle under her
+  keel, each on its own ellipse (half-widths 0.15 to 0.28 across, 0.24 to 0.40 along), height and bob phase;
+  three do two laps, four do one, eased on and off. From 6.1 s they climb back the way they came (on deck again
+  by 6.9 to 7.26 s) and fade as she goes in (7.35 to 8.35 s). Their colour is a dark green body (the palette's
+  green, 40%, on ink) with the palette's green glowing through it at 1.3, kept out of the door's grey; emissive
+  only, no light added. The first colour (30% paper in the body, the pale glow at 0.55) rendered near white out
+  front (saturation 0.09 to 0.10 in frames at twice the size) and as white specks on deck; this one reads hue 152
+  to 154, saturation 0.41 to 0.43. That the first read as white rather than green, and the choice among four
+  tried, are the builder's (r11-d10). All of it is a pure function of the clock in `day10-spirits.js`, so the
+  paths were checked offline against the hull, spars, tops, stays and shroud panels before any browser run: least
+  clearance from the hull 0.0165, from the calendar face 0.158, from the sea 0.0235. In the browser, every frame
+  hand-stepped: hull and rig 0.0132 (woken, on deck), face 0.2116 (7.0 s), and -0.0277 against the highest crest
+  within 0.08 across and 0.07 along (woken, on deck; frames at twice the size show them on her deck, not in the
+  water).
+- **D119, on deck when hovered:** at rest with no pointer the spirits are not seen. While the door is
+  hovered they come up with the wake, on their deck spots, each bobbing 0.007 and drifting 0.004 to 0.005 on its
+  own phase, so a spirit that is seen is never still. Robin did not say whether they show at rest; not seen at
+  rest is the coordinator's reading. Only the spirits are green; the ship stays pale grey at rest and woken.
+- **D120, ghost noises:** while the spirits circle, soft breathy moans and hollow whistles that overlap, each
+  panned from where its spirit's head is. The four one-lap spirits each moan as they go over her side (2.75 to
+  3.35 s), whistle as they sweep round the near end of their circle, under her bow (4.21 to 4.75 s), and moan
+  round the far end, under her waist (5.29 to 5.71 s); the three two-lap ones circle quietly and moan as they climb
+  back aboard (6.26 to 6.5 s). Fifteen cues, all of which sound, cued straight to the kit at times the paths
+  give, so they sit outside the seven-a-second budget for the ship's own cues. The first version whistled for
+  every spirit on every lap (twenty cues) and, with the ship's own cues, put eleven into one second where S23
+  allows eight; the busiest second now has eight. Two new recordings in the score, `ghost-moan` (sliding down 2.5
+  semitones over 2.1 s) and `ghost-whistle` (bending up 2.5 over 1.3 s), each at the next pitch of its own row so
+  the overlaps are never in unison, through the day's effects bus, so D94's cut silences them: in an offline
+  render cut 3.8 s into the galleon, all four moans then sounding stop and from 0.2 s after the cut the loudest
+  10 ms is -105.7 dBFS. Mix peak -6.69 dBFS against -5.51 without them, effects mean -20.9 against -21.0, motif
+  -34.1 against -34.0, nothing clipped. That the noises are moans and whistles, and where they fall, is the
+  builder's reading (r11-d10). Nobody has listened to them.
+- **D122.10, no stops to remove:** day 10 has no beat that stops dead, holds, stutters, catches, chatters or
+  skips on purpose. The clock has no holds, every beat has been eased since D85 and the swell under her never
+  stops (the "stops dead" in the D30 description above predates D85). Measured as the largest part's step per
+  frame (1/60 s, hand-stepped), before (f648734) and after: through the performance (475 frames before, 564
+  after, D121's 1.5 s) the longest run with no part moving more than 0.0005 is 0 frames both times, and the
+  largest change of step is 0.372 both times (1.267 s, rigging 4, the wet kick); woken, it was 18 frames still
+  (the kit's follow hold) and is 0 now, only because the spirits on deck bob; the largest change of step woken is
+  0.047 both times. The only stepped motion on the day is the kit's follow cut (three held re-aims over 0.1 s),
+  which D122.follow on the kit branch makes one eased move for every day; it is not duplicated here, and no
+  D122.10 key is registered. The largest changes of step are the rigging's kicks, quick moves with a sound on
+  them (wet at 1.26 s, sail at 4.65 s); the kicks at 2.93 s and 3.9 s land 0.33 s and 0.4 s before their thud and
+  snap sounds, and stay as quick moves.
+
+- **At 0.9 s she looks tilted and out of the water (noted by the coordinator; not changed):** measured from the
+  keel's three probe points against the sea's mean surface (waves left out, they add up to 0.056 either way): at
+  0.9 s her forefoot is 0.045 above the water where the sea slopes down to the sill (z -0.109), and by 1.0 s it
+  is past the face; her stern is 0.44 under the raked water behind. It is her bow leaving the water over the lip
+  as she turns out through the window, and it has been there since D30 (nothing before 5.3 s changed today).
+  Robin's "actually, that looks really good" was said of the performance as it is; leaving it is the builder's
+  reading (r11-d10).
+
+#### Checks (7 Dec)
+
+On the tree rebased onto master (with the kit's D122.follow), one headless Chrome at a time:
+
+- **Clip:** 639 frames, 0 hits; woken, 1072 frames, 0 hits, and the pose after waking and sleeping is the
+  static one exactly (difference 0, grey, frozen).
+- **Gates:** desk, portrait and WebGL2, no fails and no page errors. Each of D118, D119 and D120 set to its
+  alternative, desk: no fails (before the rebase).
+- **Wake (`wake.mjs`):** 1843 frames, no fails, no errors, frame time median 8.3 ms, p95 10.2 (9.5 before). The
+  five fails before the rebase (hull, bowsprit, rigging 4 and 5 and sail 2 jumping in one frame 1.1 s into the
+  wake) were the kit's follow cut, there before today too; D122.follow removed them.
+- **Frame time, portrait:** before 1220 frames, median 8.3 ms, p95 9.1, p99 9.3, worst 149.5; after (today's
+  day 10 code, before the rebase) 1268 frames, median 8.3, p95 9.7, p99 10.3, worst 166.
+- **Motion (`run.mjs`, r11-before against r11-final):** 23 of 25 standards passed before, 17 now. S12 (mass) and
+  S15 (counterpoint) failed before and still fail. New fails, all from the spirits, which the analyser counts as
+  limbs (four probes each), and none fixed: S16 front leads 1 of 3 (none before); S17 crossing on screen 3.2%
+  (0.0%), spirits passing in front of rigging 4 at 5.0 s and of sail 1 and rigging 3 as they climb back, 6.8 to
+  7.2 s; S19 snaps 12 (5), six of them the spirits' swoops under her (3.53 to 3.78 s) and back up (6.63 and
+  6.7 s), smooth on the clock but six times their usual step on screen out front, and one rigging 4's wet kick at
+  1.27 s counted twice (its steps are the same in both runs to the pixel, but its median step rose from 2.87 to
+  3.25 px over the longer performance, which lifts the threshold above the 19.4 px step at 1.33 s and splits one
+  run of fast frames in two, 1.267 and 1.383 s); S22 snaps cued 5 of 12 (4 of 5), the swoops having no cue; V2
+  neighbours acting together 46% (17%) and V3 moving alike 0.24 (0.11), seven spirits going round the same way.
+  S23 (at most eight cues in a second) passes at 8 (4 before); the first D120, a whistle for every spirit on
+  every lap, had 11.
+- **Sound:** offline renders only (figures in the D120 bullet). Nobody has listened.
+- **Not checked:** the spirits on deck when hovered at full desk size: at twice the size they read as faint green
+  specks on her deck, at desk size they are about 3 px across behind the door's glass and hard to pick out.
+  Portrait frame time on the rebased tree. Phone hardware.
+
+Shots: `docs/rounds/r11/shots/day10/` (desk and portrait at 1x on the rebased tree; `desk-2x-woke1.jpg` is
+the spirits on deck when hovered at twice the size, same colour, before the rebase).
+
 ## Before D30: the tide
 
 ## Robin's words

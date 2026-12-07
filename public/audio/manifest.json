@@ -1757,6 +1757,88 @@
         }
       ]
     },
+    "ghost-moan": {
+      "prompt": "a soft breathy ghostly moan, one thin airy wordless voice swelling and sliding slowly down, eerie and hollow, quiet, close, dry, no music, no words, no reverb",
+      "use": "day 10 under Decision D120: the spirits circling under the galleon, a soft moan as one leaves her deck or passes under her (Robin, 7 Dec: \"lots of ghost noises\")",
+      "loop": false,
+      "lazy": true,
+      "request": {
+        "duration_seconds": 2.5,
+        "prompt_influence": 0.6,
+        "loop": false,
+        "model_id": "eleven_text_to_sound_v2"
+      },
+      "generated": 3,
+      "pick": "2 and 3: one breathy voice from the start, centroid 287 and 227 Hz; 1 is the quietest (mean -38 dB), 44% of it under 200 Hz where laptop speakers play almost nothing, with a gap in the middle",
+      "variants": [
+        {
+          "i": 2,
+          "file": "ghost-moan-2",
+          "raw": "tools/audio/raw/ghost-moan-2.mp3",
+          "rawSha256": "82a9c051b9e45f9cc4fafd9030709015a3f8d7be9cdadf54bd4fab6a019b4682",
+          "bytes": {
+            "webm": 4803,
+            "mp3": 10415
+          }
+        },
+        {
+          "i": 3,
+          "file": "ghost-moan-3",
+          "raw": "tools/audio/raw/ghost-moan-3.mp3",
+          "rawSha256": "0e1b106ec5a1c5028aa85c3d3ad0d34a044bb1a1636afcae023641ffb7de44c7",
+          "bytes": {
+            "webm": 4336,
+            "mp3": 9370
+          }
+        }
+      ]
+    },
+    "ghost-whistle": {
+      "prompt": "a soft high hollow ghostly whistle, like wind across the neck of a bottle, wavering and gliding up then down, eerie, quiet, close, dry, no music, no voice, no reverb",
+      "use": "day 10 under Decision D120: the spirits circling under the galleon, a thin whistle as one sweeps past (Robin, 7 Dec: \"lots of ghost noises\")",
+      "loop": false,
+      "lazy": true,
+      "request": {
+        "duration_seconds": 2,
+        "prompt_influence": 0.6,
+        "loop": false,
+        "model_id": "eleven_text_to_sound_v2"
+      },
+      "generated": 3,
+      "pick": "all three: a single clean wavering tone, centroid 671 to 959 Hz, nothing under 200 Hz; 3 is a short swell (tail 0.9 s)",
+      "variants": [
+        {
+          "i": 1,
+          "file": "ghost-whistle-1",
+          "raw": "tools/audio/raw/ghost-whistle-1.mp3",
+          "rawSha256": "b30b25f87510d12e72a0833393c70683770f287f44bfb248ce9823c13a73a0ac",
+          "bytes": {
+            "webm": 5198,
+            "mp3": 10023
+          }
+        },
+        {
+          "i": 2,
+          "file": "ghost-whistle-2",
+          "raw": "tools/audio/raw/ghost-whistle-2.mp3",
+          "rawSha256": "faae0e01d67de848f00c0c8269b281820bc3022ea3e5d93e1502b6a170a216c7",
+          "bytes": {
+            "webm": 5275,
+            "mp3": 10415
+          }
+        },
+        {
+          "i": 3,
+          "file": "ghost-whistle-3",
+          "raw": "tools/audio/raw/ghost-whistle-3.mp3",
+          "rawSha256": "50da75449c4350b74dda3bf939fcf3803e67f6cf79edf8ab66c0e94c334c4d69",
+          "bytes": {
+            "webm": 3007,
+            "mp3": 5582
+          }
+        }
+      ]
+    },
     "inst-bass": {
       "prompt": "one single plucked low note on a double bass, snap pizzicato, the string slapping hard against the fingerboard, dry close studio recording, solo instrument, no music",
       "use": "motif day 1: snap pizzicato",
