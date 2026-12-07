@@ -63,8 +63,8 @@ cord runs back into the hole. Feelers fully inside. (Robin: "hovering in the spa
 | 1.80 to 2.60 | The eyes open in a cascade as the walls fall and swell outward; they glance, then all turn on the viewer at once. |
 | 2.40 to 3.40 | The grapple: feelers shoot out in quick succession, each tip slapping onto a surface (the calendar face, a neighbouring door's frame, the sill) and sticking. Where a neighbouring door is open, a feeler goes in (kit.neighbours()). |
 | 3.40 to 4.60 | Held: the crown hangs in front of the calendar on its stretched feelers, which flex as it breathes; one feeler taps. |
-| 4.60 | Dead stop 0.4 s. |
-| 5.00 onward | Return (Robin: "it comes back in, and then when it folds back up, it just goes into present form"): feelers let go and whip back in held steps; the crown folds up in reverse; the ribbon ties itself back round; it shrinks and flies back through the door into the room. |
+| 4.60 | It holds on 0.4 s longer, still breathing and creeping; no dead stop (D122.4; a 0.4 s dead stop before 7 Dec). |
+| 5.00 onward | Return (Robin: "it comes back in, and then when it folds back up, it just goes into present form"): feelers let go and whip back in; the crown folds up in reverse; the ribbon ties itself back round; it shrinks and flies back through the door into the room. |
 
 Size: Robin asked for 3x. r6-b's hand-over recommends opening at 1.6 to 2x, or keeping 3x with crown paths
 that never pass through the calendar's front or the boards. Outside the room the size is free; the crown
@@ -110,6 +110,11 @@ Each change is its own decision key; `?decide=Dn:alt` gives the 6 Dec behaviour.
   box (centre, wall tips, lid tip), stepped at 60 fps, the largest change of step from one frame to the next: in the
   fly-out 0.544 to 0.057, in the unfolding 1.037 to 0.135; the slide starts at about 0.004 a frame, not 0.023 from
   rest.
+- **D122.4, no freezes.** No 0.4 s dead stop at 7.1 s (it holds 0.4 s longer, still moving); the settle is one ease,
+  not eight held steps; the growths' legs ease off and on. Everything still (every tracked point under 0.0005 a
+  frame) for 6 frames or more: before, 23 frames at 7.13 s and held steps of 7, 10 and 25 frames in the settle;
+  after, none until the settle's last ease into rest, under 0.0005 from 9.8 s to the end at 10.58 s and slowing all
+  the way. Largest change of step on the way back 0.040 to 0.022.
 
 ## Open questions for Robin
 
