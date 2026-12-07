@@ -5,7 +5,7 @@
  * keel. The soft thing living in it looks out: its lid flips open, seven arms unroll from the glowing
  * aperture one after another (never two neighbours together), fanned so they never cross, each with its own
  * job (reaching, flapping, sweeping, coiling), and a slit-pupil eye peeks, opens and finds the pointer. It
- * lurches at the viewer and stops dead, ducks shyly half into its shell (the arms drawn in a stagger), peeks
+ * lurches at the viewer and holds there, swaying, its arms still at work (D122.11; its alt stops dead), ducks shyly half into its shell (the arms drawn in a stagger), peeks
  * back out, taps the air at you twice with its reaching arm, preens a wave up its ribs, then snatches its
  * arms in (every other one whipping into a coil) and is yanked home, rocking to rest on its edge.
  *
@@ -347,7 +347,7 @@ export default {
         { at: UNROLL0, cue: ['wet', { strength: 0.55, bulk: 0.4 }] },
         { at: 1.55, dur: 0.08, how: 'lunge', set: { eye: 0.4 } },
         { at: 1.72, dur: 0.12, how: 'lunge', set: { eye: 1 }, cue: ['wet', { strength: 0.35, bulk: 0.25 }] },
-        // lurches at the viewer, and stops dead
+        // lurches at the viewer, and holds there while its sway and arms run on (D122.11; alt: stops dead)
         { at: LURCH, dur: STOP - LURCH, how: 'lunge', set: { lurch: 1 }, cue: ['lurch', { strength: 0.75, bulk: 0.7 }] },
         { at: STOP, hold: HOLD },
         { at: STOP + HOLD, dur: 0.3, how: 'smooth', set: { lurch: 0 } },
@@ -389,9 +389,13 @@ export default {
         { at: 7.32, dur: 0.08, how: 'smooth', set: { roll: S_ROT[2] + TURN } },
       ],
     });
-    // the dead stop holds everything that moves on its own (sway, the arms' jobs, the springs)
-    const still = M.freeze(script.holds.map(([at, dur]) => [at, dur, 0]));
-    const unstill = (tc) => { let x = tc; for (const [at, dur] of script.holds) if (x > at) x += dur; return x; };
+    // D122.11 (Robin, 6 Dec, note 224128: "take away any of the freezes"): at the end of the lurch it holds
+    // where it is for the same 0.3 s, but what moves on its own (the sway, the arms' jobs, the springs) runs on
+    // through it, so it looks at the viewer rather than standing dead. ?decide=D122.11:alt: the dead stop holds
+    // all of it.
+    const D122_11 = chosen('D122.11');
+    const still = D122_11 ? (t) => t : M.freeze(script.holds.map(([at, dur]) => [at, dur, 0]));
+    const unstill = D122_11 ? (tc) => tc : (tc) => { let x = tc; for (const [at, dur] of script.holds) if (x > at) x += dur; return x; };
 
     // ribs flick up from the centre outwards, overshoot a little and settle; spines pop after them
     const RIB = [], SPN = [];
