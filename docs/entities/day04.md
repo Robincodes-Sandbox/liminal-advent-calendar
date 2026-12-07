@@ -126,6 +126,13 @@ Each change is its own decision key; `?decide=Dn:alt` gives the 6 Dec behaviour.
   about half of them a drop gathers, draws out on a thread and falls, or runs down the face where the feeler lies on
   it. Peak instanced triangles 57,560 (bubbles and drops 172 of 320 at 180 triangles each), against 112,040 for the
   alt, whose swellings mesh draws every slot.
+- **D110, splotches.** The flesh is mottled in bruise purple, raw red and a pale sickly yellow-pink with a darker
+  speckle, each feeler with its own pattern; it greys to the same pale grey as before at rest and when woken. At
+  grey 1 the mottle mixes back to the flat colour exactly, so the grey at rest and when woken is the old one (the
+  gates read grey 1 at rest). No new geometry; peak instanced triangles unchanged. With all six of D106 to D110 and
+  D122.4, gates on desk, portrait and WebGL2 pass with no page errors: portrait p50 8.4 ms, p95 18.1 (15.8 and 25.1
+  on master the same morning, load 7 to 8 both times, so the difference is mostly load); wake no fails, median 8.3
+  ms.
 
 ## Open questions for Robin
 

@@ -358,7 +358,9 @@ export default {
     const fleshRig = makeRig(kit);
     const NCD = 8;
     const cordR = (u) => lerp(0.03, 0.022, u);
-    const cordRod = fleshRig.rod(9, { radius: cordR, cap: 'round' });
+    // (D110: each part of the flesh carries its own seed for the splotches, in the rig's spare `under` channel)
+    const SPLOTCH = chosen('D110');
+    const cordRod = fleshRig.rod(9, { radius: cordR, cap: 'round', ...(SPLOTCH ? { under: () => 0.97 } : {}) });
     const cordPts = Array.from({ length: NCD }, () => new THREE.Vector3()), cordGoal = Array.from({ length: NCD }, () => new THREE.Vector3());
     const cordSp = makeSprings(NCD * 3, { omega: Array.from({ length: NCD }, (_, i) => [400, 400, 16, 13, 12, 14, 20, 400][i]).flatMap((x) => [x, x, x]) });
     const cordKnot = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
@@ -390,7 +392,7 @@ export default {
     const feelers = TARGETS.map((tg, f) => {
       const omega = Array.from({ length: FN }, (_, i) => lerp(13, 30, i / (FN - 1))).flatMap((x) => [x, x, x]);
       const hook = feelRig.bone(`hook${f}`, null);
-      if (STICKY) feelRig.solid(hook, padGeo);
+      if (STICKY) feelRig.solid(hook, padGeo, SPLOTCH ? { under: () => (f + 0.5) / 16 } : {});
       else {
         const hg = new THREE.ConeGeometry(0.032, 0.13, 6); hg.translate(0, 0.065, 0);
         const barb = new THREE.ConeGeometry(0.02, 0.09, 5); barb.translate(0, 0.045, 0); barb.rotateZ(2.3); barb.translate(0, 0.1, 0);
@@ -401,7 +403,7 @@ export default {
       // with the second volley; they let go in three steps the same way
       const j = tg.j, slot = j < OUTER ? j % 2 : 1 - (j - OUTER);
       return {
-        tg, rod: feelRig.rod(14, { radius: fR, cap: 'point', capLen: 0.03 }), hook,
+        tg, rod: feelRig.rod(14, { radius: fR, cap: 'point', capLen: 0.03, ...(SPLOTCH ? { under: () => (f + 0.5) / 16 } : {}) }), hook,
         pts: Array.from({ length: FN }, () => new THREE.Vector3()), goal: Array.from({ length: FN }, () => new THREE.Vector3()),
         sp: makeSprings(FN * 3, { omega }),
         T: new THREE.Vector3(), B: [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()], inside: false, n: null,
@@ -414,7 +416,21 @@ export default {
         shown: true,   // so the first frame lays the rod down hidden
       };
     });
-    const fleshSkin = fleshRig.build(MAT.make('wet', tint(blend(PALETTE.redDark, PALETTE.purple, 0.3), 0.3), { rough: 0.35 }));
+    // (D110: "different splotches and more kind of like not uniform pink" (Robin, 7 Dec): the flesh mottled from
+    // noise on its own surface at rest (so the pattern stays on it as it moves), each part from its own seed:
+    // bruise purple, raw red and a pale sickly yellow-pink, with a darker fine speckle. It fades back to the flat
+    // colour as the horror greys, so the grey at rest and when woken is the one it always had.)
+    const splotch = (pN, seedN) => (base) => {
+      const p = pN.add(seedN.mul(vec3(71.3, 13.7, 37.1)));
+      const n1 = mx_noise_float(p), n2 = mx_noise_float(p.mul(2.3).add(5.1)), n3 = mx_noise_float(p.mul(6.1).add(11.7));
+      let c = mix(base, color(blend(PALETTE.purple, PALETTE.ink, 0.42)), smoothstep(0.12, 0.5, n1).mul(0.72));
+      c = mix(c, color(blend(PALETTE.red, PALETTE.redDark, 0.25)), smoothstep(0.18, 0.55, n2.negate()).mul(0.62));
+      c = mix(c, color(blend(blend(PALETTE.bone, PALETTE.amber, 0.3), PALETTE.red, 0.22)), smoothstep(0.3, 0.62, n2).mul(smoothstep(0.1, -0.35, n1)).mul(0.78));
+      c = mix(c, color(blend(PALETTE.redDark, PALETTE.ink, 0.62)), smoothstep(0.42, 0.75, n3).mul(0.5));
+      return mix(c, base, kit.uniforms.grey);
+    };
+    const fleshSkin = fleshRig.build(MAT.make('wet', tint(blend(PALETTE.redDark, PALETTE.purple, 0.3), 0.3), { rough: 0.35,
+      ...(SPLOTCH ? { paint: splotch(positionGeometry.mul(vec3(13, 30, 13)), attribute('under', 'float')) } : {}) }));
     root.add(fleshSkin);
     const fRad = Array.from({ length: FN }, (_, i) => fR(i / (FN - 1)) + 0.006);
     // the growths' knots: where a spreading feeler stopped, its flesh swells into a knot on the boards with a
@@ -425,7 +441,8 @@ export default {
     let budGeo = new THREE.IcosahedronGeometry(1, FLUID ? 3 : 1);
     if (FLUID) { budGeo.deleteAttribute('normal'); budGeo.deleteAttribute('uv'); budGeo = mergeVertices(budGeo); }
     { const pa = budGeo.attributes.position, bv = new THREE.Vector3(); for (let i = 0; i < pa.count; i++) { bv.fromBufferAttribute(pa, i); const k = FLUID ? 1 + 0.07 * Math.sin(bv.x * 2.3 + 1.3) * Math.sin(bv.y * 2.1 + 0.5) * Math.cos(bv.z * 1.9 + 0.4) : 1 + 0.18 * Math.sin(bv.x * 7.1 + 1.3) * Math.sin(bv.y * 6.3) * Math.cos(bv.z * 5.7 + 0.4); pa.setXYZ(i, bv.x * k, bv.y * k, bv.z * k * 0.55); } budGeo.computeVertexNormals(); }
-    const buds = kit.instanced(budGeo, MAT.make('wet', tint(blend(PALETTE.redDark, PALETTE.purple, 0.38), 0.24), { rough: 0.3 }), NBUD);
+    const buds = kit.instanced(budGeo, MAT.make('wet', tint(blend(PALETTE.redDark, PALETTE.purple, 0.38), 0.24), { rough: 0.3,
+      ...(SPLOTCH ? { paint: splotch(positionGeometry.mul(2.2), hash(instanceIndex).mul(0.9).add(0.05)) } : {}) }), NBUD);
     buds.frustumCulled = false;
     root.add(buds);
     // (D109: bubbly and dripping (Robin, 7 Dec): round bubbles of the same flesh over each swelling, and the
