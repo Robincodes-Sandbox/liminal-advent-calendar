@@ -35,6 +35,15 @@ Read this top part first.
   update topic 100's `point` in part-H.json and its row in `strategy/2026-11-brand-alignment.md` to the new
   subject, relay contradictions, `tix review`, ack 101653 handled with `--project outreach`.
 
+## State at 13:20 on 7 December
+
+- **r11-d4 landed (ec97aa2..6628d50), #142 in review.** D106 smoother opening, D107 feeler jump fixed, D108 sticky
+  pads, D109 bubbly dripping knobs, D110 blotchy pink, D122.4 freezes out. Clip 0, gates green. New fails: S19 11
+  (limit 10), V2 40% (35), S22 6 of 11 (80%), mostly because D106's eases peak 0.05 to 0.09 s after their creaks.
+  Agent resumed for one pass to start the eases earlier (hand-over /tmp/liminal-r7/r11-d4.md). origin/r11-d4 is
+  stale at 0adb66a; never force it.
+- Cap 75, reading 68%. Still out: r11-d10, r11-smooth (days 3, 5, 7, 9, 11, 12), the d4 cue pass.
+
 ## State at 13:05 on 7 December
 
 - **r11-d6 landed (efc8f8f..c2b17ac), #141 in review.** Pop and stare (D111), dolly zoom (D112), screen blur, swirl,
