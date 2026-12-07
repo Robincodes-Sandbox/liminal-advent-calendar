@@ -428,6 +428,20 @@ export default {
     const buds = kit.instanced(budGeo, MAT.make('wet', tint(blend(PALETTE.redDark, PALETTE.purple, 0.38), 0.24), { rough: 0.3 }), NBUD);
     buds.frustumCulled = false;
     root.add(buds);
+    // (D109: bubbly and dripping (Robin, 7 Dec): round bubbles of the same flesh over each swelling, and the
+    // drops gathering under them, on their own lighter mesh; only as many drawn as are out)
+    const BUBBLY = chosen('D109'), NBL = OUTER * 32;
+    let blobs = null;
+    if (BUBBLY) {
+      let blGeo = new THREE.IcosahedronGeometry(1, 2); blGeo.deleteAttribute('normal'); blGeo.deleteAttribute('uv'); blGeo = mergeVertices(blGeo);
+      const pa = blGeo.attributes.position, bv = new THREE.Vector3();
+      for (let i = 0; i < pa.count; i++) { bv.fromBufferAttribute(pa, i); const k = 1 + 0.035 * Math.sin(bv.x * 3.3 + 0.4) * Math.sin(bv.y * 2.9 + 1.1) * Math.cos(bv.z * 3.1); pa.setXYZ(i, bv.x * k, bv.y * k, bv.z * k); }
+      blGeo.computeVertexNormals();
+      blobs = kit.instanced(blGeo, buds.material, NBL);
+      blobs.frustumCulled = false; blobs.count = 0;
+      root.add(blobs);
+      buds.count = 0;
+    }
     // the way each feeler has gone, as a polyline: NBZ points on the throw's curve, then its legs
     const NBZ = 10, pathP = Array.from({ length: NBZ + WP + 2 }, () => new THREE.Vector3()), pathS = new Float32Array(NBZ + WP + 2);
     const gTip = new THREE.Vector3();
@@ -496,6 +510,54 @@ export default {
         if (!moved) break;
       }
       return P;
+    }
+    // (D109) the bubbles over one swelling: two or three, round, each swelling and sinking on its own beat;
+    // under the first of some of them a drop gathers, draws out on a thread and lets go, falling, or where the
+    // feeler lies on the face running down it, shrinking away. All from the clock, so a replay is the same.
+    const blP = new THREE.Vector3(), blD = new THREE.Vector3(), blO = new THREE.Vector3(), blM = new THREE.Matrix4();
+    function bubbles(fe, f, q, fr, gB, ac, bZ, bY, n, ct, thr) {
+      if (n > NBL - 5) return n;
+      const nb = 2 + (M.hash(f * 23 + q, 61) < 0.5 ? 1 : 0);
+      let rDrop = 0;
+      for (let i = 0; i < nb; i++) {
+        const key = f * 211 + q * 7 + i, h1 = M.hash(key, 62), h2 = M.hash(key, 63), h3 = M.hash(key, 64);
+        const rb0 = ac * (0.42 + 0.36 * h3) * (0.45 + 0.55 * gB);
+        const rb = rb0 * (1 + 0.14 * Math.sin(ct * (2.1 + 1.7 * h1) + 6.28 * h2));
+        const ang = (i - (nb - 1) / 2) * 0.9 + (h2 - 0.5) * 0.6;   // round the feeler from its top
+        blO.copy(bZ).multiplyScalar(Math.cos(ang)).addScaledVector(bY, Math.sin(ang));
+        blP.copy(fr.p).addScaledVector(fr.t, fr.r * (1.6 + 1.6 * gB) * (h1 - 0.5) * 1.1).addScaledVector(blO, ac * 0.78);
+        keepOutF(blP, rb * 1.04 + 0.002, 0, thr);
+        blobs.setMatrixAt(n++, blM.makeScale(rb, rb, rb).setPosition(blP));
+        if (i === 0) { blD.copy(blP); rDrop = rb0; }
+      }
+      const hd = M.hash(f * 29 + q, 66);
+      if (M.hash(f * 29 + q, 65) > 0.55 || fe.spreadK <= 0) return n;
+      const per = 1.6 + 1.2 * hd, ph = (((ct + 9.7 * hd) / per) % 1 + 1) % 1;
+      const rd = rDrop * 0.6 * fe.spreadK, bottom = blD.y - rDrop, yDet = bottom - rd * 2.75;
+      const onFace = fe.tg.side === 'face' && !fe.inside && blD.z < 0.25;
+      let r, y, z = blD.z, sy = 1;
+      if (ph < 0.5) { r = rd * sm(ph / 0.5); y = bottom - r * 0.55; }
+      else if (ph < 0.68) {
+        const s = (ph - 0.5) / 0.18, rt = rd * 0.32 * Math.sin(Math.PI * s);
+        r = rd; y = bottom - rd * 0.55 - rd * 2.2 * sm(s); sy = 1 + 0.35 * Math.sin(Math.PI * s);
+        if (rt > 5e-4) {
+          const top = bottom + rd * 0.25, len = top - y;
+          blP.set(blD.x, (top + y) / 2, blD.z);
+          keepOutF(blP, rt * 1.04 + 0.002, 0, thr);
+          blobs.setMatrixAt(n++, blM.makeScale(rt, len / 2, rt).setPosition(blP));
+        }
+      } else {
+        const tf = (ph - 0.68) * per;
+        r = rd * (1 - sm((ph - 0.68) / 0.32));
+        if (onFace) { y = yDet - 0.26 * tf; z = lerp(blD.z, r * 1.08 + 0.003, sm(tf / 0.15)); sy = 1 + 0.5 * sm(tf / 0.12); }
+        else { y = yDet - 1.3 * tf * tf; sy = 1 + 0.25 * sm(tf / 0.1); }
+      }
+      if (r > 5e-4) {
+        blP.set(blD.x, y, z);
+        keepOutF(blP, r * sy * 1.04 + 0.002, 0, thr);
+        blobs.setMatrixAt(n++, blM.makeScale(r, r * sy, r).setPosition(blP));
+      }
+      return n;
     }
 
     // where feeler f takes hold (T), whether that is inside an opening, and the way out to it (d, across the
@@ -1019,7 +1081,7 @@ export default {
         baseC.set(0, FLUID ? -H + 0.004 : -H - TH, 0).applyMatrix4(Mb);
         upW.set(0, 1, 0).applyQuaternion(Q);
         feelCollar.r = 1.1 * H * sc + 0.06;
-        let nbud = 0;
+        let nbud = 0, nbl = 0;
         // while the clock is held nothing is recomputed: solving again from the last solution would creep
         const feelSame = presenting && ct === feelCt;
         feelCt = presenting ? ct : -1;
@@ -1242,6 +1304,7 @@ export default {
                 const ac = fr.r * (0.95 + 0.5 * gB);
                 Mp.makeBasis(fr.t, bdY, bdZ).scale(u3.set(fr.r * (1.6 + 1.6 * gB), ac, ac / 0.55)).setPosition(v1);
                 buds.setMatrixAt(nbud++, Mp);
+                if (BUBBLY) nbl = bubbles(fe, f, q, fr, gB, ac, bdZ, bdY, nbl, ct, through.length ? through : null);
                 continue;
               }
               v1.multiplyScalar(fr.r * 0.85).add(fr.p);
@@ -1304,6 +1367,7 @@ export default {
         if (!feelSame) {
           for (let j = nbud; j < NBUD; j++) buds.setMatrixAt(j, ZM);
           buds.instanceMatrix.needsUpdate = true;
+          if (BUBBLY) { buds.count = nbud; blobs.count = nbl; blobs.instanceMatrix.needsUpdate = true; }
         }
         fleshRig.update(0);
 
