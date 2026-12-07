@@ -35,6 +35,14 @@ Read this top part first.
   update topic 100's `point` in part-H.json and its row in `strategy/2026-11-brand-alignment.md` to the new
   subject, relay contradictions, `tix review`, ack 101653 handled with `--project outreach`.
 
+## State at 12:50 on 7 December
+
+- **r11-d1 landed (2a5abc5..ffdbe5b), #140 in review.** Loader tree (D103), day 1 blob (D104), eighth arm (D105),
+  day 1 and 2 freezes out (D122.1, D122.2). Day 1 lands with two known fails written in its rows: S22 3 of 7 (snaps
+  one frame outside the sound window) and V2 36% (limit 35). Clip 0 hits live and woken, gates green on desk,
+  portrait and webgl. Agent finished; worktree /tmp/r11-d1-wt kept.
+- Cap 75, reading 67%. Still out: r11-d4, r11-d6, r11-d10, r11-smooth.
+
 ## State at 12:10 on 7 December
 
 - **Cap set to 75/75 at 12:30 by Robin ("cap to 75"), after he switched this chat to Opus 5.5.** The meter then
