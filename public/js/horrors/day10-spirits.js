@@ -24,21 +24,26 @@ const TAU = Math.PI * 2;
 // main shrouds and the fore backstay in the waist, between the mizzen shrouds and the main backstay aft; and
 // on the port side, which is above the water at rest (the starboard side lies down towards the raked sea).
 export const SPIRITS = [
-  { u: 0.800, x: -0.060, order: 0, ax: 0.27, az: 0.38, zc: 0.36, yo: -0.215, laps: 1, ph: 0.3 },
+  { u: 0.800, x: -0.060, order: 0, ax: 0.27, az: 0.38, zc: 0.36, yo: -0.215, laps: 1, ph: 0.3, hx: -0.025 },
   { u: 0.505, x: -0.075, order: 1, ax: 0.16, az: 0.25, zc: 0.33, yo: -0.245, laps: 2, ph: 2.1 },
   { u: 0.545, x: -0.055, order: 2, ax: 0.25, az: 0.36, zc: 0.37, yo: -0.275, laps: 1, ph: 4.0 },
   { u: 0.585, x: -0.065, order: 3, ax: 0.18, az: 0.27, zc: 0.31, yo: -0.305, laps: 2, ph: 1.2 },
   { u: 0.255, x: -0.070, order: 4, ax: 0.28, az: 0.40, zc: 0.35, yo: -0.335, laps: 1, ph: 5.3 },
-  { u: 0.215, x: -0.020, order: 5, ax: 0.15, az: 0.24, zc: 0.34, yo: -0.36, laps: 2, ph: 3.3 },
+  { u: 0.215, x: -0.020, order: 5, ax: 0.15, az: 0.24, zc: 0.34, yo: -0.36, laps: 2, ph: 3.3, hx: -0.02 },
   { u: 0.185, x: -0.075, order: 6, ax: 0.23, az: 0.33, zc: 0.32, yo: -0.39, laps: 1, ph: 0.9 },
 ];
 export const HEAD = 0.014;      // a head's radius, ship units
 export const HOVER = 0.06;      // the head's height over the deck
 export const LIFT = 0.05;       // how much higher they float while she rises out of the far water
+// D119: hovered at rest they are seen on her deck behind the glass, a long way off: bigger than out front (the
+// body DECK.size times, its glow halo times its head), brighter (glow), higher over the rail (rise, ship units),
+// bobbing more (bob) and with the tail hanging longer (droop). Spirits 1 and 6 also stand a little further out to
+// port while they are there (hx), off the fore yard and the mizzen's stay
+export const DECK = { size: 2.0, halo: 2.4, glow: 1.6, rise: 0.04, bob: 1.6, droop: 1.5 };
 
 /**
  * hull: { sheer(u), Z0, LEN }; HX: how much later the ship goes home (D121: 1.5 s).
- * Returns { N, head(i, ct, out), deck(i, t, out), show(i, ct), times }.
+ * Returns { N, head(i, ct, out), deck(i, t, out, up, hover), show(i, ct), times }.
  */
 export function makeSpiritPaths({ sheer, Z0, LEN, HX = 0 }) {
   const N = SPIRITS.length;
@@ -49,11 +54,12 @@ export function makeSpiritPaths({ sheer, Z0, LEN, HX = 0 }) {
     const w = (TAU * s.laps) / (S - ramp);
     return { tL, dD, tE, tR, dA, S, ramp, w, z: Z0 + LEN * s.u, y: sheer(s.u) - 0.004 + HOVER };
   });
-  // the deck spot: a slow bob and a drift of a few millimetres, so a spirit that is seen is never still
-  function deck(i, t, out, up = 0) {
-    const s = SPIRITS[i], k = T[i];
-    out.x = s.x + 0.004 * Math.sin(1.3 * t + s.ph);
-    out.y = k.y + up + 0.007 * Math.sin(TAU * 0.8 * t + 1.7 * s.ph);
+  // the deck spot: a slow bob and a drift of a few millimetres, so a spirit that is seen is never still; hovered
+  // (D119, hover the door's wake 0 to 1, or -1 for not), risen and out to port with the wake, and bobbing more
+  function deck(i, t, out, up = 0, hover = -1) {
+    const s = SPIRITS[i], k = T[i], h = hover < 0 ? 0 : hover, bob = hover < 0 ? 1 : DECK.bob;
+    out.x = s.x + (s.hx || 0) * h + 0.004 * Math.sin(1.3 * t + s.ph);
+    out.y = k.y + up + DECK.rise * h + 0.007 * bob * Math.sin(TAU * 0.8 * t + 1.7 * s.ph);
     out.z = k.z + 0.005 * Math.sin(0.9 * t + 2.3 * s.ph);
     return out;
   }

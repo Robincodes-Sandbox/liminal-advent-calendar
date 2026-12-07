@@ -41,10 +41,10 @@ import { chosen } from '../entities/decisions.js';
 import { makeXPBD } from '../entities/xpbd.js';
 import { makeStrands } from '../entities/strands.js';
 import { makeSprings, followLeader } from '../entities/spring.js';
-import { makeSpiritPaths, makeClearance, SPIRITS, HEAD } from './day10-spirits.js';
+import { makeSpiritPaths, makeClearance, SPIRITS, HEAD, DECK } from './day10-spirits.js';
 import { makeMaterials } from '../entities/materials.js';
 import { makeSurface, gerstner } from '../entities/surface.js';
-import { float, color, attribute, vec3, luminance, smoothstep, fract, hash, fwidth, mx_noise_float, uv as texUV, mix as blendN, abs as absN, floor as floorN } from 'three/tsl';
+import { float, color, attribute, vec3, vec4, luminance, smoothstep, fract, hash, fwidth, mx_noise_float, uv as texUV, mix as blendN, abs as absN, floor as floorN, uniform, dot as dotN, normalView, positionView } from 'three/tsl';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 export default {
@@ -936,23 +936,33 @@ export default {
     // From the moment she comes out they leave the deck one by one and circle under her keel, each on its own
     // orbit, until she turns for home; then they climb back aboard and fade as she goes in. A head and a tail
     // each, all seven in one strand mesh. The tail is springs chasing the head's own path a moment behind, so it
-    // trails through the turns and the climb. Their green is their own: a constant colour and glow, not greyed
-    // with the door, and emissive only, so they light nothing.
+    // trails through the turns and the climb, thinning to a wisp. Each is a small hot core (emissive, paler where
+    // it faces the eye) inside a glow twice its size: a second strand mesh over the same points, added to what is
+    // behind it, bright where its surface faces the eye and nothing at its edge, so it has no outline, and fading
+    // down the tail. Their green is their own: constant, not greyed with the door, and it lights nothing.
     const D118 = D85 && chosen('D118'), D119 = D118 && chosen('D119');
     const SPN = SPIRITS.length, SNT = 8, LAG = 0.025, DROOP = 0.0035;
     const spirit = { mesh: null, at: null, cues: [] };
     let writeSpirits = () => {};
     if (D118) {
-      // (a dark green body and the palette's green glowing through it at 1.3: with 30% paper in the body and the
-      // pale GLOW they rendered near white out front, saturation 0.10, and as white specks on her deck)
-      const SPIRIT = kit.blend(PALETTE.ink, PALETTE.green, 0.4);
-      const spMat = kit.mat(SPIRIT, { rough: 0.6 });
-      spMat.colorNode = color(SPIRIT);
-      spMat.emissiveNode = color(PALETTE.green).mul(1.3);
+      // (the palette's green #3E8A6C came out mint, hue 153, and read as shards: a greener green of their own)
+      const GREEN = '#28D45C', HOT = '#C4FFD0';
+      const facing = dotN(normalView, positionView.normalize().negate()).abs().clamp(0, 1);
+      const spGlow = uniform(1);   // DECK.glow on her deck, hovered (D119)
+      const spMat = kit.mat('#000000', { rough: 1 });
+      spMat.colorNode = color('#000000');
+      spMat.emissiveNode = blendN(color(GREEN), color(HOT), facing.pow(2)).mul(spGlow.mul(1.4));
       const strands = makeStrands(kit, spMat, { count: SPN, rows: SNT, radial: 6 });
-      strands.mesh.castShadow = false;
+      strands.mesh.castShadow = false; strands.mesh.receiveShadow = false;
       root.add(strands.mesh);
       spirit.mesh = strands.mesh;
+      const glowMat = kit.mat('#000000', { rough: 1, opacity: 0.999, side: 'double' });
+      glowMat.blending = THREE.AdditiveBlending;
+      glowMat.outputNode = vec4(color(GREEN).mul(facing.pow(2.5).mul(float(1).sub(smoothstep(0.25, 1, texUV().y).mul(0.55))).mul(spGlow.mul(0.85))), 1);
+      const glow = makeStrands(kit, glowMat, { count: SPN, rows: SNT + 1, radial: 8 });
+      glow.mesh.castShadow = false; glow.mesh.receiveShadow = false;
+      root.add(glow.mesh);
+      spirit.glow = glow.mesh;
       const paths = makeSpiritPaths({ sheer, Z0, LEN, HX });
       if (chosen('D120')) spirit.cues = paths.cues;
       // what they must keep clear of, in the ship's frame: the hull's table, the spars, tops, stays, lantern and
@@ -972,14 +982,17 @@ export default {
       cap([0, sheer(0), Z0 - 0.02], [0, sheer(0) + 0.105, Z0 - 0.02], 0.022);   // the lantern and its post
       if (FIG) cap(A3(FIG[0]), A3(FIG[3]), 0.035);
       const clear = makeClearance({ half, keel, sheer, Z0, LEN, capsules: caps, tris });
-      // the tail: row 0 caps the head, row 1 is the head, rows 2 on taper to a point; each row's goal is the head's
-      // path LAG later per row, hanging a little lower each row
-      const taper = (rw) => (rw === 0 ? 0.15 : rw === 1 ? 1 : Math.pow(1 - (rw - 1) / (SNT - 1), 0.9) * 0.85 + (rw === SNT - 1 ? 0 : 0.15));
+      // the tail: row 0 caps the head, row 1 is the head, rows 2 on thin quickly to a wisp; each row's goal is the
+      // head's path LAG later per row, hanging a little lower each row. That is the body, which the probes carry;
+      // the core is drawn CORE of its radius, the glow a ball GHEAD of the head's radius (two more rows round its
+      // front, away from the tail) and GTAIL of the tail's
+      const taper = (rw) => (rw === 0 ? 0.15 : rw === 1 ? 1 : Math.pow(1 - (rw - 1) / (SNT - 1), 1.6) * 0.75);
+      const CORE = 0.5, GHEAD = 1.7, GTAIL = 1.45;
       const OM = [];
       for (let i = 0; i < SPN; i++) for (let rw = 0; rw < SNT; rw++) for (let c = 0; c < 3; c++) OM.push(rw <= 1 ? 60 : lerp(30, 14, (rw - 2) / (SNT - 3)));
       const springs = makeSprings(SPN * SNT * 3, { omega: OM });
       const hq = { x: 0, y: 0, z: 0, phase: 0 };
-      const rowY = (rw) => (rw === 0 ? 0.6 * HEAD : -Math.max(0, rw - 1) * DROOP);
+      const rowY = (rw, cap = 1, droop = 1) => (rw === 0 ? 0.6 * HEAD * cap : -Math.max(0, rw - 1) * DROOP * droop);
       const goal = (tt, g) => {
         const c = clock(tt);
         for (let i = 0; i < SPN; i++) for (let rw = 0; rw < SNT; rw++) {
@@ -988,14 +1001,19 @@ export default {
           g[o] = hq.x; g[o + 1] = hq.y + rowY(rw); g[o + 2] = hq.z;
         }
       };
-      const link = (rw) => (rw === 1 ? 0.6 * HEAD : 1.3 * HEAD);
-      // on deck, analytic: the rows on the deck spot's own drift a moment behind
-      const deckRows = (i, T, out) => {
-        for (let rw = 0; rw < SNT; rw++) { paths.deck(i, T - Math.max(0, rw - 1) * LAG, hq); out[rw].set(hq.x, hq.y + rowY(rw), hq.z); }
-        followLeader(out, link, SNT, 1);
+      const link = (rw) => (rw === 1 ? 0.6 * HEAD : 1.3 * HEAD), deckLink = (rw) => link(rw) * DECK.size;
+      // on deck, hovered (D119), analytic: the rows on the deck spot's own drift a moment behind, DECK.size bigger,
+      // the head risen over the rail with the wake (w) and bobbing more, the tail hanging DECK.droop longer
+      const deckRows = (i, T, out, w) => {
+        for (let rw = 0; rw < SNT; rw++) {
+          paths.deck(i, T - Math.max(0, rw - 1) * LAG, hq, 0, w);
+          out[rw].set(hq.x, hq.y + rowY(rw, DECK.size, DECK.droop), hq.z);
+        }
+        followLeader(out, deckLink, SNT, 1);
       };
       const PA = Array.from({ length: SNT }, () => V(0, 0, 0)), PB = Array.from({ length: SNT }, () => V(0, 0, 0)), PG = Array.from({ length: SNT }, () => V(0, 0, 0));
-      const RG = new Float32Array(SNT);
+      const RG = new Float32Array(SNT), RC = new Float32Array(SNT), RW = new Float32Array(SNT + 1);
+      const PC = Array.from({ length: SNT }, () => V(0, 0, 0)), PW = Array.from({ length: SNT + 1 }, () => V(0, 0, 0)), ax = V(0, 0, 0);
       // the probes: head and three points down the tail, root frame [x, y, z, r]; and every row kept for the
       // clearance probe, ship frame and root frame, with its radius in each
       const PROBE_ROWS = [1, 3, 5, 7];
@@ -1004,33 +1022,49 @@ export default {
       const seen = { ct: 0, gain: 0, on: false };
       spirit.at = (i) => spP[i];
       // D119: at rest they are seen only while the door is hovered, on deck, bobbing, coming up with the wake (wk)
+      let stamp = NaN;
       writeSpirits = (t, ct, staticPose, fs, from, Mx, scale, gain, wokeNow) => {
         let X = null, wk = 0;
         if (staticPose) wk = D119 && wokeNow ? wokeNow.w : 0;
         else X = springs.advance(ct, goal);
         seen.ct = ct; seen.gain = gain; seen.on = !staticPose || wk > 0;
-        strands.mesh.visible = seen.on;
+        strands.mesh.visible = glow.mesh.visible = seen.on;
+        // how far into the deck's look (size and glow): all of it at rest, eased out of it on a replay from there
+        const dk = staticPose ? 1 : from ? fs : 0, sz = lerp(1, DECK.size, dk);
+        spGlow.value = lerp(1, DECK.glow, dk);
+        // last frame's points become the velocity pass's "previous" once a frame (strands.js), so TRAA sees them move
+        const now = staticPose ? (wokeNow ? wokeNow.t : 0) : t;
+        if (seen.on && now !== stamp) { strands.begin(); glow.begin(); stamp = now; }
         for (let i = 0; i < SPN; i++) {
           let k;
-          if (staticPose) { k = wk; deckRows(i, wokeNow ? wokeNow.t : 0, PA); }
+          if (staticPose) { k = wk; deckRows(i, wokeNow ? wokeNow.t : 0, PA, wk); }
           else {
             for (let q = 0; q < SNT; q++) { const o = (i * SNT + q) * 3; PA[q].set(X[o], X[o + 1], X[o + 2]); }
             followLeader(PA, link, SNT, 1);
             k = paths.show(i, ct);
             // a replay from a woken door starts from the deck it showed, and eases out of it with the ship
-            if (from) { deckRows(i, from.t + t, PB); for (let q = 0; q < SNT; q++) PA[q].lerp(PB[q], fs); k = lerp(k, from.w || 0, fs); }
+            if (from) { deckRows(i, from.t + t, PB, from.w || 0); for (let q = 0; q < SNT; q++) PA[q].lerp(PB[q], fs); k = lerp(k, from.w || 0, fs); }
           }
           for (let q = 0; q < SNT; q++) {
-            const g = warp(PG[q].copy(PA[q]).applyMatrix4(Mx)), rad = HEAD * taper(q) * k;
+            const g = warp(PG[q].copy(PA[q]).applyMatrix4(Mx)), rad = HEAD * taper(q) * k * sz;
             RG[q] = rad * scale * g;
             const a = shipRows[i * SNT + q], b = rootP[i * SNT + q];
             a[0] = PA[q].x; a[1] = PA[q].y; a[2] = PA[q].z; a[3] = rad;
             b[0] = PG[q].x; b[1] = PG[q].y; b[2] = PG[q].z; b[3] = RG[q];
           }
-          if (seen.on) strands.set(i, PG, RG);
+          if (seen.on) {
+            // the front of the head: away from the tail (up, on her deck, where the tail hangs)
+            ax.subVectors(PG[1], PG[2]); if (ax.lengthSq() < 1e-12) ax.subVectors(PG[0], PG[1]); ax.normalize();
+            const rc = RG[1] * CORE, R = RG[1] * lerp(GHEAD, DECK.halo, dk);
+            PC[0].copy(PG[1]).addScaledVector(ax, 0.8 * rc); RC[0] = 0.3 * rc;
+            PW[0].copy(PG[1]).addScaledVector(ax, 0.966 * R); RW[0] = 0.26 * R;
+            PW[1].copy(PG[1]).addScaledVector(ax, 0.64 * R); RW[1] = 0.77 * R;
+            for (let q = 1; q < SNT; q++) { PC[q].copy(PG[q]); RC[q] = RG[q] * CORE; PW[q + 1].copy(PG[q]); RW[q + 1] = q === 1 ? R : RG[q] * GTAIL; }
+            strands.set(i, PC, RC); glow.set(i, PW, RW);
+          }
           PROBE_ROWS.forEach((q, j) => { const p = spP[i][j]; p[0] = PG[q].x; p[1] = PG[q].y; p[2] = PG[q].z; p[3] = RG[q]; });
         }
-        if (seen.on) strands.done();
+        if (seen.on) { strands.done(); glow.done(); }
       };
       // for the checks (day10-tmp, by hand): the least clearance of any row of any spirit that is there, from the
       // hull and rig (ship frame, less its radius), from the calendar's face (z1 0.096) where it is outside the
