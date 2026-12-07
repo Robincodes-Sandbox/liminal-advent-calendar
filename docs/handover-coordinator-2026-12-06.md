@@ -37,7 +37,9 @@ Read this top part first.
 
 ## State at 12:10 on 7 December
 
-- **Usage cap is off.** Another chat (~/Work, session 03dd4079) ran `claude-usage cap none` at 11:03 on Robin's
+- **Cap set to 75/75 at 12:30 by Robin ("cap to 75"), after he switched this chat to Opus 5.5.** The meter then
+  read 65%. At 75 every agent is stopped where it stands and restarted later from its branch and hand-over.
+- (Superseded) **Usage cap was off.** Another chat (~/Work, session 03dd4079) ran `claude-usage cap none` at 11:03 on Robin's
   words there: "yeah don't worry about the cap I've got a fable reset to use". Week read 98% at 12:05. Agents
   are not stopped at 100; keep reading usage at each report and say the figure.
 - **D122.follow is on master (8385021)**, ticket #146 in review. Checks: wake 2 passed, gate 7 desk passed with
