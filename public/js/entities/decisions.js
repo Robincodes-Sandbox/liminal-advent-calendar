@@ -253,6 +253,9 @@ export const DECISIONS = {
   D122: { day: 'all', value: 'chosen',
     chosen: 'no entity freezes, holds dead still or stutters on purpose during its performance (Robin, 6 Dec, note 224128: "take away any of the freezes. I think it\'s starting to look glitchy ... just remove all of the attempted glitches. I think it\'s really hard to pull off properly"); a module asks for its own day as D122.N, so one day can be turned back alone',
     alt: 'the freezes, holds and catches each entity had on 6 Dec' },
+  D121: { day: 10, value: 'chosen',
+    chosen: 'Robin, voice note 2026-12-07-090010, on the galleon: "give it one or two more seconds": the performance runs 7.8 s where it ran 6.3 s, and the extra 1.5 s is spent out in front of the calendar, where the spirits circle her (D118): she heels and pitches gently on the swell for longer, then goes home on the same beats as before, each 1.5 s later',
+    alt: 'the length as landed on 6 Dec (D85): she starts home at 5.3 s and the performance is 6.3 s' },
 };
 
 const override = (() => {
