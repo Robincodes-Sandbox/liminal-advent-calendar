@@ -78,6 +78,34 @@ needs Robin's agreement.
 - creak at the yank and the ring's rattle.
 - No cue for the long bob; the room sound carries it.
 
+## Round 11 checks (7 Dec, D122.9 chosen)
+
+Before is the alt (`?decide=D122.9:alt`), after is D122.9; figures from the motion lab
+(`tools/motion/out/day09/before-r11-alt` and `after-r11`).
+
+- Longest run of frames where the largest step of any part is under 0.0005: none before or after, in the
+  performance or the settle.
+- Largest change of step between frames: 0.083 at 1.52 s before and after (the bell's first stroke, a cued
+  snap, untouched). In the settle 0.062 at 10.08 s either way (a frond).
+- The bell's fill: before, it moved on one frame in five over the first 0.8 s (0.76, 2.0, 2.9 and 3.5 px on
+  those frames, about 0.01 px on the four between); after, it moves every frame, rising evenly from 0.04 to
+  0.75 px a frame. Bell held frames 7% to 1%, longest hold 4 to 3 frames. The tie's longest hold 4 to 3.
+- Standards: 22 of 25 either way, one failure traded for another. S7 (a lull: the whole creature under 10% of
+  its usual motion for 12 frames at the start) now passes. S8 (no part held more than 10 frames) now fails on
+  arm0, still for 14 frames from the start. The arm's own motion has not changed: it eases in from rest at
+  0.007 to 0.04 px a frame over its first 24 frames in both runs. What broke its holds up before was the bell's
+  held-frame steps jolting it every fifth frame. S19 (two snaps) and V2 fail either way. S22 2 of 2 cued, S23
+  2, J1 0.18 either way, J2 0.33 to 0.27, J3 0%.
+- Clipping: 0 hits in 711 frames; with waking, 0 hits in 1144 and the static form restored exactly
+  (difference 0).
+- Gate (replay, hover, open all, no console errors): desk, portrait and WebGL2 with no fails and no errors.
+  Frame time p50 and p95: desk 8.4 and 24.9 ms, portrait 8.3 and 16.7, WebGL2 16.6 and 50. Waking
+  (`tools/wake.mjs`): no fails, no clock restarts.
+- Sound: the five cues (wet three times, creak twice) fall on the same frames before and after. Nobody has
+  listened.
+- Frames judged from: `docs/rounds/r11/shots/day09/desk-fill-and-out-after.jpg` (desk at 0.3, 0.9, 1.5, 3.9 and
+  6.9 s, then the static form).
+
 ## Keep and drop
 
 - **Keep:** the three contractions, the slip off the sill, the tie and yank, the long bob (presentFor 9),
