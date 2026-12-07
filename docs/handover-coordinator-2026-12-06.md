@@ -89,8 +89,9 @@ at risk). Worktree `/tmp/r10-d8-wt`, local branch `r10-day08`.
 - To do first once the cap moves: `lockf -k /tmp/liminal-chrome.lock nice -n 15 node tools/sweep.mjs 1-13
   --modes portrait --skip motion,clip,openall`, then look at a portrait frame per door, day 6's camera pull
   (`dist * (1 - 0.22 * pullK)`) and D96 with no corner text on a narrow screen.
-- The phone copy is the `liminal` site on smallmill (`deploy.json`, basic auth). It has not been shipped since
-  before tonight's landings, so a phone test there shows the old build until `ship` is run again.
+- The phone copy is the `liminal` site on smallmill (`deploy.json`, basic auth). When it was last shipped was
+  not checked (the cap blocked it). The coordinator shipped nothing after 23:00 on 6 Dec, so assume a phone test
+  there shows an older build until `ship` is run again.
 
 ## Notes still open
 
