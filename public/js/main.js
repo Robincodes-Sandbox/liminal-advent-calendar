@@ -220,9 +220,9 @@ function pick(ev) {
   return hit ? hit.object.userData.day : null;
 }
 // Touch: dragging turns the box and it eases back when let go; a tap opens a door, a drag does not.
-let downAt = null;
+let downAt = null, downType = null;
 canvas.addEventListener('pointerdown', (ev) => {
-  downAt = [ev.clientX, ev.clientY];
+  downAt = [ev.clientX, ev.clientY]; downType = ev.pointerType;
   // a mouse opens on the press, not the release, so the door answers at once
   if (ev.pointerType === 'mouse' && ev.button === 0) { const day = pick(ev) ?? director.gaze(ray.ray); if (day) tryOpen(day); }
   else if (ev.pointerType !== 'mouse') director.prefetch(pick(ev), true); // a finger down on a door: load it before the tap lands
@@ -240,7 +240,9 @@ addEventListener('pointermove', (ev) => {
 });
 canvas.addEventListener('pointerleave', () => { mouseOver = false; });
 canvas.addEventListener('click', (ev) => {
-  if (ev.pointerType === 'mouse') return; // handled on pointerdown
+  // handled on pointerdown. Read the press, not the click: Safari gives a tap's click pointerType 'mouse', so taps
+  // never opened a door on an iPhone (Robin, 2026-12-07: "clicks dont work on mobile")
+  if (downType === 'mouse') return;
   if (downAt && Math.hypot(ev.clientX - downAt[0], ev.clientY - downAt[1]) > 12) return;
   // an open door's horror sits in front of its folded boards, so find it by the opening as well
   const day = pick(ev) ?? director.gaze(ray.ray);
