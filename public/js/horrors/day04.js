@@ -72,8 +72,11 @@ export default {
     // the feelers spread over the boards for SPREAD seconds more before it lets go (Robin, 2026-12-06: "tentacles
     // need to last 2-3 seconds longer and explore more and look like horrible growths spreading out")
     const SPREAD = 2.5, SLOT = 0.9, BACK = 0.5;   // BACK: the growths take longer to draw back in
-    const TAP = 3.9 + SPREAD, HOLD = 4.6 + SPREAD, HOLD_T = 0.4, REL = 4.62 + SPREAD;
-    const FOLD = 4.7 + SPREAD, HOME = 5.28 + SPREAD + BACK, HOME_T = 0.75, TIE = 5.34 + SPREAD + BACK, TIE_T = 0.55, RSTEP = 0.29;
+    // D122.4 (Robin, 6 Dec: "take away any of the freezes"): the clock no longer stops at HOLD; it holds on the
+    // boards that much longer instead, still breathing and creeping, so everything after lands when it did
+    const NOFRZ = chosen('D122.4'), HOLD_T = 0.4, SHIFT = NOFRZ ? HOLD_T : 0;
+    const TAP = 3.9 + SPREAD, HOLD = 4.6 + SPREAD, REL = 4.62 + SPREAD + SHIFT;
+    const FOLD = 4.7 + SPREAD + SHIFT, HOME = 5.28 + SPREAD + BACK + SHIFT, HOME_T = 0.75, TIE = 5.34 + SPREAD + BACK + SHIFT, TIE_T = 0.55, RSTEP = 0.29;
     const SPIN = 0.35;
 
     // ---- The hole, low in the back wall at the skirting, and the plaster off its rim
@@ -355,7 +358,9 @@ export default {
     const fleshRig = makeRig(kit);
     const NCD = 8;
     const cordR = (u) => lerp(0.03, 0.022, u);
-    const cordRod = fleshRig.rod(9, { radius: cordR, cap: 'round' });
+    // (D110: each part of the flesh carries its own seed for the splotches, in the rig's spare `under` channel)
+    const SPLOTCH = chosen('D110');
+    const cordRod = fleshRig.rod(9, { radius: cordR, cap: 'round', ...(SPLOTCH ? { under: () => 0.97 } : {}) });
     const cordPts = Array.from({ length: NCD }, () => new THREE.Vector3()), cordGoal = Array.from({ length: NCD }, () => new THREE.Vector3());
     const cordSp = makeSprings(NCD * 3, { omega: Array.from({ length: NCD }, (_, i) => [400, 400, 16, 13, 12, 14, 20, 400][i]).flatMap((x) => [x, x, x]) });
     const cordKnot = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
@@ -374,18 +379,31 @@ export default {
       { side: 'room', j: OUTER, at: [-0.22, FLOOR + 0.03, -0.32] }, { side: 'boards', j: OUTER + 1 },
     ];
     const feelRig = fleshRig;
+    // (D108: the ends are sticky, not hooks (Robin, 7 Dec): a soft pad on the tip, a bulb in flight that
+    // flattens on what it holds; its local Z is the surface's normal once it is laid flat)
+    const STICKY = chosen('D108'), PAD_R = 0.036;
+    let padGeo = null;
+    if (STICKY) {
+      padGeo = new THREE.IcosahedronGeometry(PAD_R, 2); padGeo.deleteAttribute('normal'); padGeo.deleteAttribute('uv'); padGeo = mergeVertices(padGeo);
+      const pa = padGeo.attributes.position, bv = new THREE.Vector3();
+      for (let i = 0; i < pa.count; i++) { bv.fromBufferAttribute(pa, i).multiplyScalar(1 / PAD_R); const k = 1 + 0.06 * Math.sin(bv.x * 3.1 + 0.7) * Math.sin(bv.y * 2.7 + 1.9) + 0.04 * Math.cos(bv.z * 4.3 + bv.x * 1.7); pa.setXYZ(i, bv.x * k * PAD_R, bv.y * k * PAD_R, bv.z * k * PAD_R); }
+      padGeo.computeVertexNormals();
+    }
     const feelers = TARGETS.map((tg, f) => {
       const omega = Array.from({ length: FN }, (_, i) => lerp(13, 30, i / (FN - 1))).flatMap((x) => [x, x, x]);
       const hook = feelRig.bone(`hook${f}`, null);
-      const hg = new THREE.ConeGeometry(0.032, 0.13, 6); hg.translate(0, 0.065, 0);
-      const barb = new THREE.ConeGeometry(0.02, 0.09, 5); barb.translate(0, 0.045, 0); barb.rotateZ(2.3); barb.translate(0, 0.1, 0);
-      const barb2 = barb.clone(); barb2.rotateY(Math.PI);
-      feelRig.solid(hook, hg); feelRig.solid(hook, barb); feelRig.solid(hook, barb2);
+      if (STICKY) feelRig.solid(hook, padGeo, SPLOTCH ? { under: () => (f + 0.5) / 16 } : {});
+      else {
+        const hg = new THREE.ConeGeometry(0.032, 0.13, 6); hg.translate(0, 0.065, 0);
+        const barb = new THREE.ConeGeometry(0.02, 0.09, 5); barb.translate(0, 0.045, 0); barb.rotateZ(2.3); barb.translate(0, 0.1, 0);
+        const barb2 = barb.clone(); barb2.rotateY(Math.PI);
+        feelRig.solid(hook, hg); feelRig.solid(hook, barb); feelRig.solid(hook, barb2);
+      }
       // the outer ten fire in three volleys, neighbours round the crown never in the same one; the last two
       // with the second volley; they let go in three steps the same way
       const j = tg.j, slot = j < OUTER ? j % 2 : 1 - (j - OUTER);
       return {
-        tg, rod: feelRig.rod(14, { radius: fR, cap: 'point', capLen: 0.03 }), hook,
+        tg, rod: feelRig.rod(14, { radius: fR, cap: 'point', capLen: 0.03, ...(SPLOTCH ? { under: () => (f + 0.5) / 16 } : {}) }), hook,
         pts: Array.from({ length: FN }, () => new THREE.Vector3()), goal: Array.from({ length: FN }, () => new THREE.Vector3()),
         sp: makeSprings(FN * 3, { omega }),
         T: new THREE.Vector3(), B: [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()], inside: false, n: null,
@@ -398,20 +416,49 @@ export default {
         shown: true,   // so the first frame lays the rod down hidden
       };
     });
-    const fleshSkin = fleshRig.build(MAT.make('wet', tint(blend(PALETTE.redDark, PALETTE.purple, 0.3), 0.3), { rough: 0.35 }));
+    // (D110: "different splotches and more kind of like not uniform pink" (Robin, 7 Dec): the flesh mottled from
+    // noise on its own surface at rest (so the pattern stays on it as it moves), each part from its own seed:
+    // bruise purple, raw red and a pale sickly yellow-pink, with a darker fine speckle. It fades back to the flat
+    // colour as the horror greys, so the grey at rest and when woken is the one it always had.)
+    const splotch = (pN, seedN) => (base) => {
+      const p = pN.add(seedN.mul(vec3(71.3, 13.7, 37.1)));
+      const n1 = mx_noise_float(p), n2 = mx_noise_float(p.mul(2.3).add(5.1)), n3 = mx_noise_float(p.mul(6.1).add(11.7));
+      let c = mix(base, color(blend(PALETTE.purple, PALETTE.ink, 0.42)), smoothstep(0.12, 0.5, n1).mul(0.72));
+      c = mix(c, color(blend(PALETTE.red, PALETTE.redDark, 0.25)), smoothstep(0.18, 0.55, n2.negate()).mul(0.62));
+      c = mix(c, color(blend(blend(PALETTE.bone, PALETTE.amber, 0.3), PALETTE.red, 0.22)), smoothstep(0.3, 0.62, n2).mul(smoothstep(0.1, -0.35, n1)).mul(0.78));
+      c = mix(c, color(blend(PALETTE.redDark, PALETTE.ink, 0.62)), smoothstep(0.42, 0.75, n3).mul(0.5));
+      return mix(c, base, kit.uniforms.grey);
+    };
+    const fleshSkin = fleshRig.build(MAT.make('wet', tint(blend(PALETTE.redDark, PALETTE.purple, 0.3), 0.3), { rough: 0.35,
+      ...(SPLOTCH ? { paint: splotch(positionGeometry.mul(vec3(13, 30, 13)), attribute('under', 'float')) } : {}) }));
     root.add(fleshSkin);
     const fRad = Array.from({ length: FN }, (_, i) => fR(i / (FN - 1)) + 0.006);
     // the growths' knots: where a spreading feeler stopped, its flesh swells into a knot on the boards with a
     // bud beside it (two to a stop, up to WP stops on each of the ten that spread over the face)
-    const WP = 14, NBUD = OUTER * 32;
+    const WP = 14, NBUD = OUTER * 32 + (chosen('D108') ? NF * 2 : 0);
     // (D28: welded and finer, so the knots shade round like flesh rather than showing their facets)
     const FLUID = chosen('D28');
     let budGeo = new THREE.IcosahedronGeometry(1, FLUID ? 3 : 1);
     if (FLUID) { budGeo.deleteAttribute('normal'); budGeo.deleteAttribute('uv'); budGeo = mergeVertices(budGeo); }
     { const pa = budGeo.attributes.position, bv = new THREE.Vector3(); for (let i = 0; i < pa.count; i++) { bv.fromBufferAttribute(pa, i); const k = FLUID ? 1 + 0.07 * Math.sin(bv.x * 2.3 + 1.3) * Math.sin(bv.y * 2.1 + 0.5) * Math.cos(bv.z * 1.9 + 0.4) : 1 + 0.18 * Math.sin(bv.x * 7.1 + 1.3) * Math.sin(bv.y * 6.3) * Math.cos(bv.z * 5.7 + 0.4); pa.setXYZ(i, bv.x * k, bv.y * k, bv.z * k * 0.55); } budGeo.computeVertexNormals(); }
-    const buds = kit.instanced(budGeo, MAT.make('wet', tint(blend(PALETTE.redDark, PALETTE.purple, 0.38), 0.24), { rough: 0.3 }), NBUD);
+    const buds = kit.instanced(budGeo, MAT.make('wet', tint(blend(PALETTE.redDark, PALETTE.purple, 0.38), 0.24), { rough: 0.3,
+      ...(SPLOTCH ? { paint: splotch(positionGeometry.mul(2.2), hash(instanceIndex).mul(0.9).add(0.05)) } : {}) }), NBUD);
     buds.frustumCulled = false;
     root.add(buds);
+    // (D109: bubbly and dripping (Robin, 7 Dec): round bubbles of the same flesh over each swelling, and the
+    // drops gathering under them, on their own lighter mesh; only as many drawn as are out)
+    const BUBBLY = chosen('D109'), NBL = OUTER * 32;
+    let blobs = null;
+    if (BUBBLY) {
+      let blGeo = new THREE.IcosahedronGeometry(1, 2); blGeo.deleteAttribute('normal'); blGeo.deleteAttribute('uv'); blGeo = mergeVertices(blGeo);
+      const pa = blGeo.attributes.position, bv = new THREE.Vector3();
+      for (let i = 0; i < pa.count; i++) { bv.fromBufferAttribute(pa, i); const k = 1 + 0.035 * Math.sin(bv.x * 3.3 + 0.4) * Math.sin(bv.y * 2.9 + 1.1) * Math.cos(bv.z * 3.1); pa.setXYZ(i, bv.x * k, bv.y * k, bv.z * k); }
+      blGeo.computeVertexNormals();
+      blobs = kit.instanced(blGeo, buds.material, NBL);
+      blobs.frustumCulled = false; blobs.count = 0;
+      root.add(blobs);
+      buds.count = 0;
+    }
     // the way each feeler has gone, as a polyline: NBZ points on the throw's curve, then its legs
     const NBZ = 10, pathP = Array.from({ length: NBZ + WP + 2 }, () => new THREE.Vector3()), pathS = new Float32Array(NBZ + WP + 2);
     const gTip = new THREE.Vector3();
@@ -422,10 +469,113 @@ export default {
     for (const fe of feelers) { fe.chain = feelSet.add({ pts: fe.pts, radius: (c) => fe.rk[c], give: (c) => c / (FN - 1) }); fe.chain.fe = fe; }
     feelSet.add({ pts: cordPts, radius: (c) => cordRad[c], give: () => 0 });
     // how far the tip stands off what it grips: the hook's widest, at its largest, lies flat on the surface
-    const HOOK_UP = 0.032 * 1.6 + 0.014;
+    // (D108: the pad, flattened at its largest, just clear of it)
+    const PAD_FLAT = 0.45, PAD_UP = PAD_R * 1.1 * PAD_FLAT * 1.6 + 0.006;
+    const HOOK_UP = STICKY ? PAD_UP : 0.032 * 1.6 + 0.014;
+    // (D108: let go, a pad pulls off on a thread from the spot it held, which thins and parts; the spot keeps a
+    // flat wet print that shrinks away)
+    const STR_T = 0.26, PRINT_T = 0.7;
     const hookM = new THREE.Matrix4(), hx = new THREE.Vector3(), hy = new THREE.Vector3();
     // tips land on the panel, inside the frame's moulding and studs round the calendar's edge
     const EDGE = 0.45;
+    // (D107: kit.keepOut takes any point behind the face into this door's own room, from wherever it is. A
+    // feeler gone into a neighbour's room, or hanging past the calendar's edge, has points and link middles
+    // behind the face outside both openings, and those were thrown into this room in one frame and left there
+    // as long straight sticks. Here such a point takes the shortest way out of the calendar's body instead: out
+    // in front of the face, into this opening or an open neighbour's, or past the calendar's edge.)
+    const SAFE = chosen('D107');
+    const keepOutF = (v, r, press, thr) => {
+      if (!SAFE || v.z >= 0 || (Math.abs(v.x) < W2 && Math.abs(v.y) < H2)) return kit.keepOut(v, r, press, thr);
+      if (thr) for (const n of thr) if (Math.abs(v.x - n.x) < n.w / 2 && Math.abs(v.y - n.y) < n.h / 2) return kit.keepOut(v, r, press, thr);
+      const cal = kit.calendar();
+      if (cal && (v.x >= cal.x1 + r || v.x <= cal.x0 - r || v.y >= cal.y1 + r || v.y <= cal.y0 - r || v.z <= cal.z0 - r)) return v;
+      let best = r - v.z, ox = v.x, oy = v.y, oz = r, open = false;
+      const into = (cx, cy, hw, hh) => {
+        const fx = Math.max(0, hw - r), fy = Math.max(0, hh - r);
+        const tx = cx + Math.max(-fx, Math.min(fx, v.x - cx)), ty = cy + Math.max(-fy, Math.min(fy, v.y - cy)), dd = Math.hypot(tx - v.x, ty - v.y);
+        if (dd < best) { best = dd; ox = tx; oy = ty; oz = v.z; open = false; }
+      };
+      into(0, 0, W2, H2);
+      if (thr) for (const n of thr) into(n.x, n.y, n.w / 2, n.h / 2);
+      if (cal) {
+        const past = (dd, x, y, z) => { if (dd < best) { best = dd; ox = x; oy = y; oz = z; open = true; } };
+        past(cal.x1 + r - v.x, cal.x1 + r, v.y, v.z); past(v.x - cal.x0 + r, cal.x0 - r, v.y, v.z);
+        past(cal.y1 + r - v.y, v.x, cal.y1 + r, v.z); past(v.y - cal.y0 + r, v.x, cal.y0 - r, v.z);
+        past(v.z - cal.z0 + r, v.x, v.y, cal.z0 - r);
+      }
+      v.set(ox, oy, oz);
+      return open ? v : kit.keepOut(v, r, press, thr);
+    };
+    // keepOutChain through keepOutF; a gripped tip (pin) stays where it holds and its link's push goes to the
+    // point behind it
+    const chainMid = new THREE.Vector3(), chainWas = new THREE.Vector3();
+    function keepChain(P, rad, n, press, thr, pin) {
+      for (let i = 1; i < n; i++) keepOutF(P[i], rad[i], press, thr);
+      for (let pass = 0; pass < 2; pass++) {
+        let moved = false;
+        for (let i = 1; i < n; i++) {
+          chainMid.addVectors(P[i - 1], P[i]).multiplyScalar(0.5);
+          chainWas.copy(chainMid);
+          keepOutF(chainMid, (rad[i - 1] + rad[i]) / 2, 0, thr);
+          chainMid.sub(chainWas);
+          if (chainMid.lengthSq() < 1e-12) continue;
+          moved = true;
+          const endPinned = pin && i === n - 1;
+          if (i - 1 >= 1) keepOutF(P[i - 1].addScaledVector(chainMid, endPinned ? 2 : 1), rad[i - 1], 0, thr); else chainMid.multiplyScalar(2);
+          if (!endPinned) keepOutF(P[i].add(chainMid), rad[i], 0, thr);
+        }
+        if (!moved) break;
+      }
+      return P;
+    }
+    // (D109) the bubbles over one swelling: two or three, round, each swelling and sinking on its own beat;
+    // under the first of some of them a drop gathers, draws out on a thread and lets go, falling, or where the
+    // feeler lies on the face running down it, shrinking away. All from the clock, so a replay is the same.
+    const blP = new THREE.Vector3(), blD = new THREE.Vector3(), blO = new THREE.Vector3(), blM = new THREE.Matrix4();
+    function bubbles(fe, f, q, fr, gB, ac, bZ, bY, n, ct, thr) {
+      if (n > NBL - 5) return n;
+      const nb = 2 + (M.hash(f * 23 + q, 61) < 0.5 ? 1 : 0);
+      let rDrop = 0;
+      for (let i = 0; i < nb; i++) {
+        const key = f * 211 + q * 7 + i, h1 = M.hash(key, 62), h2 = M.hash(key, 63), h3 = M.hash(key, 64);
+        const rb0 = ac * (0.42 + 0.36 * h3) * (0.45 + 0.55 * gB);
+        const rb = rb0 * (1 + 0.14 * Math.sin(ct * (2.1 + 1.7 * h1) + 6.28 * h2));
+        const ang = (i - (nb - 1) / 2) * 0.9 + (h2 - 0.5) * 0.6;   // round the feeler from its top
+        blO.copy(bZ).multiplyScalar(Math.cos(ang)).addScaledVector(bY, Math.sin(ang));
+        blP.copy(fr.p).addScaledVector(fr.t, fr.r * (1.6 + 1.6 * gB) * (h1 - 0.5) * 1.1).addScaledVector(blO, ac * 0.78);
+        keepOutF(blP, rb * 1.04 + 0.002, 0, thr);
+        blobs.setMatrixAt(n++, blM.makeScale(rb, rb, rb).setPosition(blP));
+        if (i === 0) { blD.copy(blP); rDrop = rb0; }
+      }
+      const hd = M.hash(f * 29 + q, 66);
+      if (M.hash(f * 29 + q, 65) > 0.55 || fe.spreadK <= 0) return n;
+      const per = 1.6 + 1.2 * hd, ph = (((ct + 9.7 * hd) / per) % 1 + 1) % 1;
+      const rd = rDrop * 0.6 * fe.spreadK, bottom = blD.y - rDrop, yDet = bottom - rd * 2.75;
+      const onFace = fe.tg.side === 'face' && !fe.inside && blD.z < 0.25;
+      let r, y, z = blD.z, sy = 1;
+      if (ph < 0.5) { r = rd * sm(ph / 0.5); y = bottom - r * 0.55; }
+      else if (ph < 0.68) {
+        const s = (ph - 0.5) / 0.18, rt = rd * 0.32 * Math.sin(Math.PI * s);
+        r = rd; y = bottom - rd * 0.55 - rd * 2.2 * sm(s); sy = 1 + 0.35 * Math.sin(Math.PI * s);
+        if (rt > 5e-4) {
+          const top = bottom + rd * 0.25, len = top - y;
+          blP.set(blD.x, (top + y) / 2, blD.z);
+          keepOutF(blP, rt * 1.04 + 0.002, 0, thr);
+          blobs.setMatrixAt(n++, blM.makeScale(rt, len / 2, rt).setPosition(blP));
+        }
+      } else {
+        const tf = (ph - 0.68) * per;
+        r = rd * (1 - sm((ph - 0.68) / 0.32));
+        if (onFace) { y = yDet - 0.26 * tf; z = lerp(blD.z, r * 1.08 + 0.003, sm(tf / 0.15)); sy = 1 + 0.5 * sm(tf / 0.12); }
+        else { y = yDet - 1.3 * tf * tf; sy = 1 + 0.25 * sm(tf / 0.1); }
+      }
+      if (r > 5e-4) {
+        blP.set(blD.x, y, z);
+        keepOutF(blP, r * sy * 1.04 + 0.002, 0, thr);
+        blobs.setMatrixAt(n++, blM.makeScale(r, r * sy, r).setPosition(blP));
+      }
+      return n;
+    }
 
     // where feeler f takes hold (T), whether that is inside an opening, and the way out to it (d, across the
     // face from the crown's centre). The crown's centre and size as seen on the face, from the live camera.
@@ -563,7 +713,18 @@ export default {
     }
 
     // ---- The script: flight, untying, each unfolding step, the dead stop and every sound cue.
-    const step = (at, ch, v, cue) => ({ at, dur: STEP, how: 'lunge', set: { [ch]: v }, ...(cue ? { cue } : {}) });
+    // (D106, Robin, 2026-12-07: "make the box opening slightly smoother": the fly-out brakes into its stop
+    // instead of arriving at full speed, the bow loops draw into the knot over a few frames instead of going in
+    // one, and each unfolding step starts and ends at rest with a small overshoot, on the same starts and cues)
+    const SOFT = chosen('D106'), OPEN_T = 0.18, LOOP_T = 0.12, CROWN_T = 0.3;
+    const openAt = {};
+    const step = (at, ch, v, cue) => { openAt[ch] = { at, v }; return { at, dur: SOFT ? OPEN_T : STEP, how: SOFT ? 'smooth' : 'lunge', set: { [ch]: v }, ...(cue ? { cue } : {}) }; };
+    // from rest to rest, about 1% past the pose at nine tenths of the way and settling back by the end
+    const openEase = (x) => { x = clamp01(x); return x * x * (3 - 2 * x) + 8 * x * x * (1 - x) * (1 - x) * (x - 0.3); };
+    // the fly-out: a slow start that gathers pace, as the jo-ha-kyu did, then a brake into the stop; the small
+    // x(1-x)^3 term starts it creeping at once, so it does not sit still for a tenth of a second after the emerge
+    const flyEase = (x) => { x = clamp01(x); const u = x * x; return u * u * (3 - 2 * u) + 0.05 * x * (1 - x) ** 3; };
+    const chan = (ch, ct) => { const o = SOFT && ct < FOLD && openAt[ch]; return o ? o.v * openEase((ct - o.at) / OPEN_T) : script.get(ch, ct); };
     const script = makeBeats({
       init: { em: 0, fly: 0, tie: 1, l0: 1, l1: 1, lid: 0, w0: 0, w1: 0, w2: 0, w3: 0, a0: 0, a1: 0, a2: 0, a3: 0, b0: 0, b1: 0, b2: 0, b3: 0, crown: 0 },
       beats: [
@@ -571,8 +732,8 @@ export default {
         { at: FLY, dur: STOP - FLY, how: 'jhk', set: { fly: 1 } },
         { at: STOP - 0.1, cue: ['creak', { strength: 0.3, bulk: 0.5 }] },
         { at: STOP, cue: ['snap', { strength: 0.5, bulk: 0.5 }] },
-        { at: CUT[0], dur: 0.02, how: 'cut', set: { l0: 0 }, cue: ['tick', { strength: 0.3, bulk: 0.1, minor: true }] },
-        { at: CUT[1], dur: 0.02, how: 'cut', set: { l1: 0 } },
+        { at: CUT[0], dur: SOFT ? LOOP_T : 0.02, how: SOFT ? 'smooth' : 'cut', set: { l0: 0 }, cue: ['tick', { strength: 0.3, bulk: 0.1, minor: true }] },
+        { at: CUT[1], dur: SOFT ? LOOP_T : 0.02, how: SOFT ? 'smooth' : 'cut', set: { l1: 0 } },
         { at: SLIP, dur: SLIP_T, how: 'smooth', set: { tie: 0 } },
         { at: SLIP + 0.09, cue: ['tick', { strength: 0.3, bulk: 0.2, minor: true }] },
         step(LID, 'lid', 1, ['creak', { strength: 0.4, bulk: 0.3 }]),
@@ -581,14 +742,14 @@ export default {
         ...[0, 1, 2, 3].map((i) => step(WALLS + 0.014 * i, `w${i}`, 0.72, i === 0 ? ['creak', { strength: 0.45, bulk: 0.4 }] : null)),
         ...[0, 1, 2, 3].map((i) => step(P2 + 0.014 * ((i * 3) % 4), `a${i}`, 1, i === 0 ? ['creak', { strength: 0.45, bulk: 0.4 }] : null)),
         ...[0, 1, 2, 3].map((i) => step(P3 + 0.014 * ((i * 2) % 4), `b${i}`, 1, i === 0 ? ['thud', { strength: 0.65, bulk: 0.7 }] : null)),
-        { at: P3, dur: STEP, how: 'lunge', set: { crown: 1 } },
+        { at: P3, dur: SOFT ? CROWN_T : STEP, how: SOFT ? 'smooth' : 'lunge', set: { crown: 1 } },
         { at: CASCADE, cue: ['wet', { strength: 0.4, bulk: 0.3 }] },
         ...VOLLEY.map((at, v) => ({ at: at + 0.035, cue: [chosen('D28') ? 'wet' : 'snap', { strength: 0.45 + 0.05 * v, bulk: 0.4 }] })),
         // the growths creeping on over the boards, wet
         { at: 3.55, cue: ['wet', { strength: 0.3, bulk: 0.35, minor: true }] },
         { at: 5.25, cue: ['wet', { strength: 0.35, bulk: 0.4, minor: true }] },
         { at: TAP + 0.18, cue: ['tick', { strength: 0.3, bulk: 0.1 }] },
-        { at: HOLD, hold: HOLD_T, cue: ['creak', { strength: 0.25, bulk: 0.4, minor: true }] },
+        { at: HOLD, ...(NOFRZ ? {} : { hold: HOLD_T }), cue: ['creak', { strength: 0.25, bulk: 0.4, minor: true }] },
         { at: REL, cue: [chosen('D28') ? 'wet' : 'snap', { strength: 0.5, bulk: 0.5 }] },
         ...[0, 1].map((k) => ({ at: REL + RSTEP * k + 0.125, cue: ['tick', { strength: 0.3, bulk: 0.2, minor: true }] })),
         // the return: the crown folds up smoothly in reverse, the ribbon ties itself round again
@@ -597,8 +758,8 @@ export default {
         { at: FOLD + 0.24, dur: 0.28, how: 'smooth', set: { w0: 0, w1: 0, w2: 0, w3: 0 } },
         { at: FOLD + 0.3, dur: 0.22, how: 'smooth', set: { lid: 0 }, cue: ['creak', { strength: 0.3, bulk: 0.3, minor: true }] },
         { at: TIE, dur: TIE_T, how: 'smooth', set: { tie: 1 } },
-        { at: TIE + TIE_T + 0.04, dur: 0.02, how: 'cut', set: { l0: 1 }, cue: ['tick', { strength: 0.25, bulk: 0.1, minor: true }] },
-        { at: TIE + TIE_T + 0.1, dur: 0.02, how: 'cut', set: { l1: 1 }, cue: ['tick', { strength: 0.25, bulk: 0.1, minor: true }] },
+        { at: TIE + TIE_T + 0.04, dur: SOFT ? LOOP_T : 0.02, how: SOFT ? 'smooth' : 'cut', set: { l0: 1 }, cue: ['tick', { strength: 0.25, bulk: 0.1, minor: true }] },
+        { at: TIE + TIE_T + 0.1, dur: SOFT ? LOOP_T : 0.02, how: SOFT ? 'smooth' : 'cut', set: { l1: 1 }, cue: ['tick', { strength: 0.25, bulk: 0.1, minor: true }] },
         { at: HOME, dur: HOME_T, how: 'smooth', set: { fly: 0 }, cue: ['scrape', { strength: 0.5, bulk: 0.6 }] },
       ],
     });
@@ -662,7 +823,8 @@ export default {
       update(s) {
         const staticPose = s.phase === 'static';
         const fs = staticPose ? 0 : (s.fromStatic || 0);
-        const K = staticPose ? 1 : Math.max(smeared(s.settle, 8), fs), live = 1 - K;
+        // (D122.4: it settles in one ease, not in eight held steps)
+        const K = staticPose ? 1 : Math.max(NOFRZ ? sm(s.settle) : smeared(s.settle, 8), fs), live = 1 - K;
         if (staticPose && !woke) lastWoke = null;
         const Wk = woke || (fs > 0 && lastWoke && s.fromWake > 0 ? { wake: s.fromWake * fs, yaw: lastWoke.yaw * fs, pitch: lastWoke.pitch * fs } : null);
         const t = staticPose ? 0 : s.t, ct = clock(t);
@@ -695,7 +857,7 @@ export default {
         // ---- where it is, how it is turned and how big: out of the hole, out of the door along the stage's
         // route, growing as it clears the face, and home the same way
         const em = staticPose ? 1 : script.get('em', ct);
-        const fly = script.get('fly', ct) * live;
+        const fly = (SOFT && ct < HOME ? flyEase((ct - FLY) / (STOP - FLY)) : script.get('fly', ct)) * live;
         crownK = script.get('crown', ct) * live;
         const breath = live * sm(clamp01((ct - STOP) / 0.4));
         // where it floats: on the line from the door to the viewer, in front of the face by its size
@@ -738,12 +900,12 @@ export default {
         spinAt.value.copy(P);
 
         // ---- the net, step by step
-        net.lid = script.get('lid', ct) * live;
+        net.lid = chan('lid', ct) * live;
         for (let i = 0; i < 4; i++) {
           const c = crownK;
-          net.w[i] = lerp(script.get(`w${i}`, ct), 1, c) * live;
-          net.p2[i] = script.get(`a${i}`, ct) * live;
-          net.p3[i] = script.get(`b${i}`, ct) * live;
+          net.w[i] = lerp(chan(`w${i}`, ct), 1, c) * live;
+          net.p2[i] = chan(`a${i}`, ct) * live;
+          net.p3[i] = chan(`b${i}`, ct) * live;
         }
         poseNet(net, breath * wave(ct, 1.1, 0) * crownK);
         boxRig.update(0);
@@ -936,7 +1098,7 @@ export default {
         baseC.set(0, FLUID ? -H + 0.004 : -H - TH, 0).applyMatrix4(Mb);
         upW.set(0, 1, 0).applyQuaternion(Q);
         feelCollar.r = 1.1 * H * sc + 0.06;
-        let nbud = 0;
+        let nbud = 0, nbl = 0;
         // while the clock is held nothing is recomputed: solving again from the last solution would creep
         const feelSame = presenting && ct === feelCt;
         feelCt = presenting ? ct : -1;
@@ -983,7 +1145,8 @@ export default {
           gTip.copy(fe.T);
           for (const L of Wl) {
             if (tc <= L.at) break;
-            const u = Math.min(1, (tc - L.at) / L.dur);
+            // (D122.4: each leg eases off and on again rather than creeping evenly into a dead stop)
+            const u = NOFRZ ? sm(clamp01((tc - L.at) / L.dur)) : Math.min(1, (tc - L.at) / L.dur);
             gTip.set(L.x0 + (L.x - L.x0) * u, L.y0 + (L.y - L.y0) * u, L.z0 + (L.z - L.z0) * u);
             nLeg++;
             A = Math.max(A, Math.min(sm(clamp01((tc - L.at) / 0.25)), 1 - sm(clamp01((tc - L.at - L.dur) / 0.45))));
@@ -1051,7 +1214,9 @@ export default {
           // whipped back in, an outer feeler coils up across the face, tighter towards the tip, a step at a
           // time with the reach (about the face's normal, so no point moves nearer the face than it was), and
           // uncoiling again as the last of it goes in, so the loop never collapses at once
-          const coil = outer && ct > fe.rel ? 3.6 * fe.sn * sm(clamp01((ct - fe.rel) / 0.2)) * sm(clamp01((e - 0.04) / 0.3)) * live : 0;
+          // (D107: one gone into a neighbour's room draws straight back out of it, uncoiled: coiling, its points
+          // were swung behind the face beside the opening)
+          const coil = outer && ct > fe.rel && !(SAFE && fe.inside) ? 3.6 * fe.sn * sm(clamp01((ct - fe.rel) / 0.2)) * sm(clamp01((e - 0.04) / 0.3)) * live : 0;
           if (coil !== 0) {
             let turn = 0;
             v2.copy(fe.goal[0]);   // the previous point as it was before the coil
@@ -1108,13 +1273,14 @@ export default {
 
         // the feelers keep out of each other and the cord, bending round where they meet (makeChains); where
         // they leave the base together is the base's
-        if (anyShown && !feelSame) feelSet.solve(ct, (ch, c, p) => { if (ch.fe && c > 0) kit.keepOut(p, ch.fe.rk[c], 0); });
+        if (anyShown && !feelSame) feelSet.solve(ct, (ch, c, p) => { if (ch.fe && c > 0) { if (SAFE) keepOutF(p, ch.fe.rk[c], 0, through.length ? through : null); else kit.keepOut(p, ch.fe.rk[c], 0); } });
         for (let f = 0; f < NF; f++) {
           const fe = feelers[f];
           if (!fe.chain.on) continue;
           if (feelSame) { if (fe.grip && fe.tg.side === 'boards') kit.touch(fe.pts[FN - 1], 0.25 + 0.1 * wave(ct, 0.7, fe.ph)); continue; }
           if (fe.grip) fe.pts[FN - 1].lerp(fe.goal[FN - 1], fe.gk);
-          kit.keepOutChain(fe.pts, fe.rk, FN, { from: 1, passes: 2, press: presenting && fe.tg.side === 'boards' ? 0.6 : 0, through: through.length ? through : null });
+          if (SAFE) keepChain(fe.pts, fe.rk, FN, presenting && fe.tg.side === 'boards' ? 0.6 : 0, through.length ? through : null, fe.grip);
+          else kit.keepOutChain(fe.pts, fe.rk, FN, { from: 1, passes: 2, press: presenting && fe.tg.side === 'boards' ? 0.6 : 0, through: through.length ? through : null });
           const grip = fe.grip;
           // where a hook lands: the boards give under it, the room's things are knocked
           if (presenting && grip && !fe.gripped) {
@@ -1155,6 +1321,7 @@ export default {
                 const ac = fr.r * (0.95 + 0.5 * gB);
                 Mp.makeBasis(fr.t, bdY, bdZ).scale(u3.set(fr.r * (1.6 + 1.6 * gB), ac, ac / 0.55)).setPosition(v1);
                 buds.setMatrixAt(nbud++, Mp);
+                if (BUBBLY) nbl = bubbles(fe, f, q, fr, gB, ac, bdZ, bdY, nbl, ct, through.length ? through : null);
                 continue;
               }
               v1.multiplyScalar(fr.r * 0.85).add(fr.p);
@@ -1178,12 +1345,46 @@ export default {
               fe.hook.quaternion.setFromRotationMatrix(hookM.makeBasis(hx, hy, v1));
             } else fe.hook.quaternion.setFromUnitVectors(YA, hy);
           } else fe.hook.quaternion.setFromUnitVectors(YA, hy);
-          fe.hook.scale.setScalar(Math.max(1e-4, gth * Math.min(1.6, 0.8 + 0.25 * sc)));
+          const hS = Math.max(1e-4, gth * Math.min(1.6, 0.8 + 0.25 * sc));
+          if (STICKY) {
+            // a bulb drawn out along the feeler in flight, flattened and spread on what it holds as it nears it;
+            // held, it swells and settles on its own slow beat, and never reaches below the surface
+            const hk = fe.gk * (1 - sm(clamp01((ct - fe.rel) / 0.15)));
+            const b = 0.06 * hk * Math.sin(ct * 2.3 + fe.ph * 6.28);
+            let kz = lerp(0.88, PAD_FLAT, flat) * (1 - b);
+            if (flat > 0) { const h = PAD_UP + v1.subVectors(fe.pts[FN - 1], fe.T).dot(fe.nrm); kz = Math.min(kz, Math.max(0.12, (h - 0.004) / (PAD_R * 1.1 * hS))); }
+            fe.hook.scale.set(hS * lerp(0.88, 1.38, flat) * (1 + b), hS * lerp(1.22, 1.3, flat) * (1 + b), hS * kz);
+            // the thread and the print, from the moment it lets go of a hold
+            const k = (ct - fe.rel) / STR_T, kp = (ct - fe.rel) / PRINT_T;
+            if (k > 0 && kp < 1 && fe.gk > 0.99 && fe.nrm.lengthSq() > 0 && nbud < NBUD - 1) {
+              v2.copy(fe.T).addScaledVector(fe.nrm, -PAD_UP);   // the spot on the surface
+              // the print: flat on the spot, shrinking
+              const pr = PAD_R * 1.3 * hS * (1 - sm(kp)), pz = 0.004 * (1 - kp) + 0.0015;
+              if (pr > 1e-3) {
+                v3.set(Math.abs(fe.nrm.y) < 0.9 ? 0 : 1, Math.abs(fe.nrm.y) < 0.9 ? 1 : 0, 0).cross(fe.nrm).normalize(); g.crossVectors(fe.nrm, v3);
+                Mp.makeBasis(v3, g, fe.nrm).scale(u3.set(pr, pr * 0.85, pz)).setPosition(v1.copy(v2).addScaledVector(fe.nrm, pz * 0.6 + 0.002));
+                buds.setMatrixAt(nbud++, Mp);
+              }
+              // the thread: from just off the spot to the pad, thinner as it draws out, gone at its full reach
+              const LMAX = fe.inside ? 0.22 : 0.34;
+              v1.subVectors(fe.pts[FN - 1], v2); const len = v1.length();
+              const rS = 0.012 * hS * (1 - sm(clamp01(k))) * (1 - sm(clamp01(len / LMAX))) * Math.min(1, 0.05 / Math.max(0.05, len)) ** 0.5;
+              if (k < 1 && rS > 6e-4 && len > 1e-3) {
+                v2.addScaledVector(fe.nrm, rS + 0.002);
+                v1.subVectors(fe.pts[FN - 1], v2); const l2 = v1.length();
+                v3.copy(v1).normalize(); g.set(Math.abs(v3.y) < 0.9 ? 0 : 1, Math.abs(v3.y) < 0.9 ? 1 : 0, 0).cross(v3).normalize();
+                bdY.crossVectors(v3, g);
+                Mp.makeBasis(v3, g, bdY).scale(u3.set(l2 / 2, rS, rS / 0.55)).setPosition(v1.multiplyScalar(0.5).add(v2));
+                buds.setMatrixAt(nbud++, Mp);
+              }
+            }
+          } else fe.hook.scale.setScalar(hS);
           fe.shown = true;
         }
         if (!feelSame) {
           for (let j = nbud; j < NBUD; j++) buds.setMatrixAt(j, ZM);
           buds.instanceMatrix.needsUpdate = true;
+          if (BUBBLY) { buds.count = nbud; blobs.count = nbl; blobs.instanceMatrix.needsUpdate = true; }
         }
         fleshRig.update(0);
 

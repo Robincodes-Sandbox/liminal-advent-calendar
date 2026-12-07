@@ -292,6 +292,21 @@ export const DECISIONS = {
   D123: { day: 13, value: 'chosen',
     chosen: 'the way home is one smooth move (Robin, 6 Dec, note 224128: "it doesn\'t seem to reset itself that well. it kind of glitches too much on the way back"): the eye closes, the bands shrink in one ease instead of two cuts, the frame does not start to wobble again, and it is drawn back through the door and set down in its cup slowing as it lands, where it had been snatched back faster and faster into a dead stop',
     alt: 'the eye snapped shut, the bands shrank in two cuts, the frame wobbled as the lock let go, and it was snatched back faster and faster into the cup' },
+  D107: { day: 4, value: 'chosen',
+    chosen: 'Robin, voice notes 2026-12-06-224128 ("the tendrils aren\'t attaching that well to things. they\'re looking a bit glitchy") and 2026-12-07-090010 ("there\'s a glitch, I think. I think you\'re trying to connect them to it"): a feeler point or link middle that falls behind the face outside every opening (beside a neighbour\'s opening, or below the calendar\'s bottom edge) takes the shortest way out of the calendar\'s body, to the front, into an opening or past the edge, instead of being thrown into the present\'s own room; a gripped tip stays where it holds when its last link is pushed; feelers inside a neighbour\'s room draw straight back out without coiling',
+    alt: 'kit.keepOut as on 6 Dec: any point behind the face is taken into the present\'s own room, so links stretch into long straight sticks across the calendar for a frame or for most of the let-go' },
+  D106: { day: 4, value: 'chosen',
+    chosen: 'Robin, voice note 2026-12-07-090010: "maybe make the box opening slightly smoother": the fly-out keeps its slow start and brakes into its stop at 0.9 s instead of arriving at full speed; the bow loops draw into the knot over 0.12 s instead of going in one frame; the lid, each wall and each fold of the crown open over 0.18 s from rest to rest with about 1% of overshoot, on the same starts and the same sounds; the crown spreads over 0.3 s',
+    alt: 'as on 6 Dec: the fly-out ends at full speed at 0.9 s, the loops go in one frame, and each unfolding step leaves at full speed and is done in 0.07 s' },
+  D108: { day: 4, value: 'chosen',
+    chosen: 'Robin, voice note 2026-12-07-090010: "they don\'t have hooks on the end of them either. it\'s like the ends of them are sticky, not hooks": each feeler ends in a soft round pad in place of the cone and two barbs; in flight it is a bulb drawn out along the feeler, and as it lands it flattens and spreads on what it holds (never below the surface); held, it swells and settles a little; let go, it pulls off with a thread of the same flesh from the spot to the pad that thins and parts within a quarter of a second, and the spot it held keeps a flat wet print that shrinks away',
+    alt: 'as on 6 Dec: a hooked tip, a cone with two barbs, laid flat on what it grips' },
+  D109: { day: 4, value: 'chosen',
+    chosen: 'Robin, voice note 2026-12-07-090010: "the bubbly bits, the knobbly bits along the arms, can you make them kind of bubbly and dripping?": each swelling along a feeler becomes a cluster of two or three round bubbles of different sizes that swell and sink each on its own beat; under some of them a drop gathers, draws out on a thread and lets go, falling, or where the feeler lies on the face running down it and shrinking. The bubbles and drops are a second instanced mesh sharing the swellings\' material, drawing only as many as are out, and the swellings mesh now draws only as many as are in use; no new lights',
+    alt: 'as on 6 Dec: each swelling is one smooth elongated knot set into the feeler, still' },
+  D110: { day: 4, value: 'chosen',
+    chosen: 'Robin, voice note 2026-12-07-090010: "have them textured as well, like sort of different splotches and more kind of like not uniform pink": the flesh of the feelers, the cord, the pads and the bubbles is mottled in splotches of bruise purple, raw red and a pale sickly yellow-pink, with darker fine speckle, from noise on the surface itself, so each part has its own pattern; the buds also each take their own tone. Applied before the grey, so at rest and when woken it is the same pale grey as before',
+    alt: 'as on 6 Dec: one flat dark pink-red on all the flesh' },
 };
 
 const override = (() => {
