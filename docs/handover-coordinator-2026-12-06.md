@@ -339,3 +339,16 @@ is answered only by the motion, size and eyes.
 One headless Chrome at a time: `lockf -k /tmp/liminal-chrome.lock nice -n 15 node tools/...`. Never commit
 `public/lab/days.json`, `deploy.json` or `tools/*-tmp.mjs`. No AI attribution in commits. Never force-push.
 A key goes into `decisions.js` before any module calls `chosen()` on it.
+
+## State at 15:40 (7 Dec)
+
+- D128 landed (668b37c): on a public host in December a door opens on or after its date and no later than 13
+  (`LAST_READY` in public/js/main.js; raise it as days are finished). Checked with fixed dates: 7 Dec opens 1-7,
+  14 Dec opens 1-13, D128:alt opens 1-14. #153 in review.
+- r11-d8 landed D124 (fog bank) and D125 (wet-flesh head), 3562d5d to 8103901, #150 in review. The green plane
+  was the aurora portal card cutting through the head; the fog space replaces it. Clip 0/0, gates clean, motion
+  standards unchanged (same 12 fail before and after). Cost: first-open shader compile on webgl 831-1024 ms
+  (was 142-661). origin/r11-d8 is the pre-rebase copy, safe to delete.
+- No agents of mine running. work-44 (solarise.dev chat) copies the calendar to solarise.dev/apps from
+  origin/master; told that day 8 is in.
+- Next: mobile pass (#144): `lockf -k /tmp/liminal-chrome.lock nice -n 15 node tools/sweep.mjs 1-13 --modes portrait --skip motion,clip,openall`.
