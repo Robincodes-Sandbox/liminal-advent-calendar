@@ -105,6 +105,11 @@ its own key, so any one can go with `?decide=Dn:alt`.
   the viewer exactly, worked out every frame from where the head sits on the body as he sways, and the eyes are
   locked with it; the pointer no longer pulls them. It holds until D115's look-away. D97's halo keeps its smaller
   size until 0.55 s so the faster pop doesn't push it through the door.
+- **D112, the dolly zoom.** Robin asked for "a mix of zoom and dolly". The camera moves in on him while the
+  field of view widens, which on its own would keep him the same size and stretch the room away behind him (the
+  Vertigo shot); a plain zoom on top makes him grow as well, 1.8 times at the height of it. At the full the camera
+  is 78% of the way to him and the field of view about 60°, from 26°. It replaces D101's slow pull. Day 6 says how
+  far (`root.userData.dolly`) and on what (`.focus`); `main.js` moves the camera. The fisheye is part of D113.
 - **D114, length.** 12 s out in front, against 9.8 under D98. "Two or three seconds longer than normal" read as
   about 12 is the coordinator's reading, not Robin's number. The director held every performance to 3 to 10 s;
   a module can now raise the top with `presentCap`, and day 6 asks for 12. No other day changes.
