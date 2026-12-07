@@ -72,8 +72,11 @@ export default {
     // the feelers spread over the boards for SPREAD seconds more before it lets go (Robin, 2026-12-06: "tentacles
     // need to last 2-3 seconds longer and explore more and look like horrible growths spreading out")
     const SPREAD = 2.5, SLOT = 0.9, BACK = 0.5;   // BACK: the growths take longer to draw back in
-    const TAP = 3.9 + SPREAD, HOLD = 4.6 + SPREAD, HOLD_T = 0.4, REL = 4.62 + SPREAD;
-    const FOLD = 4.7 + SPREAD, HOME = 5.28 + SPREAD + BACK, HOME_T = 0.75, TIE = 5.34 + SPREAD + BACK, TIE_T = 0.55, RSTEP = 0.29;
+    // D122.4 (Robin, 6 Dec: "take away any of the freezes"): the clock no longer stops at HOLD; it holds on the
+    // boards that much longer instead, still breathing and creeping, so everything after lands when it did
+    const NOFRZ = chosen('D122.4'), HOLD_T = 0.4, SHIFT = NOFRZ ? HOLD_T : 0;
+    const TAP = 3.9 + SPREAD, HOLD = 4.6 + SPREAD, REL = 4.62 + SPREAD + SHIFT;
+    const FOLD = 4.7 + SPREAD + SHIFT, HOME = 5.28 + SPREAD + BACK + SHIFT, HOME_T = 0.75, TIE = 5.34 + SPREAD + BACK + SHIFT, TIE_T = 0.55, RSTEP = 0.29;
     const SPIN = 0.35;
 
     // ---- The hole, low in the back wall at the skirting, and the plaster off its rim
@@ -649,7 +652,7 @@ export default {
         { at: 3.55, cue: ['wet', { strength: 0.3, bulk: 0.35, minor: true }] },
         { at: 5.25, cue: ['wet', { strength: 0.35, bulk: 0.4, minor: true }] },
         { at: TAP + 0.18, cue: ['tick', { strength: 0.3, bulk: 0.1 }] },
-        { at: HOLD, hold: HOLD_T, cue: ['creak', { strength: 0.25, bulk: 0.4, minor: true }] },
+        { at: HOLD, ...(NOFRZ ? {} : { hold: HOLD_T }), cue: ['creak', { strength: 0.25, bulk: 0.4, minor: true }] },
         { at: REL, cue: [chosen('D28') ? 'wet' : 'snap', { strength: 0.5, bulk: 0.5 }] },
         ...[0, 1].map((k) => ({ at: REL + RSTEP * k + 0.125, cue: ['tick', { strength: 0.3, bulk: 0.2, minor: true }] })),
         // the return: the crown folds up smoothly in reverse, the ribbon ties itself round again
@@ -723,7 +726,8 @@ export default {
       update(s) {
         const staticPose = s.phase === 'static';
         const fs = staticPose ? 0 : (s.fromStatic || 0);
-        const K = staticPose ? 1 : Math.max(smeared(s.settle, 8), fs), live = 1 - K;
+        // (D122.4: it settles in one ease, not in eight held steps)
+        const K = staticPose ? 1 : Math.max(NOFRZ ? sm(s.settle) : smeared(s.settle, 8), fs), live = 1 - K;
         if (staticPose && !woke) lastWoke = null;
         const Wk = woke || (fs > 0 && lastWoke && s.fromWake > 0 ? { wake: s.fromWake * fs, yaw: lastWoke.yaw * fs, pitch: lastWoke.pitch * fs } : null);
         const t = staticPose ? 0 : s.t, ct = clock(t);
@@ -1044,7 +1048,8 @@ export default {
           gTip.copy(fe.T);
           for (const L of Wl) {
             if (tc <= L.at) break;
-            const u = Math.min(1, (tc - L.at) / L.dur);
+            // (D122.4: each leg eases off and on again rather than creeping evenly into a dead stop)
+            const u = NOFRZ ? sm(clamp01((tc - L.at) / L.dur)) : Math.min(1, (tc - L.at) / L.dur);
             gTip.set(L.x0 + (L.x - L.x0) * u, L.y0 + (L.y - L.y0) * u, L.z0 + (L.z - L.z0) * u);
             nLeg++;
             A = Math.max(A, Math.min(sm(clamp01((tc - L.at) / 0.25)), 1 - sm(clamp01((tc - L.at - L.dur) / 0.45))));
