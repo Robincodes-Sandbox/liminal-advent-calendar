@@ -5,7 +5,7 @@
 import * as THREE from 'three/webgpu';
 import { buildBox } from './calendar/box.js';
 import { makeDirector, loadOpened, LAMP_OLD } from './calendar/doors.js';
-import { DOORS, BOX_W, BOX_H, PORTRAIT } from './calendar/layout.js';
+import { DOORS, BOX_W, BOX_H, PORTRAIT, PITCH, GAP, DEPTH } from './calendar/layout.js';
 import { makeAdapter } from './render/adapt.js';
 import { makePipeline } from './render/pipeline.js';
 import { makePrecompiler } from './render/precompile.js';
@@ -114,10 +114,14 @@ calendar.add(torch, torch.target);
 const TORCH = { power: 5, out: 1.1, margin: 0.7 };
 const torchNdc = new THREE.Vector2(), torchAt = new THREE.Vector3(0, 0, TORCH.out), torchGoal = new THREE.Vector3(0, 0, TORCH.out);
 const torchRay = new THREE.Raycaster(), torchPlane = new THREE.Plane(), torchHit = new THREE.Vector3(), _q = new THREE.Quaternion();
-const torchTouch = matchMedia('(pointer: coarse)').matches;
+const coarse = matchMedia('(pointer: coarse)').matches;
+const isMobile = coarse || PORTRAIT;
+const torchTouch = coarse;
+let pinching = false;
 let torchWant = torchTouch ? 1 : 0, torchK = 0, torchTick = 0;
 const torchShot = new THREE.Vector3(0, 0, -1);
 const aimTorch = (ev) => {
+  if (pinching) return;
   torchNdc.set((ev.clientX / innerWidth) * 2 - 1, -(ev.clientY / innerHeight) * 2 + 1);
   if (ev.pointerType === 'mouse') torchWant = 1;
 };
@@ -151,12 +155,20 @@ function updateTorch(dt) {
   }
 }
 
+// Mobile portrait zooms in 20% less on each window (except Day 6's moth figure) and slowly retreats.
+// Mobile pinch-to-zoom stays between a window's zoom-in distance and ~2x background area (sqrt(2) distance).
+const MOBILE_ZOOM = 0.8;
+const PINCH_MAX_SCALE = Math.SQRT2;
+let PINCH_MIN_Z = 16;
 const fit = () => {
   const aspect = innerWidth / innerHeight;
   // An upright phone is width-bound, so the box gets less margin there and fills the width.
   const needW = (BOX_W + (PORTRAIT ? 0.9 : 2.4)) / aspect, needH = BOX_H + 2.2;
   const h = Math.max(needW, needH);
   CAM_HOME.z = h / 2 / Math.tan(THREE.MathUtils.degToRad(BASE_FOV / 2));
+  const winW = PITCH - GAP, winSpan = Math.max((winW + 2.4) / aspect, winW + 2.0);
+  const winDist = winSpan / 2 / Math.tan(THREE.MathUtils.degToRad(BASE_FOV / 2));
+  PINCH_MIN_Z = THREE.MathUtils.lerp(CAM_HOME.z, Math.min(CAM_HOME.z * 0.85, DEPTH / 2 + winDist), MOBILE_ZOOM);
 };
 fit();
 
@@ -195,7 +207,6 @@ for (const day of loadOpened()) await director.open(day, { instant: true });
 updateCount();
 
 const tierParam = params.get('tier');
-const coarse = matchMedia('(pointer: coarse)').matches;
 // D56 (Robin, 2026-12-06, note 181946: "have quality options as well, high, medium, low, and automatically detect.
 // and you can have ultra as well"): the choice is kept in this browser. Auto starts at high (medium on a touch
 // screen) and follows the frame time; any other choice holds that tier. ?tier= still fixes it for one visit.
@@ -220,15 +231,59 @@ function pick(ev) {
   return hit ? hit.object.userData.day : null;
 }
 // Touch: dragging turns the box and it eases back when let go; a tap opens a door, a drag does not.
+// Two fingers on mobile pinch to zoom in/out and slowly glide back to normal view on release.
 let downAt = null, downType = null;
+const touches = new Map();
+let wasPinch = false, pinchStartDist = 0, pinchStartScale = 1;
+let pinchGoal = 1, pinchScale = 1;
+if (isMobile) canvas.addEventListener('gesturestart', (e) => e.preventDefault());
+const pinchSpan = () => {
+  const pts = [...touches.values()];
+  return Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+};
 canvas.addEventListener('pointerdown', (ev) => {
+  if (isMobile && ev.pointerType === 'touch') {
+    touches.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
+    if (touches.size === 1) wasPinch = false;
+    else if (touches.size === 2) {
+      pinching = true; wasPinch = true;
+      pinchStartDist = Math.max(10, pinchSpan());
+      pinchStartScale = pinchScale;
+      target.set(0, 0);
+      poke();
+      return;
+    }
+  }
   downAt = [ev.clientX, ev.clientY]; downType = ev.pointerType;
   // a mouse opens on the press, not the release, so the door answers at once
   if (ev.pointerType === 'mouse' && ev.button === 0) { const day = pick(ev) ?? director.gaze(ray.ray); if (day) tryOpen(day); }
   else if (ev.pointerType !== 'mouse') director.prefetch(pick(ev), true); // a finger down on a door: load it before the tap lands
 });
-addEventListener('pointerup', (ev) => { if (ev.pointerType !== 'mouse') target.set(0, 0); });
+const endTouch = (ev) => {
+  if (isMobile && touches.delete(ev.pointerId)) {
+    if (touches.size < 2 && pinching) {
+      pinching = false;
+      pinchGoal = 1;
+      poke();
+    }
+    if (touches.size === 0) target.set(0, 0);
+    return;
+  }
+  if (ev.pointerType !== 'mouse') target.set(0, 0);
+};
+addEventListener('pointerup', endTouch);
+addEventListener('pointercancel', endTouch);
 addEventListener('pointermove', (ev) => {
+  if (isMobile && ev.pointerType === 'touch' && touches.has(ev.pointerId)) {
+    touches.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
+    if (pinching && touches.size >= 2) {
+      const d = Math.max(10, pinchSpan());
+      const minScale = PINCH_MIN_Z / CAM_HOME.z;
+      pinchGoal = THREE.MathUtils.clamp(pinchStartScale * (pinchStartDist / d), minScale, PINCH_MAX_SCALE);
+      poke();
+      return;
+    }
+  }
   target.set((ev.clientX / innerWidth) * 2 - 1, -(ev.clientY / innerHeight) * 2 + 1);
   if (ev.pointerType !== 'mouse') return;
   mouseOver = true;
@@ -242,7 +297,7 @@ canvas.addEventListener('pointerleave', () => { mouseOver = false; });
 canvas.addEventListener('click', (ev) => {
   // handled on pointerdown. Read the press, not the click: Safari gives a tap's click pointerType 'mouse', so taps
   // never opened a door on an iPhone (Robin, 2026-12-07: "clicks dont work on mobile")
-  if (downType === 'mouse') return;
+  if (downType === 'mouse' || wasPinch) return;
   if (downAt && Math.hypot(ev.clientX - downAt[0], ev.clientY - downAt[1]) > 12) return;
   // an open door's horror sits in front of its folded boards, so find it by the opening as well
   const day = pick(ev) ?? director.gaze(ray.ray);
@@ -316,6 +371,7 @@ const poke = () => { inputAt = performance.now(); };
 for (const e of ['pointermove', 'pointerdown', 'pointerup', 'keydown', 'wheel', 'resize', 'focus']) addEventListener(e, poke, { passive: true });
 function resting(now) {
   return IDLE_FPS > 0 && now - inputAt > IDLE_AFTER * 1000 && !director.isActive() && lean.day === 0
+    && !pinching && pinchScale === 1
     && lagP.distanceToSquared(target) < 1e-8 && smoothP.distanceToSquared(target) < 1e-8
     && Math.abs(torchWant - torchK) < 1e-3 && beamLight.intensity === 0 && dollyK === 0 && !(pipe.fx?.k.value > 0);
 }
@@ -395,12 +451,29 @@ renderer.setAnimationLoop((ms) => {
   }
   if (!live && lean.day && lean.out === null) { lean.out = t; lean.from = focusK; }
   if (lean.day) {
-    if (lean.out === null) focusK = lean.from + (1 - lean.from) * smoother((t - lean.at) / 1.6);
-    else {
-      focusK = lean.from * (1 - smoother((t - lean.out - 0.4) / 2.4));
-      if (focusK === 0 && t - lean.out > 2.8) lean.day = 0;
+    // On mobile portrait, every window except Day 6 (moth/butterfly figure) zooms in 20% less and
+    // slowly retreats back while the horror plays. Day 6 keeps its full zoom and hold.
+    const mobileGentle = PORTRAIT && lean.day !== 6;
+    const peak = mobileGentle ? MOBILE_ZOOM : 1;
+    if (lean.out === null) {
+      const elapsed = t - lean.at;
+      if (elapsed < 1.6) {
+        focusK = lean.from + (peak - lean.from) * smoother(elapsed / 1.6);
+      } else if (mobileGentle) {
+        focusK = peak * (1 - smoother((elapsed - 1.6) / 5.5));
+      } else {
+        focusK = peak;
+      }
+    } else if (lean.from <= 1e-4) {
+      focusK = 0;
+      lean.day = 0;
+    } else {
+      const wait = mobileGentle ? 0 : 0.4;
+      const dur = mobileGentle ? Math.max(0.6, 2.4 * (lean.from / MOBILE_ZOOM)) : 2.4;
+      focusK = lean.from * (1 - smoother((t - lean.out - wait) / dur));
+      if (focusK === 0 && t - lean.out > wait + dur) lean.day = 0;
     }
-    doors.get(lean.day || a?.day || 1).anchor.getWorldPosition(focusTarget);
+    if (lean.day) doors.get(lean.day || a?.day || 1).anchor.getWorldPosition(focusTarget);
   }
   focus.lerp(focusTarget, 1 - Math.exp(-dt * 4));
   // (D101) a horror may draw the camera further in while it performs (root.userData.pull, 0 to 1): day 6's figure.
@@ -446,6 +519,19 @@ renderer.setAnimationLoop((ms) => {
   } else {
     camera.position.copy(CAM_HOME).lerp(focus.clone().setZ(focus.z + CAM_HOME.z * 0.62), focusK * (0.28 + 0.44 * pullK));
     lookAt.copy(LOOK_HOME).lerp(focus, focusK * (0.35 + 0.5 * pullK));
+  }
+  if (isMobile) {
+    const rate = pinching ? 18 : 0.5;
+    pinchScale += (pinchGoal - pinchScale) * (1 - Math.exp(-dt * rate));
+    if (!pinching && Math.abs(pinchScale - 1) < 1e-3) pinchScale = 1;
+    if (pinching || pinchScale !== 1) {
+      const off = camera.position.clone().sub(lookAt).multiplyScalar(pinchScale);
+      const minOffZ = Math.max(2, PINCH_MIN_Z - lookAt.z);
+      const maxOffZ = Math.max(minOffZ, CAM_HOME.z * PINCH_MAX_SCALE - lookAt.z);
+      if (off.z < minOffZ && off.z > 1e-4) off.multiplyScalar(minOffZ / off.z);
+      else if (off.z > maxOffZ) off.multiplyScalar(maxOffZ / off.z);
+      camera.position.copy(lookAt).add(off);
+    }
   }
   // (D112) the dolly zoom: the camera moves most of the way in on him while the field of view widens, so he grows a
   // little (the plain zoom in it, 1.8 times at the full) and the room behind him stretches away
@@ -522,6 +608,11 @@ window.__advent = {
   backend: () => (renderer.backend.isWebGPUBackend ? 'webgpu' : 'webgl2'),
   // (D112, D113) what a horror is doing to the camera and the screen this frame
   fx: () => ({ k: pipe.fx?.k.value ?? 0, ...scr, dolly: +dollyK.toFixed(4), fov: +camera.fov.toFixed(2) }),
+  zoom: () => ({
+    mobile: isMobile, portrait: PORTRAIT, leanDay: lean.day, focusK: +focusK.toFixed(4),
+    pinching, pinchScale: +pinchScale.toFixed(4), camZ: +camera.position.z.toFixed(3),
+    homeZ: +CAM_HOME.z.toFixed(3), minZ: +PINCH_MIN_Z.toFixed(3), maxZ: +(CAM_HOME.z * PINCH_MAX_SCALE).toFixed(3),
+  }),
   pipe, scene, camera, doors, director, lights: { key, hemi, beam: beamLight, lamp }, camHome: CAM_HOME, lookHome: LOOK_HOME,
 };
 
