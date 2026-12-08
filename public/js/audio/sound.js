@@ -22,7 +22,7 @@ const r3 = (x) => Math.round(x * 1000) / 1000;
 export function makeSound({ director, doors, camera, elders, params, button }) {
   const override = params.get('sound');
   let enabled = override === 'on' ? true : override === 'off' ? false : localStorage.getItem(KEY) !== 'off';
-  let ctx = null, eng = null, t0 = 0, frame = 0, sceneAt = -1, playing = false;
+  let ctx = null, eng = null, t0 = 0, frame = 0, sceneAt = -1, playing = false, started = false;
   const bank = {}, tape = [], log = [], TAPE_MAX = 200000, LOG = params.has('soundlog');
   const sonify = makeSonifier();
   const v = new Vector3();
@@ -41,26 +41,47 @@ export function makeSound({ director, doors, camera, elders, params, button }) {
     eng[name](at, ...args);
   }
 
+  function startEngine() {
+    if (!enabled || !playing || started || !ctx || ctx.state !== 'running') return;
+    started = true;
+    const fresh = !tape.length;
+    if (fresh) t0 = ctx.currentTime;
+    tape.push(['start', r3(ctx.currentTime - t0), frame, fresh ? 4 : 0.3]);
+    eng.start(ctx.currentTime, fresh ? 4 : 0.3);
+  }
+
+  function nudgeIOS() {
+    if (!ctx) return;
+    try {
+      const b = ctx.createBuffer(1, 1, ctx.sampleRate);
+      const s = ctx.createBufferSource();
+      s.buffer = b;
+      s.connect(ctx.destination);
+      s.start(0);
+    } catch {}
+  }
+
   function begin() {
     if (!enabled) return;
+    // Allow WebAudio to play even when an iPhone's hardware silent switch is on (iOS 17+ Safari).
+    try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch {}
     if (!ctx) {
-      ctx = new AudioContext({ latencyHint: 'interactive' });
+      const AC = window.AudioContext || window.webkitAudioContext;
+      ctx = new AC({ latencyHint: 'interactive' });
+      ctx.addEventListener('statechange', () => {
+        if (ctx.state === 'running' && enabled && playing && !started) startEngine();
+      });
       eng = makeEngine(ctx, { seed: 7, bank });
       loadBank(ctx, bank).catch((e) => console.warn('sound: textures not loaded', e));
     }
-    if (playing) return;
     playing = true;
-    const go = () => {
-      if (!enabled) return;
-      const fresh = !tape.length;
-      if (fresh) t0 = ctx.currentTime;
-      tape.push(['start', r3(ctx.currentTime - t0), frame, fresh ? 4 : 0.3]);
-      eng.start(ctx.currentTime, fresh ? 4 : 0.3);
-    };
-    if (ctx.state === 'running') go();
-    else {
-      ctx.addEventListener('statechange', function once() { if (ctx.state === 'running') { ctx.removeEventListener('statechange', once); go(); } });
-      ctx.resume();
+    if (ctx.state === 'running') {
+      startEngine();
+    } else {
+      nudgeIOS();
+      ctx.resume().then(() => {
+        if (ctx.state === 'running') startEngine();
+      }).catch(() => {});
     }
   }
 
@@ -70,7 +91,8 @@ export function makeSound({ director, doors, camera, elders, params, button }) {
     if (on) begin();
     else if (playing) {
       playing = false;
-      if (ctx.state === 'running') {
+      started = false;
+      if (ctx && ctx.state === 'running') {
         tape.push(['stop', r3(ctx.currentTime - t0), frame]);
         eng.stop(ctx.currentTime);
         setTimeout(() => { if (!enabled) ctx.suspend(); }, 700);
@@ -88,10 +110,10 @@ export function makeSound({ director, doors, camera, elders, params, button }) {
   if (button) button.addEventListener('click', () => setEnabled(!enabled));
   show();
 
-  // the first press anywhere starts it (capture: before the press opens a door, so its click is heard)
+  // Listen on touchend and click as well as pointerdown: iOS Safari rejects AudioContext.resume()
+  // inside pointerdown, so retrying on touchend/click unlocks it reliably on iPhone.
   const first = (e) => { if (enabled && !(button && button.contains(e.target))) begin(); };
-  addEventListener('pointerdown', first, { capture: true });
-  addEventListener('keydown', first, { capture: true });
+  for (const ev of ['pointerdown', 'touchend', 'click', 'keydown']) addEventListener(ev, first, { capture: true });
   if (override === 'on') begin();
 
   document.addEventListener('visibilitychange', () => {
