@@ -59,11 +59,15 @@ camera.position.copy(CAM_HOME);
 const DIM = 0.6;
 const hemi = new THREE.HemisphereLight('#C9D3E0', '#3A3446', 0.95 * DIM);
 scene.add(hemi);
+const coarse = matchMedia('(pointer: coarse)').matches;
+const isMobile = coarse || PORTRAIT;
+const leanPipe = params.has('lean') ? params.get('lean') !== '0' : (isMobile || !renderer.backend.isWebGPUBackend);
 const key = new THREE.DirectionalLight('#E6ECF2', 2.9 * DIM);
 key.userData.reliefShadow = true; // the surface relief shadows itself from this light (calendar/relief.js)
 key.position.set(-7, 9, 11);
 key.castShadow = true;
-key.shadow.mapSize.set(2048, 2048);
+const keyShadowRes = isMobile ? (renderer.backend.isWebGPUBackend ? 1024 : 512) : 2048;
+key.shadow.mapSize.set(keyShadowRes, keyShadowRes);
 key.shadow.bias = -0.0004;
 key.shadow.normalBias = 0.02;
 key.shadow.radius = 4;
@@ -81,7 +85,7 @@ lamp.castShadow = false;
 
 // Scene building hands the main thread back between its larger pieces; the loader draws in its own worker.
 const breathe = (f) => { window.__progress?.(f); return new Promise((resolve) => setTimeout(resolve, 0)); };
-const world = buildVoid(scene);
+const world = buildVoid(scene, { mobile: isMobile });
 await breathe(0.58);
 const elders = buildElders();
 scene.add(elders.group);
@@ -102,7 +106,8 @@ calendar.add(lamp);
 // turns. Mouse: it fades in over the page and out when the pointer leaves. Touch: it stays on,
 // at the centre until the first touch, then at the last one.
 const torch = new THREE.SpotLight('#FFC27A', 0, 5, 1.3, 0.9, 2);
-torch.castShadow = true;
+// On mobile keep the warm touch glow without paying for a third shadow map pass & shader compile.
+torch.castShadow = !isMobile;
 torch.shadow.mapSize.set(512, 512);
 torch.shadow.radius = 3;
 torch.shadow.autoUpdate = false; // redrawn in updateTorch, only while it is lit
@@ -114,8 +119,6 @@ calendar.add(torch, torch.target);
 const TORCH = { power: 5, out: 1.1, margin: 0.7 };
 const torchNdc = new THREE.Vector2(), torchAt = new THREE.Vector3(0, 0, TORCH.out), torchGoal = new THREE.Vector3(0, 0, TORCH.out);
 const torchRay = new THREE.Raycaster(), torchPlane = new THREE.Plane(), torchHit = new THREE.Vector3(), _q = new THREE.Quaternion();
-const coarse = matchMedia('(pointer: coarse)').matches;
-const isMobile = coarse || PORTRAIT;
 const torchTouch = coarse;
 let pinching = false;
 let torchWant = torchTouch ? 1 : 0, torchK = 0, torchTick = 0;
@@ -149,7 +152,7 @@ function updateTorch(dt) {
   // the shadow map is redrawn when the lamp has moved, and a few times a second for what moves
   // under it (doors, horrors); never while it is dark
   torchTick++;
-  if (torchK > 0.01 && (torchAt.distanceToSquared(torchShot) > 4e-6 || torchTick % 3 === 0)) {
+  if (torch.castShadow && torchK > 0.01 && (torchAt.distanceToSquared(torchShot) > 4e-6 || torchTick % 3 === 0)) {
     torch.shadow.needsUpdate = true;
     torchShot.copy(torchAt);
   }
@@ -202,19 +205,20 @@ function updateCount() {
   counter.textContent = `${director.opened.size} of 24 opened`;
 }
 
-// Restore what was opened before, straight into static form.
-for (const day of loadOpened()) await director.open(day, { instant: true });
+// Restore previously opened doors asynchronously after the first frames draw so returning visitors
+// don't wait on the loader while old horrors compile.
+const savedDays = [...loadOpened()];
 updateCount();
 
 const tierParam = params.get('tier');
-// D56 (Robin, 2026-12-06, note 181946: "have quality options as well, high, medium, low, and automatically detect.
-// and you can have ultra as well"): the choice is kept in this browser. Auto starts at high (medium on a touch
-// screen) and follows the frame time; any other choice holds that tier. ?tier= still fixes it for one visit.
+// D56 (Robin, 2026-12-06): the choice is kept in this browser. Auto starts at high on desktop WebGPU,
+// and low on mobile / WebGL2 so phones don't stall on medium POM+bloom before stepping down.
 const QUALITY = ['auto', 'low', 'medium', 'high', 'ultra'], QUALITY_KEY = 'liminal-advent:quality';
-const autoTier = () => (coarse ? 'medium' : 'high');
+const autoTier = () => (leanPipe ? 'low' : 'high');
 const kept = chosen('D56') ? localStorage.getItem(QUALITY_KEY) : null;
 let quality = tierParam || (QUALITY.includes(kept) ? kept : 'auto');
-const pipe = makePipeline(renderer, scene, camera, quality === 'auto' ? autoTier() : quality);
+const pipe = makePipeline(renderer, scene, camera, quality === 'auto' ? autoTier() : quality, { lean: leanPipe });
+setReliefTier(pipe.tier);
 precompile = makePrecompiler(renderer, { scenePass: pipe.scenePass, scene, camera });
 window.__progress?.(0.8);
 
@@ -585,7 +589,7 @@ const showQuality = () => {
   if (b) b.textContent = `Quality: ${quality === 'auto' ? `auto (${pipe.tier})` : quality}`;
 };
 const adapter = makeAdapter(() => pipe.tier, (t) => { pipe.setTier(t); showQuality(); });
-const adapt = (ms) => { if (quality === 'auto') adapter(ms); };
+const adapt = (ms) => { if (quality === 'auto' && !leanPipe) adapter(ms); };
 adapt.pause = adapter.pause;
 function setQuality(q) {
   if (!QUALITY.includes(q)) return quality;
@@ -619,6 +623,12 @@ window.__advent = {
 Object.assign(window.__advent.lights, { torch });
 window.__advent.torchParams = TORCH;
 
+if (savedDays.length) {
+  drawn.then(async () => {
+    for (const day of savedDays) await director.open(day, { instant: true });
+    updateCount();
+  });
+}
 if (params.has('day')) {
   const n = +params.get('day');
   if (n >= 1 && n <= 24) director.open(n);

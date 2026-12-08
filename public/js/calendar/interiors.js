@@ -18,6 +18,7 @@
  * kit.interior.touch(p, pressure) presses on whatever is near p (a bulb swings, jars rattle, water
  * rings). The director also forwards every kit.touch here. docs/HORROR-CONTRACT.md, Interior. */
 import * as THREE from 'three/webgpu';
+import { hasMRT } from '../render/pipeline.js';
 import {
   float, vec2, vec3, vec4, color, uniform, mix, smoothstep, clamp, abs, min, max, fract, floor, sin, cos,
   length, normalize, dot, cross, exp, sign, atan, select, mx_noise_float, hash, time, fwidth, step, log2,
@@ -608,7 +609,7 @@ function spillSheet(ctx, [hex, k]) {
   m.blendEquation = THREE.AddEquation; m.blendSrc = THREE.OneFactor; m.blendDst = THREE.OneFactor;
   m.blendSrcAlpha = THREE.ZeroFactor; m.blendDstAlpha = THREE.OneFactor;
   m.fog = false;
-  m.mrtNode = mrt({ diffuseColor: vec4(0), normal: vec4(0), velocity: vec4(0) });
+  if (hasMRT) m.mrtNode = mrt({ diffuseColor: vec4(0), normal: vec4(0), velocity: vec4(0) });
   const P = positionLocal;
   const out = vec2(abs(P.x).sub(holeW / 2), abs(P.y).sub(holeH / 2));
   const d = length(max(out, 0));
@@ -672,7 +673,7 @@ function portalCard(ctx, shade, { card: withCard = true, faces = null, keep = nu
   const s = select(back, float(zb - 0.004).sub(C.z).div(Pp.z.sub(C.z)), float(1));
   m.depthNode = viewZToPerspectiveDepth(positionView.z.mul(s), cameraNear, cameraFar).add(far.clamp(0, 1).mul(EPS));
   // a flat, camera-facing normal for SSGI and no colour to bounce: the space is not in the room
-  m.mrtNode = mrt({ normal: packNormalToRGB(vec3(0, 0, 1)), diffuseColor: vec4(0, 0, 0, 1) });
+  if (hasMRT) m.mrtNode = mrt({ normal: packNormalToRGB(vec3(0, 0, 1)), diffuseColor: vec4(0, 0, 0, 1) });
   // just behind the tray's back and only a little larger: every ray that passes both the front
   // opening and the open back lands on it, and with depth written per fragment nothing is culled early,
   // so every pixel it covers runs the space
@@ -742,7 +743,7 @@ function woodShafts(ctx, { count = SHAFTS.count, gain = SHAFTS.gain, seed = 12 }
   m.blendSrcAlpha = THREE.ZeroFactor; m.blendDstAlpha = THREE.OneFactor;
   m.fog = false;
   // added to the colour only: nothing goes into the albedo, normal or motion the post passes read
-  m.mrtNode = mrt({ diffuseColor: vec4(0), normal: vec4(0), velocity: vec4(0) });
+  if (hasMRT) m.mrtNode = mrt({ diffuseColor: vec4(0), normal: vec4(0), velocity: vec4(0) });
   const sd = attribute('seed', 'float'), U = uv();
   const across = float(1).sub(U.x.mul(2).sub(1).pow(2)).max(0).pow(1.6);
   const along = smoothstep(0, 0.12, U.y).mul(float(1).sub(U.y).pow(1.7));

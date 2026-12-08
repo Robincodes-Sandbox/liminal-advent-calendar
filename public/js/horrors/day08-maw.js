@@ -23,6 +23,7 @@
 
 import { uv, float, vec2, vec3, vec4, color, mix, smoothstep, sin, cos, abs, fract, max, exp, uniform, reflectVector, positionLocal, positionGeometry, positionWorld,
   mx_noise_float, time, output, diffuseColor, mrt, instanceColor } from 'three/tsl';
+import { hasMRT } from '../render/pipeline.js';
 import { chosen } from '../entities/decisions.js';
 import { bankBehind } from '../world/fogbank.js';
 import { makeRig } from '../entities/rig.js';
@@ -172,7 +173,7 @@ export default {
       const f = k === 1 ? fogF : fogF.mul(k);
       m.outputNode = vec4(mix(output.rgb, fogC, f), output.a);
       // and none of its colour bounced into the room from under the fog (pipeline.js, the SSGI's diffuse)
-      m.mrtNode = mrt({ diffuseColor: vec4(diffuseColor.rgb.mul(float(1).sub(f)), diffuseColor.a) });
+      if (hasMRT) m.mrtNode = mrt({ diffuseColor: vec4(diffuseColor.rgb.mul(float(1).sub(f)), diffuseColor.a) });
       return m;
     };
 
@@ -533,7 +534,7 @@ export default {
       const body = smoothstep(1.0, 0.1, W.length().add(nW.sub(0.5).mul(0.8)));
       const clear = smoothstep(0.95, 1.45, PR.sub(uHeadC).div(uHeadR).length());
       wm.outputNode = vec4(fogC.mul(nW.mul(0.3).add(0.95)), body.mul(smoothstep(0.3, 0.75, nW)).mul(aW).mul(clear));
-      wm.mrtNode = mrt({ diffuseColor: vec4(0), normal: vec4(0), velocity: vec4(0) });
+      if (hasMRT) wm.mrtNode = mrt({ diffuseColor: vec4(0), normal: vec4(0), velocity: vec4(0) });
       wisps = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), wm, NW);
       wisps.frustumCulled = false; wisps.castShadow = false; wisps.receiveShadow = false; wisps.renderOrder = 3;
       wisps.instanceMatrix.setUsage(THREE.DynamicDrawUsage);

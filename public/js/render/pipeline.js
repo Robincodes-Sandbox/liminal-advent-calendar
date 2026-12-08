@@ -59,62 +59,72 @@ const grade = Fn(([c, k]) => {
   return c.mul(bruise).mul(sick);
 });
 
-export function makePipeline(renderer, scene, camera, tierName = 'high') {
+export let hasMRT = true;
+
+export function makePipeline(renderer, scene, camera, tierName = 'high', { lean = false } = {}) {
+  hasMRT = !lean;
   applyHDR(renderer);
   const pipeline = new THREE.RenderPipeline(renderer);
-
-  const scenePass = pass(scene, camera);
-  scenePass.setMRT(mrt({ output, diffuseColor, normal: packNormalToRGB(normalView), velocity }));
-
-  const colourTex = scenePass.getTextureNode('output');
-  const diffuseTex = scenePass.getTextureNode('diffuseColor');
-  const depthTex = scenePass.getTextureNode('depth');
-  const normalTex = scenePass.getTextureNode('normal');
-  const velocityTex = scenePass.getTextureNode('velocity');
-  // bandwidth: albedo and normals are fine at 8 bits
-  scenePass.getTexture('diffuseColor').type = THREE.UnsignedByteType;
-  scenePass.getTexture('normal').type = THREE.UnsignedByteType;
 
   // ?off=shafts,bloom,denoise,beam,grade,traa switches a stage off, for measuring what it costs
   const params = new URLSearchParams(location.search);
   const off = new Set((params.get('off') || '').split(','));
 
-  const sceneNormal = sample((uv) => unpackRGBToNormal(normalTex.sample(uv)));
-  const gi = ssgi(colourTex, depthTex, sceneNormal, camera);
-  // SSGI at half resolution: at 1512x945 DSF 2, tier high, mean frame 34.9 ms to 20.8 ms, p95
-  // 52.7 to 36.3 (3 interleaved rounds), mean pixel difference 0.5/255. ?ssgi=1 restores full.
-  const giScale = params.has('ssgi') ? +params.get('ssgi') : 0.5;
-  gi.resolutionScale = giScale;
-  gi.radius.value = 6;
-  gi.giIntensity.value = 4;
-  gi.aoIntensity.value = 1.1;
-  gi.thickness.value = 0.6;
-  gi.useLinearThickness.value = true;
-
-  // the node itself samples to the AO texture; the bounce light is a separate texture
-  const aoTex = gi.getAONode();
-  // TRAA alone left a fine grain on cavity walls lit only by bounce; a depth- and normal-aware
-  // Poisson denoise on the GI texture clears it before the composite.
-  const giDenoise = off.has('denoise') ? null : denoise(gi.getGINode(), depthTex, sceneNormal, camera);
-  if (giDenoise) { giDenoise.radius.value = 6; giDenoise.lumaPhi.value = 8; }
-  // Denoised once into a texture at the GI's own resolution: inline, it ran at full resolution in
-  // the composite and again in bloom's bright pass, 48 fetches a pixel each time. ?dn=inline restores it.
-  const giTex = !giDenoise ? gi.getGINode() : params.get('dn') === 'inline' ? giDenoise
-    : rtt(giDenoise, null, null, { type: THREE.HalfFloatType, resolutionScale: giScale });
+  const scenePass = pass(scene, camera);
+  let gi = null, giTex = null, aoTex = null;
   const giAmount = uniform(1);
   const aoAmount = uniform(1);
-  // GI and AO fade out behind the calendar: on the far floor and columns they only add noise at the
-  // point where everything should be dissolving into the haze.
+  const colourTex = scenePass.getTextureNode('output');
+  const depthTex = scenePass.getTextureNode('depth');
+  let surf = colourTex.rgb;
+  let velocityTex = null;
+
+  if (!lean) {
+    scenePass.setMRT(mrt({ output, diffuseColor, normal: packNormalToRGB(normalView), velocity }));
+    const diffuseTex = scenePass.getTextureNode('diffuseColor');
+    const normalTex = scenePass.getTextureNode('normal');
+    velocityTex = scenePass.getTextureNode('velocity');
+    // bandwidth: albedo and normals are fine at 8 bits
+    scenePass.getTexture('diffuseColor').type = THREE.UnsignedByteType;
+    scenePass.getTexture('normal').type = THREE.UnsignedByteType;
+
+    const sceneNormal = sample((uv) => unpackRGBToNormal(normalTex.sample(uv)));
+    gi = ssgi(colourTex, depthTex, sceneNormal, camera);
+    // SSGI at half resolution: at 1512x945 DSF 2, tier high, mean frame 34.9 ms to 20.8 ms, p95
+    // 52.7 to 36.3 (3 interleaved rounds), mean pixel difference 0.5/255. ?ssgi=1 restores full.
+    const giScale = params.has('ssgi') ? +params.get('ssgi') : 0.5;
+    gi.resolutionScale = giScale;
+    gi.radius.value = 6;
+    gi.giIntensity.value = 4;
+    gi.aoIntensity.value = 1.1;
+    gi.thickness.value = 0.6;
+    gi.useLinearThickness.value = true;
+
+    // the node itself samples to the AO texture; the bounce light is a separate texture
+    aoTex = gi.getAONode();
+    // TRAA alone left a fine grain on cavity walls lit only by bounce; a depth- and normal-aware
+    // Poisson denoise on the GI texture clears it before the composite.
+    const giDenoise = off.has('denoise') ? null : denoise(gi.getGINode(), depthTex, sceneNormal, camera);
+    if (giDenoise) { giDenoise.radius.value = 6; giDenoise.lumaPhi.value = 8; }
+    // Denoised once into a texture at the GI's own resolution: inline, it ran at full resolution in
+    // the composite and again in bloom's bright pass, 48 fetches a pixel each time. ?dn=inline restores it.
+    giTex = !giDenoise ? gi.getGINode() : params.get('dn') === 'inline' ? giDenoise
+      : rtt(giDenoise, null, null, { type: THREE.HalfFloatType, resolutionScale: giScale });
+    // GI and AO fade out behind the calendar: on the far floor and columns they only add noise at the
+    // point where everything should be dissolving into the haze.
+    const viewZ = perspectiveDepthToViewZ(depthTex.r, uniform(camera.near), uniform(camera.far)).negate();
+    const near = float(1).sub(smoothstep(calDist.add(4), calDist.add(19), viewZ));
+    const ao = mix(float(1), aoTex.r, aoAmount.mul(near));
+    const bounce = diffuseTex.rgb.mul(giTex.rgb).mul(giAmount.mul(near));
+    surf = add(colourTex.rgb.mul(ao), bounce);
+  }
+
   const viewZ = perspectiveDepthToViewZ(depthTex.r, uniform(camera.near), uniform(camera.far)).negate();
-  const near = float(1).sub(smoothstep(calDist.add(4), calDist.add(19), viewZ));
-  const ao = mix(float(1), aoTex.r, aoAmount.mul(near));
-  const bounce = diffuseTex.rgb.mul(giTex.rgb).mul(giAmount.mul(near));
-  const surf = add(colourTex.rgb.mul(ao), bounce);
 
   // The haze behind the calendar: dimmed by its optical depth, lit where the shafts cross it.
   // The window shafts belong to the old room; ?on=shafts brings them back for comparison.
   const on = new Set((params.get('on') || '').split(','));
-  const shafts = on.has('shafts') ? makeShafts(depthTex, camera) : null;
+  const shafts = !lean && on.has('shafts') ? makeShafts(depthTex, camera) : null;
   const air = shafts ? shafts.tex : vec4(0);
   const shaftAmount = uniform(1);
   const SHAFT_COL = vec3(1.0, 0.975, 0.93);
@@ -127,7 +137,7 @@ export function makePipeline(renderer, scene, camera, tierName = 'high') {
   // Bloom takes only what is near the calendar: the pale sky and the lit haze sit close to 1 and
   // their glow spread over the doors, lifting every colour off its hex.
   const bloomIn = vec4(surf.mul(float(1).sub(smoothstep(calDist.add(5), calDist.add(7), viewZ))), 1);
-  const glow = off.has('bloom') ? null : bloom(bloomIn, 0.3, 0.4, 1.2);
+  const glow = lean || off.has('bloom') ? null : bloom(bloomIn, 0.3, 0.4, 1.2);
   const bloomAmount = uniform(1);
   // the low tier sets bloomAmount to 0; skip its eleven passes then rather than draw and discard them
   if (glow) { const draw = glow.updateBefore.bind(glow); glow.updateBefore = (frame) => { if (bloomAmount.value > 0) draw(frame); }; }
@@ -158,7 +168,9 @@ export function makePipeline(renderer, scene, camera, tierName = 'high') {
   const mapped = vec4(grade(shoulder(composed.rgb.mul(exposure), outputWhite), gradeAmount), 1);
 
   // TRAA resolves in display space, where its variance clip sees what the eye sees.
-  const aa = off.has('traa') ? null : traa(mapped, depthTex, velocityTex, camera);
+  // In lean mobile/WebGL2 mode, skip TRAA and sample mapped through a single 8-bit RTT only so Day 6's FX still work.
+  const aa = lean || off.has('traa') ? null : traa(mapped, depthTex, velocityTex, camera);
+  const fxBase = aa || (lean ? rtt(mapped, null, null, { type: THREE.UnsignedByteType }) : null);
   pipeline.outputNode = aa || mapped;
 
   // (D113) the screen under a horror's hold (root.userData.screen: day 6's stare, set from main.js), taken off the
@@ -169,10 +181,10 @@ export function makePipeline(renderer, scene, camera, tierName = 'high') {
   // until only a soft-edged window of tw (in screen heights) is left
   const fx = { k: uniform(0), blur: uniform(0), swirl: uniform(0), noise: uniform(0), fish: uniform(0), shake: uniform(new THREE.Vector2()), time: uniform(0),
     tunnel: uniform(0), tc: uniform(new THREE.Vector2(0.5, 0.5)), tw: uniform(0.3) };
-  if (aa) {
-    const src = aa.getTextureNode();
+  if (fxBase) {
+    const src = aa ? aa.getTextureNode() : fxBase;
     pipeline.outputNode = Fn(() => {
-      const c = vec4(aa).toVar();
+      const c = vec4(fxBase).toVar();
       If(fx.k.greaterThan(0), () => {
         const box = vec2(screenSize.x.div(screenSize.y), 1);
         const p = uv().sub(0.5).mul(box);                          // from the middle, in screen heights
@@ -217,23 +229,25 @@ export function makePipeline(renderer, scene, camera, tierName = 'high') {
   // ?debug=shafts|gi|ao shows one buffer on its own
   const dbg = params.get('debug');
   if (dbg === 'shafts') pipeline.outputNode = vec4(air.r.mul(0.05), air.g.mul(0.01), 0, 1);
-  if (dbg === 'gi') pipeline.outputNode = vec4(giTex.rgb, 1);
-  if (dbg === 'ao') pipeline.outputNode = vec4(vec3(aoTex.r), 1);
+  if (dbg === 'gi' && giTex) pipeline.outputNode = vec4(giTex.rgb, 1);
+  if (dbg === 'ao' && aoTex) pipeline.outputNode = vec4(vec3(aoTex.r), 1);
 
   let tier = null;
   function setTier(name) {
     const t = TIERS[name] || TIERS.high;
     tier = name;
-    gi.sliceCount.value = t.slices;
-    gi.stepCount.value = t.steps;
-    bloomAmount.value = t.bloom ? 1 : 0;
+    if (gi) {
+      gi.sliceCount.value = t.slices;
+      gi.stepCount.value = t.steps;
+    }
+    bloomAmount.value = !lean && t.bloom ? 1 : 0;
     if (shafts) shafts.stepCount.value = t.shaftSteps;
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, t.pixelRatio));
   }
   setTier(tierName);
 
   return {
-    pipeline, scenePass, gi, giAmount, aoAmount, bloomAmount, exposure, gradeAmount, shafts, shaftAmount, beamAmount, fx,
+    pipeline, scenePass, gi, giAmount, aoAmount, bloomAmount, exposure, gradeAmount, shafts, shaftAmount, beamAmount, fx, lean,
     get tier() { return tier; },
     setTier,
     render() { shafts?.tick(); pipeline.render(); },

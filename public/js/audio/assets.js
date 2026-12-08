@@ -24,7 +24,7 @@ function slicesOf(buf) {
   return out.length ? out : [0];
 }
 
-const BASE = new URL('../../audio/', import.meta.url).href;
+const BASE = new URL(import.meta.url.includes('/audio/') ? '../../audio/' : '../audio/', import.meta.url).href;
 let manifestP = null;
 const asked = new Set();
 

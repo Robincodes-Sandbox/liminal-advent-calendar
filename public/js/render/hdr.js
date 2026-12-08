@@ -16,8 +16,10 @@ import { ExtendedSRGBColorSpace, ExtendedSRGBColorSpaceImpl } from 'three/addons
 
 const params = new URLSearchParams(location.search);
 const ask = params.get('hdr');
+const mobileHdrOff = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
 export const HDR_DISPLAY = typeof matchMedia === 'function' && matchMedia('(dynamic-range: high)').matches;
-const want = ask === 'on' || (ask !== 'off' && HDR_DISPLAY);
+// On mobile OLED phones, keep SDR 8-bit canvas by default (saves half framebuffer bandwidth) unless ?hdr=on.
+const want = ask === 'on' || (ask !== 'off' && HDR_DISPLAY && !mobileHdrOff);
 /** Brightest output in HDR, in multiples of SDR white: about 1.6 stops, inside what Mac EDR and
  * most HDR phones give at ordinary brightness. */
 export const HEADROOM = 3;

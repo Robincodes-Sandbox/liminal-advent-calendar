@@ -90,10 +90,38 @@ const placeholder = {
   },
 };
 
+const HORROR_LOADERS = {
+  1: () => import('../horrors/day01.js'),
+  2: () => import('../horrors/day02.js'),
+  3: () => import('../horrors/day03.js'),
+  4: () => import('../horrors/day04.js'),
+  5: () => import('../horrors/day05.js'),
+  6: () => import('../horrors/day06.js'),
+  7: () => import('../horrors/day07.js'),
+  8: () => import('../horrors/day08.js'),
+  9: () => import('../horrors/day09.js'),
+  10: () => import('../horrors/day10.js'),
+  11: () => import('../horrors/day11.js'),
+  12: () => import('../horrors/day12.js'),
+  13: () => import('../horrors/day13.js'),
+  14: () => import('../horrors/day14.js'),
+  15: () => import('../horrors/day15.js'),
+  16: () => import('../horrors/day16.js'),
+  17: () => import('../horrors/day17.js'),
+  18: () => import('../horrors/day18.js'),
+  19: () => import('../horrors/day19.js'),
+  20: () => import('../horrors/day20.js'),
+  21: () => import('../horrors/day21.js'),
+  22: () => import('../horrors/day22.js'),
+  23: () => import('../horrors/day23.js'),
+  24: () => import('../horrors/day24.js'),
+};
+
 async function loadHorror(day) {
-  const file = `../horrors/day${String(day).padStart(2, '0')}.js`;
+  const load = HORROR_LOADERS[day];
+  if (!load) return placeholder;
   try {
-    const mod = await import(file);
+    const mod = await load();
     return mod.default;
   } catch (e) {
     if (!String(e).includes('Failed to fetch') && !String(e).includes('Importing a module script failed')) console.error(`day ${day}:`, e);

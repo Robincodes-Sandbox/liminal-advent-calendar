@@ -50,7 +50,7 @@ export function linearField(f, p) {
 }
 
 /** A hash per cell of a grid, 0..1. Cells are offset so their ids stay positive. */
-export const cellHash = (cell, salt) => hash(cell.x.add(512).mul(1024).add(cell.y.add(512)).add(salt * 1048576));
+export const cellHash = (cell, salt) => hash(cell.x.add(512).mul(1024).add(cell.y.add(512)).add(float(salt).mul(1048576)));
 
 /**
  * Round bumps on a jittered grid: one per cell at most, so one cell is read per evaluation.
@@ -59,13 +59,14 @@ export const cellHash = (cell, salt) => hash(cell.x.add(512).mul(1024).add(cell.
  */
 export function cellDomes(q, pitch, r0, r1, keep, salt) {
   const g = q.div(pitch), cell = floor(g), f = fract(g).sub(0.5);
-  const h1 = cellHash(cell, salt), h2 = cellHash(cell, salt + 1), h3 = cellHash(cell, salt + 2);
+  const s = float(salt);
+  const h1 = cellHash(cell, s), h2 = cellHash(cell, s.add(1)), h3 = cellHash(cell, s.add(2));
   const rad = mix(float(r0), float(r1), h3);
   const room = float(0.5).sub(rad.div(pitch)).max(0);
   const c = vec2(h1, h2).sub(0.5).mul(2).mul(room);
   const d = length(f.sub(c)).mul(pitch).div(rad);
   const dome = float(1).sub(d.mul(d)).max(0).sqrt();
-  return dome.mul(select(cellHash(cell, salt + 3).lessThan(keep), float(1), float(0)));
+  return dome.mul(select(cellHash(cell, s.add(3)).lessThan(keep), float(1), float(0)));
 }
 
 /**

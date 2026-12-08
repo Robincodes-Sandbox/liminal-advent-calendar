@@ -33,7 +33,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import {
   color, mix, smoothstep, float, vec2, vec3, positionWorld, positionLocal, abs, max, min, Fn, normalize, cameraPosition,
   positionWorldDirection, length, exp, fog, varying, sin, cos, dot, mx_noise_float, reflect, pow, atan, fract, floor,
-  normalWorld, attribute, uv,
+  normalWorld, attribute, uv, uniform, step,
 } from 'three/tsl';
 import { calDist } from './atmosphere.js';
 import { BOX_W } from '../calendar/layout.js';
@@ -179,25 +179,30 @@ function tinted(g, hex, iron = 0) {
   return g;
 }
 
-/** One bank of rolling fog on a depthless plane facing the camera. */
+/** One bank of rolling fog on a depthless plane facing the camera.
+ *  Per-bank values live in uniforms so all banks share a single compiled shader. */
 function fogBank({ height, speed, dens, feat, seed, swallow = 0 }) {
   const m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, fog: false });
   const p = positionWorld;
   const t = lampTime;
   const h = p.y.sub(SEA_Y);
-  const f = 1 / feat;
-  const q = vec3(p.x.sub(t.mul(speed)).mul(f), h.mul(f * 1.8), t.mul(0.03).add(seed));
+  const fU = uniform(1 / feat);
+  const speedU = uniform(speed);
+  const heightU = uniform(height);
+  const densU = uniform(dens);
+  const seedU = uniform(seed);
+  const swallowU = uniform(swallow);
+  const q = vec3(p.x.sub(t.mul(speedU)).mul(fU), h.mul(fU.mul(1.8)), t.mul(0.03).add(seedU));
   const n = mx_noise_float(q).add(mx_noise_float(q.mul(2.3).add(vec3(t.mul(0.05), 0, 3.1))).mul(0.5));
   // the top of the bank rises and falls along it in slow tongues
-  const tongue = mx_noise_float(vec3(p.x.sub(t.mul(speed * 0.6)).mul(f * 0.3), seed + 5, t.mul(0.015)));
-  const top = float(height).mul(tongue.mul(0.6).add(0.75));
+  const tongue = mx_noise_float(vec3(p.x.sub(t.mul(speedU.mul(0.6))).mul(fU.mul(0.3)), seedU.add(5), t.mul(0.015)));
+  const top = heightU.mul(tongue.mul(0.6).add(0.75));
   const prof = smoothstep(top, top.mul(0.1), h).mul(smoothstep(-0.6, 1.6, h));
-  let k = smoothstep(-0.3, 0.6, n.add(prof.mul(0.9)).sub(0.4)).mul(prof).mul(dens);
-  if (swallow) {
-    // over a couple of minutes the bank thickens until the island is gone, then thins again
-    const thick = mx_noise_float(vec3(t.mul(0.016), seed, 1.7)).mul(0.5).add(0.5);
-    k = k.mul(mix(float(0.3), float(1 + swallow), smoothstep(0.3, 0.7, thick)));
-  }
+  let k = smoothstep(-0.3, 0.6, n.add(prof.mul(0.9)).sub(0.4)).mul(prof).mul(densU);
+  // over a couple of minutes the swallowing bank thickens until the island is gone, then thins again
+  const thick = mx_noise_float(vec3(t.mul(0.016), seedU, 1.7)).mul(0.5).add(0.5);
+  const swMul = mix(float(0.3), float(1).add(swallowU), smoothstep(0.3, 0.7, thick));
+  k = k.mul(mix(float(1), swMul, step(0.001, swallowU)));
   const wd = p.sub(cameraPosition), dist = length(wd), v = wd.div(dist);
   let col = sky(v).mul(1.1).add(color('#040506'));
   // lit where a beam passes through it, and round the lamp at the glare
@@ -212,7 +217,7 @@ function fogBank({ height, speed, dens, feat, seed, swallow = 0 }) {
   return m;
 }
 
-export function buildVoid(scene) {
+export function buildVoid(scene, { mobile = false } = {}) {
   scene.backgroundNode = sky(positionWorldDirection);
 
   // Fog into the sky colour of the same pixel, starting just behind the calendar.
@@ -410,7 +415,7 @@ export function buildVoid(scene) {
     .max(line.mul(smoothstep(0.35, 0.6, torn)).mul(0.9));
   const surfCol = mix(color('#6A6F68').mul(lampNear.mul(0.5).add(swathe).add(eLum.mul(0.1)).add(0.35)), sky(v), hazeK(wdist, islandHaze.mul(1.15)));
   seaMat.colorNode = mix(seaHazed, surfCol, surf.mul(0.75));
-  const seaMesh = new THREE.Mesh(seaGeometry(), seaMat);
+  const seaMesh = new THREE.Mesh(seaGeometry(mobile ? { rows: 72, cols: 88 } : {}), seaMat);
   seaMesh.position.y = SEA_Y;
   // The sea writes no depth and draws after the other opaques, so it is still hidden behind the
   // calendar and the rock. With no depth the SSGI pass treats it as sky and skips it: traced, the
@@ -609,13 +614,15 @@ export function buildVoid(scene) {
   islandG.add(lh);
 
   // ---- fog ----
-  const FOGS = [
+  const ALL_FOGS = [
     { name: 'fog-near', d: () => 150, height: 15, speed: 1.6, dens: 0.45, feat: 16, seed: 1.3 },
     { name: 'fog-mid', d: () => 320, height: 24, speed: 1.2, dens: 0.55, feat: 30, seed: 2.7 },
     { name: 'fog-island', d: () => place.dist - 46, height: 64, speed: 0.9, dens: 0.75, feat: 20, seed: 3.9, swallow: 0.5 },
     { name: 'fog-behind', d: () => place.dist + 70, height: 55, speed: 0.7, dens: 0.8, feat: 36, seed: 5.1 },
     { name: 'fog-far', d: () => place.dist + 420, height: 90, speed: 0.5, dens: 0.55, feat: 75, seed: 6.6 },
   ];
+  // Mobile skips two intermediate banks to cut transparent 3D-noise fragment overdraw by 40%.
+  const FOGS = mobile ? [ALL_FOGS[0], ALL_FOGS[2], ALL_FOGS[4]] : ALL_FOGS;
   const fogGeo = new THREE.PlaneGeometry(2, 1, 1, 1).translate(0, 0.5, 0);
   const fogs = FOGS.map((f) => {
     const m = new THREE.Mesh(fogGeo, fogBank(f));

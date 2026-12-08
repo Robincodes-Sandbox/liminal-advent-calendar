@@ -133,7 +133,7 @@ export function buildBox() {
   const trayMatFor = (lamp, lampColour, hh) => {
     const m = rustIron({ st: planarST(), seed: 4, streak: 0.4, darken: 0.1, depth: 0.018 });
     m.side = THREE.BackSide;
-    const toLamp = positionLocal.sub(vec3(0, hh / 2, CAVITY / 2 - 0.18));
+    const toLamp = positionLocal.sub(vec3(0, uniform(hh / 2), CAVITY / 2 - 0.18));
     const fall = float(1).div(float(1).add(length(toLamp).div(0.42).pow(2)));
     m.emissiveNode = lampColour.mul(lamp).mul(fall.mul(0.85).add(0.1));
     return m;
@@ -156,9 +156,11 @@ export function buildBox() {
     const n = boardCount(o.w);
     const bodyMat = seaWood({ p: attribute('doorP', 'vec2'), size: [o.w, o.h], planks: n, paint: hex, seed: d.day + 40, edgeWear: 2.5 });
     const num = numberTexture(d.day, o.w, o.h, hex);
-    const faceMat = seaWood({ p: uv().sub(0.5).mul(vec2(o.w - 0.03, o.h - 0.03)), size: [o.w - 0.03, o.h - 0.03], planks: n, paint: hex, seed: d.day, number: num.tex, numberHex: num.ink });
+    const faceSize = uniform(new THREE.Vector2(o.w - 0.03, o.h - 0.03));
+    const faceMat = seaWood({ p: uv().sub(0.5).mul(faceSize), size: [o.w - 0.03, o.h - 0.03], planks: n, paint: hex, seed: d.day, number: num.tex, numberHex: num.ink });
     // the back of the door: bare boards with a ghost of the paint, the colour it bounces into the cavity
-    const insideMat = seaWood({ p: uv().sub(0.5).mul(vec2(o.w - 0.05, o.h - 0.05)).mul(vec2(-1, 1)), size: [o.w - 0.05, o.h - 0.05], planks: n, paint: pale(hex, 0.2), seed: d.day + 80, edgeWear: 3 });
+    const insideSize = uniform(new THREE.Vector2(-(o.w - 0.05), o.h - 0.05));
+    const insideMat = seaWood({ p: uv().sub(0.5).mul(insideSize), size: [o.w - 0.05, o.h - 0.05], planks: n, paint: pale(hex, 0.2), seed: d.day + 80, edgeWear: 3 });
     const door = buildFoldingDoor({ w: o.w, h: o.h, bodyMat, faceMat, insideMat, day: d.day });
     const pivot = door.group;
     pivot.position.set(o.x - o.w / 2, o.y, -BOARD_T / 2 - 0.012);
