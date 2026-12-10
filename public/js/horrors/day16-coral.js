@@ -92,6 +92,17 @@ export default {
       return v;
     };
 
+    // keepOut clamps a point behind the face into the opening in one step, so a tip that slips behind the face
+    // outside the jamb would jump; drawn toward the opening over the last 0.3 in front of the face, nothing does
+    const funnel = (v, rr) => {
+      const k = ss(0.28, -0.02, v.z);
+      if (k <= 0) return v;
+      const fx = Math.max(0, w2 - rr), fy = Math.max(0, h2 - rr);
+      v.x += (Math.max(-fx, Math.min(fx, v.x)) - v.x) * k;
+      v.y += (Math.max(-fy, Math.min(fy, v.y)) - v.y) * k;
+      return v;
+    };
+
     // ---- the script: one list for every move and cue
     const BASE = V(0.04, -h2, -0.7);
     const PIPE_PIN = V(w2 - 0.05, -0.12, -cavity.d + 0.05 + 0.03 + T_RUN + 0.004);
@@ -109,8 +120,9 @@ export default {
         { at: 1.34, set: {}, cue: ['snap', { at: 'boards', strength: 0.45, bulk: 0.15 }] },
         // the lean: jo-ha-kyu out of the door, then a hard brake into the stop on its thud; the heavy foot a beat after
         { at: 1.4, dur: 0.53, how: 'jhk', set: { lean: 0.82 }, cue: ['creak', { at: 'mid', strength: 0.2, bulk: 0.6, minor: true }] },
+        { at: 1.92, set: {}, cue: ['creak', { at: 'mid', strength: 0.45, bulk: 0.7 }] },
         { at: 1.93, dur: 0.12, how: 'lunge', set: { lean: 1 }, cue: ['thud', { at: 'tip', strength: 0.8, bulk: 0.6 }], cueAt: 0.1 },
-        { at: 1.5, dur: 0.7, how: 'smooth', set: { size: 1 } },
+        { at: 1.5, dur: 0.45, how: 'smooth', set: { size: 1 } },
         { at: 2.1, dur: 0.14, how: 'smooth', set: { open: 1 }, cue: ['wet', { at: 'mid', strength: 0.4, bulk: 0.1 }] },
         { at: 2.17, set: {}, cue: ['thud', { at: 'foot', strength: 0.55, bulk: 0.9 }] },
         { at: 2.2, dur: 0.3, how: 'smooth', set: { roomAt: [-0.36, -0.22, -0.2] } },
@@ -122,7 +134,7 @@ export default {
         { at: 3.6, dur: 0.5, how: 'smooth', set: { lid: 0.8 } },
         { at: 3.75, dur: 0.07, how: 'strike', set: { tug: 1 }, cue: ['creak', { at: 'boards', strength: 0.3, bulk: 0.2 }] },
         { at: 3.82, dur: 0.45, how: 'smooth', set: { tug: 0 } },
-        { at: 4.35, dur: 0.6, how: 'smooth', set: { size: 0 } },
+        { at: 4.12, dur: 0.45, how: 'smooth', set: { size: 0 } },
       ],
     });
     const g = (ch, t) => script.get(ch, t);
@@ -154,8 +166,14 @@ export default {
       return o;
     }
 
-    const mains = MAINS.map((d, q) => ({ ...d, q, side: q < 2 ? -1 : 1, t0g: 0.3 + 0.2 * d.grow,
-      D: r.range(0.55, 0.8), tk: -r.range(0, 0.8), amp: r.range(0.88, 1.1), fF: r.range(3.2, 4.0), ph: r.range(0, TAU),
+    // each branch swells, shrinks and settles on its own clock, neighbours apart (a tree-wide swell moves
+    // every tip outward together, and the lab reads that as the branches moving alike)
+    const SWELL = [0, 0.3, 0.1, 0.4, 0.2], SETTLE = [0, 3, 1, 4, 2];
+    // the jobs: one key length for the five, each a little off the beat; dealt three slots apart round the fan,
+    // so a branch and the next are always on unlike jobs (reach beside fetch, curl beside reach, and so on)
+    const SLOT = [0, 3, 6, 1, 4], JOB_D = 0.68, JOB_OFF = [0, 0.11, 0.05, 0.16, 0.08];
+    const mains = MAINS.map((d, q) => ({ ...d, q: SLOT[q], side: q < 2 ? -1 : 1, t0g: 0.3 + 0.2 * d.grow, sd: SWELL[q], so: SETTLE[q], Sk: 1, Km: 0,
+      D: JOB_D, tk: -JOB_OFF[q] * JOB_D - 0.3, amp: r.range(0.88, 1.1), fF: r.range(3.2, 4.0), ph: r.range(0, TAU),
       wa: r.range(0.18, 0.3), wf: r.range(0.55, 0.95), ph2: r.range(0, TAU), ph3: r.range(0, TAU), sS: r.range(-0.5, 0.5),
       A: [1, 0, 0, 0, 0, 0], g: 0, gq: 0, L: 0, Lf: 0 }));
     const twigs = [];
@@ -202,13 +220,13 @@ export default {
     const eul = new THREE.Euler();
     let SBIG = 1, wakeLean = 0, wakeYaw = 0;
     function treeAt(tau, live, out) {
-      const hv = ss(0, 0.6, tau) * live;
+      const hv = (0.4 + 0.6 * ss(0, 0.6, tau)) * live;
       const ln = g('lean', tau), hs = ss(STOP - 0.1, STOP + 0.4, tau);
       const th = lerp(TH_STATIC + wakeLean, TH_STATIC + (TH_MAX - TH_STATIC) * ln + 0.05 * hs * (M.heave(tau, 21, 2.6) - 0.5), live);
       const yaw = lerp(wakeYaw, -0.06 * ln + 0.14 * hs * (M.heave(tau, 22, 3.1) - 0.5), live) + 0.03 * hv * (M.heave(tau, 24, 1.7) - 0.5);
       const roll = 0.06 * hs * live * (M.heave(tau, 23, 2.2) - 0.5);
       out.q.setFromEuler(eul.set(th, yaw, roll, 'YXZ'));
-      out.S = 1 + (SBIG - 1) * g('size', tau) * live;
+      out.S = 1 + (SBIG - 1) * 0.3 * g('size', tau) * live;
       return out;
     }
     // how late each point is: by thickness, the trunk's foot latest, every branch tip on time
@@ -216,7 +234,7 @@ export default {
     const gTrunkAt = (tau, Kt) => lerp(G_TRUNK + (1 - G_TRUNK) * stepped(g('trunk', tau), 4), G_TRUNK, Kt);
     // a point of the trunk at full fraction u, tree space at its own size; tangent into tan
     function trunkPoint(u, tau, live, out, tan) {
-      const s = u * LT, hv = ss(0, 0.5, tau) * live;
+      const s = u * LT, hv = (0.4 + 0.6 * ss(0, 0.5, tau)) * live;
       const bx = hv * (0.5 * (M.heave(tau, 31, 2.3) - 0.5) + 0.25 * wakeYaw), bz = hv * 0.4 * (M.heave(tau, 32, 2.9) - 0.5);
       const k = s / LT;
       out.set(bx * s * k, s, bz * s * k);
@@ -231,7 +249,8 @@ export default {
       m.gq = gq;
       m.g = lerp(G_STUB + (1 - G_STUB) * gq, G_STUB, Km);
       const A = actsAt(m, tau, m.A);
-      const act = ss(0.5, 1, gq) * live * m.amp;
+      // the stubs stir from the first frame; the full jobs come in as the branch unrolls
+      const act = Math.max(0.4 * ss(0, 0.2, tau), ss(0.5, 1, gq)) * live * m.amp;
       for (let n = 0; n < 6; n++) A[n] = lerp(NEU[n], A[n], act);
       // still unrolling: the tip is coiled and uncoils as it comes
       A[1] = lerp(0.9 * lerp(0.4, 1, live), A[1], ss(0.3, 1, gq));
@@ -256,8 +275,9 @@ export default {
     const dv = V(), fork = V(), ftan = V();
     // a point of main m at fraction ud of its drawn length, tree space, posed at tau (state set by mainState);
     // the direction there into tan and the in-fan normal into nrm
-    function mainPoint(m, ud, tau, KT, out, tan, nrm) {
+    function mainPoint(m, ud, tau, KT, out, tan, nrm, sF = 1, sB = 1) {
       trunkPoint(Math.min(m.fu, gTrunkAt(tau, KT)), tau, 1 - KT, fork, ftan);
+      fork.multiplyScalar(sF);
       const A = m.A, live = m.live;
       const sEnd = ud * m.L, n = Math.max(1, Math.ceil(ud * (ROWS - 1) * 2)), ds = sEnd / n;
       let ph = m.a + live * A[2] * m.side, ps = 0.4 * A[3] * live + 0.3 * A[2];
@@ -268,7 +288,7 @@ export default {
         ph += KAP[0] * ds * 0.5; ps += KAP[1] * ds * 0.5;
         const cp = Math.cos(ps);
         dv.set(Math.sin(ph) * cp, Math.cos(ph) * cp, -Math.sin(ps));
-        out.addScaledVector(dv, ds);
+        out.addScaledVector(dv, ds * sB);
         ph += KAP[0] * ds * 0.5; ps += KAP[1] * ds * 0.5;
       }
       if (tan) { const cp = Math.cos(ps); tan.set(Math.sin(ph) * cp, Math.cos(ph) * cp, -Math.sin(ps)); }
@@ -281,6 +301,9 @@ export default {
     };
     // tree space to the room: about the foot, leaned and scaled
     const toRoom = (p, pose) => p.multiplyScalar(pose.S).applyQuaternion(pose.q).add(BASE);
+    const toRoomU = (p, pose) => p.applyQuaternion(pose.q).add(BASE);
+    // a branch's own size at tau: the tree's swell, on the branch's own clock
+    const branchS = (m, tau, live) => 1 + (SBIG - 1) * g('size', tau - m.sd) * live;
 
     // ---- sound: the script's cues, at most 7 a second (5 for the minor ones)
     const heard = [];
@@ -304,7 +327,7 @@ export default {
     // ---- the lab's view of it
     const pt = (p, rr) => [p.x, p.y, p.z, rr];
     const MP = [0, 5, 10, 15, 19, 23];
-    const pp = (n) => { const po = polyps[n]; return pt(po.m, P_RAD * po.s * po.show * TP.S); };
+    const pp = (n) => { const po = polyps[n]; return pt(po.m, P_RAD * po.s * po.show * (po.S || 1)); };
     const lowP = [0, 1, 2], highP = polyps.map((po, n) => (po.host === 'c' && po.c > 0 && po.u > 0.98 ? n : -1)).filter((n) => n >= 0).slice(1, 4);
     root.userData.parts = [
       { name: 'trunk', group: 'coral', objects: [coral.mesh], probe: () => [8, 15, 23].map((i) => pt(ptsC[0][i], radC[0][i])) },
@@ -335,7 +358,7 @@ export default {
       if (t < prevT) { prevT = -1; prevSettle = -1; }
       // the settle, tips first: twigs and runners, then the branches, then the trunk; a replay starts from the static end
       const kSet = (a, b) => Math.max(stepped((settle - a) / (b - a), 6), fs);
-      const Ktw = staticPose ? 1 : kSet(0, 0.55), Km = staticPose ? 1 : kSet(0.1, 0.75), Kt = staticPose ? 1 : kSet(0.25, 1);
+      const Ktw = staticPose ? 1 : kSet(0, 0.55), Kt = staticPose ? 1 : kSet(0.25, 1);
       const Kshut = staticPose ? 1 : Math.max(sm(clamp01(settle / 0.25)), fs), Krun = staticPose ? 1 : Math.max(sm(clamp01(settle / 0.3)), fs);
       stage.view();
       cam.copy(stage.cam.pos);
@@ -359,22 +382,27 @@ export default {
       // ---- the main branches: shape from curvature, each point at its own late time
       for (let k = 0; k < mains.length; k++) {
         const m = mains[k], P = ptsC[1 + k], R = radC[1 + k], wf = wTrunk(m.fu);
+        m.Km = staticPose ? 1 : kSet(0.06 + 0.07 * m.so, 0.55 + 0.07 * m.so);
         for (let c = 0; c < ROWS; c++) {
           const u = c / (ROWS - 1), tau = ct - SLAG * wf * Math.pow(1 - u, 1.1);
-          mainState(m, tau, Km);
-          const pose = treeAt(tau, 1 - Kt, tmpPose);
-          toRoom(mainPoint(m, u, tau, Kt, P[c]), pose);
-          R[c] = mainRad(m, u * m.L) * pose.S;
+          mainState(m, tau, m.Km);
+          const pose = treeAt(tau, 1 - Kt, tmpPose), sB = branchS(m, tau, 1 - Kt);
+          toRoomU(mainPoint(m, u, tau, Kt, P[c], null, null, pose.S, sB), pose);
+          R[c] = mainRad(m, u * m.L) * sB;
         }
-        mainState(m, ct, Km);   // leave the branch's state at now, for its twigs and polyps
+        mainState(m, ct, m.Km);   // leave the branch's state at now, for its twigs and polyps
+        m.Sk = branchS(m, ct, 1 - Kt);
       }
       // ---- off the calendar and the folded boards, every strand (each point by its own radius)
       for (let c = 0; c <= mains.length; c++) {
         const P = ptsC[c], R = radC[c];
         v.addVectors(P[0], P[ROWS - 1]).multiplyScalar(0.5);
+        // the trunk's foot is rooted in the floor: kept out only from the first row clear of it
+        let from = 1;
+        if (c === 0) while (from < ROWS - 1 && P[from].y < -h2 + R[from] * 1.05) from++;
         if (!kit.clear(v, P[0].distanceTo(P[ROWS - 1]) * 0.5 + 0.12)) {
-          for (let i = 1; i < ROWS; i++) clearStack(P[i], Math.max(R[i], 0.004));
-          kit.keepOutChain(P, (i) => Math.max(R[i], 0.004), ROWS, { from: 1 });
+          for (let i = from; i < ROWS; i++) funnel(clearStack(P[i], Math.max(R[i], 0.004)), Math.max(R[i], 0.004));
+          kit.keepOutChain(P, (i) => Math.max(R[i], 0.004), ROWS, { from });
         }
         coral.set(c, P, R);
       }
@@ -389,7 +417,7 @@ export default {
         // the fork itself is on the branch as drawn (after it was kept off the calendar)
         const Pm = ptsC[1 + tw.m], fi = ud * (ROWS - 1), i0 = Math.min(ROWS - 2, Math.floor(fi));
         fork.lerpVectors(Pm[i0], Pm[i0 + 1], fi - i0);
-        const L = tw.len * gt * TP.S, n = TW_ROWS - 1, ds = L / n, A = m.A;
+        const L = tw.len * gt * m.Sk, n = TW_ROWS - 1, ds = L / n, A = m.A;
         let be = tw.side * tw.ang;
         P[0].copy(fork);
         for (let i = 1; i < TW_ROWS; i++) {
@@ -399,13 +427,13 @@ export default {
           dv.copy(T).multiplyScalar(Math.cos(be)).addScaledVector(nrm, Math.sin(be));
           P[i].copy(P[i - 1]).addScaledVector(dv, ds);
         }
-        const rf = mainRad(m, tw.fu * m.Lf) * 0.55 * TP.S;
-        for (let i = 0; i < TW_ROWS; i++) { const u = i / n; R[i] = gt > 0.01 ? lerp(rf, 0.0028 * TP.S, u) * Math.sqrt(clamp01((1 - u) * L / (1.1 * rf) + 0.04)) : 0; }
+        const rf = mainRad(m, tw.fu * m.Lf) * 0.55 * m.Sk;
+        for (let i = 0; i < TW_ROWS; i++) { const u = i / n; R[i] = gt > 0.01 ? lerp(rf, 0.0028 * m.Sk, u) * Math.sqrt(clamp01((1 - u) * L / (1.1 * rf) + 0.04)) : 0; }
       }
       for (let k = 0; k < twigs.length; k++) {
         const P = ptsT[k], R = radT[k];
         if (twigs[k].g > 0.01) {
-          for (let i = 1; i < TW_ROWS; i++) clearStack(P[i], Math.max(R[i], 0.003));
+          for (let i = 1; i < TW_ROWS; i++) funnel(clearStack(P[i], Math.max(R[i], 0.003)), Math.max(R[i], 0.003));
           kit.keepOutChain(P, (i) => Math.max(R[i], 0.003), TW_ROWS, { from: 0 });
         }
         twigMesh.set(k, P, R);
@@ -460,24 +488,30 @@ export default {
         if (po.az === null) {       // the watcher faces the door, square off its trunk
           po.out.copy(Z).addScaledVector(T, -Z.dot(T)).normalize();
         } else {
-          N.crossVectors(T, Math.abs(T.z) > 0.9 ? X : Z).normalize(); B.crossVectors(T, N);
+          // round its branch from the tree's own out-of-fan axis, so no flip as the branch turns
+          N.copy(Z).applyQuaternion(TP.q).addScaledVector(T, -N.copy(Z).applyQuaternion(TP.q).dot(T));
+          if (N.lengthSq() < 1e-8) N.copy(X).applyQuaternion(TP.q);
+          N.normalize(); B.crossVectors(T, N);
           po.out.copy(N).multiplyScalar(Math.cos(po.az)).addScaledVector(B, Math.sin(po.az));
         }
         const rr = lerp(R[i0], R[i0 + 1], fr);
         po.p.addScaledVector(po.out, rr * 0.7);
-        if (perform) po.p.addScaledVector(po.out, 0.006 * (1 - Km) * (M.heave(ct, po.seed + 2, 0.7 + 0.05 * (n % 7)) - 0.5));
+        if (perform) po.p.addScaledVector(po.out, 0.006 * (1 - Kt) * (M.heave(ct, po.seed + 2, 0.7 + 0.05 * (n % 7)) - 0.5));
         // where it looks: out from its branch, then at you (never back into its branch)
-        const turn = staticPose ? (n === WATCH ? 1 : 0) : clamp01(turnSp.x[n]) * (n === WATCH ? 1 : 1 - Km);
+        const Kh = po.host === 'c' ? (po.c === 0 ? Kt : mains[po.c - 1].Km) : Ktw;
+        const turn = staticPose ? (n === WATCH ? 1 : 0) : clamp01(turnSp.x[n]) * (n === WATCH ? 1 : 1 - Kh);
         w.copy(cam).sub(po.p).normalize();
         const dn = w.dot(po.out); if (dn < 0.2) w.addScaledVector(po.out, 0.2 - dn).normalize();
         po.d.copy(po.out).lerp(w, n === WATCH ? lerp(turn, 1, Kt) : turn).normalize();
         const open = opened(n);
-        const S = TP.S, pr0 = P_RAD * po.s * po.show * S;
+        const S = po.host === 'c' ? (po.c === 0 ? TP.S : mains[po.c - 1].Sk) : mains[twigs[po.c].m].Sk;
+        po.S = S;
+        const pr0 = P_RAD * po.s * po.show * S;
         let len = P_LEN * po.s * po.show * S * (n === WATCH ? 0.8 : lerp(1, 1.3, open));
         if (pr0 > 1e-5) {
           const pr = pr0 * 1.2;
-          kit.keepOut(clearStack(po.p, pr), pr);
-          w.copy(po.p).addScaledVector(po.d, len + pr0); kit.keepOut(clearStack(w, pr * 1.3), pr * 1.3);
+          kit.keepOut(funnel(clearStack(po.p, pr), pr), pr);
+          w.copy(po.p).addScaledVector(po.d, len + pr0); kit.keepOut(funnel(clearStack(w, pr * 1.3), pr * 1.3), pr * 1.3);
           w.sub(po.p); const dl = w.length();
           if (dl > 1e-6) { len = Math.max(0, dl - pr0); po.d.copy(w).divideScalar(dl); }
         }
@@ -527,8 +561,17 @@ export default {
         if (xK(0.02)) say('snap', { at: 'foot', strength: 0.4, bulk: 0.2 });
         if (xK(0.07)) say('wet', { at: 'mid', strength: 0.3, bulk: 0.1 });
       }
+      // a branch tip whipping round in a sweep or a flap is heard as a soft wet swish as it passes the speed
+      // (as day 1's arms), at most one a branch every quarter second, inside the 7 a second
+      for (let k = 0; k < mains.length; k++) {
+        const m = mains[k], tip = ptsC[1 + k][ROWS - 1];
+        const fast = perform && prevT >= 0 && t - prevT > 0 && t - prevT < 0.05 && settle <= 0 && m.tipPrev && tip.distanceTo(m.tipPrev) > 0.07 * (t - prevT) * 60;
+        if (fast && !m.fast && ct - (m.swished ?? -9) > 0.25) { cueAt.tip.copy(tip); say('wet', { at: 'tip', strength: 0.18, bulk: 0.25 }); m.swished = ct; }
+        m.fast = fast;
+        (m.tipPrev ||= V()).copy(tip);
+      }
       if (perform) { prevT = t; prevSettle = settle; }
-      probe = { ct, lean: g('lean', ct), S: TP.S, SBIG, gT, g: mains.map((m) => +m.g.toFixed(3)), Km, Kt };
+      probe = { ct, lean: g('lean', ct), S: TP.S, SBIG, gT, g: mains.map((m) => +m.g.toFixed(3)), Sk: mains.map((m) => +m.Sk.toFixed(3)), Kt };
     }
 
     const self = {
