@@ -370,6 +370,9 @@ export const DECISIONS = {
   D150: { day: 15, value: 'chosen',
     chosen: 'Robin, 10 Dec (round 12, typed): "ok let\'s work on the entities for 14, 15, 16, bring them up to the high standard of all the others plz". The nest rebuilt on the entity system (day15-nest.js): one beat script, the net\'s seven sections on springs stiffest at the rim, area kept as it opens, the rope an XPBD chain paying out through the ring, guy lines on springs, eggs with eye.js slit eyes',
     alt: 'the net as it stood on 5 Dec (day15-net.js, the old file moved and not edited)' },
+  D151: { day: 15, value: 'chosen',
+    chosen: 'the opened net comes out of the doorway and hangs in front of the calendar, grown, on its rope (paid out through the ring) and its guy lines; the coordinator\'s and the builder\'s reading of "they can move out of the room to grow" (Robin, 6 Dec); no note on day 15 itself',
+    alt: 'it opens in the doorway at its own size and stays there' },
 };
 
 const override = (() => {
