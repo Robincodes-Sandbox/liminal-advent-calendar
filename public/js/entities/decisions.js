@@ -404,6 +404,16 @@ export const DECISIONS = {
   D192: { day: 19, value: 'chosen',
     chosen: 'the one thing wrong: when the eye opens a tear necks from under the big drop and falls. The builder\'s addition; no note from Robin',
     alt: 'no tear' },
+  // Day 14, the neck, rebuilt on the entity system (round 12, liminal-advent-calendar#161)
+  D140: { day: 14, value: 'chosen',
+    chosen: 'Robin, 2026-12-10: "ok let\'s work on the entities for 14, 15, 16, bring them up to the high standard of all the others plz". The neck rebuilt on the entity system (day14-neck.js): one beat script, a rod of 18 bones paid out of the shaft through the back wall, the head, the path\'s middle points and each frill ray on their own springs, five eye.js eyes',
+    alt: 'the neck as it stood on 5 Dec (day14-tube.js, untouched)' },
+  D141: { day: 14, value: 'chosen',
+    chosen: 'Robin, 2026-12-06 (note 162956): "I think there\'s just too many eyeballs in all of this". Five eyes on the skull, one large and four small, staggered open; none on the neck',
+    alt: 'thirteen eyes on the skull and six down the neck, as many as on 5 Dec' },
+  D142: { day: 14, value: 'chosen',
+    chosen: 'The head leaves the room: it rises past the lintel and over the face of the calendar, then comes down to hang about 1.2 in front of the face, kept in view by the stage',
+    alt: 'the head stays close to the room, no more than 0.36 in front of the face' },
 };
 
 const override = (() => {
