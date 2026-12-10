@@ -262,7 +262,9 @@ export default {
     const CP = curve.points;
     const S = Array.from({ length: SAMPLES + 1 }, () => V()), cum = new Float64Array(SAMPLES + 1);
     const N = Array.from({ length: NP }, () => V()), before = Array.from({ length: NP }, () => V());
-    const rad = (i) => radiusAt(i / NB) + 0.012;
+    // the neck keeps out by its radius and a margin (the skin between the joints bows a little), more where the
+    // folded frill lies along it
+    const rad = (i) => { const u = i / NB; return radiusAt(u) + 0.03 + 0.035 * smoothstep(0.5, 0.6, u); };
     function layNeck() {
       for (let i = 0; i <= SAMPLES; i++) curve.getPoint(i / SAMPLES, S[i]);
       cum[0] = 0;
@@ -444,10 +446,13 @@ export default {
           const f = rod.frameAt(frillU[k]), fk = fin[k];
           fk.base.copy(f.p).addScaledVector(f.x, f.r * 0.75);
           fk.x.copy(f.x); fk.t.copy(f.t);
-          const ripple = 0.25 * flareNow * Math.sin(TAU * (t * 1.4 - k * 0.17));
+          // near the lintel the ray folds flat and short, so it slides under it
+          const nearL = (Math.abs(fk.base.z) < 0.5 && fk.base.y > h2 - 0.5) ? 1 - smoothstep(0.12, 0.4, Math.hypot(fk.base.y - h2, fk.base.z)) : 0;
+          const fl = flareNow * (1 - nearL);
+          const ripple = 0.25 * fl * Math.sin(TAU * (t * 1.4 - k * 0.17));
           v1.copy(f.x).multiplyScalar(0.2).addScaledVector(f.t, -1).normalize();
           v2.copy(f.x).addScaledVector(f.t, 0.15 + ripple).normalize();
-          v1.lerp(v2, flareNow).normalize().multiplyScalar(frillH[k] * girth(frillU[k]));
+          v1.lerp(v2, fl).normalize().multiplyScalar(frillH[k] * girth(frillU[k]) * (1 - 0.5 * nearL));
           // the tip's goal in the world: it rides its spring there, so it trails the neck as the neck moves
           v1.add(fk.base);
           rayGoal[3 * k] = v1.x; rayGoal[3 * k + 1] = v1.y; rayGoal[3 * k + 2] = v1.z;
@@ -466,6 +471,7 @@ export default {
           fk.tip.add(fk.base);
           if (!staticPose && fk.tip.z > -D && fk.tip.z < 0.4) { was.copy(fk.tip); kit.keepOut(fk.tip, 0.008, presenting ? 0.3 : 0); if (presenting && was.distanceToSquared(fk.tip) > 1e-6 && kit.interior) kit.interior.touch(fk.tip, 0.3, 0.08); }
           stations[k].addVectors(fk.base, fk.tip).multiplyScalar(0.5);
+          if (!staticPose && stations[k].z > -D && stations[k].z < 0.4) { was.copy(stations[k]); kit.keepOut(stations[k], 0.012); if (was.distanceToSquared(stations[k]) > 1e-8) fk.tip.copy(stations[k]).multiplyScalar(2).sub(fk.base); }
           acrossD[k].subVectors(fk.tip, fk.base);
           frillScale[k] = Math.max(1e-4, acrossD[k].length() / 2);
           acrossD[k].normalize();
