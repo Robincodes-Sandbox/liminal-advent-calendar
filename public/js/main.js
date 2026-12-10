@@ -188,6 +188,7 @@ const director = makeDirector({
   doors,
   camera, // in each door's horror units through kit.camera(), for an entity that leaves its room
   allowed, // only a door that can open is fetched ahead of its press
+  preloadFew: isMobile, // a phone builds ahead only today's door and the lowest one shut (doors.js preloadStep)
   // A horror's pipelines are built before its first draw (render/precompile.js); ?nocompile to compare.
   // Before the precompiler exists (doors restored open, which the loader's warm-up builds) it is skipped;
   // after, a compile asked for before the first frames (?day) waits for them rather than being skipped.
@@ -205,8 +206,7 @@ function updateCount() {
   counter.textContent = `${director.opened.size} of 24 opened`;
 }
 
-// Restore previously opened doors asynchronously after the first frames draw so returning visitors
-// don't wait on the loader while old horrors compile.
+// The doors opened on an earlier visit, put back before the loader lifts (below, before the warm pass).
 const savedDays = [...loadOpened()];
 updateCount();
 
@@ -358,9 +358,21 @@ const REDUCE = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const lean = { day: 0, at: 0, out: null, from: 0 };
 const smoother = (x) => { x = Math.min(1, Math.max(0, x)); return x * x * x * (x * (x * 6 - 15) + 10); };
 
+// A return visit opens with the doors it left open, at rest, from the first frame (Robin, 10 Dec 2026: "I just
+// wanted to remember the state it was in before ... just have them automatically open, it shouldn't be running
+// people through a sort of lengthy jumpy sequence each time"). Built here behind the loader and compiled by
+// the warm pass below with the rest of the scene; restored after the first frames, each one popped open in turn
+// and compiled while the page ran, which stalled phones.
+for (const [i, day] of savedDays.entries()) {
+  try { await director.open(day, { instant: true, precompile: false }); } catch (e) { console.error(`day ${day} restore:`, e); }
+  updateCount();
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  window.__progress?.(0.8 + 0.05 * (i + 1) / savedDays.length);
+}
+
 // The pipelines the first frames draw are built before the loop starts, in slices that leave the main
 // thread free in between (render/precompile.js); ?nocompile to compare.
-if (!params.has('nocompile')) await precompile.warm(() => pipe.render(), (f) => window.__progress?.(0.8 + 0.15 * f));
+if (!params.has('nocompile')) await precompile.warm(() => pipe.render(), (f) => window.__progress?.((savedDays.length ? 0.85 : 0.8) + (savedDays.length ? 0.1 : 0.15) * f));
 
 // At rest the page draws at IDLE_FPS (?idlefps=N, 0 for every frame): no door or horror moving, no input for
 // IDLE_AFTER seconds, the box and torch settled on the pointer, no camera lean and the beam's wash round the
@@ -623,12 +635,6 @@ window.__advent = {
 Object.assign(window.__advent.lights, { torch });
 window.__advent.torchParams = TORCH;
 
-if (savedDays.length) {
-  drawn.then(async () => {
-    for (const day of savedDays) await director.open(day, { instant: true });
-    updateCount();
-  });
-}
 if (params.has('day')) {
   const n = +params.get('day');
   if (n >= 1 && n <= 24) director.open(n);

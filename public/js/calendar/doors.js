@@ -144,7 +144,7 @@ function spring(x, v, target, dt) {
   return [x, v];
 }
 
-export function makeDirector({ doors, onEvent = () => {}, compile = null, allowed = () => true, onCue = null, onKnock = null, onContact = null, camera = null }) {
+export function makeDirector({ doors, onEvent = () => {}, compile = null, allowed = () => true, onCue = null, onKnock = null, onContact = null, camera = null, preloadFew = false }) {
   const opened = loadOpened();
   const live = new Map(); // day -> runtime
   const first = doors.values().next().value;
@@ -263,7 +263,8 @@ export function makeDirector({ doors, onEvent = () => {}, compile = null, allowe
   }
 
   /* ---- Loading: shared by prefetch and open, so a hovered door's work is never done twice. ---- */
-  function prepare(r, full) {
+  // ownCompile false: the caller compiles it with the rest of the scene (a return visit's doors, behind the loader)
+  function prepare(r, full, ownCompile = true) {
     if (!r.modP) r.modP = loadHorror(r.day);
     if (!full) return r.modP;
     if (!r.prepP) {
@@ -280,8 +281,8 @@ export function makeDirector({ doors, onEvent = () => {}, compile = null, allowe
         try { h = mod.build(kit); } catch (e) { console.error(`day ${r.day} build:`, e); h = placeholder.build(kit); mod = placeholder; }
         // Build its GPU pipelines before it is drawn: compiled on first draw they stalled the page 300-900 ms.
         // The director only sees the horror once they are ready (render/precompile.js).
-        if (compile && inter) { try { await settle(compile(inter.root, d.anchor)); } catch (e) { console.warn(`day ${r.day} interior precompile:`, e); } }
-        if (compile) { try { await settle(compile(h.root, d.anchor)); } catch (e) { console.warn(`day ${r.day} precompile:`, e); } }
+        if (compile && ownCompile && inter) { try { await settle(compile(inter.root, d.anchor)); } catch (e) { console.warn(`day ${r.day} interior precompile:`, e); } }
+        if (compile && ownCompile) { try { await settle(compile(h.root, d.anchor)); } catch (e) { console.warn(`day ${r.day} precompile:`, e); } }
         return { mod, kit, h, inter };
       });
     }
@@ -297,13 +298,20 @@ export function makeDirector({ doors, onEvent = () => {}, compile = null, allowe
 
   /* Built ahead: once the page has been still for PRELOAD_QUIET, the next door that can open and has not
    * been built is built and compiled, one at a time, latest day first (today's door, for a visitor).
-   * Nothing is drawn for it until it opens, so a still page costs nothing once they are all done. */
+   * Nothing is drawn for it until it opens, so a still page costs nothing once they are all done.
+   * preloadFew (phones): only today's door and the lowest one still shut, the two a visitor most likely taps.
+   * Each build compiles in 8 ms slices a frame; on a phone's 16.7 ms frame, ten doors in a row made the first
+   * half minute of a fresh visit jerky (Robin, 10 Dec 2026). Any other door starts building on the finger-down. */
   let quiet = 0, preloading = null;
+  const shut = (day) => (live.get(day)?.phase ?? 'closed') === 'closed';
   function preloadStep(dt) {
     quiet = isActive() || hoverDay ? 0 : quiet + dt;
     if (preloading || quiet < PRELOAD_QUIET) return;
-    for (let day = 24; day >= 1; day--) {
-      if (!doors.has(day) || !allowed(day)) continue;
+    const days = [];
+    for (let day = 24; day >= 1; day--) if (doors.has(day) && allowed(day)) days.push(day);
+    const order = preloadFew ? [days.find(shut), days.findLast(shut)] : days;
+    for (const day of order) {
+      if (!day) continue;
       const r = live.get(day);
       if (r && (r.phase !== 'closed' || r.prepP)) continue;
       preloading = prepare(runtimeFor(day), true).catch(() => {}).finally(() => { preloading = null; quiet = 0; });
@@ -318,9 +326,9 @@ export function makeDirector({ doors, onEvent = () => {}, compile = null, allowe
     if (r.phase === 'closed') prepare(r, full);
   }
 
-  async function mount(r) {
+  async function mount(r, ownCompile = true) {
     const d = doors.get(r.day);
-    const { mod, kit, h, inter } = await prepare(r, true);
+    const { mod, kit, h, inter } = await prepare(r, true, ownCompile);
     r.module = mod;
     r.kit = kit;
     r.horror = h;
@@ -492,8 +500,9 @@ export function makeDirector({ doors, onEvent = () => {}, compile = null, allowe
     r.click = { events, k, t: 0, prev: -1e-6, len: lengthOf(events) };
   }
 
-  /** Open a door. `instant` puts it straight into its static form (a reload). */
-  async function open(day, { instant = false } = {}) {
+  /** Open a door. `instant` puts it straight into its static form (a reload). `precompile` false leaves its
+   *  pipelines to the caller: main.js restores a return visit's doors before its warm pass, which builds them. */
+  async function open(day, { instant = false, precompile = true } = {}) {
     const r = runtimeFor(day);
     if (r.phase !== 'closed') return false;
     r.phase = 'opening';
@@ -504,7 +513,7 @@ export function makeDirector({ doors, onEvent = () => {}, compile = null, allowe
       r.pressAt = performance.now();
       click(r, SIGNATURES[day] || SIGNATURES[1]);
     }
-    await mount(r);
+    await mount(r, precompile);
     if (instant) {
       r.foldAt = 0; r.doorT = FOLD_TIME; r.door = 1;
       r.lamp = r.lampOut = LAMP_OLD;
