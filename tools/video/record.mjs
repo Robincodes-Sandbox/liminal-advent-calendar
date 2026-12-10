@@ -1,10 +1,10 @@
 // Record the calendar opening doors on a timeline, frame by frame, with its sound rendered offline
 // from the same frames.
-//   node tools/video/record.mjs OUT [--w 1920] [--h 1080] [--presses 1.5,5.4,9.3,13.2,17.1] [--seconds 27] [--warm 1]
+//   node tools/video/record.mjs OUT [--w 1920] [--h 1080] [--presses 1.5,5.4,9.3,13.2,17.1] [--days 1,2,3,4,5] [--seconds 27] [--warm 1]
 // The page runs on a virtual clock (an init script): once recording starts, performance.now, the
 // animation frame and the AudioContext's currentTime all advance exactly 1/60 s per captured frame,
 // however long a frame takes to draw and capture. Math.random is seeded, so a run repeats.
-// Door N (1, 2, 3...) is opened at the Nth press time, by the director, as the page's own click does;
+// The Nth door in --days (default 1, 2, 3...) is opened at the Nth press time, by the director, as the page's own click does;
 // each horror is built and compiled before recording starts, so the press-to-fold timing is the
 // page's own (MIN_HOLD), not the load time.
 // Writes OUT/frames/f00000.png..., OUT/frames.json (per frame: clock, sound frame, door states,
@@ -75,7 +75,8 @@ const backend = await page.evaluate(() => window.__advent.backend());
 console.log('backend', backend);
 
 // build and compile every horror that will open, before the clock is taken over
-const days = presses.map((_, i) => i + 1);
+const days = opt('--days', '') ? opt('--days').split(',').map(Number) : presses.map((_, i) => i + 1);
+if (days.length !== presses.length) { console.error('--days and --presses need the same count'); process.exit(2); }
 await page.evaluate(async (days) => {
   const d = window.__advent.director;
   for (const day of days) { d.prefetch(day, true); await d.runtimeFor(day).prepP; }
@@ -97,7 +98,7 @@ const sample = () => page.evaluate(() => {
 // warm-up: the clock settles into its steps before anything is kept
 for (let i = 0; i < Math.round(warm * FPS); i++) await step();
 
-const total = Math.round(seconds * FPS), pressFrames = new Map(presses.map((s, i) => [Math.round(s * FPS), i + 1]));
+const total = Math.round(seconds * FPS), pressFrames = new Map(presses.map((s, i) => [Math.round(s * FPS), days[i]]));
 const frames = [];
 const t0 = Date.now();
 for (let i = 0; i < total; i++) {
@@ -126,7 +127,7 @@ const tapeZero = offsets.reduce((a, b) => a + b, 0) / offsets.length;   // the p
 const spread = Math.max(...offsets) - Math.min(...offsets);
 const startAt = frames[0].vt / 1000 - tapeZero;                       // frame 0 on the tape's clock
 fs.writeFileSync(path.join(out, 'tape.json'), JSON.stringify(tape));
-fs.writeFileSync(path.join(out, 'frames.json'), JSON.stringify({ fps: FPS, w: W, h: H, presses, backend, startAt, tapeZero, spread, frames }));
+fs.writeFileSync(path.join(out, 'frames.json'), JSON.stringify({ fps: FPS, w: W, h: H, presses, days, backend, startAt, tapeZero, spread, frames }));
 await page.close();
 
 const ap = await browser.newPage();
