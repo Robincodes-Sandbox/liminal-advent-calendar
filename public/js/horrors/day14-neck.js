@@ -150,16 +150,17 @@ export default {
       beats: [
         // jo: the open eye rolls to you and the head comes up off its bow, slowly
         { at: 0, dur: 0.34, how: 'creep', set: { lift: 0.3 } },
+        { at: 0, dur: 0.3, how: 'smooth', set: { hov: 0.4 } },
         { at: 0.34, dur: 0.07, how: 'lunge', set: { lift: 1 }, cue: ['snap', { strength: 0.5, bulk: 0.3 }], cueAt: 0 },
-        { at: 0.44, dur: 0.07, how: 'lunge', set: { face: 1 }, cue: ['snap', { strength: 0.45, bulk: 0.25 }], cueAt: 0 },
+        { at: 0.44, dur: 0.07, how: 'lunge', set: { face: 1 }, cue: ['snap', { strength: 0.45, bulk: 0.25 }], cueAt: 0.09 },
         // ha: out of the room past the lintel and up over the face, the neck paying out of the shaft
-        { at: 0.47, dur: 1.45, how: 'smooth', set: { out: 1 }, cue: ['creak', { strength: 0.45, bulk: 0.7 }], cueAt: 0.15 },
+        { at: 0.47, dur: 1.45, how: 'smooth', set: { out: 1 }, cue: ['creak', { strength: 0.45, bulk: 0.7 }], cueAt: 0.2 },
         { at: 0.6, dur: 0.7, how: 'smooth', set: { flare: 0.45 } },
-        { at: 0.9, dur: 0.75, how: 'smooth', set: { open: 1 }, cue: ['tick', { strength: 0.3, bulk: 0.15, minor: true }], cueAt: 0.02 },
+        { at: 0.9, dur: 0.75, how: 'smooth', set: { open: 1 }, cue: ['tick', { strength: 0.3, bulk: 0.15, minor: true }], cueAt: 0.05 },
         // the hover at the top: never still (D122.14); the alt stops the clock dead here instead
         { at: 1.55, dur: 0.45, how: 'smooth', set: { hov: 1 } },
         { at: 1.98, dur: 0.1, how: 'lunge', set: { yaw: -0.22 }, cue: ['tick', { strength: 0.25, bulk: 0.1, minor: true }], cueAt: 0 },
-        { at: 2.12, dur: 0.1, how: 'lunge', set: { yaw: 0 } },
+        { at: 2.12, dur: 0.1, how: 'lunge', set: { yaw: 0 }, cue: ['tick', { strength: 0.2, bulk: 0.1, minor: true }], cueAt: 0.04 },
         ...(D122 ? [] : [{ at: 1.92, hold: 0.35 }]),
         // the tip-over, and the frill flaring a few frames after it
         { at: 2.28, dur: D122 ? 0.1 : 0.017, how: quick, set: { roll: 1 }, cue: ['snap', { strength: 0.75, bulk: 0.6 }], cueAt: 0 },
@@ -167,7 +168,7 @@ export default {
         { at: 2.35, dur: 0.4, how: 'smooth', set: { hov: 0 } },
         { at: 2.36, dur: 0.18, how: 'smooth', set: { neyes: 1 } },
         // kyu: down at you, slowly; the neck takes its weight in a jolt
-        { at: 2.42, dur: 1.5, how: 'smooth', set: { down: 1 }, cue: ['creak', { strength: 0.35, bulk: 0.5, minor: true }], cueAt: 0.25 },
+        { at: 2.42, dur: 1.5, how: 'smooth', set: { down: 1 }, cue: ['creak', { strength: 0.35, bulk: 0.5, minor: true }], cueAt: 0.3 },
         { at: 3.05, dur: 0.08, how: 'lunge', set: { jolt: 1 }, cue: ['thud', { strength: 0.6, bulk: 0.7 }], cueAt: 0 },
         { at: 3.13, dur: 0.45, how: 'smooth', set: { jolt: 0 } },
         { at: 3.35, dur: 0.9, how: 'smooth', set: { sway: 1 } },
@@ -191,6 +192,7 @@ export default {
     const TOP = V(0.12, OUTSIDE ? 1.55 : 0.72, OUTSIDE ? 0.72 : 0.32);
     const LOW = V(0.04, OUTSIDE ? 0.78 : 0.5, OUTSIDE ? 1.22 : 0.36);
     const RH = 0.24;
+    const LINTEL = V(0.06, h2 - 0.04, 0.03);
     const As = V(0.0, 0.28, -D + 0.17), Ao = V(-0.03, 0.18, -D + 0.42);
     const Bs = V(0.0, 0.76, -D + 0.24), Fs = V(0.0, 0.86, -0.8);
     const P0 = V(HX, HY, -D - 3.2), P1 = V(HX, HY, -D - 0.25), P2 = V(HX, HY + 0.03, -D + 0.15), P3 = V(HX - 0.03, HY + 0.32, -D + 0.17);
@@ -211,13 +213,10 @@ export default {
       const o = g('out', tt), dn = g('down', tt);
       stage.route(o, IN, OT, goalP);
       goalP.lerp(OL, dn);
-      goalP.y += 0.07 * g('lift', tt) * (1 - o) - 0.075 * g('jolt', tt);
       const hv = g('hov', tt), sw = g('sway', tt);
       goalP.x += 0.05 * hv * Math.sin(TAU * tt / 1.3) + 0.085 * sw * Math.sin(TAU * (tt - 3.35) / 1.9);
       goalP.y += 0.035 * hv * Math.sin(TAU * tt / 0.65 + 0.4) + 0.02 * sw * Math.sin(TAU * (tt - 3.35) / 0.95);
       goalP.z += 0.025 * hv * Math.sin(TAU * tt / 1.7 + 1) + 0.03 * sw * Math.sin(TAU * (tt - 3.35) / 1.9 + 1.2);
-      toCam.subVectors(stage.cam.pos, goalP).normalize();
-      goalP.addScaledVector(toCam, 0.15 * g('jab', tt));
       // the face: bowed, lifted a little, then square to the viewer, turned part way to the pointer
       look.copy(stage.cam.pos);
       if (ptrOn) look.lerp(ptrAim, 0.45);
@@ -237,6 +236,8 @@ export default {
       goalA.copy(As).lerp(Ao, sm(o));
       stage.route(Math.max(0, o - 0.5), IN, OT, tmp);
       goalB.copy(Bs).lerp(tmp, smoothstep(0.1, 0.55, o));
+      // once the head is up over the face the neck hangs over the lintel, its weight on the boards there
+      goalB.lerp(LINTEL, smoothstep(0.6, 0.95, o) * (1 - 0.5 * sm(dn)));
       stage.route(Math.max(0, o - 0.22), IN, OT, tmp);
       goalC.copy(Fs).lerp(tmp, smoothstep(0.05, 0.35, o));
       tmp2.addVectors(goalB, goalP).multiplyScalar(0.5); tmp2.y += 0.32;
@@ -260,7 +261,7 @@ export default {
     const curve = new THREE.CatmullRomCurve3([P0, P1, P2, P3, V(), V(), V(), V(), V()], false, 'centripetal');
     const CP = curve.points;
     const S = Array.from({ length: SAMPLES + 1 }, () => V()), cum = new Float64Array(SAMPLES + 1);
-    const N = Array.from({ length: NP }, () => V());
+    const N = Array.from({ length: NP }, () => V()), before = Array.from({ length: NP }, () => V());
     const rad = (i) => radiusAt(i / NB) + 0.012;
     function layNeck() {
       for (let i = 0; i <= SAMPLES; i++) curve.getPoint(i / SAMPLES, S[i]);
@@ -320,14 +321,15 @@ export default {
     const stations = Array.from({ length: FRILL }, () => V()), acrossD = Array.from({ length: FRILL }, () => V());
     const frillScale = new Float64Array(FRILL);
     const pin = V(), was = V();
-    let probe = {}, gNow = 1;
+    let probe = {}, gNow = 1, lintel = 0, wasLintel = 0;
+    const lin = V();
     root.userData.through = () => [{ x: HX, y: HY, r: HOLE_R }];
     root.userData.probe = () => probe;
     const wp = (v, r) => [v.x, v.y, v.z, r];
-    const neckU = [0.52, 0.64, 0.75, 0.86, 0.97];
+    const neckU = [0.45, 0.6, 0.72, 0.84, 0.95];
     root.userData.parts = [
-      { name: 'neck', group: 'neck', objects: [skin], probe: () => neckU.map((u) => { const f = rod.frameAt(u); return wp(f.p, f.r); }) },
       { name: 'head', group: 'head', objects: [skin, eyes.group], probe: () => [wp(HP, 0.12 * gNow), wp(v1.copy(hz).multiplyScalar(HEAD.c * gNow).add(HP), 0.03), wp(v2.copy(hy).multiplyScalar(HEAD.b * gNow).add(HP), 0.03)] },
+      { name: 'neck', group: 'neck', objects: [skin], probe: () => neckU.map((u) => { const f = rod.frameAt(u); return wp(f.p, f.r); }) },
       { name: 'frill', group: 'frill', objects: [skinF], probe: () => [1, 4, 6].map((k) => wp(fin[k].tip, 0.01)) },
     ];
 
@@ -366,6 +368,14 @@ export default {
         }
         const blend = (k) => (staticPose ? st[k] : live[k].lerp(st[k], K));
         const P = blend('P'), F = blend('F').normalize(), A = blend('A'), B = blend('B'), C = blend('C');
+        // the quick moves ride on top of the springs, so they land on their cues: the jerk up off the bow, the
+        // jolt as the neck takes the weight, the jab at you
+        if (!staticPose) {
+          const q = 1 - K, o = g('out', ct);
+          P.y += q * (0.09 * g('lift', ct) * (1 - o) - 0.11 * g('jolt', ct));
+          toCam.subVectors(stage.cam.pos, P).normalize();
+          P.addScaledVector(toCam, q * 0.28 * g('jab', ct));
+        }
         HP.copy(P);
         const G = staticPose ? 1 : lerp(1 + (gMax - 1) * smoothstep(0.3, 1, g('out', ct)), 1, K);
         const girth = (u) => 1 + (G - 1) * smoothstep(0.3, 1, u);
@@ -395,14 +405,24 @@ export default {
         let from = 0;
         while (from < NP && N[from].z < -D + 0.12) from++;
         let pushed = 0;
-        if (!staticPose) {
-          const before = N.slice(from, NP - 2).map((p) => p.clone());
-          kit.keepOutChain(N, (i) => rad(i) * girth(i / NB), NP - 2, { from: Math.max(1, from), press: presenting ? 0.5 : 0 });
-          for (let i = from; i < NP - 2; i++) {
-            const d = N[i].distanceTo(before[i - from]);
-            if (d > pushed) { pushed = d; pin.copy(N[i]); }
+        // kept out of the boards and walls in the static pose too, so the settle lands on it exactly
+        for (let i = 0; i < NP; i++) before[i].copy(N[i]);
+        kit.keepOutChain(N, (i) => rad(i) * girth(i / NB), NP - 2, { from: Math.max(1, from), press: presenting ? 0.5 : 0 });
+        for (let i = from; i < NP - 2; i++) {
+          const d = N[i].distanceTo(before[i]);
+          if (d > pushed) { pushed = d; pin.copy(N[i]); }
+        }
+        // the neck drags over the lintel on its way out and home: the boards there give under it
+        lintel = 0;
+        if (presenting) for (let i = from; i < NP - 3; i++) {
+          const p = N[i], rr = rad(i) * girth(i / NB);
+          const gap = p.y < h2 ? h2 - (p.y + rr) : p.y - rr - h2;
+          if (p.z > -0.15 && p.z < 0.25 && gap < 0.1) {
+            const k = clamp01(1 - gap / 0.1);
+            if (k > lintel) { lintel = k; lin.set(p.x, h2 + 0.01, Math.min(0.05, Math.max(0, p.z))); }
           }
         }
+        if (lintel > 0) kit.touch(lin, 0.25 + 0.5 * lintel);
         dorsal.set(0, 0, 1);
         rod.set(N, { girth });
 
@@ -428,6 +448,8 @@ export default {
           v1.copy(f.x).multiplyScalar(0.2).addScaledVector(f.t, -1).normalize();
           v2.copy(f.x).addScaledVector(f.t, 0.15 + ripple).normalize();
           v1.lerp(v2, flareNow).normalize().multiplyScalar(frillH[k] * girth(frillU[k]));
+          // the tip's goal in the world: it rides its spring there, so it trails the neck as the neck moves
+          v1.add(fk.base);
           rayGoal[3 * k] = v1.x; rayGoal[3 * k + 1] = v1.y; rayGoal[3 * k + 2] = v1.z;
         }
         if (!staticPose) rays.advance(ct, (tt, out) => { for (let i = 0; i < out.length; i++) out[i] = rayGoal[i]; });
@@ -435,9 +457,11 @@ export default {
           const fk = fin[k];
           if (staticPose) fk.tip.set(rayGoal[3 * k], rayGoal[3 * k + 1], rayGoal[3 * k + 2]);
           else fk.tip.set(lerp(rays.x[3 * k], rayGoal[3 * k], K), lerp(rays.x[3 * k + 1], rayGoal[3 * k + 1], K), lerp(rays.x[3 * k + 2], rayGoal[3 * k + 2], K));
-          // a ray never shorter than half its height, and never into the neck
+          // a ray never shorter than half its height nor longer than 1.3 of it, and never into the neck
+          fk.tip.sub(fk.base);
           const l = fk.tip.length(), hk = frillH[k] * girth(frillU[k]);
           if (l < 0.5 * hk) fk.tip.multiplyScalar((0.5 * hk) / Math.max(1e-6, l));
+          else if (l > 1.3 * hk) fk.tip.multiplyScalar((1.3 * hk) / l);
           if (fk.tip.dot(fk.x) < 0) fk.tip.addScaledVector(fk.x, -fk.tip.dot(fk.x));
           fk.tip.add(fk.base);
           if (!staticPose && fk.tip.z > -D && fk.tip.z < 0.4) { was.copy(fk.tip); kit.keepOut(fk.tip, 0.008, presenting ? 0.3 : 0); if (presenting && was.distanceToSquared(fk.tip) > 1e-6 && kit.interior) kit.interior.touch(fk.tip, 0.3, 0.08); }
@@ -481,13 +505,13 @@ export default {
         // creak as it goes back over the lintel and thud as the head comes to rest
         if (sounding && pct >= 0) {
           script.cues(pct, ct, say);
-          if (pushed > 0.004 && t - lastScrape > 0.3) { say('scrape', { strength: Math.min(0.5, 0.15 + pushed * 8), bulk: 0.4, minor: true }); lastScrape = t; }
+          if (lintel > 0 && wasLintel === 0 && t - lastScrape > 0.3) { say('scrape', { strength: 0.3 + 0.2 * lintel, bulk: 0.4, minor: true }); lastScrape = t; }
           if (prevSettle < 0.08 && settle >= 0.08) say('creak', { strength: 0.4, bulk: 0.6, minor: true });
           if (prevSettle < 0.9 && settle >= 0.9) say('thud', { strength: 0.4, bulk: 0.5 });
         }
         if (presenting && pushed > 0.004 && kit.interior) kit.interior.touch(pin, Math.min(1, pushed * 40), 0.12);
-        if (!staticPose && !woke) { prevT = t; prevSettle = settle; }
-        probe = { ct, out: g('out', ct), from, pushed, G, head: [P.x, P.y, P.z] };
+        if (!staticPose && !woke) { prevT = t; prevSettle = settle; wasLintel = lintel; }
+        probe = { ct, out: g('out', ct), from, pushed, G, lintel, head: [P.x, P.y, P.z] };
       },
       look(s) {
         const a = follow.update(Math.max(-1, Math.min(1, s.pointer.x)), Math.max(-0.8, Math.min(0.8, s.pointer.y)), s);
