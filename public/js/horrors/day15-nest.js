@@ -39,7 +39,7 @@ const FR = 48;                                  // hoop, collar and rope rows
 const NR = 24;                                  // rope particles
 const GUYS = 3, GR = 18;                        // guy lines and their rows
 const EGGS = 7, LATE = 4;
-const T_A = 0.012, T_B = 0.0105, T_HOOP = 0.016, T_ROPE = 0.013, T_GUY = 0.0065;
+const T_A = 0.012, T_B = 0.0105, T_HOOP = 0.016, T_ROPE = 0.013, T_GUY = 0.01; 
 const GAP = (T_A + T_B) * 1.75;                 // between the blue shell and the bone one
 // the shell: a spherical cap of radius R and opening angle a from the back pole; its area is kept as it opens
 const R_S = 0.24, A_S = 2.45, R_OPEN = 0.42;
