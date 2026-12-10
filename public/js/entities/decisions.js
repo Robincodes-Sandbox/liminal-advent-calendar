@@ -373,6 +373,9 @@ export const DECISIONS = {
   D151: { day: 15, value: 'chosen',
     chosen: 'the opened net comes out of the doorway and hangs in front of the calendar, grown, on its rope (paid out through the ring) and its guy lines; the coordinator\'s and the builder\'s reading of "they can move out of the room to grow" (Robin, 6 Dec); no note on day 15 itself',
     alt: 'it opens in the doorway at its own size and stays there' },
+  D152: { day: 15, value: 'chosen',
+    chosen: 'each egg carries the shared slit eye (eye.js makeEyes, goat pupil, the egg\'s amber as its lid skin), aimed at the viewer or the pointer',
+    alt: 'an amber egg with a flat ink slit, as on 5 Dec' },
 };
 
 const override = (() => {
