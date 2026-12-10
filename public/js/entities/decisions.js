@@ -367,6 +367,9 @@ export const DECISIONS = {
   D165: { day: 16, value: 'chosen',
     chosen: 'every polyp is a crown of eight tentacles round a dark mouth, sitting in a corallite cup; shut, it is a bud sunk in the cup; rows of smaller empty cups cover the side of every branch that faces the viewer (anatomy read from Wikipedia: Coral, Corallite, Alcyonacea; docs/entities/day16.md)',
     alt: 'plain polyps: a short tube with a dark mouth, and bare branches without cups' },
+  D150: { day: 15, value: 'chosen',
+    chosen: 'Robin, 10 Dec (round 12, typed): "ok let\'s work on the entities for 14, 15, 16, bring them up to the high standard of all the others plz". The nest rebuilt on the entity system (day15-nest.js): one beat script, the net\'s seven sections on springs stiffest at the rim, area kept as it opens, the rope an XPBD chain paying out through the ring, guy lines on springs, eggs with eye.js slit eyes',
+    alt: 'the net as it stood on 5 Dec (day15-net.js, the old file moved and not edited)' },
 };
 
 const override = (() => {
