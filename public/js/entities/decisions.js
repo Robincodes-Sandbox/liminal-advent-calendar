@@ -349,6 +349,9 @@ export const DECISIONS = {
   D121: { day: 10, value: 'chosen',
     chosen: 'Robin, voice note 2026-12-07-090010, on the galleon: "give it one or two more seconds": the performance runs 7.8 s where it ran 6.3 s, and the extra 1.5 s is spent out in front of the calendar, where the spirits circle her (D118): she heels and pitches gently on the swell for longer, then goes home on the same beats as before, each 1.5 s later',
     alt: 'the length as landed on 6 Dec (D85): she starts home at 5.3 s and the performance is 6.3 s' },
+  D150: { day: 15, value: 'chosen',
+    chosen: 'Robin, 10 Dec (round 12, typed): "ok let\'s work on the entities for 14, 15, 16, bring them up to the high standard of all the others plz". The nest rebuilt on the entity system (day15-nest.js): one beat script, the net\'s seven sections on springs stiffest at the rim, area kept as it opens, the rope an XPBD chain paying out through the ring, guy lines on springs, eggs with eye.js slit eyes',
+    alt: 'the net as it stood on 5 Dec (day15-net.js, the old file moved and not edited)' },
 };
 
 const override = (() => {
