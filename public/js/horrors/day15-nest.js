@@ -85,13 +85,13 @@ export default {
     const PS = V(0.06, -0.29, -1.009);           // the static net's back pole
     const MOUTH = V(0.0, -0.01, 0.2);            // where the pole arrives in the doorway
     const OUTP = D151 ? V(0.02, 0.03, 0.4) : MOUTH.clone();   // D151: out in front; alt: it stays in the doorway
-    const FACE = [V(0.12, h2 + 0.2, 0), V(w2 + 0.22, -0.08, 0)];
-    const GUY_AZ = [Math.PI / 2, 0, Math.PI];    // where on the net each line leaves: rim top, rim right, collar left
+    const FACE = [V(-w2 - 0.46, h2 + 0.14, 0), V(w2 + 0.5, -0.14, 0)];   // wide on the face, so the shots cross the view
+    const GUY_AZ = [0.7 * Math.PI, -0.1, Math.PI];    // where on the net each line leaves: rim top, rim right, collar left
     const PULL = V(-0.8, 0.1, -0.6).normalize(); // the boards line's tug on the net
 
     /* ---- the script ---- */
     const OPEN_HOW = D122 ? 'smooth' : 'snap', HOME_HOW = D122 ? 'smooth' : 'snap';
-    const GA = [2.72, 2.88, 3.06], GL = [4.6, 4.66, 4.72];
+    const GA = [2.72, 2.88, 3.06], GL = [4.56, 4.66, 4.76];
     const script = makeBeats({
       init: { go: 0, out: 0, open: 0, face: 0, slack: 0.3, g0: 0, g1: 0, g2: 0, tug: 0, turn: 0, late: 0, hk: 1, sway: 0 },
       beats: [
@@ -112,8 +112,8 @@ export default {
         { at: 2.12, dur: 0.63, how: 'smooth', set: { out: 1 } },
         // the guy lines: shot, and they stick
         ...GA.flatMap((at, i) => [
-          { at, dur: 0.1, how: 'lunge', set: { [`g${i}`]: 1 }, cue: ['snap', { strength: 0.4, bulk: 0.15 }] },
-          { at: at + 0.1, cue: ['tick', { strength: 0.25, bulk: 0.15, minor: true }] },
+          { at, dur: 0.05, how: 'strike', set: { [`g${i}`]: 1 }, cue: ['snap', { strength: 0.4, bulk: 0.15 }], cueAt: 0.065 },
+          { at: at + 0.13, cue: ['tick', { strength: 0.25, bulk: 0.15, minor: true }] },
         ]),
         // the boards line tugs the boards in slow eased pulls
         ...[3.2, 3.62, 4.05].flatMap((at) => [
@@ -124,7 +124,7 @@ export default {
         { at: 3.34, dur: 0.04, how: 'strike', set: { turn: 1 }, cue: ['wet', { strength: 0.55, bulk: 0.25 }] },
         { at: 3.92, dur: 0.04, how: 'strike', set: { late: 1 }, cue: ['tick', { strength: 0.3, bulk: 0.06 }] },
         // the lines let go, one after another, and spring back to the net
-        ...GL.map((at, i) => ({ at, dur: 0.14, how: 'lunge', set: { [`g${i}`]: 0 }, ...(i ? {} : { cue: ['snap', { strength: 0.4, bulk: 0.2 }] }) })),
+        ...GL.map((at, i) => ({ at, dur: 0.035, how: 'strike', set: { [`g${i}`]: 0 }, cue: ['snap', { strength: 0.4 - 0.06 * i, bulk: 0.2 }], cueAt: 0.045 })),
         // the last egg turns away again, the net closes and is drawn home on its rope, slowing as it lands
         { at: 4.62, dur: 0.38, how: HOME_HOW, set: { open: 0 }, cue: ['creak', { strength: 0.3, bulk: 0.55 }], cueAt: 0.05 },
         { at: 4.75, dur: 0.05, how: 'strike', set: { late: 0 } },
@@ -140,7 +140,7 @@ export default {
 
     /* ---- the body: seven sections, each [pole x, y, z, open, grow, yaw, pitch] on springs, the rim stiffest ---- */
     const NC = 7;
-    const OM = Array.from({ length: NS * NC }, (_, i) => lerp(11, 30, Math.floor(i / NC) / (NS - 1)));
+    const OM = Array.from({ length: NS * NC }, (_, i) => lerp(7, 34, (Math.floor(i / NC) / (NS - 1)) ** 2));   // the collar heavy, the rim quick: the open travels up the net
     const body = makeSprings(NS * NC, { omega: OM });
     const sec = Array.from({ length: NS }, () => ({ pole: V(), c: V(), q: new THREE.Quaternion(), qi: new THREE.Quaternion(), d: V(0, 0, 1), R: R_S, a: A_S }));
     const Z = V(0, 0, 1), UP = V(0, 1, 0), ORIGIN = V();
@@ -198,7 +198,7 @@ export default {
     let ropeLen = 0.05;
 
     /* ---- guy lines: a spring per row on how far out it is, the tip stiffest ---- */
-    const GOM = Array.from({ length: GUYS * GR }, (_, i) => lerp(16, 44, (i % GR) / (GR - 1)));
+    const GOM = Array.from({ length: GUYS * GR }, (_, i) => lerp(34, 80, (i % GR) / (GR - 1)));
     const guyS = makeSprings(GUYS * GR, { omega: GOM });
     const GP = Array.from({ length: GUYS }, () => Array.from({ length: GR }, () => V()));
     const GRad = Array.from({ length: GUYS }, () => new Float32Array(GR));
@@ -272,6 +272,8 @@ export default {
       { name: 'ring eggs', group: 'eggs', objects: [], probe: () => [1, 3, 5].map((i) => pt(E[i].front, E[i].s * 0.3)) },
       { name: 'late egg', group: 'eggs', objects: [], probe: () => [pt(E[LATE].front, E[LATE].s * 0.3)] },
     ];
+    // the eggs ride the net: while it crawls, dashes, turns out and is drawn home they move as its wake (MOTION.md)
+    root.userData.wake = { groups: ['eggs'], at: [[0.3, 2.95], [4.5, 5.4]] };
     root.userData.probe = () => probe;
 
     const self = {
@@ -321,15 +323,15 @@ export default {
             open = lerp(x[b + 3], 0, K); G = lerp(x[b + 4], 1, K); yaw = lerp(x[b + 5], yaw, K); pitch = lerp(x[b + 6], pitch, K);
           }
           // breathing, a circle so it never stands still, rippling from the collar to the rim; and the crawl's sway
-          const w = TAU * (bt / 2.3 - ph * 0.5);
-          px += 0.012 * breath * Math.sin(w) + 0.02 * sway * live * Math.sin(TAU * (t / 0.62 - ph));
+          const w = TAU * (bt / 2.3 - ph * 0.06);   // the ripple reaches the rim about 0.14 s after the collar
+          px += 0.012 * breath * Math.sin(w) + 0.02 * sway * live * Math.sin(TAU * (t / 0.62 - ph * 0.15));
           py += 0.012 * breath * Math.cos(w);
-          yaw += 0.05 * breath * Math.sin(TAU * (bt / 3.1 + 0.2 - ph * 0.3));
-          pitch += 0.04 * breath * Math.sin(TAU * (bt / 2.7 + 0.5 - ph * 0.3));
+          yaw += 0.05 * breath * Math.sin(TAU * (bt / 3.1 + 0.2 - ph * 0.045));
+          pitch += 0.04 * breath * Math.sin(TAU * (bt / 2.7 + 0.5 - ph * 0.05));
           S.pole.set(px, py, pz);
           const Rn = lerp(R_S, R_OPEN, open);
           S.a = Math.acos(Math.max(-1, Math.min(1, 1 - AREA / (Rn * Rn))));
-          S.R = Rn * G * (1 + 0.06 * wl + 0.025 * breath * Math.sin(TAU * (bt / 1.9 - ph)));
+          S.R = Rn * G * (1 + 0.06 * wl + 0.025 * breath * Math.sin(TAU * (bt / 1.9 - ph * 0.075)));
           S.d.set(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch));
           S.q.setFromUnitVectors(Z, S.d); S.qi.copy(S.q).invert();
           S.c.copy(S.pole).addScaledVector(S.d, S.R);
