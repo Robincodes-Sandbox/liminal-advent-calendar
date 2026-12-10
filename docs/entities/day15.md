@@ -108,3 +108,9 @@ module's 24/25; longest still run and largest change of step, before and after; 
 ## Open questions for Robin
 
 - D151: out in front of the calendar on its lines, or left in the doorway?
+
+## Results (r12-d15, 10 Dec)
+- Motion (tools/motion/out/day15, not committed): before (`?decide=D150:alt`) 23 of 25, failing S15 counterpoint 21% and J3 jitter 7.7%, a 15-frame dead stop at 2.15 s; after (r12-after7) 25 of 25: snaps at 2.78, 2.93, 4.60, 4.70 s, all cued; S8 6 frames; J1 0.24, J2 0.35, J3 0.0%; S12 lags 2 and -2 frames; S15 100% over 2 pairs with the eggs declared as the net's wake (0.3 to 2.95 s, 4.5 to 5.4 s: they ride it); S23 6 cues a second at most.
+- What it took, against the plan: the guy lines shot as 0.05 s strikes on springs 34 to 80 rad/s and anchored wide on the face, because shots towards the face travel in depth and barely move on screen; their releases are snaps too, each cued; the body's omegas run 7 to 34 rad/s (squared over the sections) and the breathing ripple travels in about 0.14 s, so the rim leads the collar by a few frames.
+- Clip: 0 hits over 496 frames. Gates desk and portrait: no fails (portrait has a 3.5 s long frame while opening, the pipelines compiling).
+- D122: longest run with every step under 0.0005, 15 frames before, none after.
