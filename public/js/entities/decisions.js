@@ -349,6 +349,15 @@ export const DECISIONS = {
   D121: { day: 10, value: 'chosen',
     chosen: 'Robin, voice note 2026-12-07-090010, on the galleon: "give it one or two more seconds": the performance runs 7.8 s where it ran 6.3 s, and the extra 1.5 s is spent out in front of the calendar, where the spirits circle her (D118): she heels and pitches gently on the swell for longer, then goes home on the same beats as before, each 1.5 s later',
     alt: 'the length as landed on 6 Dec (D85): she starts home at 5.3 s and the performance is 6.3 s' },
+  D160: { day: 16, value: 'chosen',
+    chosen: 'Robin, round 12: "bring them up to the high standard of all the others plz": day 16 rebuilt as the coral (horrors/day16-coral.js) on the entity system: one beat script, five main branches shaped from their curvature each running its own written sequence of jobs (reach, curl, flap, hold, uncurl, sweep, withdraw, fetch), neighbours dealt apart, every point at its own late time by thickness so the tips lead and the foot follows, polyps turning on springs, two runners along the floor',
+    alt: 'day 16 as on master before round 12 (a99e21f), moved to horrors/day16-kit.js and not edited' },
+  D161: { day: 16, value: 'chosen',
+    chosen: 'one polyp low on the trunk, larger than the rest, carries an eye (eye.js) in its mouth: it looks round the room while the others open, is the last to turn to you, follows the pointer once the coral is out, and is the one polyp open in the static form; one eye only (Robin, 6 Dec, note 162956: "too many eyeballs")',
+    alt: 'the watcher has a dark open mouth and no eye, like the other polyps' },
+  D162: { day: 16, value: 'chosen',
+    chosen: 'out of the door the coral grows to about 1.6 times its size in front of the calendar, kept wholly in view (stage fitView), and shrinks back before it goes home; the static form is unchanged (the entity may leave its room, brief round 12)',
+    alt: 'about 1.25 times at most, close to the 5 Dec size' },
 };
 
 const override = (() => {
