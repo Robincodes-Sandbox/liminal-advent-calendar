@@ -1,73 +1,110 @@
 # Day 15: The nest
 
-**The idea:** a net of eggs on a rope dashes out of the attic, stops dead in the doorway, opens like a pot
-turned out and throws guy lines onto the calendar, and the eggs all turn round to look at you.
+**The idea:** a net of eggs on a rope crawls out of the attic, dashes for the door until the rope snaps
+taut, opens like a pot turned out and throws guy lines onto the calendar, and the eggs all turn round to
+look at you.
 
-Door: 1x1. Room: attic (unchanged). Code: `public/js/horrors/day15.js`, 90000ee. Material stalk,
-presentFor 4.6, replayFrom 0.
+Door: 1x1. Room: attic (unchanged; its iron ring in the floor and the jars on the back wall are touched).
+Code: `public/js/horrors/day15-nest.js`, chosen by decision D150 in `public/js/horrors/day15.js`; the day as it
+stood on 5 Dec (90000ee) is `public/js/horrors/day15-net.js`, moved and not edited, at `?decide=D150:alt`.
+Material stalk.
 
 ## Robin's words
 
 - No note on day 15 itself. 2026-12-05-153145: *"complete them all to the same quality as number one"*.
+- Round 12 (10 Dec, typed): *"ok let's work on the entities for 14, 15, 16, bring them up to the high standard
+  of all the others plz"*.
+- What he approved in 1 to 13 and asked of all of them: one script, one spring or solver per part, mass kept
+  (*"preserve muscle mass ... highest quality skeletal physics"*), no freezes (D122: *"take away any of the
+  freezes ... just remove all of the attempted glitches"*), *"yes keep the grey"*, entities may leave the room
+  and grow in front of the calendar, *"clicking on any one should replay it"*.
 
-## Status
+## Status before the rebuild
 
-90000ee scores 24/25; the miss is S15 (counterpoint).
+90000ee (on kit.js, before the system): 24/25, the miss S15 (counterpoint). It has the held cuts and dead
+stops D122 takes out: a 0.34 s freeze of the whole clock at the doorway, the opening in three held cuts,
+the threads twitching on stepped grids, the guy lines firing in three held steps, the settle closing in six
+steps and hauled home in ten.
 
-## What must exist
+## What must exist (the rebuild)
 
-### Anatomy (tentacle and frond chains: a woven net)
+### Parts, and which system pattern each uses
 
-- **Net.** Two families of threads on separate shells (5 blue one way, 5 bone the other), each thread a chain
-  of 90 rings, crossing without ever touching. A hoop at the rim and a collar. The body is smooth and its back
-  end late (mass).
-- **Rope.** One thick chain from the net back to an iron ring in the floor of the room.
-- **Guy lines.** Three thin chains that shoot from the rim and collar and stick: one to the calendar face, one
-  round the door's edge, one hooking the folded boards and tugging them.
-- **Eggs.** Seven amber eggs inside the inner shell, each with a horizontal slit eye; they can turn as a whole.
-- Surfaces: threads matte, eggs translucent amber with a faint emissive core.
+| Part | What it is | Pattern |
+|---|---|---|
+| Body | The net's frame: 7 sections collar to rim, each a centre, an aim, a radius and an opening angle | `makeSprings`, one spring per section channel, stiffest at the rim and softest at the collar: the mouth leads and the back end arrives late (mass) |
+| Threads | Two families on separate shells, 5 blue winding one way, 5 bone the other, crossing without touching, each 48 rows | `strands.js` (two meshes, own material each), laid on the body's shells every frame; no grid twitch |
+| Hoop and collar | A closed ring round the rim and the base | `strands.js` (one mesh with the rope) |
+| Rope | From the bottom of the collar back to the iron ring in the attic floor, 24 particles | `makeXPBD`: distance constraints at a fixed length, gravity, ring end and collar end pinned, `kit.keepOutChain` after each step. It sags as the net crawls and goes taut by itself when the net reaches the end of it |
+| Guy lines | Three thin lines shot from the rim and collar: to the face above, to the face at the right, and round the door's edge to hook the folded boards | one `makeSprings` per line over its rows, tip stiffest (the tip leads, the line pays out behind), `followLeader` so a line never stretches, `keepOutChain` against the calendar |
+| Eggs | Seven amber eggs on the inner shell, each with a slit eye in its front | an instanced egg shell, and `makeEyes` (eye.js, goat slit, the egg's amber as its lid skin) set in each (D152); one spring per egg for its turn, a different stiffness each |
+
+Mass kept: the net's area is held as it opens. The shell is a spherical cap of radius R and opening angle a;
+its area 2 pi R^2 (1 - cos a) is kept at the static value, so as the rim flares (R grows) the bag grows
+shallower (a falls) and the threads, which lie on it, keep their length. Nothing on the net stretches or
+shrinks as it opens or closes.
 
 ### Static state
 
-The small net low at the back of the attic, eggs looking out, one still turned away.
+The small net low at the back of the attic, rope slack to the ring, eggs looking out through their slits,
+one (the late egg) still turned away. Pure function of `settle = 1`.
 
-### Presentation (4.6 s)
+### Beat script (no freezes, D122.15)
 
-| t (s) | beat |
-|---|---|
-| 0.30 | The crawl starts: forward on its rope. |
-| 1.69 | The dash; the rope snaps taut. |
-| 2.05 | The mouth stops dead in the doorway; the back end slams in behind. Hold. |
-| 2.40 to 3.00 | Opens in three held cuts, creeping between, like a pot turned out. |
-| 2.72, 2.88, 3.06 | The guy lines shoot out and stick. |
-| 3.34 | All eggs but one turn at once to look at you through horizontal slits. |
-| 3.92 | The last egg turns. |
-| settle (1.6) | The lines let go, the net closes in steps and is drawn back on its rope. |
+One `makeBeats` script on the performance's own clock (no `motion.freeze`), every cue from it. Times in
+seconds; presentFor 5.4, so the way home is in the script and the settle only blends what is left.
 
-Proposal: the opened net may come further out than the doorway and hang in front of the calendar on its guy
-lines, since it is free to leave the room.
+| t (s) | beat | cue |
+|---|---|---|
+| 0.00 | The net breathes where it hangs; the eggs shift in it. | |
+| 0.30 | The crawl: forward on its rope, slow and even, the rope dragging. | creak |
+| 1.69 | The dash: the rim lunges for the door; the rope comes taut a frame later. | snap |
+| 2.05 | The mouth arrives in the doorway with a strike ease (fast in, braking hard); the back end slams in behind on its softer spring, 0.08 to 0.1 s later. Nothing stops: the sections settle into each other. | thud, then a lighter thud on the back end |
+| 2.12 to 2.75 | It opens in one ease like a pot turned out, area kept, and (D151) comes out of the doorway to hang in front of the calendar, as far as the rope lets it. | creak at the start, tick as it is full |
+| 2.72, 2.88, 3.06 | The three guy lines shoot (a quick snap each) and stick: face above, face right, the boards. | snap on each shot, tick on each landing |
+| 3.10 to 4.60 | The boards line tugs the boards in slow eased pulls; the net rides its lines, breathing. | tick on each pull |
+| 3.34 | Six eggs start to turn at once to look at you; each lands on its own spring, the quickest in 0.1 s, the slowest in 0.3 s. | wet |
+| 3.92 | The last egg turns. | tick |
+| 4.60 | The lines let go, one after another, and spring back to the rim. | snap (one) |
+| 4.70 to 5.40 | The net closes, area kept, and is drawn back on its rope to the back of the attic, slowing as it lands. | scrape while hauled, creak |
 
-### Mouse-over and click
+D122.15 alt: the old freezes rebuilt in the new module: a 0.34 s dead stop on arrival, the opening in three
+held cuts, the closing and haul in held steps.
 
-- Woken: the eggs follow the pointer a little, each on its own beat.
-- Click: replay from 0, from the clicked form.
+### Hover
+
+Woken (eased by `wake`, posed from the static form, never accumulated): the six eggs that face out follow the
+pointer, each on its own spring stiffness, so they arrive one after another; the net swells a little and
+leans towards the pointer; the late egg never turns.
+
+### Click
+
+Replay from 0 (`replayFrom 0`), every posed value blended from the clicked form (static plus the woken offsets
+for `fromWake` and the pointer then) by `fromStatic`.
 
 ### Light
 
-Faint emissive in the eggs. No run-time light.
+No run-time light. The eggs' amber shell carries a faint emissive core; the eyes are eye.js's own.
 
 ### Sound cues
 
-- creak at the crawl start; snap at the dash (rope taut).
-- thud at the dead stop.
-- tick per guy line landing (three).
-- wet at the egg turn; tick at the late one.
+Existing names only: creak, snap, thud, tick, wet, scrape. At most 7 in any second. Nobody has listened.
 
-## Keep and drop
+### Decisions
 
-- **Keep from 90000ee:** the whole beat script, the two thread families on separate shells.
-- **Fix:** S15. Stagger accents where threads and eggs overlap on screen.
+| Key | Chosen | Alt |
+|---|---|---|
+| D150 | the rebuild on the entity system (`day15-nest.js`) | the 5 Dec module (`day15-net.js`) |
+| D151 | the opened net comes out of the doorway and hangs in front of the calendar on its rope and guy lines | it opens in the doorway |
+| D152 | each egg carries an eye.js slit eye | an amber egg with an ink slit, as on 5 Dec |
+| D122.15 | no freezes: continuous eased motion | the dead stop, held cuts and stepped haul |
+
+### Checks before landing
+
+clip and clip `--wake` 0 hits; gate desk, portrait, webgl no fails; wake; motion standards against the old
+module's 24/25; longest still run and largest change of step, before and after; frame cost; frames under
+`docs/rounds/r12/shots/day15/`.
 
 ## Open questions for Robin
 
-- Leave it in the doorway, or bring the open net out in front of the calendar?
+- D151: out in front of the calendar on its lines, or left in the doorway?
