@@ -4,7 +4,7 @@ Updated 11 Dec 2026.
 
 ## Now
 
-- Days 1 to 13 are on the entity system, landed on master and live on https://solarise.dev/apps/eldritch-advent-calendar/.
+- Days 1 to 13 are on the entity system, landed on master and live on https://solarise.dev/apps/eldritch-advent-calendar/. Live copy is commit f9082a6 since 11 Dec 20:43 (release 20261211-204340, calendar only; rollback `deploy/deploy.sh --rollback 20261210-115821` in ~/Work/sol-sep-26); it carries days 14 to 19 but they stay locked.
   Doors 14 to 24 are locked on public hosts (`LAST_READY` 13, D128); only Robin unlocks.
 - Round 13 is running: days 14, 15, 16 and 17 to the standard of 1 to 13. Brief `docs/rounds/r13/BRIEF.md`,
   assessment frames `docs/rounds/r13/look/`, ticket liminal-advent-calendar#166.
