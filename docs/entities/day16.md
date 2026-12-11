@@ -88,7 +88,7 @@ primaries, and the trunk down to the stump.
 | 0.15 to 1.0 | the trunk grows out of the door in three surges, cups budding behind the tip; the runners shoot out and catch the pipe and the boards | creak; tick, snap twice |
 | 0.9 to 2.5 | the fan spreads over the face, each branch in two or three surges of its own, tips wagging as they search; parents before children; the three grip tips come down on the face | ticks as tips fork, snap at each grip |
 | 2.5 to 2.85 | clench (anticipation): every primary curls in toward the face and the hub, the grips press, the boards are tugged | creak |
-| 2.85 to 3.05 | the big move: the fan flares open and lunges off the face toward the viewer while the grips hold | thud |
+| 2.85 to 3.05 | the big move: the fan flares open and lunges off the face toward the viewer while the two outer grips hold and the middle one lets go (it could not hold without passing through its neighbour) | thud |
 | 3.0 to 3.6 | bloom: the crowns open in a wave from the hub to the tips | wet, twice |
 | 3.75 | every crown turns to the viewer; the watcher last (4.1), lid wide | snap; wet |
 | 3.1 to 5.4 | primaries carry on with their own jobs on their own clocks (reach, curl, flap, sweep, fetch, withdraw: round 12's repertoire); twigs flap after their branch | swish on a fast tip |
@@ -108,7 +108,7 @@ the thud. D122.16 alt puts the held steps and the freeze back.
 - D161 (kept): the watcher's eye; alt a dark mouth.
 - D162 (round 12 module only): its size out of the door.
 - D163 (new): the round 13 body and staging (`day16-fan.js`); alt round 12's small tree (`day16-coral.js`).
-- D164 (new): the fan owns about 2.9 by 2.3 doors of the face; alt about 60% of that.
+- D164 (new): the fan owns about 3 by 2.5 doors of the face (read from frames at SIZE 1.5, not measured); alt about 60% of that.
 - D165 (new): crowns of eight tentacles in corallite cups; alt bare branches with plain tubes and dark mouths.
 - D122.16: no freezes; alt the held steps and the stop.
 
