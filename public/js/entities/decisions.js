@@ -395,6 +395,15 @@ export const DECISIONS = {
   D172: { day: 17, value: 'chosen',
     chosen: 'the one big move (coordinator\'s brief for round 13: "the hose may yank it"): at 5.35 s the air hose, drawn taut back into the room, yanks the helmet toward the door; it swings back as a damped pendulum and the limbs lag behind it. The reading that this is the big move is the r13-d17 agent\'s',
     alt: 'no yank: it hangs, then goes home' },
+  D190: { day: 19, value: 'chosen',
+    chosen: 'round 13 (brief of 11 Dec; no note from Robin on day 19 itself). The drip rebuilt as tar on the entity system (day19-tar.js): a pool on the ceiling, a tongue that creeps in surges, a curtain with a roll, a film, a rim and fingers, a strand from each finger with beads and a teardrop, a coil laid on the floor, and one eye.js eye in the big drop',
+    alt: 'the 5 Dec kit.js module (day19-drip.js): a blot on the ceiling with thin strands, inside the room' },
+  D191: { day: 19, value: 'chosen',
+    chosen: 'the tar leaves the room: out under the lintel and down the face of the calendar in front of the doors below, the big drop hanging and plunging in front of the calendar ("they can move out of the room to grow", 6 Dec; the size and place are the builder\'s reading)',
+    alt: 'all of it stays in the room: the tongue stays on the ceiling, the strands are shorter, the drop plunges to the tiled floor' },
+  D192: { day: 19, value: 'chosen',
+    chosen: 'the one thing wrong: when the eye opens a tear necks from under the big drop and falls. The builder\'s addition; no note from Robin',
+    alt: 'no tear' },
 };
 
 const override = (() => {
