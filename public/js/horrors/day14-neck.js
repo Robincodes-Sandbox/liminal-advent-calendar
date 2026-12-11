@@ -336,7 +336,7 @@ export default {
       init: { lift: 0, face: 0, out: 0, hov: 0, roll: 0, down: 0, jolt: 0, sway: 0, jab: 0, open: 0, blink: 0, flare: 0, yaw: 0, neyes: 0, jaw: 0 },
       beats: [
         // jo: the open eye rolls to you and the head comes up off its bow, slowly
-        { at: 0, dur: 0.34, how: 'creep', set: { lift: 0.3 } },
+        { at: 0, dur: 0.34, how: 'smooth', set: { lift: 0.5 } },
         { at: 0, dur: 0.3, how: 'smooth', set: { hov: 0.4 } },
         { at: 0.34, dur: 0.07, how: 'lunge', set: { lift: 1 }, cue: ['snap', { strength: 0.5, bulk: 0.3 }], cueAt: 0 },
         { at: 0.44, dur: 0.07, how: 'lunge', set: { face: 1 }, cue: ['snap', { strength: 0.45, bulk: 0.25 }], cueAt: 0.09 },
@@ -410,9 +410,9 @@ export default {
       const o = g('out', tt), dn = g('down', tt);
       stage.route(o, IN, OT, goalP);
       goalP.lerp(OL, dn);
-      // while the boards fold in it hangs back out of their way (the live pose, on the clock); it comes to
-      // rest (tt -1) that much nearer the opening, where the folded frill has room behind it off the back wall
-      const fwd = tt < -0.5 ? REST_FWD : 0;
+      // while the boards fold in (the first 0.2 s) it hangs back out of their way; after that, and at rest
+      // (tt -1), it is that much nearer the opening, where the folded frill has room behind it off the back wall
+      const fwd = REST_FWD * (tt < -0.5 ? 1 : smoothstep(0.2, 0.45, tt)) * (1 - sm(o));
       goalP.z += fwd;
       const hv = g('hov', tt), sw = g('sway', tt);
       goalP.x += 0.05 * hv * Math.sin(TAU * tt / 1.3) + 0.085 * sw * Math.sin(TAU * (tt - 3.35) / 1.9);
@@ -653,11 +653,11 @@ export default {
     const rayS = new Float32Array(RAYS), rayShort = new Float32Array(RAYS).fill(1);
     const rayAng = new Float32Array(RAYS), raySide = new Int8Array(RAYS);
     const A_MIN = 0.12, A_MAX = 1.82;
-    let rayPrev = null;
+    let rayPrev = null, rayLive = false, flicked = false, lastFlick = -1;
     function rayAt(fk, ang, L) { fk.tip.copy(fT).multiplyScalar(-Math.cos(ang)).addScaledVector(fk.e, Math.sin(ang)).multiplyScalar(L).add(fk.base); }
     function rayLack(fk, r0, r1, L, rr, Gf) {
       let lack = 0;
-      const s0 = Math.min(0.5, 0.06 * Gf / L);              // its first part is the frill's own root, in the hide
+      const s0 = Math.min(0.9, 0.06 * Gf / L);              // its first part is the frill's own root, in the hide
       rdir.lerpVectors(fk.base, fk.tip, s0);
       for (let i = neckFrom; i <= FR_K; i++) {
         if (N[i].distanceToSquared(fk.base) > (L + 0.6) ** 2) continue;
@@ -877,6 +877,7 @@ export default {
             rayPrev = k > 0 && fP.z < 0.3 + 0.5 * Gf ? fin[k - 1] : null;
             // (the static and woken pose has no memory; as the performance settles the remembered angle is let go into it)
             const rdt = Math.min(0.1, s.dt || 0.016);
+            const shWas = rayShort[k];
             let ang = clearRay(k, fk, angS, L, 0.011 * Gf, 0.004 * Gf, rr, Gf, !staticPose && K < 1, rdt);
             if (!staticPose && K > 0 && K < 1 && rayShort[k] >= 1) {
               const side = raySide[k], a0 = clearRay(k, fk, angS, L, 0.011 * Gf, 0.004 * Gf, rr, Gf, false, 0), mix = lerp(ang, a0, K);
@@ -884,14 +885,34 @@ export default {
               if (rayShort[k] >= 1) { rayAt(fk, mix, L); if (rayLack(fk, 0.011 * Gf, 0.004 * Gf, L, rr, Gf) <= 0) ang = mix; else rayAt(fk, ang, L); }
               else { rayShort[k] = 1; rayAt(fk, ang, L); }
             }
+            // performing, a ray turns only so fast: where the clear angle has leapt (something came onto the ray),
+            // it follows at that rate and is drawn in just as far as it must be to stay clear on the way
+            if (rayLive && !staticPose && K < 1) {
+              const lim = Math.abs(angS - rayS[k]) + 5 * rdt, d = ang - rayAng[k];
+              if (Math.abs(d) > lim) {
+                const a = rayAng[k] + Math.sign(d) * lim, r0 = 0.011 * Gf, r1 = 0.004 * Gf;
+                let lo = 0.2, hi = Math.min(1, rayShort[k]);
+                rayAt(fk, a, L * lo);
+                if (rayLack(fk, r0, r1, L * lo, rr, Gf) <= 0) {
+                  rayAt(fk, a, L * hi);
+                  if (rayLack(fk, r0, r1, L * hi, rr, Gf) > 0) {
+                    for (let q = 0; q < 6; q++) { const m = (lo + hi) / 2; rayAt(fk, a, L * m); if (rayLack(fk, r0, r1, L * m, rr, Gf) > 0) hi = m; else lo = m; }
+                  } else lo = hi;
+                  ang = a; rayShort[k] = lo; rayAt(fk, a, L * lo);
+                } else rayAt(fk, ang, L * Math.min(1, rayShort[k]));
+              }
+            }
             if (presenting && ang !== angS && kit.interior) {
               // where a wall or a board turned it, the ray bears on it
               rdir.copy(fT).multiplyScalar(-Math.cos(angS)).addScaledVector(fk.e, Math.sin(angS)).multiplyScalar(L).add(fk.base);
               was.copy(rdir); kit.keepOut(rdir, rr, 0.3);
               if (was.distanceToSquared(rdir) > 1e-8) kit.interior.touch(rdir, 0.3, 0.08);
             }
+            // a ray that flicks free (its angle leaps, or it is drawn in at once) is heard
+            if (rayLive && !staticPose && (Math.abs(ang - rayAng[k]) - Math.abs(angS - rayS[k]) > 0.25 || shWas - rayShort[k] > 0.25)) flicked = true;
             rayAng[k] = ang; rayS[k] = angS;
           }
+          rayLive = !staticPose;
           for (let k = 0; k < RAYS; k++) {
             const fk = fin[k];
             for (let i = 0; i < RAY_ROWS; i++) rayPts[i].lerpVectors(fk.base, fk.tip, i / (RAY_ROWS - 1));
@@ -947,9 +968,11 @@ export default {
         if (sounding && pct >= 0) {
           script.cues(pct, ct, say);
           if (lintel > 0 && wasLintel === 0 && t - lastScrape > 0.3) { say('scrape', { strength: 0.3 + 0.2 * lintel, bulk: 0.4, minor: true }); lastScrape = t; }
+          if (flicked && (t < lastFlick || t - lastFlick > 0.25)) { say('tick', { strength: 0.28, bulk: 0.12, minor: true }); lastFlick = t; }
           if (prevSettle < 0.08 && settle >= 0.08) say('creak', { strength: 0.4, bulk: 0.6, minor: true });
           if (prevSettle < 0.9 && settle >= 0.9) say('thud', { strength: 0.4, bulk: 0.5 });
         }
+        flicked = false;
         if (presenting && pushed > 0.004 && kit.interior) kit.interior.touch(pin, Math.min(1, pushed * 40), 0.12);
         if (!staticPose && !woke) { prevT = t; prevSettle = settle; wasLintel = lintel; }
         probe = { ct, out: g('out', ct), from, pushed, G, lintel, head: [P.x, P.y, P.z], cavity: [cavity.w, cavity.h, cavity.d], flare: flareNow };
