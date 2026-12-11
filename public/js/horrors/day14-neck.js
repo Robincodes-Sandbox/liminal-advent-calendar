@@ -1,50 +1,86 @@
-/* Day 14: the neck, rebuilt on the entity system (round 12; decision D140, the 5 Dec module behind its alt).
- * Robin, 10 Dec: "bring them up to the high standard of all the others"; 6 Dec, of the whole calendar: "too
- * many eyeballs" (D141); "take away any of the freezes" (D122.14). Spec: docs/entities/day14.md.
+/* Day 14: the neck (decision D140; the 5 Dec module is behind its alt). Body and staging rebuilt in round 13.
+ * Robin, 11 Dec: "build out entities 14-17 to the same high quality as 1-13"; 6 Dec, of the whole calendar:
+ * "too many eyeballs" (D141); "take away any of the freezes" (D122.14). Spec: docs/entities/day14.md.
  *
- * A small long head with a few eyes, on a neck that comes up out of the shaft behind the room. The room is a
- * window into the side of the shaft, and the neck comes through the back of it low down, climbs the back wall
- * like a swan's folded neck and hangs its head bowed under the top of the opening. When the door opens it
- * lifts, jerks its face square to you, and rises out of the room past the lintel and up over the face of the
- * calendar while the neck pays out of the shaft, the thick end late. It hovers there, never still, tips its
- * head over on its side in one quick move, and comes down at you slowly; the neck takes its weight in a jolt,
- * and it hangs swaying in front of you. A blink runs round its eyes and it jerks at you. It goes home the way
- * it came: up, back over the lintel and down into its fold, drawn back into the shaft.
+ * A long narrow skull on a long neck that comes up out of the shaft behind the room. The room is a window
+ * into the side of the shaft; the neck comes through the back of it low down, climbs the back wall like a
+ * swan's folded neck and hangs its head bowed under the top of the opening, its frill folded back along the
+ * neck like a cape. When the door opens it lifts, jerks its face square to you, and rises out of the room
+ * past the lintel, up and across the face of the calendar (D143) while the neck pays out of the shaft, the
+ * thick end late, and the part that is out grows. It hovers, never still, tips its head over on its side in
+ * one quick move, and the frill stands open ray by ray with the jaw dropping (D144); it comes down at you
+ * slowly, the neck takes its weight in a jolt, a blink runs round its eyes and it jerks at you. It goes
+ * home the way it came.
  *
- * Built on the system: one beat script (entities/beats.js) for every move and cue; one rig and one skin for
- * the neck (a rod of 18 bones), its dorsal ridges and the skull (solids on bones); a second for the frill (one
- * blade on eight stations); eye.js's instanced eyes. The neck is the last LEN of a path that runs from deep in
- * the shaft, out of the back wall through a declared opening (root.userData.through; the room is drawn as it
- * is), up the back wall, out of the mouth and on to the head, so its length never changes. The head, the
- * path's two middle points and the back wall's point each ride a spring, stiff at the head and softer towards
- * the root, so the head leads and the thick end comes late (MOTION.md, mass). Each frill ray's tip rides its
- * own spring at its own rate, so the frill answers the head a few frames after it, never on the same frame
- * (S15), and no two rays move alike. The stage (entities/stage.js) keeps the head out of the face and in view.
- * No light at run time. */
+ * What it is made of (the sources are in the spec): a neck of 36 bones, one to a vertebra as in a swan's
+ * neck, each carrying its own neural spine and side processes so the column shows under the skin and
+ * articulates as the neck bends, thicker where it bends hardest, dark on the back with a pale belly; a skull
+ * lofted from profiles with a braincase, a crest, orbits, temporal hollows, nostrils and a hooked snout, a
+ * separate lower jaw on a hinge, and each eye in a hollow inside a ring of bone (the scleral ring of a
+ * bird's eye); a frill as a frilled lizard's is built, bone rays from behind the skull with a membrane
+ * between them, split at the nape and joined under the throat. The one thing wrong: where the left orbit
+ * belongs a row of three eyes runs down the snout, and a fifth sits off-centre on the brow.
+ *
+ * Built on the system: one beat script (entities/beats.js); a rig for the neck (a rod, with the vertebrae as
+ * solids on the rod's own bones), a rig for the skull and jaw, strands for the frill's rays, a surface for
+ * its membrane, eye.js's instanced eyes. The neck is the last LEN of a path that runs from deep in the
+ * shaft, out of the back wall through a declared opening (root.userData.through), up the back wall, out of
+ * the mouth and on to the head, so its length never changes. The head, the path's middle points and the
+ * back wall's point each ride a spring, stiff at the head and softer towards the root, so the head leads and
+ * the thick end comes late (MOTION.md, mass). Each frill ray's tip rides its own spring at its own rate, so
+ * the frill answers the head a few frames after it (S15). No light at run time. */
 
+import { positionGeometry, attribute, uv, sin, fract, smoothstep as tslSmooth, mix, color, float } from 'three/tsl';
+import { toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js';
 import { makeEyes } from './eye.js';
 import { makeRig } from '../entities/rig.js';
 import { makeBeats } from '../entities/beats.js';
 import { makeMaterials } from '../entities/materials.js';
 import { makeSprings } from '../entities/spring.js';
 import { makeStage } from '../entities/stage.js';
+import { makeStrands } from '../entities/strands.js';
+import { makeSurface } from '../entities/surface.js';
 import { chosen } from '../entities/decisions.js';
 
 const TAU = Math.PI * 2;
 const PRESENT = 4.8, SETTLE = 1.6;
-const NB = 18, NP = NB + 1;       // the neck's bones and joints
-const LEN = 3.7;                  // the neck's length, root (deep in the shaft) to the skull
-const SAMPLES = 180;              // the path is measured at this many points a frame
+const NB = 36, NP = NB + 1;       // the neck's bones (one to a vertebra) and joints
+const LEN = 8;                    // the neck's length, root (deep in the shaft) to the skull
+const SEG = LEN / NB;
+const SAMPLES = 300;              // the path is measured at this many points a frame
 const HX = 0.1, HY = -0.74;       // where the neck comes through the back wall
-const HOLE_R = 0.17;
-const HEAD = { a: 0.13, b: 0.115, c: 0.2 };   // the skull's half-sizes: across, up, along
-const SOCK = [0, -0.07, -0.13];    // where the neck meets the skull, in the head's frame
-const NECK_IN = [0, 0.45, 1];      // the neck's way into the skull, in the head's frame
-const FRILL = 8;                   // frill stations (7 bones)
-const RIDGES = 9;
+const HOLE_R = 0.27;
+const SOCK = [0, -0.012, -0.15];   // where the neck meets the skull (the occiput), in the head's frame
+const NECK_IN = [0, 0.38, 1];      // the neck's way into the skull, in the head's frame
+const HINGE = [0, -0.05, -0.085];  // the jaw's hinge
+const GAPE = 0.52;                 // how far the jaw drops (radians)
+const RAYS = 12, RAY_ROWS = 6;     // the frill's rays
+const FRILL_U = 0.945;             // where on the neck the frill is rooted
 const ROLL = 1.4;                  // how far it tips its head over (radians, about 80 degrees)
+const SKULL = { z0: -0.17, z1: 0.4 };
 
-const radiusAt = (u) => 0.044 + 0.068 * Math.pow(1 - u, 1.15) + 0.008 * Math.exp(-((u - 0.97) ** 2) / 0.0008);
+const smoothAt = (u) => 0.052 + 0.066 * Math.pow(1 - u, 0.85);
+// each vertebra swells a little at its middle and is waisted at its joints
+const radiusAt = (u) => smoothAt(u) * (1 + 0.075 * Math.min(1, Math.max(0, (u - 0.3) / 0.1)) * -Math.cos(TAU * u * NB));
+
+// a curve through [z, value] keys (Catmull-Rom on uneven keys)
+function profile(keys) {
+  const n = keys.length;
+  const m = keys.map((k, i) => { const a = keys[Math.max(0, i - 1)], b = keys[Math.min(n - 1, i + 1)]; return (b[1] - a[1]) / (b[0] - a[0]); });
+  return (z) => {
+    if (z <= keys[0][0]) return keys[0][1];
+    if (z >= keys[n - 1][0]) return keys[n - 1][1];
+    let i = 0; while (z > keys[i + 1][0]) i++;
+    const h = keys[i + 1][0] - keys[i][0], t = (z - keys[i][0]) / h, t2 = t * t, t3 = t2 * t;
+    return (2 * t3 - 3 * t2 + 1) * keys[i][1] + (t3 - 2 * t2 + t) * h * m[i] + (-2 * t3 + 3 * t2) * keys[i + 1][1] + (t3 - t2) * h * m[i + 1];
+  };
+}
+// the skull's half-width, its height above the jaw line's axis and its depth below it, along its length
+const SW = profile([[-0.17, 0.03], [-0.145, 0.07], [-0.07, 0.09], [0.0, 0.104], [0.06, 0.097], [0.13, 0.064], [0.22, 0.045], [0.32, 0.031], [0.385, 0.017], [0.4, 0.005]]);
+const ST = profile([[-0.17, 0.028], [-0.145, 0.066], [-0.075, 0.09], [0.02, 0.087], [0.08, 0.074], [0.14, 0.05], [0.24, 0.035], [0.34, 0.025], [0.385, 0.014], [0.4, 0.004]]);
+const SB = profile([[-0.17, 0.028], [-0.145, 0.048], [-0.05, 0.05], [0.03, 0.04], [0.12, 0.028], [0.3, 0.02], [0.385, 0.013], [0.4, 0.004]]);
+const hookAt = (z) => (z > 0.27 ? -0.04 * ((z - 0.27) / 0.13) ** 2 : 0);   // the snout's tip hooks down
+const pw = (x, e) => Math.sign(x) * Math.pow(Math.abs(x), e);
 
 export default {
   name: 'The neck',
@@ -57,96 +93,224 @@ export default {
     const V = (x, y, z) => new THREE.Vector3(x, y, z);
     const D = cavity.d, h2 = cavity.h / 2;
     const root = new THREE.Group();
-    const D122 = chosen('D122.14'), FEW = chosen('D141'), OUTSIDE = chosen('D142');
+    const D122 = chosen('D122.14'), FEW = chosen('D141'), OUTSIDE = chosen('D142'), ACROSS = chosen('D143') && OUTSIDE, JAW = chosen('D144');
     const stage = makeStage(kit);
     const MAT = makeMaterials(kit);
     const rnd = kit.rng(14);
     const smoothstep = (a, b, x) => sm(clamp01((x - a) / (b - a)));
 
-    /* ---- the skin: the neck, its ridges, the skull. One rig, one material, the bone plates as `under` ---- */
-    const rig = makeRig(kit, { radial: 12 });
+    /* ---- the neck: a rod of one bone to a vertebra, dark on the back, pale on the belly; each vertebra's
+     * neural spine and side processes are solids on the rod's own bones, so they turn with their vertebra ---- */
+    const rig = makeRig(kit, { radial: 16 });
     const dorsal = V(0, 0, 1), headUp = V(0, 1, 0);
     const rod = rig.rod(NB, {
-      radius: radiusAt, rings: 3, cap: 'point', capLen: 0.3,
+      radius: radiusAt, rings: 4, cap: 'point', capLen: 0.3,
       // the rod's x is the neck's back: away from the back wall low down, the head's up towards the skull
       toward: (T, u, out) => out.copy(dorsal).lerp(headUp, smoothstep(0.45, 0.95, u)),
+      under: (u, d) => smoothstep(-0.05, -0.55, d.x),
     });
-    const ridgeU = Array.from({ length: RIDGES }, (_, k) => lerp(0.44, 0.93, k / (RIDGES - 1)));
-    const ridgeS = ridgeU.map((u, k) => (0.75 + 0.5 * Math.sin(Math.PI * (k + 0.5) / RIDGES)) * (1.05 - 0.45 * u));
-    const ridges = ridgeU.map((u, k) => {
-      const b = rig.bone(`ridge${k}`, null, [0, 0, 0]);
-      const g = new THREE.ConeGeometry(0.022, 0.085, 5);
-      g.rotateZ(-Math.PI / 2); g.translate(0.035, 0, 0); g.scale(1, 1, 0.55);
-      rig.solid(b, g, { under: () => 1 });
-      return b;
-    });
-    const headBone = rig.bone('head', null, [0, 0, 0]);
     {
-      const skull = new THREE.SphereGeometry(1, 20, 14);
-      skull.scale(HEAD.a, HEAD.b, HEAD.c);
-      // the jaw line drawn in under the skull, a little hollow at the temples
-      const p = skull.attributes.position;
-      for (let i = 0; i < p.count; i++) {
-        const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
-        const temple = Math.exp(-(((Math.abs(x) - 0.1) / 0.04) ** 2) - (((z + 0.02) / 0.06) ** 2)) * (y > 0 ? 1 : 0.3);
-        p.setX(i, x * (1 - 0.18 * temple));
-        if (y < 0) p.setY(i, y * (0.8 + 0.2 * clamp01((z + 0.2) / 0.4)));
-      }
-      skull.computeVertexNormals();
-      rig.solid(headBone, skull, { under: () => 0 });
-      const plate = new THREE.SphereGeometry(1, 16, 10, 0, TAU, 0, Math.PI / 2);
-      plate.scale(0.095, 0.05, 0.16); plate.translate(0, 0.06, -0.015);
-      rig.solid(headBone, plate, { under: () => 1 });
-      for (const s of [-1, 1]) {   // two bony brows over the big eye's sockets
-        const brow = new THREE.SphereGeometry(1, 10, 8);
-        brow.scale(0.035, 0.018, 0.06); brow.rotateY(s * 0.5); brow.translate(s * 0.06, 0.075, 0.095);
-        rig.solid(headBone, brow, { under: () => 1 });
+      // a flat-faced piece from triangles given in true units along the bone; the bone stretches its y by LEN
+      const piece = (k, tris, under) => {
+        const g = new THREE.BufferGeometry();
+        g.setAttribute('position', new THREE.Float32BufferAttribute(tris.flat(2), 3));
+        g.computeVertexNormals();
+        const p = g.attributes.position, n = g.attributes.normal;
+        for (let i = 0; i < p.count; i++) { p.setY(i, p.getY(i) / LEN); n.setY(i, n.getY(i) / LEN); }
+        rig.solid(rod.bones[k], g, { under: () => under });
+      };
+      const pyramid = (b, apex) => {   // b: four base corners in order, seen from outside
+        const t = [];
+        for (let i = 0; i < 4; i++) t.push([b[i], b[(i + 1) % 4], apex]);
+        return t;
+      };
+      for (let k = 12; k < NB - 1; k++) {
+        const u = (k + 0.5) / NB, r = smoothAt(u);
+        const fade = smoothstep(0.3, 0.42, u) * (1 - 0.75 * smoothstep(0.8, 0.95, u));
+        const hgt = r * (0.75 + 0.2 * Math.sin(k * 2.4)) * fade, w = 0.3 * r, xb = 0.72 * r;
+        // the neural spine: a blade along the back, its point swept towards the tail
+        piece(k, pyramid([[xb, 0.1 * SEG, -w], [xb, 0.1 * SEG, w], [xb, 0.97 * SEG, 0.55 * w], [xb, 0.97 * SEG, -0.55 * w]], [xb + 0.3 * r + hgt, 0.16 * SEG, 0]), 1);
+        // the side processes, under the skin
+        for (const s of [-1, 1]) {
+          const zb = 0.74 * r * s, a = [0.1 * r, 0.42 * SEG, (r * 1.08 + 0.3 * r * fade) * s];
+          const b = [[-0.34 * r, 0.22 * SEG, zb], [0.42 * r, 0.22 * SEG, zb], [0.42 * r, 0.85 * SEG, zb], [-0.34 * r, 0.85 * SEG, zb]];
+          piece(k, pyramid(s > 0 ? b : b.reverse(), a), 0.45);
+        }
       }
     }
-    const flesh = MAT.make('skin', '#B8958A', { under: '#DCD3C2' });
-    const skin = rig.build(flesh);
+    const SADDLE = '#1B2523';
+    const hide = MAT.make('skin', '#45625A', {
+      under: '#CFC3AA', rough: 0.7,
+      // a dark saddle across the back every second vertebra, fading out before the belly
+      paint: (base) => {
+        const band = tslSmooth(0.35, 0.9, sin(positionGeometry.y.mul(Math.PI * NB)).mul(0.5).add(0.5));
+        return mix(base, color(SADDLE), band.mul(0.8).mul(float(1).sub(attribute('under', 'float'))));
+      },
+    });
+    const skin = rig.build(hide);
     root.add(skin);
 
-    /* ---- the frill: one blade down the back of the upper neck, on eight stations ---- */
-    const rigF = makeRig(kit);
-    const frill = rigF.blade(FRILL - 1, { length: 1, width: () => 1, rows: 28, across: 6,
-      shape: (u, v) => 0.006 * Math.sin(v * Math.PI * 7) * v });
-    const membrane = MAT.make('petal', '#7A4A4E', { rough: 0.8, under: '#3A2226' });
-    const skinF = rigF.build(membrane);
-    root.add(skinF);
-    const frillU = Array.from({ length: FRILL }, (_, k) => lerp(0.6, 0.95, k / (FRILL - 1)));
-    const frillH = frillU.map((u, k) => 0.05 + 0.13 * Math.sin(Math.PI * (k + 0.7) / (FRILL + 0.4)));
+    /* ---- the skull: a loft along its length from the profiles above, hollowed and darkened at the orbits,
+     * the temporal openings and the nostrils; the lower jaw is a second loft on its own hinged bone ---- */
+    const st2 = V();
+    // the skull's surface without its hollows, at angle th round it (0 the top, towards +x) and z along it
+    function shell(th, z, out) {
+      const s = Math.sin(th), c = Math.cos(th);
+      const w = SW(z), x = w * pw(s, 0.62);
+      let y = c >= 0 ? ST(z) * Math.pow(c, 0.52) : -SB(z) * Math.pow(-c, 0.5);
+      // the crest down the back of the roof, running into a ridge along the snout
+      const mid = Math.exp(-((x / (0.3 * w + 0.004)) ** 2));
+      if (c > 0) y += mid * (0.024 * Math.exp(-(((z + 0.08) / 0.07) ** 2)) + 0.005 * smoothstep(0.1, 0.2, z) * (1 - smoothstep(0.33, 0.39, z)));
+      // the cheek bar under the orbit and the brow over it stand out; the snout is waisted between them
+      const ta = th % TAU > Math.PI ? TAU - (th % TAU) : th % TAU;
+      const cheek = Math.exp(-(((ta - 1.95) / 0.3) ** 2) - (((z - 0.03) / 0.1) ** 2));
+      const brow = Math.exp(-(((ta - 0.85) / 0.22) ** 2) - (((z - 0.045) / 0.06) ** 2));
+      return out.set(x * (1 + 0.13 * cheek + 0.1 * brow), y + 0.012 * brow + hookAt(z), z);
+    }
+    const shellNormal = (th, z, out) => {
+      const a = shell(th - 0.02, z, V()), b = shell(th + 0.02, z, V()), c = shell(th, z - 0.004, V()), d = shell(th, z + 0.004, V());
+      return out.crossVectors(d.sub(c), b.sub(a)).normalize();
+    };
+    // hollows: the eye sockets (set below), then the temporal openings and the nostrils
+    const hollows = [];
+    const hollow = (th, z, R, depth, rim) => {
+      const c = shell(th, z, V()), n = shellNormal(th, z, V());
+      if (n.dot(st2.set(c.x, c.y, 0)) < 0) n.negate();
+      const h = { c, n, R, depth, rim };
+      hollows.push(h);
+      return h;
+    };
 
     /* ---- the eyes: five on the skull (D141), or thirteen and six down the neck ---- */
-    const eyeSpec = [];
+    const deg = Math.PI / 180;
+    const eyeSpec = [];   // [angle round the skull, z along it, radius]
     if (FEW) {
-      eyeSpec.push([0.05, 0.26, 0.044], [-0.62, 0.12, 0.031], [0.55, 0.22, 0.033], [-0.28, -0.22, 0.022], [0.8, -0.12, 0.025]);
+      // the right orbit where it belongs; on the left a row of three down the snout; one off-centre on the brow
+      eyeSpec.push([-76 * deg, 0.04, 0.046], [78 * deg, 0.042, 0.05], [-68 * deg, 0.128, 0.033], [-60 * deg, 0.196, 0.024], [20 * deg, -0.04, 0.027]);
     } else {
-      eyeSpec.push([0.05, 0.26, 0.036]);
-      while (eyeSpec.length < 13) {
-        const az = rnd.range(-0.95, 0.95), el = rnd.range(-0.35, 0.6), r = rnd.range(0.016, 0.032);
-        if (eyeSpec.every(([a, e, rr]) => Math.hypot((a - az) * 0.17, (e - el) * 0.12) > (r + rr) * 1.15)) eyeSpec.push([az, el, r]);
+      eyeSpec.push([-74 * deg, 0.05, 0.034]);
+      let tries = 0;
+      while (eyeSpec.length < 13 && tries++ < 4000) {
+        const th = rnd.range(-2, 2), z = rnd.range(-0.1, 0.2), r = rnd.range(0.015, 0.028) * (z > 0.12 ? 0.75 : 1);
+        const p = shell(th, z, V());
+        if (eyeSpec.every(([a, b, rr]) => shell(a, b, st2).distanceTo(p) > (r + rr) * 1.5)) eyeSpec.push([th, z, r]);
       }
     }
-    const NECK_EYES = FEW ? [] : [0.52, 0.58, 0.65, 0.71, 0.78, 0.84].map((u, i) => ({ u, side: i % 2 ? 1 : -1, r: 0.019 + 0.004 * (i % 3) }));
+    const NECK_EYES = FEW ? [] : [0.76, 0.8, 0.84, 0.87, 0.9, 0.93].map((u, i) => ({ u, side: i % 2 ? 1 : -1, r: 0.019 + 0.004 * (i % 3) }));
     const NE = eyeSpec.length + NECK_EYES.length;
-    const eyes = makeEyes(kit, NE, { pupil: 'slit', seed: 14, palette: { skin: '#A07F76' } });
-    root.add(eyes.group);
-    // each skull eye's socket in the head's frame: on the skull, sunk by 0.4 of its radius
-    const socket = eyeSpec.map(([az, el, r]) => {
-      const d = V(Math.sin(az) * Math.cos(el), Math.sin(el), Math.cos(az) * Math.cos(el));
-      const p = V(d.x * HEAD.a, d.y * HEAD.b, d.z * HEAD.c);
-      const n = V(d.x / HEAD.a, d.y / HEAD.b, d.z / HEAD.c).normalize();
-      p.addScaledVector(n, -0.4 * r);
-      const x = V(0, 1, 0).cross(n).normalize(), y = V().crossVectors(n, x);
-      const q = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, y, n));
-      return { p, q, r };
+    const eyes = makeEyes(kit, NE, { pupil: 'slit', seed: 14, palette: { skin: '#8F8672' } });
+    // each skull eye's socket in the head's frame: a hollow in the skull with the eye sunk in it
+    const socket = eyeSpec.map(([th, z, r]) => {
+      const h = hollow(th, z, r * 1.28, r * 0.62, r * 0.2);
+      const p = h.c.clone().addScaledVector(h.n, -0.55 * r);
+      const x = V(0, 1, 0).cross(h.n).normalize(), y = V().crossVectors(h.n, x);
+      const q = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, y, h.n));
+      return { p, q, r, n: h.n, c: h.c };
     });
+    const eyeHollows = hollows.length;
+    for (const s of [-1, 1]) { hollow(s * 72 * deg, -0.095, 0.03, 0.018, 0.004); hollow(s * 50 * deg, 0.3, 0.011, 0.005, 0.001); }
+    if (FEW) hollow(56 * deg, 0.155, 0.024, 0.012, 0.003);   // the opening in front of the right orbit, where the left side has eyes
 
-    /* ---- the script: every move and every cue ---- */
+    function loft(NZ, NT, z0, z1, fn) {
+      const pos = [], idx = [], p = V();
+      for (let i = 0; i <= NZ; i++) {
+        const z = lerp(z0, z1, i / NZ);
+        for (let j = 0; j < NT; j++) { fn((j / NT) * TAU, z, p); pos.push(p.x, p.y, p.z); }
+      }
+      for (const i of [0, NZ]) {   // the two ends close on a point at their middle
+        let x = 0, y = 0; for (let j = 0; j < NT; j++) { x += pos[(i * NT + j) * 3]; y += pos[(i * NT + j) * 3 + 1]; }
+        pos.push(x / NT, y / NT, lerp(z0, z1, i / NZ) + (i ? 0.004 : -0.004));
+      }
+      const e0 = (NZ + 1) * NT, e1 = e0 + 1;
+      for (let i = 0; i < NZ; i++) for (let j = 0; j < NT; j++) {
+        const a = i * NT + j, b = i * NT + ((j + 1) % NT), c = a + NT, d = b + NT;
+        idx.push(a, c, b, b, c, d);
+      }
+      for (let j = 0; j < NT; j++) { idx.push(e0, j, (j + 1) % NT); idx.push(e1, NZ * NT + ((j + 1) % NT), NZ * NT + j); }
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+      g.setIndex(idx);
+      return toCreasedNormals(g, 0.7);
+    }
+    const dv = V();
+    const skullAt = (th, z, out) => {
+      shell(th, z, out);
+      for (const h of hollows) {
+        const dist = dv.subVectors(out, h.c).length();
+        if (dist > h.R * 2.2) continue;
+        const inn = 1 - smoothstep(0.55 * h.R, 1.05 * h.R, dist);
+        const rim = Math.exp(-(((dist - 1.18 * h.R) / (0.3 * h.R)) ** 2));
+        out.addScaledVector(h.n, -h.depth * inn + h.rim * rim);
+      }
+      return out;
+    };
+    // how dark a point of the skull is: inside a hollow, or on the roof of the mouth
+    const darkAt = (p, n) => {
+      let k = 0;
+      for (const h of hollows) {
+        const dist = dv.subVectors(p, h.c).addScaledVector(h.n, h.depth * 0.6).length();
+        k = Math.max(k, 1 - smoothstep(0.62 * h.R, 0.98 * h.R, dist));
+      }
+      if (n.y < -0.75 && p.z > -0.07 && p.z < 0.37 && Math.abs(p.x) < SW(p.z) * 0.8) k = 1;
+      return k;
+    };
+    const rigH = makeRig(kit);
+    const headBone = rigH.bone('head', null, [0, 0, 0]);
+    const jawBone = rigH.bone('jaw', headBone, HINGE);
+    rigH.solid(headBone, loft(76, 56, SKULL.z0, SKULL.z1, skullAt), { under: darkAt });
+    // the ring of bone round each eye, standing a little proud of its socket
+    socket.forEach((so, i) => {
+      const ring = new THREE.TorusGeometry(so.r * 1.1, so.r * (i < eyeHollows ? 0.2 : 0.2), 6, 22);
+      ring.applyQuaternion(so.q); ring.translate(so.c.x - so.n.x * so.r * 0.12, so.c.y - so.n.y * so.r * 0.12, so.c.z - so.n.z * so.r * 0.12);
+      rigH.solid(headBone, ring, { under: () => 0.12 });
+    });
+    {
+      // the lower jaw: flat on top where it shuts against the roof of the mouth, a keel beneath, deepest at
+      // the angle behind the hinge, its tip turned up under the hook
+      const JD = profile([[-0.12, 0.012], [-0.09, 0.04], [-0.03, 0.046], [0.06, 0.028], [0.2, 0.02], [0.33, 0.013], [0.362, 0.004]]);
+      const jaw = loft(40, 28, -0.12, 0.362, (th, z, out) => {
+        const s = Math.sin(th), c = Math.cos(th);
+        const w = SW(Math.min(z, 0.34)) * (z > 0.34 ? 1 - 0.7 * (z - 0.34) / 0.022 : 1) * 0.9 * (z < -0.06 ? 0.8 + 0.2 * (z + 0.12) / 0.06 : 1);
+        const top = -SB(z) + hookAt(z) * 0.55 - 0.004;
+        const y = c >= 0 ? top + 0.004 * Math.pow(c, 0.3) : top - JD(z) * Math.pow(-c, 0.8);
+        return out.set(w * pw(s, c >= 0 ? 0.5 : 0.9) - HINGE[0], y - HINGE[1], z - HINGE[2]);
+      });
+      rigH.solid(jawBone, jaw, { under: (p, n) => (n.y > 0.7 ? 1 : 0) });
+    }
+    const bone = MAT.make('bone', '#E4DAC4', { under: '#2A1216', rough: 0.58 });
+    const skinH = rigH.build(bone);
+    root.add(skinH);
+    root.add(eyes.group);
+
+    /* ---- the frill: bone rays rooted in a ring behind the skull, a membrane between them; split at the
+     * nape, joined under the throat. Folded, the rays lie back along the neck; open, they stand out from it ---- */
+    const rayMat = MAT.make('bone', '#D8CDB4', { rough: 0.6 });
+    const strands = makeStrands(kit, rayMat, { count: RAYS, rows: RAY_ROWS, radial: 5 });
+    root.add(strands.mesh);
+    const SUB = 4, MROWS = 7;
+    const webMat = MAT.make('petal', '#B5432F', {
+      rough: 0.78,
+      // dark at the root and along each ray, banded across, a pale edge
+      paint: (base) => {
+        const p = uv(), f = fract(p.x.mul(RAYS - 1)), ray = tslSmooth(0.16, 0.0, f.min(float(1).sub(f)));
+        const band = tslSmooth(0.55, 0.95, sin(p.y.mul(TAU * 3.5).add(1.2)).mul(0.5).add(0.5));
+        let c = mix(color('#3A1418'), base, tslSmooth(0.02, 0.45, p.y));
+        c = mix(c, color('#5E1D1E'), band.mul(0.55));
+        c = mix(c, color('#D9963A'), tslSmooth(0.86, 1.0, p.y).mul(0.75));
+        return mix(c, color('#3A1418'), ray.mul(0.55));
+      },
+    });
+    const web = makeSurface(kit, webMat, { cols: (RAYS - 1) * SUB, rows: MROWS });
+    root.add(web.mesh);
+    const rayPhi = Array.from({ length: RAYS }, (_, k) => lerp(30, 330, k / (RAYS - 1)) * deg);
+    const rayLen = rayPhi.map((phi, k) => 0.43 - 0.1 * (0.5 - 0.5 * Math.cos(phi)) ** 2 + 0.025 * Math.sin(k * 2.2));
+    // the order they open in: from the nape round to the throat, the two sides a little apart
+    const rayLate = rayPhi.map((phi, k) => (1 - Math.abs(Math.cos(phi / 2))) * 0.8 + (k % 2) * 0.12 + (phi > Math.PI ? 0.1 : 0));
+
+/* ---- the script: every move and every cue ---- */
     const quick = D122 ? 'lunge' : 'cut';
     const script = makeBeats({
-      init: { lift: 0, face: 0, out: 0, hov: 0, roll: 0, down: 0, jolt: 0, sway: 0, jab: 0, open: 0, blink: 0, flare: 0, yaw: 0, neyes: 0 },
+      init: { lift: 0, face: 0, out: 0, hov: 0, roll: 0, down: 0, jolt: 0, sway: 0, jab: 0, open: 0, blink: 0, flare: 0, yaw: 0, neyes: 0, jaw: 0 },
       beats: [
         // jo: the open eye rolls to you and the head comes up off its bow, slowly
         { at: 0, dur: 0.34, how: 'creep', set: { lift: 0.3 } },
@@ -165,6 +329,7 @@ export default {
         // the tip-over, and the frill flaring a few frames after it
         { at: 2.28, dur: D122 ? 0.1 : 0.017, how: quick, set: { roll: 1 }, cue: ['snap', { strength: 0.75, bulk: 0.6 }], cueAt: 0 },
         { at: 2.33, dur: 0.22, how: 'lunge', set: { flare: 1 } },
+        { at: 2.37, dur: 0.16, how: 'lunge', set: { jaw: 1 } },
         { at: 2.35, dur: 0.4, how: 'smooth', set: { hov: 0 } },
         { at: 2.36, dur: 0.18, how: 'smooth', set: { neyes: 1 } },
         // kyu: down at you, slowly; the neck takes its weight in a jolt
@@ -172,11 +337,18 @@ export default {
         { at: 3.05, dur: 0.08, how: 'lunge', set: { jolt: 1 }, cue: ['thud', { strength: 0.6, bulk: 0.7 }], cueAt: 0 },
         { at: 3.13, dur: 0.45, how: 'smooth', set: { jolt: 0 } },
         { at: 3.35, dur: 0.9, how: 'smooth', set: { sway: 1 } },
+        // the jaw closes to a slit and the frill sinks a little as it hangs there
+        { at: 3.0, dur: 1.1, how: 'smooth', set: { jaw: 0.22 } },
+        { at: 3.2, dur: 0.9, how: 'smooth', set: { flare: 0.72 } },
         // the blink round the eyes, and the jerk at you
         { at: 4.2, dur: 0.07, how: 'lunge', set: { blink: 1 }, cue: ['wet', { strength: 0.4, bulk: 0.2, minor: true }], cueAt: 0 },
         { at: 4.27, dur: 0.16, how: 'smooth', set: { blink: 0 } },
         { at: 4.4, dur: 0.08, how: 'lunge', set: { jab: 1 }, cue: ['snap', { strength: 0.6, bulk: 0.45 }], cueAt: 0 },
         { at: 4.48, dur: 0.3, how: 'smooth', set: { jab: 0.35 } },
+        // the jaw snaps wide on the jerk, and the frill a few frames after it
+        { at: 4.41, dur: 0.07, how: 'lunge', set: { jaw: 1 } },
+        { at: 4.47, dur: 0.12, how: 'lunge', set: { flare: 1 } },
+        { at: 4.5, dur: 0.3, how: 'smooth', set: { jaw: 0.6 } },
       ],
     });
     const clock = D122 ? (t) => t : M.freeze(script.holds.map(([at, f]) => [at, f, 0]));
@@ -189,16 +361,17 @@ export default {
     /* ---- where things are ---- */
     const IN = V(0.02, 0.62, -0.46);                // the bowed head's centre at rest
     const BOW = V(0, -0.88, 0.47).normalize();      // its face, bowed
-    const TOP = V(0.12, OUTSIDE ? 1.55 : 0.72, OUTSIDE ? 0.72 : 0.32);
-    const LOW = V(0.04, OUTSIDE ? 0.78 : 0.5, OUTSIDE ? 1.22 : 0.36);
-    const RH = 0.24;
+    // D143: up and to the right over the face of the calendar, then down in front of the doors beside its own
+    const TOP = ACROSS ? V(1.6, 2.0, 1.5) : V(0.12, OUTSIDE ? 1.55 : 0.72, OUTSIDE ? 0.72 : 0.32);
+    const LOW = ACROSS ? V(2.7, 0.55, 2.9) : V(0.04, OUTSIDE ? 0.78 : 0.5, OUTSIDE ? 1.22 : 0.36);
+    const RH = ACROSS ? 0.42 : 0.3;                   // the head and its open frill, at its own size
     const LINTEL = V(0.06, h2 - 0.04, 0.03);
     const As = V(0.0, 0.28, -D + 0.17), Ao = V(-0.03, 0.18, -D + 0.42);
     const Bs = V(0.0, 0.76, -D + 0.24), Fs = V(0.0, 0.86, -0.8);
-    const P0 = V(HX, HY, -D - 3.2), P1 = V(HX, HY, -D - 0.25), P2 = V(HX, HY + 0.03, -D + 0.15), P3 = V(HX - 0.03, HY + 0.32, -D + 0.17);
+    const P0 = V(HX, HY, -D - 8.2), P1 = V(HX, HY, -D - 0.25), P2 = V(HX, HY + 0.03, -D + 0.15), P3 = V(HX - 0.03, HY + 0.32, -D + 0.17);
     const OT = V(), OL = V(), toCam = V(), tmp = V(), tmp2 = V(), look = V(), ptrAim = V();
     // out in front it grows (the head and the upper neck), as large as the stage allows (D142)
-    const GROW = OUTSIDE ? 2.4 : 1.3;
+    const GROW = ACROSS ? 3.6 : OUTSIDE ? 2.4 : 1.3;
     let gMax = 1;
     function places() {
       stage.view();
@@ -240,7 +413,7 @@ export default {
       goalB.lerp(LINTEL, smoothstep(0.6, 0.95, o) * (1 - 0.5 * sm(dn)));
       stage.route(Math.max(0, o - 0.22), IN, OT, tmp);
       goalC.copy(Fs).lerp(tmp, smoothstep(0.05, 0.35, o));
-      tmp2.addVectors(goalB, goalP).multiplyScalar(0.5); tmp2.y += 0.32;
+      tmp2.addVectors(goalB, goalP).multiplyScalar(0.5); tmp2.y += ACROSS ? 0.55 : 0.32;
       goalC.lerp(tmp2, sm(dn));
     }
     const head = makeSprings(15, { omega: [15, 15, 15, 20, 20, 20, 5, 5, 5, 7, 7, 7, 10, 10, 10] });
@@ -250,11 +423,12 @@ export default {
       for (let i = 0; i < 5; i++) { out[3 * i] = src[i].x; out[3 * i + 1] = src[i].y; out[3 * i + 2] = src[i].z; }
     };
 
-    // the frill's ray tips, each on its own spring (in the neck's frame: offsets from the ray's root)
+
+    // the frill's ray tips, each on its own spring (in the world: the tip's goal is a point, so it trails)
     const frillOmega = [];
-    for (let k = 0; k < FRILL; k++) { const w = [11, 8.5, 13, 9.5, 12, 8, 14, 10][k]; frillOmega.push(w, w, w); }
-    const rays = makeSprings(FRILL * 3, { omega: frillOmega });
-    const rayGoal = new Float64Array(FRILL * 3);
+    for (let k = 0; k < RAYS; k++) { const w = [11, 8.5, 13, 9.5, 12, 8, 14, 10, 12.5, 9, 13.5, 10.5][k]; frillOmega.push(w, w, w); }
+    const rays = makeSprings(RAYS * 3, { omega: frillOmega });
+    const rayGoal = new Float64Array(RAYS * 3);
     let flareNow = 0;
 
     /* ---- the path and the neck ---- */
@@ -264,7 +438,7 @@ export default {
     const N = Array.from({ length: NP }, () => V()), before = Array.from({ length: NP }, () => V());
     // the neck keeps out by its radius and a margin (the skin between the joints bows a little), more where the
     // folded frill lies along it
-    const rad = (i) => { const u = i / NB; return radiusAt(u) + 0.03 + 0.035 * smoothstep(0.5, 0.6, u); };
+    const rad = (i) => { const u = i / NB; return radiusAt(u) * 1.16 + 0.03 + 0.03 * smoothstep(0.86, 0.93, u); };
     function layNeck() {
       for (let i = 0; i <= SAMPLES; i++) curve.getPoint(i / SAMPLES, S[i]);
       cum[0] = 0;
@@ -316,13 +490,13 @@ export default {
     const follow = kit.follow({ hold: 0.3, cut: 0.8, rate: 1.3 });
     let woke = null, lastWoke = null;
     const Q = new THREE.Quaternion(), qa = new THREE.Quaternion(), Mm = new THREE.Matrix4();
-    const hx = V(), hy = V(), hz = V(), sockW = V(), inW = V(), v1 = V(), v2 = V(), gazeAt = V(), camW = V();
+    const hx = V(), hy = V(), hz = V(), sockW = V(), inW = V(), v1 = V(), v2 = V(), v3 = V(), gazeAt = V(), camW = V();
     const st = { P: V(), F: V(), A: V(), B: V(), C: V() };   // the static (or woken) pose's points
     const live = { P: V(), F: V(), A: V(), B: V(), C: V() };
-    const fin = Array.from({ length: FRILL }, () => ({ base: V(), tip: V(), x: V(), t: V() }));
-    const stations = Array.from({ length: FRILL }, () => V()), acrossD = Array.from({ length: FRILL }, () => V());
-    const frillScale = new Float64Array(FRILL);
-    const pin = V(), was = V();
+    const fin = Array.from({ length: RAYS }, () => ({ base: V(), tip: V(), e: V() }));
+    const rayPts = Array.from({ length: RAY_ROWS }, () => V());
+    const girthOf = new Float64Array(NB).fill(1);
+    const pin = V(), was = V(), fT = V(), fX = V(), fY = V(), fP = V();
     let probe = {}, gNow = 1, lintel = 0, wasLintel = 0;
     const lin = V();
     root.userData.through = () => [{ x: HX, y: HY, r: HOLE_R }];
@@ -330,10 +504,11 @@ export default {
     const wp = (v, r) => [v.x, v.y, v.z, r];
     const neckU = [0.45, 0.6, 0.72, 0.84, 0.95];
     root.userData.parts = [
-      { name: 'head', group: 'head', objects: [skin, eyes.group], probe: () => [wp(HP, 0.12 * gNow), wp(v1.copy(hz).multiplyScalar(HEAD.c * gNow).add(HP), 0.03), wp(v2.copy(hy).multiplyScalar(HEAD.b * gNow).add(HP), 0.03)] },
+      { name: 'head', group: 'head', objects: [skinH, eyes.group], probe: () => [wp(HP, 0.1 * gNow), wp(v1.copy(hz).multiplyScalar(0.36 * gNow).add(HP), 0.03), wp(v2.copy(hy).multiplyScalar(0.09 * gNow).add(HP), 0.03)] },
       { name: 'neck', group: 'neck', objects: [skin], probe: () => neckU.map((u) => { const f = rod.frameAt(u); return wp(f.p, f.r); }) },
-      { name: 'frill', group: 'frill', objects: [skinF], probe: () => [1, 4, 6].map((k) => wp(fin[k].tip, 0.01)) },
+      { name: 'frill', group: 'frill', objects: [strands.mesh, web.mesh], probe: () => [1, 5, 9].map((k) => wp(fin[k].tip, 0.01)) },
     ];
+    const gz = (z) => 1 + (gMax - 1) * smoothstep(0.15, 1.15, z);
 
     const self = {
       root,
@@ -370,20 +545,20 @@ export default {
         }
         const blend = (k) => (staticPose ? st[k] : live[k].lerp(st[k], K));
         const P = blend('P'), F = blend('F').normalize(), A = blend('A'), B = blend('B'), C = blend('C');
+        // out in front it grows with its distance from the face, so it is its own size again by the lintel
+        const G = staticPose ? 1 : gz(P.z);
+        gNow = G;
         // the quick moves ride on top of the springs, so they land on their cues: the jerk up off the bow, the
         // jolt as the neck takes the weight, the jab at you
         if (!staticPose) {
           const q = 1 - K, o = g('out', ct);
-          P.y += q * (0.09 * g('lift', ct) * (1 - o) - 0.11 * g('jolt', ct));
+          P.y += q * (0.09 * g('lift', ct) * (1 - o) - 0.11 * G * g('jolt', ct));
           toCam.subVectors(stage.cam.pos, P).normalize();
-          P.addScaledVector(toCam, q * 0.28 * g('jab', ct));
+          P.addScaledVector(toCam, q * 0.2 * G * g('jab', ct));
         }
         HP.copy(P);
-        const G = staticPose ? 1 : lerp(1 + (gMax - 1) * smoothstep(0.3, 1, g('out', ct)), 1, K);
-        const girth = (u) => 1 + (G - 1) * smoothstep(0.3, 1, u);
-        gNow = G;
         // the head keeps out of the boards and walls as a whole, and bears on them as it passes
-        if (!staticPose && P.z > -0.3 && P.z < 0.5) { was.copy(P); kit.keepOut(P, 0.16 * G, presenting ? 0.6 : 0); if (presenting && was.distanceToSquared(P) > 1e-6 && kit.interior) kit.interior.touch(P, 0.5, 0.18); }
+        if (!staticPose && P.z > -0.3 && P.z < 0.5) { was.copy(P); kit.keepOut(P, 0.15 * G, presenting ? 0.6 : 0); if (presenting && was.distanceToSquared(P) > 1e-6 && kit.interior) kit.interior.touch(P, 0.5, 0.18); }
 
         // ---- the head's frame: its face along F, upright, then tipped over on its side
         const roll = ROLL * (staticPose ? 0 : g('roll', ct) * (1 - K));
@@ -394,19 +569,36 @@ export default {
         if (roll) { hx.applyAxisAngle(hz, roll); hy.applyAxisAngle(hz, roll); }
         Q.setFromRotationMatrix(Mm.makeBasis(hx, hy, hz));
         headBone.position.copy(P); headBone.quaternion.copy(Q); headBone.scale.setScalar(G);
+        // the jaw: shut at rest, dropped with the frill, never quite still while it is open
+        const jw = staticPose || !JAW ? 0 : g('jaw', ct) * (1 - K);
+        jawBone.rotation.x = GAPE * jw * (1 + 0.06 * Math.sin(TAU * t * 2.3)) + 0.05 * wl;
         headUp.copy(hy);
         sockW.set(SOCK[0], SOCK[1], SOCK[2]).multiplyScalar(G).applyQuaternion(Q).add(P);
         inW.set(NECK_IN[0], NECK_IN[1], NECK_IN[2]).normalize().applyQuaternion(Q);
+        rigH.update();
 
         // ---- the neck: the last LEN of the path from the shaft, through the back wall, to the skull
         CP[4].copy(A); CP[5].copy(B); CP[6].copy(C);
-        CP[7].copy(sockW).addScaledVector(inW, -0.12 * G); CP[8].copy(sockW);
+        CP[7].copy(sockW).addScaledVector(inW, -0.16 * G); CP[8].copy(sockW);
         // a middle point that would fold the path back on itself is let go
         if (CP[6].distanceTo(CP[7]) < 0.05) CP[6].lerp(CP[5], 0.5);
         layNeck();
         let from = 0;
         while (from < NP && N[from].z < -D + 0.12) from++;
         let pushed = 0;
+        // each vertebra's girth: its own size behind the face, grown in front of it, the skull's at the skull;
+        // and fuller where the neck bends hardest (the muscle bunching on the bend)
+        for (let k = 0; k < NB; k++) {
+          const u = (k + 0.5) / NB;
+          let gk = staticPose ? 1 : lerp(gz((N[k].z + N[k + 1].z) / 2), G, smoothstep(0.95, 1, u));
+          if (k > 0 && k < NB - 1) {
+            v1.subVectors(N[k], N[k - 1]).normalize(); v2.subVectors(N[k + 2], N[k + 1]).normalize();
+            gk *= 1 + 0.1 * clamp01((1 - v1.dot(v2)) / 0.25);
+          }
+          girthOf[k] = gk;
+        }
+        for (let k = 1; k < NB - 1; k++) girthOf[k] = (girthOf[k - 1] + 2 * girthOf[k] + girthOf[k + 1]) / 4;
+        const girth = (u) => girthOf[Math.max(0, Math.min(NB - 1, Math.floor(u * NB)))];
         // kept out of the boards and walls in the static pose too, so the settle lands on it exactly
         for (let i = 0; i < NP; i++) before[i].copy(N[i]);
         kit.keepOutChain(N, (i) => rad(i) * girth(i / NB), NP - 2, { from: Math.max(1, from), press: presenting ? 0.5 : 0 });
@@ -426,61 +618,67 @@ export default {
         }
         if (lintel > 0) kit.touch(lin, 0.25 + 0.5 * lintel);
         dorsal.set(0, 0, 1);
-        rod.set(N, { girth });
-
-        // ---- the ridges along its back
-        for (let k = 0; k < RIDGES; k++) {
-          const f = rod.frameAt(ridgeU[k]);
-          const b = ridges[k];
-          b.position.copy(f.p).addScaledVector(f.x, f.r * 0.82);
-          v1.crossVectors(f.x, f.t);
-          b.quaternion.setFromRotationMatrix(Mm.makeBasis(f.x, f.t, v1));
-          b.scale.setScalar(ridgeS[k] * girth(ridgeU[k]));
-        }
+        rod.set(N, { girth, across: () => 1.16 });
         hz.copy(F);
         rig.update();
 
-        // ---- the frill: each ray's tip on its own spring, folded flat at rest, standing as it flares
-        flareNow = staticPose ? 0.25 * wl : lerp(g('flare', ct), 0.25 * wl, K);
-        for (let k = 0; k < FRILL; k++) {
-          const f = rod.frameAt(frillU[k]), fk = fin[k];
-          fk.base.copy(f.p).addScaledVector(f.x, f.r * 0.75);
-          fk.x.copy(f.x); fk.t.copy(f.t);
-          // near the lintel the ray folds flat and short, so it slides under it
-          const nearL = (Math.abs(fk.base.z) < 0.5 && fk.base.y > h2 - 0.5) ? 1 - smoothstep(0.12, 0.4, Math.hypot(fk.base.y - h2, fk.base.z)) : 0;
-          const fl = flareNow * (1 - nearL);
-          const ripple = 0.25 * fl * Math.sin(TAU * (t * 1.4 - k * 0.17));
-          v1.copy(f.x).multiplyScalar(0.2).addScaledVector(f.t, -1).normalize();
-          v2.copy(f.x).addScaledVector(f.t, 0.15 + ripple).normalize();
-          v1.lerp(v2, fl).normalize().multiplyScalar(frillH[k] * girth(frillU[k]) * (1 - 0.5 * nearL));
-          // the tip's goal in the world: it rides its spring there, so it trails the neck as the neck moves
-          v1.add(fk.base);
-          rayGoal[3 * k] = v1.x; rayGoal[3 * k + 1] = v1.y; rayGoal[3 * k + 2] = v1.z;
+        // ---- the frill: each ray's tip on its own spring, folded back along the neck at rest, standing open
+        // ray by ray as it flares
+        flareNow = staticPose ? 0.2 * wl : lerp(g('flare', ct), 0.2 * wl, K);
+        {
+          const f = rod.frameAt(FRILL_U);
+          fT.copy(f.t); fX.copy(f.x); fY.crossVectors(fT, fX).normalize(); fP.copy(f.p);
+          const fr = f.r, Gf = staticPose ? 1 : Math.min(G, gz(fP.z - 0.2)), rr = 0.012 * Gf + 0.03;
+          // near the lintel the frill folds flat, so it slides under it
+          const nearL = (Math.abs(fP.z) < 0.6 && fP.y > h2 - 0.6) ? 1 - smoothstep(0.15, 0.5, Math.hypot(fP.y - h2, fP.z)) : 0;
+          for (let k = 0; k < RAYS; k++) {
+            const fk = fin[k], phi = rayPhi[k];
+            fk.e.copy(fX).multiplyScalar(Math.cos(phi) * 1.16).addScaledVector(fY, Math.sin(phi));
+            fk.base.copy(fP).addScaledVector(fk.e, fr * 0.9);
+            fk.e.normalize();
+            const fl = clamp01(flareNow * (1 + rayLate[k]) - rayLate[k] * (flareNow < 1 ? 1 : 0) * (1 - flareNow)) * (1 - nearL);
+            const ang = lerp(0.16, 1.32, fl) + 0.1 * fl * Math.sin(TAU * (t * 1.1 - k * 0.19)) + 0.02 * Math.sin(TAU * (t * 0.45 + k * 0.31));
+            v1.copy(fT).multiplyScalar(-Math.cos(ang)).addScaledVector(fk.e, Math.sin(ang)).multiplyScalar(rayLen[k] * Gf).add(fk.base);
+            rayGoal[3 * k] = v1.x; rayGoal[3 * k + 1] = v1.y; rayGoal[3 * k + 2] = v1.z;
+          }
+          if (!staticPose) rays.advance(ct, (tt, out) => { for (let i = 0; i < out.length; i++) out[i] = rayGoal[i]; });
+          strands.begin();
+          for (let k = 0; k < RAYS; k++) {
+            const fk = fin[k], L = rayLen[k] * Gf;
+            if (staticPose) fk.tip.set(rayGoal[3 * k], rayGoal[3 * k + 1], rayGoal[3 * k + 2]);
+            else fk.tip.set(lerp(rays.x[3 * k], rayGoal[3 * k], K), lerp(rays.x[3 * k + 1], rayGoal[3 * k + 1], K), lerp(rays.x[3 * k + 2], rayGoal[3 * k + 2], K));
+            // a ray is bone: its length is its own; it never lies inside the neck, nor reaches forward past the skull
+            fk.tip.sub(fk.base);
+            const out = fk.tip.dot(fk.e), fwd = fk.tip.dot(fT);
+            if (out < 0.12 * L) fk.tip.addScaledVector(fk.e, 0.12 * L - out);
+            if (fwd > 0.25 * L) fk.tip.addScaledVector(fT, 0.25 * L - fwd);
+            fk.tip.setLength(L).add(fk.base);
+            // a ray is stiff: where the face, the lip or a wall is in its way the whole ray is turned aside
+            for (let pass = 0; pass < 2; pass++) for (let q = 6; q >= 1; q--) {
+              v1.lerpVectors(fk.base, fk.tip, q / 6); was.copy(v1);
+              kit.keepOut(v1, rr, presenting && !pass && q === 6 ? 0.3 : 0);
+              if (was.distanceToSquared(v1) < 1e-10) continue;
+              if (presenting && !pass && q === 6 && kit.interior) kit.interior.touch(v1, 0.3, 0.08);
+              fk.tip.copy(v1).sub(fk.base).multiplyScalar(6 / q).add(fk.base);
+            }
+            for (let i = 0; i < RAY_ROWS; i++) rayPts[i].lerpVectors(fk.base, fk.tip, i / (RAY_ROWS - 1));
+            strands.set(k, rayPts, (u) => (0.011 - 0.007 * u) * Gf);
+          }
+          strands.done();
+          // the membrane: stretched between neighbouring rays, stopping short of their tips, its edge drawn in
+          // between them
+          web.write((i, j, u, v, out) => {
+            const kf = u * (RAYS - 1), k0 = Math.min(RAYS - 2, Math.floor(kf)), f = kf - k0;
+            const a = fin[k0], b = fin[k0 + 1], sag = Math.sin(Math.PI * f);
+            const sv = v * 0.94 * (1 - 0.13 * sag * v);
+            v1.lerpVectors(a.base, a.tip, sv); v2.lerpVectors(b.base, b.tip, sv);
+            out.lerpVectors(v1, v2, f);
+            out.addScaledVector(fT, 0.012 * Gf * sag * v * flareNow * Math.sin(TAU * t * 1.7 + k0 * 1.9));
+          });
+          web.done();
         }
-        if (!staticPose) rays.advance(ct, (tt, out) => { for (let i = 0; i < out.length; i++) out[i] = rayGoal[i]; });
-        for (let k = 0; k < FRILL; k++) {
-          const fk = fin[k];
-          if (staticPose) fk.tip.set(rayGoal[3 * k], rayGoal[3 * k + 1], rayGoal[3 * k + 2]);
-          else fk.tip.set(lerp(rays.x[3 * k], rayGoal[3 * k], K), lerp(rays.x[3 * k + 1], rayGoal[3 * k + 1], K), lerp(rays.x[3 * k + 2], rayGoal[3 * k + 2], K));
-          // a ray never shorter than half its height nor longer than 1.3 of it, and never into the neck
-          fk.tip.sub(fk.base);
-          const l = fk.tip.length(), hk = frillH[k] * girth(frillU[k]);
-          if (l < 0.5 * hk) fk.tip.multiplyScalar((0.5 * hk) / Math.max(1e-6, l));
-          else if (l > 1.3 * hk) fk.tip.multiplyScalar((1.3 * hk) / l);
-          if (fk.tip.dot(fk.x) < 0) fk.tip.addScaledVector(fk.x, -fk.tip.dot(fk.x));
-          fk.tip.add(fk.base);
-          if (!staticPose && fk.tip.z > -D && fk.tip.z < 0.4) { was.copy(fk.tip); kit.keepOut(fk.tip, 0.008, presenting ? 0.3 : 0); if (presenting && was.distanceToSquared(fk.tip) > 1e-6 && kit.interior) kit.interior.touch(fk.tip, 0.3, 0.08); }
-          stations[k].addVectors(fk.base, fk.tip).multiplyScalar(0.5);
-          if (!staticPose && stations[k].z > -D && stations[k].z < 0.4) { was.copy(stations[k]); kit.keepOut(stations[k], 0.012); if (was.distanceToSquared(stations[k]) > 1e-8) fk.tip.copy(stations[k]).multiplyScalar(2).sub(fk.base); }
-          acrossD[k].subVectors(fk.tip, fk.base);
-          frillScale[k] = Math.max(1e-4, acrossD[k].length() / 2);
-          acrossD[k].normalize();
-        }
-        // the blade's eighth station is its end: the last bone is aimed at it
-        frill.set(stations, acrossD, (k) => (frillScale[k] + frillScale[Math.min(FRILL - 1, k + 1)]) / 2);
-        rigF.update();
 
-        // ---- the eyes: placed on the skull, lids from the script, fixed on the pointer or the viewer
+        // ---- the eyes: placed in their sockets, lids from the script, fixed on the pointer or the viewer
         const open = staticPose ? 0 : g('open', ct) * (1 - K);
         const blinkAt = (i) => (staticPose ? 0 : g('blink', ct - 0.028 * i) * (1 - K));
         for (let i = 0; i < socket.length; i++) {
@@ -505,7 +703,8 @@ export default {
           e.setLids(staticPose ? 0 : g('neyes', ct - 0.04 * j) * (1 - K) * (1 - blinkAt(j + 3)));
           e.aim(root.localToWorld(camW.copy(gazeAt)), t, { micro: 1 });
         }
-        hy.crossVectors(hz, hx);
+        hx.crossVectors(v1.set(0, 1, 0), hz).normalize(); hy.crossVectors(hz, hx);
+        if (roll) { hx.applyAxisAngle(hz, roll); hy.applyAxisAngle(hz, roll); }
 
         // ---- sound: the script's cues; a scrape as the neck or the frill bears on the lintel; the settle's
         // creak as it goes back over the lintel and thud as the head comes to rest
@@ -517,7 +716,7 @@ export default {
         }
         if (presenting && pushed > 0.004 && kit.interior) kit.interior.touch(pin, Math.min(1, pushed * 40), 0.12);
         if (!staticPose && !woke) { prevT = t; prevSettle = settle; wasLintel = lintel; }
-        probe = { ct, out: g('out', ct), from, pushed, G, lintel, head: [P.x, P.y, P.z] };
+        probe = { ct, out: g('out', ct), from, pushed, G, lintel, head: [P.x, P.y, P.z], cavity: [cavity.w, cavity.h, cavity.d], flare: flareNow };
       },
       look(s) {
         const a = follow.update(Math.max(-1, Math.min(1, s.pointer.x)), Math.max(-0.8, Math.min(0.8, s.pointer.y)), s);
@@ -525,7 +724,6 @@ export default {
         try { self.update({ phase: 'static', settle: 1, t: s.t, dt: s.dt }); } finally { lastWoke = { ...woke }; woke = null; }
       },
     };
-    const v3 = V();
     self.update({ phase: 'static', settle: 1, t: 0, dt: 0 });
     return self;
   },
