@@ -93,6 +93,12 @@ One beat script drives everything (kept from round 12). Each part is one system 
   its root, at once, and let out again at 2.5 lengths a second. The membrane lies against the room where it
   spans a jamb or a board. `root.userData.chains()` gives the neck (at the section's widest), the rays, the
   skull and the jaw as capsules for `tools/chains.mjs`, with the frill's root and the skull as their collar.
+  Each vertebra's back direction (spines, frill) is carried on from the vertebra before and only blended toward
+  the wanted direction where the neck does not run along it, so the roll cannot spin where the two line up (it
+  did at the frill at rest: over 100 degrees in 5 frames on waking). The back wall pushes a vertebra only by
+  as much of its radius as is inside the room, so one coming out of the hole is not thrown forward. Resting
+  (the static pose only), the head hangs 0.12 nearer the opening than while the boards fold, so the folded
+  frill has room off the back wall; the woken pose comes in over the whole of the door's wake ramp.
 
 ### Static state
 
