@@ -48,7 +48,7 @@ const ARM_LEN = [0.34, 0.3, 0.37, 0.32, 0.36, 0.29, 0.35, 0.31];
 const TEN_LEN = [0.36, 0.32], TEN_OUT = 2.15;   // contracted length; how far the stalk pays out
 const EYE_R = 0.05;
 // the script's times
-const T_OUT = 0.7, T_GROW = 1.7, T_EXT = 2.4, T_TAUT = 4.8, T_YANK = 5.35, T_HOME = 6.4, T_IN = 8.0, T_END = 8.3;
+const T_OUT = 0.7, T_GROW = 1.7, T_EXT = 2.4, T_TAUT = 4.8, T_YANK = 5.35, T_HOME = 6.4, T_IN = 8.0, T_END = 8.08;
 
 export default {
   name: 'The diver',
@@ -419,10 +419,10 @@ export default {
         { at: 3.9, dur: 0.9, how: 'smooth', set: { reach: 1 }, cue: ['wet', { strength: 0.3, bulk: 0.3, minor: true }], cueAt: 0.6 },
         { at: 5.0, dur: 0.3, how: 'smooth', set: { reach: 0 } },
         // the hose draws taut and yanks it back and up; the limbs are left behind and follow
-        ...yank({ at: T_TAUT, dur: 0.5, how: 'smooth', set: { slack: 0 }, cue: ['creak', { strength: 0.7, bulk: 0.9 }], cueAt: 0.3 }),
+        ...yank({ at: T_TAUT, dur: 0.5, how: 'smooth', set: { slack: 0.05 }, cue: ['creak', { strength: 0.7, bulk: 0.9 }], cueAt: 0.3 }),
         ...(D122 ? [] : [{ at: 5.0, hold: 0.35 }]),
-        ...yank({ at: T_YANK, dur: 0.14, how: 'smooth', set: { press: 0.3, dil: 0.1 }, cue: ['snap', { strength: 0.9, bulk: 0.9 }] }),
-        ...yank({ at: T_YANK + 0.1, cue: ['thud', { strength: 0.6, bulk: 0.8 }] }),
+        ...yank({ at: T_YANK, dur: 0.14, how: 'smooth', set: { press: 0.3, dil: 0.1 }, cue: ['snap', { strength: 0.9, bulk: 0.9 }], cueAt: 0.06 }),
+        ...yank({ at: T_YANK + 0.17, cue: ['thud', { strength: 0.6, bulk: 0.8 }] }),
         ...yank({ at: T_YANK + 0.15, dur: 0.5, how: 'smooth', set: { slack: 0.3 } }),
         { at: 5.9, dur: 0.4, how: 'smooth', set: { press: 1, dil: 0.9 } },
         // hauled home in two pulls, shrinking, drawing its tentacles up
@@ -430,7 +430,13 @@ export default {
         { at: 6.3, dur: 0.3, how: 'smooth', set: { slack: 0.04 } },
         { at: T_HOME, dur: 0.5, how: 'smooth', set: { fly: 0.5 }, cue: ['creak', { strength: 0.6, bulk: 0.8 }], cueAt: 0.02 },
         { at: 6.6, dur: 1.0, how: 'smooth', set: { face: 0 } },
-        { at: 7.05, dur: T_IN - 7.05, how: 'smooth', set: { fly: 0 }, cue: ['scrape', { strength: 0.45, bulk: 0.7 }], cueAt: 0.05 },
+        { at: 6.63, cue: ['wet', { strength: 0.5, bulk: 0.6 }] },
+        { at: 6.86, cue: ['creak', { strength: 0.5, bulk: 0.7 }] },
+        { at: 7.05, dur: T_IN - 7.05, how: 'smooth', set: { fly: 0 } },
+        { at: 7.02, cue: ['scrape', { strength: 0.45, bulk: 0.7 }] },
+        // the limbs are dragged in over the sill after it
+        { at: 7.57, cue: ['wet', { strength: 0.35, bulk: 0.4, minor: true }] },
+        { at: 7.7, cue: ['tick', { strength: 0.3, bulk: 0.3, minor: true }] },
         { at: 7.5, dur: 0.6, how: 'smooth', set: { press: E0, dil: 0.2, slack: SL0 } },
         { at: T_IN - 0.05, cue: ['thud', { strength: 0.4, bulk: 0.6 }] },
       ],
@@ -449,13 +455,18 @@ export default {
       const hang = sm(clamp01((B.P.z - 0.3) / 0.8));
       B.hang = hang;
       B.S = lerp(S0, SF, g('grow') * hang);
+      // through the opening it goes by the folded boards, close enough for the corselet's rim to brush them
+      if (fly > 0 && fly < 1) { const dz = (B.P.z - 0.05) / 0.3; B.P.x -= 0.2 * Math.exp(-dz * dz) * Math.sin(Math.PI * fly) ** 0.5; }
+      // before it sets off it is already stirring on its hose
+      const stir = sm(clamp01(ct / 0.12)) * (1 - sm(clamp01((ct - T_OUT) / 0.6)));
+      if (stir > 0) { B.P.y += 0.02 * stir * Math.sin((TAU * ct) / 1.1); B.P.x += 0.012 * stir * Math.sin((TAU * ct) / 1.7); }
       // it never hangs dead still: a slow bob and drift on real time (D122.17; the alternative runs it on the script's clock)
       const bt = D122 ? tt : ct;
       B.P.x += 0.05 * hang * wave(bt, 5.3, 0.1); B.P.y += 0.06 * hang * wave(bt, 4.1, 0.4); B.P.z += 0.03 * hang * wave(bt, 6.1, 0.2);
       // the yank: along the hose, in about 0.12 s, then it swings back under it and the swing dies
       let yk = 0;
       const ty = ct - T_YANK;
-      if (D172 && ty > 0) yk = (1 - Math.exp(-ty / 0.035)) * Math.exp(-2.1 * ty) * Math.cos((TAU * ty) / 2.1) * (1 - sm(clamp01((ct - 6.2) / 0.9)));
+      if (D172 && ty > 0) yk = sm(clamp01(ty / 0.13)) * Math.exp(-2.1 * ty) * Math.cos((TAU * ty) / 2.1) * (1 - sm(clamp01((ct - 6.2) / 0.9)));
       if (yk !== 0) { pull.subVectors(ANC, B.P).normalize(); pull.y += 0.35; B.P.addScaledVector(pull, 0.3 * B.S * yk * hang); }
       if (B.P.z < 0.5 && fly > 0) kit.keepOut(B.P, 0.25 * B.S, press);
       toCam.subVectors(stage.cam.pos, B.P).normalize();
@@ -540,7 +551,7 @@ export default {
 
     // the limbs keep out of each other
     const collar = { c: crownW, r: 0.08 };
-    const chains = makeChains({ margin: 0.003, iterations: 6, tip: 0.5, collar, ramp: 0.03, carry: 0.1 });
+    const chains = makeChains({ margin: 0.008, iterations: 12, tip: 0.5, collar, ramp: 0.03, carry: 0.1 });
     for (const l of limbs) l.chain = chains.add({ pts: l.pts, radius: (c) => RAD[l.o + c] * body.S / Math.sqrt(l.stretch), give: (c) => clamp01((c - 1) / (l.n - 2)) });
 
     /* ---- sound: at most 7 cues in any second, 5 for the minor ones ---- */
@@ -606,7 +617,7 @@ export default {
         helmG.position.copy(B.P); helmG.quaternion.copy(B.q); helmG.scale.setScalar(B.S);
         crownW.set(0, CROWN_Y, 0).multiplyScalar(B.S).applyQuaternion(B.q).add(B.P);
         downW.set(0, -1, 0);
-        collar.r = 0.085 * B.S;
+        collar.r = 0.11 * B.S;   // the crown, where the arm bases are joined: to just past each arm's first free point
 
         // ---- limbs and hose: the solver while it performs, eased into the rest it carries as it settles
         const Xs = live > 0 ? sim.advance(t, pose, drive, collide) : null;
@@ -648,7 +659,21 @@ export default {
           const re = (Wk ? 0 : g('reach')) * live, Tn = limbs[8];
           if (re > 0) for (let i = 2; i < Tn.n; i++) { const u = i / (Tn.n - 1); Tn.pts[i].addScaledVector(toCam, 0.3 * B.S * re * u * u); Tn.pts[i].y += 0.22 * B.S * re * u * u * u; }
         }
-        if (live > 0.02) chains.solve(t, (ch, c, p) => { if (c > 1) kit.keepOut(p, ch.radius(c), 0); });
+        if (live > 0.02 || wl > 0.02) chains.solve(t, (ch, c, p) => { if (c > 1) kit.keepOut(p, ch.radius(c), 0); });
+        // last word to the calendar: no limb is left in a board by the push of another
+        if (live > 0.02) for (const l of limbs) for (let i = 2; i < l.n; i++) kit.keepOut(l.pts[i], l.chain.radius(i) * 1.2 + 0.004, 0);
+        // the hose lies over the lip of the opening, never through it, and under the room's ceiling
+        if (live > 0.02) for (let pass = 0; pass < 3; pass++) for (let i = 1; i < NH - 1; i++) {
+          const p = hosePts[i], r = 0.0165 * lerp(B.S, S0, i / (NH - 1)) * 1.5 + 0.02;
+          kit.keepOut(p, r, 0);
+          if (p.z < 0 && p.y > -floorY - r) p.y = -floorY - r;
+          // and out of the bonnet and the corselet it leads from
+          if (i > 1) for (let k = 0; k < 2; k++) {
+            hc.set(0, k ? -0.13 : 0, 0).multiplyScalar(B.S).applyQuaternion(B.q).add(B.P);
+            const rr = (k ? 0.185 : 0.165) * B.S + r, dx = p.x - hc.x, dy = p.y - hc.y, dz = p.z - hc.z, d = Math.hypot(dx, dy, dz);
+            if (d < rr && d > 1e-6) p.set(hc.x + (dx * rr) / d, hc.y + (dy * rr) / d, hc.z + (dz * rr) / d);
+          }
+        }
         // the tips brush what they pass on the way through the door
         if (presenting && B.P.z < 0.9 && g('fly') > 0) for (let k = 0; k < limbs.length; k += 3) { const l = limbs[k]; v1.copy(l.pts[l.n - 2]); kit.keepOut(v1, 0.03 * B.S, 0.5); }
 
