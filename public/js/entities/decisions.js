@@ -367,6 +367,9 @@ const override = (() => {
   D164: { day: 16, value: 'chosen',
     chosen: 'the fan spreads to about 2.9 doors across and 2.3 high over the face of the calendar, scaled down only where the view is tighter (stage fitView); the reading that this is the size that owns part of the calendar as day 13 does is the agent\'s',
     alt: 'about 60% of that: the fan covers its own door and the edges of its neighbours' },
+  D165: { day: 16, value: 'chosen',
+    chosen: 'every polyp is a crown of eight tentacles round a dark mouth, sitting in a corallite cup; shut, it is a bud sunk in the cup; rows of smaller empty cups cover the side of every branch that faces the viewer (anatomy read from Wikipedia: Coral, Corallite, Alcyonacea; docs/entities/day16.md)',
+    alt: 'plain polyps: a short tube with a dark mouth, and bare branches without cups' },
 };
   const q = typeof location !== 'undefined' ? new URLSearchParams(location.search).get('decide') : null;
   if (!q) return o;
