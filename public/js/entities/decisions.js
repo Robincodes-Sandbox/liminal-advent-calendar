@@ -373,6 +373,9 @@ export const DECISIONS = {
   D231: { day: 23, value: 'chosen',
     chosen: 'the fish leaves its room behind its lure, hangs in front of the calendar at about half size for the dangle, and strikes at the viewer at full size, its open jaws about 2.3 doors high, scaled down only where the view is tighter (stage maxScale and fitView); the reading that this is the size that owns part of the calendar as day 13 does is the agent r13-d23',
     alt: 'out front it stays about 1.5 times its room size, close to the size of its own door, strike included' },
+  D232: { day: 23, value: 'chosen',
+    chosen: 'the stalk is long and extensible (read from Wikipedia, Anglerfish: Gigantactis macronema has an illicium around 4.9 times its standard length, and muscles extend and retract the lure): the lure runs out through the door first and bobs alone in front of the calendar while the fish is still in the dark, and the fish then comes out under it; the body form is Melanocetus, whose own stalk is short, so the long stalk is a mix of two animals and the choice is the agent r13-d23',
+    alt: 'a short stalk, as Melanocetus has: the lure stays about a head length in front of the face and lure and fish come out of the door together' },
 };
 
 const override = (() => {
