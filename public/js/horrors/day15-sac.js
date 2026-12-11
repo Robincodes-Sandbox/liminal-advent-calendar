@@ -119,8 +119,8 @@ export default {
       init: { go: 0, out: 0, open: 0, grow: 0, haul: 0, face: 0, slack: 0.3, g0: 0, g1: 0, g2: 0, g3: 0, tug: 0, turn: 0, late: 0, hk: 1, sway: 0 },
       beats: [
         // the crawl: forward on its rope, slow and even, the rope dragging behind
-        { at: 0.3, dur: 1.39, how: 'creep', set: { go: 0.62, slack: 0.12 }, cue: ['creak', { strength: 0.3, bulk: 0.5 }] },
-        { at: 0.3, dur: 0.4, how: 'smooth', set: { sway: 1 } },
+        { at: 0.04, dur: 1.65, how: 'creep', set: { go: 0.62, slack: 0.12 }, cue: ['creak', { strength: 0.3, bulk: 0.5 }] },
+        { at: 0.04, dur: 0.5, how: 'smooth', set: { sway: 1 } },
         { at: 0.9, cue: ['scrape', { strength: 0.2, bulk: 0.35, minor: true }] },
         { at: 1.4, cue: ['scrape', { strength: 0.3, bulk: 0.35, minor: true }] },
         { at: 0.3, dur: 1.75, how: 'smooth', set: { face: 1 } },
@@ -151,18 +151,18 @@ export default {
           { at: at + 0.18, dur: 0.22, how: 'smooth', set: { tug: 0 } },
         ]),
         // six eggs turn at once in their collars to look out, each landing on its own spring; the last one later
-        { at: 3.95, dur: 0.04, how: 'strike', set: { turn: 1 }, cue: ['wet', { strength: 0.55, bulk: 0.25 }] },
-        { at: 4.7, dur: 0.04, how: 'strike', set: { late: 1 }, cue: ['tick', { strength: 0.3, bulk: 0.06 }] },
+        { at: 3.95, dur: 0.04, how: 'strike', set: { turn: 1 }, cue: ['wet', { strength: 0.55, bulk: 0.25 }], cueAt: 0.05 },
+        { at: 4.7, dur: 0.04, how: 'strike', set: { late: 1 }, cue: ['tick', { strength: 0.3, bulk: 0.06 }], cueAt: 0.08 },
         // the lines let go, one after another, and spring back to the sac
         ...GL.map((at, i) => ({ at, dur: 0.035, how: 'strike', set: { [`g${i}`]: 0 }, cue: ['snap', { strength: 0.4 - 0.05 * i, bulk: 0.2 }], cueAt: 0.045 })),
         // the last egg turns away again, the sac closes and is drawn home on its rope, slowing as it lands
         { at: 5.3, dur: 0.45, how: HOME_HOW, set: { open: 0 }, cue: ['creak', { strength: 0.3, bulk: 0.55 }], cueAt: 0.05 },
         { at: 5.3, dur: 0.3, how: 'smooth', set: { haul: 0 } },
-        { at: 5.42, dur: 0.05, how: 'strike', set: { late: 0 } },
+        { at: 5.42, dur: 0.3, how: 'smooth', set: { late: 0 } },
         { at: 5.36, dur: 0.6, how: 'smooth', set: { out: 0 }, cue: ['scrape', { strength: 0.25, bulk: 0.35 }] },
         { at: 5.36, dur: 0.5, how: 'smooth', set: { grow: 0 } },
         { at: 5.6, dur: 0.4, how: 'smooth', set: { face: 0 } },
-        { at: 5.97, dur: 0.3, how: HOME_HOW, set: { go: 0 }, cue: ['scrape', { strength: 0.2, bulk: 0.35, minor: true }], cueAt: 0.1 },
+        { at: 5.88, dur: 0.4, how: HOME_HOW, set: { go: 0 }, cue: ['scrape', { strength: 0.2, bulk: 0.35, minor: true }], cueAt: 0.1 },
         { at: 5.95, dur: 0.33, how: 'smooth', set: { slack: 0.3 } },
         { at: 5.95, dur: 0.33, how: 'smooth', set: { hk: 0 } },
       ],
@@ -172,7 +172,7 @@ export default {
 
     /* ---- the wall: seven sections, each [pole x, y, z, open, grow, yaw, pitch] on springs, the rim stiffest ---- */
     const NC = 7;
-    const OM = Array.from({ length: NS * NC }, (_, i) => lerp(12, 34, (Math.floor(i / NC) / (NS - 1)) ** 2));   // the collar heavy, the rim quick
+    const OM = Array.from({ length: NS * NC }, (_, i) => lerp(22, 36, (Math.floor(i / NC) / (NS - 1)) ** 2));   // the collar heavy, the rim quick; close enough that the rim never overtakes the eggs on the way home
     const body = makeSprings(NS * NC, { omega: OM });
     const sec = Array.from({ length: NS }, () => ({ pole: V(), c: V(), q: new THREE.Quaternion(), qi: new THREE.Quaternion(), d: V(0, 0, 1), R: R_S, a: A_S, g: 1 }));
     const Z = V(0, 0, 1), UP = V(0, 1, 0), XA = V(1, 0, 0), ORIGIN = V();
@@ -368,7 +368,7 @@ export default {
       { name: 'empty shell', group: 'net', objects: [husk], probe: () => [pt(huskP, S_EGG * 0.5)] },
     ];
     // the eggs ride the sac: while it crawls, dashes, travels, is hauled open and is drawn home they move as its wake (MOTION.md)
-    root.userData.wake = { groups: ['eggs'], at: [[0.3, 3.8], [5.2, 6.3]] };
+    root.userData.wake = { groups: ['eggs'], at: [[0.04, 3.8], [5.2, 6.3]] };
     root.userData.probe = () => probe;
 
     const self = {
@@ -503,6 +503,7 @@ export default {
         for (let i = 0; i < NR; i++) {
           sagCurve(ringP, v1, staticPose ? 0.3 : lerp(slackNow, 0.3, K), i, ropeP[i]);
           if (!staticPose && K < 1) { v2.set(rope.x[3 * i], rope.x[3 * i + 1], rope.x[3 * i + 2]); ropeP[i].lerp(v2, live); }
+          if (!staticPose && i > 0 && i < NR - 2) offNet(ropeP[i], 2 * T_ROPE);
           if (i === 0) ropeP[i].copy(ringP);
           if (i === NR - 1) ropeP[i].copy(v1);
         }
