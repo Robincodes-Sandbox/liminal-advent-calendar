@@ -376,6 +376,9 @@ export const DECISIONS = {
   D152: { day: 15, value: 'chosen',
     chosen: 'each egg carries the shared slit eye (eye.js makeEyes, goat pupil, the egg\'s amber as its lid skin), aimed at the viewer or the pointer',
     alt: 'an amber egg with a flat ink slit, as on 5 Dec' },
+  D153: { day: 15, value: 'chosen',
+    chosen: 'round 13 (brief of 11 Dec: days 14 to 17 "not to the same standard as the others"; the reading that the gap is form and staging is the brief\'s). The nest rebuilt as a layered egg sac (day15-sac.js): a cover of two families of eight strands woven over and under, a pale lining the eggs sit on, a rim ring, neck collar and rope of two plies twisted, each egg a waxy shell seated in a collar with its eye set in it; every strand grows with the sac',
+    alt: 'round 12\'s nest (day15-nest.js): ten threads round a hoop, the eggs plain amber' },
 };
 
 const override = (() => {
