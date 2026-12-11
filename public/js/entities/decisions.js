@@ -395,6 +395,9 @@ export const DECISIONS = {
   D172: { day: 17, value: 'chosen',
     chosen: 'the one big move (coordinator\'s brief for round 13: "the hose may yank it"): at 5.35 s the air hose, drawn taut back into the room, yanks the helmet toward the door; it swings back as a damped pendulum and the limbs lag behind it. The reading that this is the big move is the r13-d17 agent\'s',
     alt: 'no yank: it hangs, then goes home' },
+  D180: { day: 18, value: 'chosen',
+    chosen: 'a stag\'s skull on a neck of hide pushes out of the door and a red deer\'s rack grows from its pedicles over the calendar (day18-stag.js, round 13)',
+    alt: 'the 5 December module: a blue mound on the sill with thin forking twigs and dot eyes (day18-kit.js)' },
 };
 
 const override = (() => {
