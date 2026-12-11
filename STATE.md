@@ -1,0 +1,33 @@
+# State
+
+Updated 11 Dec 2026.
+
+## Now
+
+- Days 1 to 13 are on the entity system, landed on master and live on https://solarise.dev/apps/eldritch-advent-calendar/.
+  Doors 14 to 24 are locked on public hosts (`LAST_READY` 13, D128); only Robin unlocks.
+- Round 13 is running: days 14, 15, 16 and 17 to the standard of 1 to 13. Brief `docs/rounds/r13/BRIEF.md`,
+  assessment frames `docs/rounds/r13/look/`, ticket liminal-advent-calendar#166.
+
+## In flight
+
+Four Fable 5.2 agents, one per day, each in a worktree with its own server. Hand-overs in `/tmp/liminal-r13/<agent>.md`,
+copied to `docs/rounds/r13/<agent>.md` on each branch.
+
+| Day | Agent | Branch | Worktree | Port | Ticket |
+|---|---|---|---|---|---|
+| 14 neck | r13-d14 | r12-d14 | /tmp/r12-d14-wt | 8714 | #161 |
+| 15 nest | r13-d15 | r12-d15 | /tmp/r12-d15-wt | 8715 | #163 |
+| 16 coral | r13-d16 | r12-d16 | /tmp/r12-d16-wt | 8716 | #162 |
+| 17 diver | r13-d17 | r13-d17 | /tmp/r13-d17-wt | 8717 | #167 |
+
+If stopped at the usage cap (hard 20% this week): restart each from its branch and hand-over with the same brief.
+Worktrees in /tmp do not survive a reboot: `git worktree prune`, `git worktree add /tmp/<name> <branch>`, symlink
+`public/vendor` and `node_modules` from this repo, serve `public/` with `python3 -m http.server PORT --bind 127.0.0.1`.
+
+## Next
+
+- Review each agent's report against frames beside day 13 (not the numbers alone), land, run `~/Notes/liminal-process/sync.sh`.
+- Robin watches 14 to 17 and decides on unlocking.
+- Days 18 to 24 are still the 5 Dec modules.
+- Not built: #164 number tag on open doors, #165 day 9 wall of water.
