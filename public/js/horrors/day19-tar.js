@@ -536,9 +536,11 @@ export default {
         }
         falls.instanceMatrix.needsUpdate = true;
 
-        /* ---- the eye: set in the front of the drop, facing whoever is looking ---- */
+        /* ---- the eye: set in the front of the drop, facing whoever is looking while it is out or woken ---- */
         v1.subVectors(stage.cam.pos, DC).normalize();
-        toCam.set(v1.x * 0.6, v1.y * 0.6, Math.max(0.5, v1.z)).normalize();
+        // at rest it faces straight out, so the static form does not depend on where the camera is
+        const fc = 0.6 * Math.max(live, wl);
+        toCam.set(v1.x * fc, v1.y * fc, Math.max(0.5, v1.z)).normalize();
         const eR = 0.66 * R0;
         eyeP.copy(DC).addScaledVector(toCam, 0.42 * R0);
         eye.group.position.copy(eyeP);
