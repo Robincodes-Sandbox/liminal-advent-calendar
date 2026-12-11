@@ -364,6 +364,9 @@ export const DECISIONS = {
   D154: { day: 15, value: 'chosen',
     chosen: 'it leaves through the mouth and travels out over the face of the calendar (stage.toward, safe, route), pulled 0.9 towards the middle of the face, growing to at most 3.4 times its room size as it clears the face; four guy lines, three stuck to the calendar\'s face with attachment discs, then the haul pulls the bowl fully open and draws the rim to points; 6.3 s. The builder\'s reading of "they can move out of the room to grow" (Robin, 6 Dec) and of the round 13 brief\'s "owns part of it as day 13 does"',
     alt: 'round 12\'s staging: 0.4 in front of its own door at up to 1.5 times its size, the lines close round the door' },
+  D155: { day: 15, value: 'chosen',
+    chosen: 'the one thing wrong: an eighth collar near the rim holds an empty split shell, and a thread runs from it over the rim and hangs down past the doors below. The builder\'s choice; no note from Robin',
+    alt: 'seven eggs and nothing hatched' },
 };
 
 const override = (() => {
