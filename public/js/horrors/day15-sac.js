@@ -59,6 +59,7 @@ const RING_TW = 11, COL_TW = 6;                 // turns of the plies round the 
 const S_EGG = 0.08;
 const P_S = 0.52;                               // the static sac's mouth tilted up towards the door
 const DROP = 6.3;                               // presentFor: the way home is in the script
+const TILT_Y = 0.42, TILT_P = -0.22;                // once out it hangs three-quarter on, so its wall and its inside both show
 const SBIG = 3.4;                               // D154: its size out over the calendar, against its size in the room
 
 export default {
@@ -187,12 +188,12 @@ export default {
     const bodyGoal = (tt, g) => {
       const ct = clock(tt);
       goalPole(ct, gp);
-      const face = script.get('face', ct), open = script.get('open', ct);
+      const face = script.get('face', ct), open = script.get('open', ct), o3 = D154 ? script.get('out', ct) : 0;
       const G = 1 + (Gout - 1) * script.get('grow', ct) * grown(gp.z);
       for (let k = 0; k < NS; k++) {
         const b = k * NC;
         g[b] = gp.x; g[b + 1] = gp.y; g[b + 2] = gp.z; g[b + 3] = open; g[b + 4] = G;
-        g[b + 5] = camYaw * face; g[b + 6] = lerp(P_S, camPitch, face);
+        g[b + 5] = camYaw * face + TILT_Y * o3; g[b + 6] = lerp(P_S, camPitch, face) + TILT_P * o3;
       }
     };
 
@@ -414,7 +415,10 @@ export default {
         } else { OUTC.copy(MOUTH).add(v2.set(0, 0, R_OPEN)); Gout = 1; }
         v2.subVectors(stage.cam.pos, OUTC).normalize();
         camYaw = Math.atan2(v2.x, v2.z); camPitch = Math.asin(Math.max(-1, Math.min(1, v2.y)));
-        if (D151 && D154) OUTPOLE.copy(OUTC).addScaledVector(v2, -R_OPEN * Gout);
+        if (D151 && D154) {
+          const y = camYaw + TILT_Y, pp = camPitch + TILT_P;
+          OUTPOLE.copy(OUTC).addScaledVector(v2.set(Math.sin(y) * Math.cos(pp), Math.sin(pp), Math.cos(y) * Math.cos(pp)), -R_OPEN * Gout);
+        }
         else OUTPOLE.copy(D151 ? NEAR : MOUTH);
 
         // ---- the guy lines' springs first: a stuck line loads the rim
@@ -448,7 +452,7 @@ export default {
           const hang = G * grown(pz);
           px += 0.012 * G * breath * Math.sin(w) + 0.02 * sway * live * Math.sin(TAU * (t / 0.62 - ph * 0.15)) + 0.022 * hang * hk * Math.sin(TAU * (t / 3.7 - ph * 0.03));
           py += 0.012 * G * breath * Math.cos(w);
-          yaw += 0.05 * breath * Math.sin(TAU * (bt / 3.1 + 0.2 - ph * 0.045));
+          yaw += 0.05 * breath * Math.sin(TAU * (bt / 3.1 + 0.2 - ph * 0.045)) + 0.1 * hk * grown(pz) * Math.sin(TAU * (t / 4.3 - ph * 0.03));
           pitch += 0.04 * breath * Math.sin(TAU * (bt / 2.7 + 0.5 - ph * 0.05));
           S.pole.set(px, py, pz);
           const Rn = lerp(R_S, R_OPEN, open);
