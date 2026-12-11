@@ -21,6 +21,8 @@ from.
   face between the doors, and the fan clenches on them before it blooms; the boards of its own door are tugged by a
   runner as in round 12.
 
+Robin's words, 11 Dec, typed, about all four round 13 builds after watching them live (day 16 included), as relayed by the coordinator: "these are really good." Then: "I don't think we need that many more iterations ... Yeah, I'm liking it." He named one fault, on day 14 only: it clips through itself. The coordinator's instruction from that: the sea fan's direction is approved, no further form redesign; check for parts passing through each other or the calendar, fix, run the checks, save frames, land, report.
+
 ## Anatomy, with sources
 
 Read 11 Dec 2026 (Wikipedia; paraphrased here, not quoted):
