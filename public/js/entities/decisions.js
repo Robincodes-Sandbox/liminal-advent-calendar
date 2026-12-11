@@ -420,6 +420,9 @@ export const DECISIONS = {
   D144: { day: 14, value: 'chosen',
     chosen: 'The jaw drops open as the frill flares (a frilled lizard\'s display comes with a gaping mouth), closes slowly to a slit and snaps wider on the last jerk. No teeth; the mouth is a dark hollow',
     alt: 'the mouth stays shut throughout' },
+  D180: { day: 18, value: 'chosen',
+    chosen: 'a stag\'s skull on a neck of hide pushes out of the door and a red deer\'s rack grows from its pedicles over the calendar (day18-stag.js, round 13)',
+    alt: 'the 5 December module: a blue mound on the sill with thin forking twigs and dot eyes (day18-kit.js)' },
 };
 
 const override = (() => {
