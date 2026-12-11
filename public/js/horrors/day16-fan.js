@@ -644,6 +644,12 @@ export default {
         }
         if (b.G > 1e-4) {
           let low = false;
+          // a row past the opening's edge lies on the face; it is never funnelled back to the mouth (that pulled
+          // an arm's tip to the opening's corner for one frame at the flare)
+          if (!b.stub) for (let i = 0; i < n; i++) {
+            const pi = P[i], m = R[i] + 0.006;
+            if (pi.z < m && (Math.abs(pi.x) > w2 + R[i] || Math.abs(pi.y) > h2 + R[i])) pi.z = m;
+          }
           for (let i = 0; i < n; i++) if (P[i].z < R[i] + 0.004) { low = true; break; }
           if (low || b.stub) {
             if (b.stub) for (let i = 1; i < n; i++) funnel(clearStack(P[i], Math.max(R[i], 0.004)), Math.max(R[i], 0.004));
