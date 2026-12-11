@@ -210,3 +210,16 @@ spec stands; the anatomy numbers and beat tables there describe the old module a
 
 The weekly hard cap now stands at 30%. Up to ten agents share the one Chrome lock, so expect to queue: write and
 reason while you wait, and make each run count.
+
+### Robin, a few minutes later, on the same builds
+
+*"I don't think we need that many more iterations. I think 14 is clipping through itself quite a lot. Yeah, I'm
+liking it."* This changes two things above, for every day:
+
+- **Converge.** One considered build to this brief, one pass on form against the bar, then fix faults, run the
+  checks and land. "Expect several passes on form" no longer holds.
+- **Nothing passes through itself.** `tools/clip.mjs` measures the creature against the room only. Check part
+  against part over the whole performance and the wake (`tools/chains.mjs` at the four `--dt` values for limb
+  against limb; where it does not cover a pair, segment distances against radii) and report the figures. Design it
+  in from the start: self-collision or separation in the solver, joint limits, routes that keep parts apart.
+
