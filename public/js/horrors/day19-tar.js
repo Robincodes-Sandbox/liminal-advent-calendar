@@ -135,7 +135,7 @@ export default {
     /* ---- the script ---- */
     const init = {
       pool: 0, adv: 0, wide: 0, hang: 0, m: 0, sw: 0, lid: 0, gy: 0.45, gp: -0.4, pl: 0, jolt: 0, calm: 0,
-      l1: 0, l2: 0, l3: 0, l4: 0, l5: 0, c1: 0, n2: 0, d2: 0.35, c2: 0, n5: 0, d5: 0.35, c5: 0,
+      l1: 0, l2: 0, l3: 0, l4: 0, l5: 0, c1: 0, c4: 0, n2: 0, d2: 0.35, c2: 0, n5: 0, d5: 0.35, c5: 0,
       fl: 0, coil: 0, stick: 0, tear: 0, nt: 0,
     };
     const T_C2 = 2.95, T_C5 = 3.5, T_TEAR = 3.95, T_LAND = 0.86, T_PL = 4.6, T_CATCH = 4.82;
@@ -163,7 +163,7 @@ export default {
         // ---- slump: over the lintel and down the front in two surges, widening; fingers, then strands one after another
         { at: 1.36, dur: 0.46, how: 'smooth', set: { adv: 0.62 }, cue: ['creak', { strength: 0.5, bulk: 0.85 }] },
         { at: 1.82, dur: 0.24, how: 'creep', set: { adv: 0.66 } },
-        { at: 2.06, dur: 0.55, how: 'lunge', set: { adv: 0.92 }, cue: ['wet', { strength: 0.5, bulk: 0.8 }] },
+        { at: 2.06, dur: 0.55, how: 'lunge', set: { adv: 0.92 }, cue: ['wet', { strength: 0.5, bulk: 0.8 }], cueAt: 0.04 },
         { at: 2.61, dur: 1.9, how: 'creep', set: { adv: 1 } },
         { at: 1.4, dur: 1.2, how: 'smooth', set: { wide: 1 } },
         { at: 1.5, dur: 1.5, how: 'creep', set: { hang: 1 } },
@@ -213,11 +213,12 @@ export default {
         { at: T_CATCH + 0.05, dur: 0.55, how: 'smooth', set: { jolt: 0 } },
         { at: T_CATCH, dur: 0.55, how: 'lunge', set: { pl: 1.05 } },
         { at: 5.0, cue: ['creak', { strength: 0.4, bulk: 0.8 }] },
+        { at: 6.1, cue: ['creak', { strength: 0.3, bulk: 0.6, minor: true }] },   // the thread hauling at its fastest
         // ---- home: the thread thickens as it shortens, the strands draw up, the curtain goes back under the lintel
-        { at: 5.4, dur: 0.95, how: 'smooth', set: { pl: 0 }, cue: ['wet', { strength: 0.4, bulk: 0.8 }] },
+        { at: 5.4, dur: 1.15, how: 'smooth', set: { pl: 0 }, cue: ['wet', { strength: 0.4, bulk: 0.8 }] },
         { at: 5.55, dur: 1.1, how: 'smooth', set: { m: 0 } },
         { at: 5.5, dur: 1.0, how: 'smooth', set: { sw: 0 } },
-        { at: 5.95, dur: 0.25, how: 'smooth', set: { lid: 0 }, cue: ['wet', { strength: 0.3, bulk: 0.2, minor: true }], cueAt: 0.02 },
+        { at: 5.95, dur: 0.25, how: 'smooth', set: { lid: 0 }, cue: ['wet', { strength: 0.3, bulk: 0.2, minor: true }], cueAt: 0.08 },
         { at: 5.98, dur: 0.2, how: 'smooth', set: { gy: 0.45, gp: -0.4 } },
         // the longest strand curls as it is drawn up
         { at: 5.35, dur: 0.95, how: 'smooth', set: { l1: 0 } },
@@ -226,6 +227,8 @@ export default {
         { at: 5.5, dur: 0.7, how: 'smooth', set: { l5: 0, d5: 0.35 } },
         { at: 5.65, dur: 0.6, how: 'smooth', set: { l2: 0, d2: 0.35 } },
         { at: 5.45, dur: 0.8, how: 'smooth', set: { l4: 0 } },
+        { at: 5.42, dur: 0.45, how: 'smooth', set: { c4: 1 } },
+        { at: 5.87, dur: 0.45, how: 'smooth', set: { c4: 0 } },
         { at: 5.9, dur: 0.6, how: 'smooth', set: { l3: 0 } },
         { at: 5.6, dur: 1.1, how: 'smooth', set: { hang: 0 } },
         { at: 5.8, dur: 1.0, how: 'smooth', set: { wide: 0 } },
@@ -269,12 +272,12 @@ export default {
     const pts = Array.from({ length: NS }, () => Array.from({ length: NR }, () => V()));
     const rad = Array.from({ length: NS }, () => new Float32Array(NR));
     const P0 = Array.from({ length: NS }, () => V()), CK = Array.from({ length: NS }, () => V());
-    const RK = new Float32Array(NS), LK = new Float32Array(NS), PD = Array.from({ length: NS }, () => V());
+    const RK = new Float32Array(NS), LK = new Float32Array(NS), SD = new Float32Array(NS), PD = Array.from({ length: NS }, () => V());
     const LAG = 0.12;
     const HANG = V(), LOW = V(), v1 = V(), v2 = V(), toCam = V(0, 0, 1), eyeP = V();
     const FALL = [V(), V(), V()], fallR = new Float32Array(3);
     const Z = V(0, 0, 1), q1 = new THREE.Quaternion(), m4 = new THREE.Matrix4(), sc = V();
-    let Rbig = R_BIG, life = 0, bt = 0, sheetSway = 0, wideNow = 0, rollOn = 0;
+    let coiled = false, Rbig = R_BIG, life = 0, bt = 0, sheetSway = 0, wideNow = 0, rollOn = 0;
 
     // where the curtain's middle line is across it, at arc s (after spine(s))
     const sheetX = (xi, s) => {
@@ -350,8 +353,8 @@ export default {
         if (fresh) strands.begin();
         stage.view();
         life = Math.max(live, 0.6 * wl);
-        bt = Wk && staticPose ? (s.t || 0) : t;
-        if (!staticPose) sway.advance(t, swayGoal);
+        bt = Wk && staticPose ? (s.t || 0) : ct;   // the alt's stop holds the breathing and the springs as well
+        if (!staticPose) sway.advance(ct, swayGoal);
         const sw = (i) => (staticPose ? 0 : sway.x[i] * live);
         const face = kit.face(), cal = kit.calendar(), fold = kit.fold;
 
@@ -404,6 +407,7 @@ export default {
             const sR = LmidD + ST[k].fk * fkD - 0.06;
             spine(sR);
             PD[k].set(sheetX(ST[k].xi, sR), sp.y + sp.ny * 0.035, sp.z + sp.nz * 0.035);
+            SD[k] = sR;
           }
           wideNow = wN;
         }
@@ -449,8 +453,10 @@ export default {
           const dsz = k === 2 ? g('d2') : k === 5 ? g('d5') : lerp(0.35, 1, clamp01(lk * 1.4));
           const R = S.rd * (OUT ? 1 : 0.7) * dsz * (1 + 0.03 * life * Math.sin(TAU * (bt / 2.2 + k * 0.31)));
           const thr = Math.max(0.008, S.thr * Math.sqrt(S.l0 / Math.max(S.l0, L)) * (0.75 + 0.25 * dsz));
-          const out = sm(clamp01((PD[k].z - 0.02) / 0.12));   // past the face: its drop hangs clear of the lips and the boards below
-          const c = CK[k].set(PD[k].x + sw(2 * k + 1) * (0.3 + 0.7 * lk), PD[k].y - L + R, lerp(PD[k].z, Math.max(PD[k].z, Z_STR), out));
+          // its drop is carried out to hang clear of the lips and the boards below, over the whole run up to the lintel and round it
+          const out = sm(clamp01((SD[k] - (S1 - 0.22)) / (0.22 + STN)));
+          // the drop answers late, but a surge of the curtain never swallows its thread: it keeps half its length
+          const c = CK[k].set(PD[k].x + sw(2 * k + 1) * (0.3 + 0.7 * lk), P0[k].y + (PD[k].y < P0[k].y ? PD[k].y - P0[k].y : 0.5 * L * Math.tanh((PD[k].y - P0[k].y) / (0.5 * L))) - L + R, lerp(PD[k].z, Math.max(PD[k].z, Z_STR), out));
           if (k === 1 && stick > 0 && fold) {
             // carried past the folded boards, the drop sticks to their face and the thread is drawn out behind it
             c.x = lerp(c.x, fold.x1 + R + 0.004, stick);
@@ -459,7 +465,7 @@ export default {
           }
           RK[k] = R; LK[k] = L;
           strand(k, P0[k], c, R, thr, {
-            neck: k === 2 ? g('n2') : k === 5 ? g('n5') : 0, hook: k === 2 ? g('c2') : k === 5 ? g('c5') : k === 1 ? -0.8 * g('c1') : 0,
+            neck: k === 2 ? g('n2') : k === 5 ? g('n5') : 0, hook: k === 2 ? g('c2') : k === 5 ? g('c5') : k === 1 ? -0.8 * g('c1') : k === 4 ? 0.75 * g('c4') : 0,
             f0: sw(2 * k) * (0.3 + 0.7 * lk), f1: 0, beads: 0.9 * clamp01(lk * 2),
           });
         }
@@ -469,7 +475,8 @@ export default {
           const k = 6, S = ST[k], fl = g('fl'), coil = g('coil');
           const p0 = P0[k].set(POOL.x + 0.22, POOL.y - 0.05, POOL.z - 0.22);
           const floor = -h2 + 0.006, reach = p0.y - floor;
-          if (coil > 0.002 && fl > 0.999) {
+          coiled = coil > 0.002 && fl > 0.999;
+          if (coiled) {
             const P = pts[k], Rr = rad[k], thr = 0.017, rc = 0.058, pitch = 0.042, turns = 2.3 * coil, nT = NR - NCOIL;
             const top = floor + thr + pitch * turns;
             for (let i = 0; i < NR; i++) {
@@ -487,7 +494,8 @@ export default {
             CK[k].set(p0.x, floor + thr, p0.z); RK[k] = rc + thr; LK[k] = reach;
             if (presenting && kit.interior && coil < 0.12) kit.interior.touch(CK[k], 0.5, 0.05);
           } else {
-            const L = lerp(S.l0, reach, fl), R = Math.min(S.rd, L * 0.4);
+            // its drop flattens into the tiles as it lands, and is drawn out of them as it leaves
+            const L = lerp(S.l0, reach, fl), R = Math.min(S.rd, L * 0.4) * (0.3 + 0.7 * sm(clamp01((1 - fl) / 0.15)));
             const c = CK[k].set(p0.x + sw(2 * k + 1), p0.y - L + R, p0.z);
             RK[k] = R; LK[k] = L;
             strand(k, p0, c, R, Math.max(0.012, S.thr * Math.sqrt(S.l0 / Math.max(S.l0, L))), { f0: sw(2 * k), beads: 0.6 * fl });
@@ -573,7 +581,7 @@ export default {
       { name: 'long strand', group: 'long', objects: [strands.mesh], probe: limb(0) },
       { name: 'big drop', group: 'long', objects: [strands.mesh], probe: () => [[DC.x, DC.y, DC.z, RK[0]]] },
       ...[1, 2, 3, 4, 5].map((k) => ({ name: `strand ${k}`, group: 'strands', objects: [strands.mesh], probe: limb(k) })),
-      { name: 'floor strand', group: 'room', objects: [strands.mesh], probe: () => [0, 6, 12, 18, 24, 28, 32, 36, 40, 44, 48, 52].map((i) => sAt(6, i)) },
+      { name: 'floor strand', group: 'room', objects: [strands.mesh], probe: () => [0, 6, 12, 18, 24, 28, 32, 36, 40, 44, 48, 52].map((i) => sAt(6, coiled && i < NTH ? Math.round((i / (NTH - 1)) * (NR - NCOIL - 1)) : i)) },
       ...eye.parts(root),
     ];
     // the strands hang from the curtain and are carried by it as it slumps over the lintel and is drawn home
