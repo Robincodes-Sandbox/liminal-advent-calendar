@@ -1,105 +1,122 @@
-# Day 16: The coral
+# Day 16: the coral
 
-**The idea:** a stump of red coral on a dry pool floor grows branch by branch, leans out of the door at you
-covered in far too many polyps, and they all turn to face you; one of them has an eye, and it is the last to
-turn.
+Round 13 plan (r13-d16, 11 Dec 2026). Round 12's module (`horrors/day16-coral.js`) is a small red tree that stays
+in its room; it becomes the alt of D163. This file is the list the round 13 module (`horrors/day16-fan.js`) is built
+from.
 
-Door: 1x1. Room: dry pool tiles, the pipe in the corner, the jars on the back wall (unchanged). Code:
-`public/js/horrors/day16-coral.js` (the rebuild on the entity system), chosen by decision D160 in
-`public/js/horrors/day16.js`; the day as it stood on 5 Dec (a99e21f, built on kit.js) is
-`public/js/horrors/day16-kit.js`, untouched, at `?decide=D160:alt`. Material bone, presentFor 5.0, replayFrom
-0.25.
+## What Robin said, and the readings that are mine
 
-## Robin's words
+- Round 13: days 14 to 17 to the standard of 1 to 13 in form, staging and motion. The coordinator's note on this
+  day: a toy in a box; rebuild the body so it is coral, stage it so the growth comes out through the opening and
+  spreads over the face of the calendar at a size that owns part of it, as day 13 does, gripping what it grows over,
+  then goes home the way it came; take the habit from real corals; make one thing wrong.
+- Robin, 6 Dec, entity rebuild: horrors may "move out of the room to grow i.e. floating in front of the calendar so
+  they're not limited by size".
+- Robin, 5 Dec: "bubbling mass grows way too linearly". My reading: growth here comes in surges at the tips with
+  stalls between, never one ramp.
+- My reading of "make one thing wrong": it is a coral in every part, and it watches. Every polyp turns its crown to
+  the viewer at once, and one low on the trunk has an eye (D161, kept from round 12, one eye only). Nothing else is
+  borrowed from an animal.
+- My reading of "gripping what it grows over": three branches end in flattened pads that press on the calendar's
+  face between the doors, and the fan clenches on them before it blooms; the boards of its own door are tugged by a
+  runner as in round 12.
 
-- No note on day 16 itself. 2026-12-05-153145: *"complete them all to the same quality as number one"*.
-- Round 12 (10 Dec, typed): *"ok let's work on the entities for 14, 15, 16, bring them up to the high standard of
-  all the others plz"*.
-- What he approved across 1 to 13 and asked for everywhere: no freezes, holds or stutters (D122, note
-  2026-12-06-224128: *"take away any of the freezes ... just remove all of the attempted glitches"*); preserve
-  muscle mass, highest quality skeletal physics (6 Dec); entities may leave the room and grow in front of the
-  calendar (6 Dec); the resting grey stays (*"yes keep the grey"*); *"too many eyeballs"* (6 Dec, of the
-  whole calendar).
+## Anatomy, with sources
 
-## Status
+Read 11 Dec 2026 (Wikipedia; paraphrased here, not quoted):
 
-a99e21f scores 21 of 25 in the motion lab (round 12 before, `tools/motion/out/day16/before-r12`): V1 2.8 kinds
-a second, V2 69%, V3 0.84, V4 0.17 0.11 0.12. The three reaches ride one lean and bend too little; neighbours
-move alike. One dead stop, 18 frames at 2.02 s.
+- **Staghorn habit** (Wikipedia, "Staghorn coral", "Acropora"): cylindrical branches a few centimetres thick that
+  fork like antlers; colonies reach two metres; polyps about 2 mm across; growth is fast at the tips; broken
+  fragments reattach and grow. Used for: branch thickness and taper, forking at a wide angle then curving back
+  parallel to the parent, blunt pale growing tips.
+- **Sea fan habit** (Wikipedia, "Alcyonacea"): gorgonian colonies are erect, flattened and branching, like a fan,
+  set across the current, several feet across and a few inches thick, on a flexible skeleton; each polyp has eight
+  tentacles. Used for: the whole colony lying in one plane (here parallel to the calendar's face, so the camera sees
+  it broadside), its flex, and eight tentacles a crown.
+- **Corallites** (Wikipedia, "Corallite"): the corallite is the skeletal cup a polyp sits in; in branching corals
+  axial corallites sit at the branch tips and radial corallites on the sides; most are under 3 mm; the skeleton
+  between cups is the coenosteum. Used for: a cup at every polyp site, rows of radial cups on every branch, one
+  larger axial cup and polyp at every tip.
+- **Polyps** (Wikipedia, "Coral"): a column with a mouth in the middle of the oral disc, ringed by tentacles;
+  octocorals have eight feathered tentacles; most corals keep them drawn in by day and out at night; longitudinal
+  muscle draws the tentacles in and circular muscle pushes them out; colonies grow by budding. Used for: crowns that
+  are shut and sunk in their cups until the bloom, open by spreading from a bunched bud, and shut by drawing in and
+  down; new cups budding in behind a growing tip.
 
-## What must exist (the rebuild, round 12)
+The mix of a stony staghorn's thickness with a sea fan's flat, flexible habit and eight-tentacled polyps is mine; no
+real coral is both.
 
-### Parts, and the system pattern each uses
+## What must exist
 
-| Part | What | Pattern |
+| Piece | What it is | System part |
 |---|---|---|
-| Trunk | One thick stem, flared at the foot on the tiles, tapering up; 20 rows. | `strands.js` (one strand). Each row posed at its own late time by thickness (`motion.mass`): the foot latest. |
-| Five main branches | Fork off the upper trunk in a fan (a sea fan, so the lean turns the fan to face you); 24 rows each, tapering to a fine tip. Their shape is integrated from curvature from the fork, as day 3's stalks: a coil rolling in from the tip, a sweep round, a lift, a flap at the loose end, an elbow. | `strands.js`. Each branch runs a keyed sequence from the action repertoire (reach, curl, flap, hold, uncurl, sweep, withdraw, fetch), Catmull-Rom between keys, as day 3 deals them round its stalks; neighbours round the fan are dealt apart in the order so no two neighbours do the same thing at once, and each starts and keys on its own clock. Thick end late, tip first. |
-| Twigs | Four per main branch (20), short, forking off it at their own angles in the fan plane; they take more of their branch's curl and flap at their tips. | `strands.js`. Rooted on the posed main branch; their own small curl and a lag of their own. |
-| Polyps | Pale tubes with dark mouths, far too many (about 120), along every branch and twig. Each opens, shuts and turns on its own. | `kit.instanced` (two draws: tubes, mouths). Each polyp's aim is a critically damped spring (`spring.js`), its stiffness by its size, so a turn "at once" lands polyp by polyp within a few frames and none of them steps. |
-| The watcher | One polyp on the second main branch, a little larger, with an eye in its mouth: the only eye. | `eye.js` `makeEye` (lids, slit pupil). Aimed by `eye.aim`; saccades are the eye's own. D161 alt: a dark mouth like the rest. |
-| Two runners | Thin chains along the floor: one hooks the folded boards and tugs at them, one climbs the dry pipe in the corner and grips it. 24 rows, five probes each, so the lab scores them as limbs. | `strands.js`; points along a floor curve, extension led by the tip, the tug a bow travelling from the hook back (yank from outside). `kit.keepOut` with press on the boards (they give and spring back), `room.touch` on the pipe. |
-| Surfaces | Red coral, rough and pitted (`materials.js` bone kind in red with the dots print and a small rim); polyps pale bone; mouths ink. | `materials.js`. No run-time light. |
+| Holdfast and trunk | A spreading foot on the tiles at the back right of the room, a trunk about 0.075 thick that arches up and out through the mouth of the opening to a hub about 0.3 in front of the face | `strands.js` (the "mains" set), explicit curve through the opening, `kit.keepOutChain`, round 12's `clearStack` and `funnel` |
+| Primaries | Six branches from the hub and the leader, 0.9 to 1.5 long, about 0.045 thick at the fork, fanned in a plane parallel to the face and 0.12 to 0.3 in front of it, towards the middle of the calendar | `strands.js`, shape integrated once a frame from curvature (in the fan and out of it) |
+| Secondaries and twigs | About 16 secondaries (0.3 to 0.6) and about 36 twigs (0.1 to 0.22), forking at 45 to 60 degrees and curving back parallel | `strands.js` (two more sets) |
+| Stubs | Three short branches low on the trunk, inside the room | same sets |
+| Corallites | About 650 radial cups (tilted towards the tip, a dark calyx) over the side of every branch that faces the viewer, an axial cup at every tip | one instanced mesh, `materials.js` bone with the `under` colour for the calyx |
+| Polyps | About 260 crowns: column, oral disc, ink mouth, eight tentacles; shut they are a bud sunk in the cup; each turns on its own spring | one instanced mesh, `spring.js` |
+| Watcher | One larger polyp on the trunk where it leaves the door, an eye in its mouth | `eye.js` (D161) |
+| Grip pads | Three branch tips flattened on the face between doors, clear of open neighbours | `kit.neighbours()`, `kit.face()`, `kit.keepOut` with press |
+| Runners | One along the floor to the folded boards (tugs them), one up the pipe | kept from round 12 |
 
-All of it is kept off the calendar by `kit.keepOutChain` on each strand (with `kit.clear` first, as day 11), and
-the stack of folded boards is cleared as a99e21f did.
+Colour: red branches (`PALETTE.red`, dots print, rim), pale tips (bone), bone crowns with ink mouths, amber only in
+the eye. No textures. The resting grey is the kit's.
 
-### Out of the room (D162)
+## Static form
 
-The tree stays rooted on the tiles. As it leans it grows, so the fan comes out of the mouth of the opening at
-the scale the opening allows and, once the fan is in front of the face, swells to about 1.6 times its size in
-front of the calendar, kept inside the view (`stage.fitView`, D8). It draws back to its own size before it goes
-home. D162 alt: a99e21f's size, the tips just past the face.
+A stump: the trunk's first part (inside the room, top below z -0.1), the three stubs, their cups, every crown shut,
+the watcher's eye open and on the viewer. A pure function of settle 1; the same after a reload. Round 12's stump was
+smaller; this one is about 0.5 tall so it reads in the cell.
 
-### Static state
+## The route out and the size
 
-A short stump with five stubs, its polyps shut but the watcher, whose eye is open and on you. Pale grey, as
-every day.
+Growth is the route: a part exists only where it has grown. The trunk grows through the mouth (the curve is inside
+the opening's prism until z 0, then the hub), the fan grows from the hub over the face. Fully grown the fan is about
+2.9 across and 2.3 high in door units (the opening is 1), aimed from the door towards the middle of the calendar
+(straight up in the lab), scaled down by `stage.fitView` and `stage.maxScale` where the view is tighter (portrait).
+D164's alt is about 60% of that. Going home is growth reversed: crowns shut, twigs draw in, then secondaries,
+primaries, and the trunk down to the stump.
 
-### Beat script (5.0 s), no freezes (D122.16)
+## Beat script (present about 5.4 s, replay from 0.25 s)
 
-One script (`entities/beats.js`) drives every channel and fires every cue. Nothing stops dead, holds or steps:
-every move is a continuous ease, and while the big moves rest the branches go on with their jobs.
-
-| t (s) | beat | cue |
+| t | Beat | Cue |
 |---|---|---|
-| 0.00 | The stubs stir; the watcher's eye glances round the room. | |
-| 0.25 to 1.40 | Grows, branch by branch: the trunk first, then each main branch in turn, unrolling tip first, the twigs budding off as it passes them. An even, slow creep, never stepped. | creak at 0.25 |
-| 0.80, 1.15 | The runners shoot out along the floor, tip first; one hooks the boards, one climbs the pipe. | tick as each goes, snap as each grips |
-| 1.40 to 2.05 | The whole tree leans out of the doorway at you, faster and faster, and grows as it comes out (jo-ha-kyu). | creak (minor) |
-| 2.05 | It brakes hard with its tips past the face, a short heavy stop on a lunge ease, and the thin tips carry on into place a few frames later; the heavy foot lands a beat after (mass). The jars rattle. | thud; thud at the foot |
-| 2.10 to 2.60 | The polyps open in a wave up the tree. | wet |
-| 2.20 to 4.40 | Each main branch takes its own job from the repertoire, neighbours never alike: one reaches further, one curls its tip, one sweeps across, one flaps its tips, one fetches; the jobs change over every 0.5 to 0.7 s on each branch's own clock. The fan heaves slowly under them. | |
-| 2.62 | All the polyps but the watcher turn to face you. | snap |
-| 2.62 to 3.30 | The watcher keeps its eye on the pointer, or on the runner at the pipe when there is none. | |
-| 2.90, 3.75 | The boards runner tugs at the boards, each tug a bow running down it from the hook. | creak |
-| 3.30 | The watcher turns last, its eye coming to you. | wet |
-| 4.40 to 5.00 | The fan shrinks back to its own size as it draws back through the mouth. | |
-| settle (1.6) | Runners let go, mouths shut, the tree is drawn back into its stump in one ease, tips first; the watcher's eye stays open. | snap at the let-go, wet at the shut |
+| 0 | the stump stirs: stubs flex, the eye looks round the room | |
+| 0.15 to 1.0 | the trunk grows out of the door in three surges, cups budding behind the tip; the runners shoot out and catch the pipe and the boards | creak; tick, snap twice |
+| 0.9 to 2.5 | the fan spreads over the face, each branch in two or three surges of its own, tips wagging as they search; parents before children; the three grip tips come down on the face | ticks as tips fork, snap at each grip |
+| 2.5 to 2.85 | clench (anticipation): every primary curls in toward the face and the hub, the grips press, the boards are tugged | creak |
+| 2.85 to 3.05 | the big move: the fan flares open and lunges off the face toward the viewer while the grips hold | thud |
+| 3.0 to 3.6 | bloom: the crowns open in a wave from the hub to the tips | wet, twice |
+| 3.75 | every crown turns to the viewer; the watcher last (4.1), lid wide | snap; wet |
+| 3.1 to 5.4 | primaries carry on with their own jobs on their own clocks (reach, curl, flap, sweep, fetch, withdraw: round 12's repertoire); twigs flap after their branch | swish on a fast tip |
+| settle 1.6 s | crowns shut tips first, the fan draws in tips first, the trunk backs into the room | snap, wet |
 
-D122.16 alt: a99e21f's freezes on the new module (the dead stop at the end of the lean, 0.45 s, and the
-growth and the settle in held steps).
+Nothing stops dead (D122.16): surges overlap between branches so some tip is always extending, and jobs run through
+the thud. D122.16 alt puts the held steps and the freeze back.
 
-### Mouse-over and click
+- **Hover (woken)**: the eye follows the pointer and opens wider; the stubs lean toward it; the stubs' crowns part.
+- **Click replay**: from the clicked form (the stump), 0.25 s in.
+- **Light**: none added.
+- **Sound**: the kit's cues only, at most 7 a second through round 12's limiter. Checked from the cue log, not by ear.
 
-- Woken: the watcher's eye follows the pointer and opens a little wider; the stubs lean a little towards it.
-- Click: replay from 0.25, easing out of the clicked form.
+## Decisions
 
-### Light
+- D160 (kept): the entity-system coral; alt the 5 Dec module.
+- D161 (kept): the watcher's eye; alt a dark mouth.
+- D162 (round 12 module only): its size out of the door.
+- D163 (new): the round 13 body and staging (`day16-fan.js`); alt round 12's small tree (`day16-coral.js`).
+- D164 (new): the fan owns about 2.9 by 2.3 doors of the face; alt about 60% of that.
+- D165 (new): crowns of eight tentacles in corallite cups; alt bare branches with plain tubes and dark mouths.
+- D122.16: no freezes; alt the held steps and the stop.
 
-None of its own. No run-time light.
+## Kept from round 12, and rebuilt
 
-### Sound cues
+Kept: the beat script, the job repertoire and its dealing round the fan, curvature-integrated branches, a spring per
+polyp for the turn, the watcher and its eye, the runners and the jars' rattle, `clearStack`, `funnel`, the cue
+limiter, the parts list for the lab. Rebuilt: the skeleton (habit, thickness, three orders of branching), the
+surface (cups), the polyps (crowns), growth (surges at the tips), the staging (out over the face, grips, the clench
+and bloom as the big move), the static stump's size. Each branch is integrated once a frame (round 12 re-integrated
+it for every row).
 
-The existing set only: creak, tick, snap, thud, wet, each on a beat of the script. At most 8 in any second.
-
-## Checks to pass before landing
-
-Motion lab 25 of 25 or each fail named against the before (V1 to V4 above all); clip and clip --wake 0 hits;
-gate desk, portrait and webgl with no fails or page errors; wake.mjs; frame cost in the lab against a99e21f;
-the longest run of near-still frames and the largest change of step, before and after (D122); each decision's
-alt loads.
-
-## Open questions for Robin
-
-- None.
+Budget: about 110k triangles, 9 draws plus the eye's.
