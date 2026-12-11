@@ -20,7 +20,7 @@ Door: 1x2, tall. Room: white tiles (unchanged). Code: `public/js/horrors/day19-t
 
 ## Status
 
-Round 13 (11 Dec 2026): full rebuild on the entity system, plan below. Before it: 5dd04cf, a kit.js build that
+Round 13 (11 Dec 2026): rebuilt on the entity system (`horrors/day19-tar.js`, decision D190); the plan is below, then what was built and the results. Before it: 5dd04cf, a kit.js build that
 scored 24/26 on motion and read at the calendar's framing as a small black blot on the ceiling with a few thin
 strands, a few dozen pixels in all (docs/rounds/r13/look/sheet-19.jpg).
 
@@ -157,6 +157,22 @@ Where the build differs from the plan above:
   (their number of probes would change, which the lab does not take).
 - Self-clearance (`root.userData.selfCheck`): strand against strand, falling drops against strands, the big
   drop and the lower strand rows against the curtain's front; a strand's own finger is left out.
+
+### Results (11 Dec 2026)
+
+| check | figure |
+|---|---|
+| clip, performance and wake | 0 frames with hits in 603; 0 in the wake run |
+| part against part, stepped at 1/60 | never touching: closest 0.0027 clear (strands 1 and 2 at 6.55 s), 0.0069 in a wake sweep |
+| D122 | 0 frames with every part still; longest run of the big drop's step under 0.0005, 4 frames; largest change of step 0.313 at 4.83 s (the catch, cued) |
+| motion (run r13i) | 19 of 25. Fails: S12 (a lag on 3 of 7 limbs), S15 34%, S16 0 of 1, S18 kissing 23.9%, V2 59%, V3 0.26 |
+| gates | desk, portrait and WebGL pass, no console errors; wake.mjs passes |
+| frame cost in the gate | p50 8.4 ms desk and portrait (WebGPU), 16.6 ms WebGL |
+| triangles, draws | 26,268 and 6 (the 5 Dec module: 22,258 and 9) |
+| static form | the same probe positions after a reload |
+| sound | 19 cues, at most 5 in any second; no offline render made, nobody has listened |
+
+Frames: `docs/rounds/r13/shots/day19/`.
 
 ## Keep and rebuild
 
