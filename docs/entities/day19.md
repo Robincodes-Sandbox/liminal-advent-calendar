@@ -1,72 +1,149 @@
 # Day 19: The drip
 
-**The idea:** tar hangs from the ceiling of a tall white-tiled box and drips in long stretching strands;
-everything stops, an eye opens in the biggest drop, and it plunges all the way to the floor.
+**The idea:** tar hangs from the ceiling of a tall white-tiled box and drips in long stretching strands; it
+wells out under the lintel and hangs down the face of the calendar in a heavy curtain; an eye opens in the
+biggest drop, it looks at you, and it plunges; then the tar draws back up the way it came.
 
-Door: 1x2, tall. Room: white tiles (unchanged). Code: `public/js/horrors/day19.js`, 5dd04cf. Material ooze,
-presentFor 4.6, replayFrom 0.2.
+Door: 1x2, tall. Room: white tiles (unchanged). Code: `public/js/horrors/day19-tar.js` (round 13, entity system), entry
+`day19.js`; the 5 Dec kit.js module is `day19-drip.js`, moved and not edited, behind D190:alt.
 
 ## Robin's words
 
-- No note on day 19 itself. 2026-12-05-153145: *"complete them all to the same quality as number one"*.
+- No note on day 19 itself. Everything below that is not a quote is the coordinator's direction (round 13 brief
+  and task) or the builder's reading, and is labelled so.
+- 6 Dec: *"they can move out of the room to grow i.e. floating in front of the calendar so they're not limited by
+  size"*; *"use cutting edge animation techniques to preserve e.g. muscle mass, movement"*.
+- 6 Dec, note 224128 (family key D122): *"take away any of the freezes"*.
+- 11 Dec, relayed: converge (one considered build, one pass on form, fix faults, check, land); nothing passes
+  through itself.
+- 2026-12-05-153145: *"complete them all to the same quality as number one"*.
 
 ## Status
 
-5dd04cf scores 24/26. The coordinator accepted it in #72.
+Round 13 (11 Dec 2026): full rebuild on the entity system, plan below. Before it: 5dd04cf, a kit.js build that
+scored 24/26 on motion and read at the calendar's framing as a small black blot on the ceiling with a few thin
+strands, a few dozen pixels in all (docs/rounds/r13/look/sheet-19.jpg).
 
-## What must exist
+## What must exist (round 13 plan)
 
-### Anatomy (soft body and fluid strands)
+### What tar does, read at source
 
-- **Mass.** A black tar mass on the ceiling of the box (a few metaball lobes), glossy, that swells in three
-  pulses.
-- **Strands.** Several long strands (22 rings each) sagging out of the mass, each with a drop on the end. A
-  strand stretches slowly and then faster (the tip ahead of the thick end), thins at its neck until it lets
-  go; the drop falls under gravity (6.5 units/s²) and splats; the strand snaps back up and starts again.
-  Volume is kept: as a strand stretches it thins.
-- **The long strand.** The thickest, down the middle, with the eye in its drop.
-- **Splats.** Flattened drops on the floor that spread and stay.
-- **Eye.** The shared eye in the big drop, under a film of tar.
-- Surfaces: tar black, very glossy, a sharp specular and a thin rim so it reads against the dark; day 2's
-  refraction is not wanted here (tar is opaque).
+- **It is slow until it is not.** Pitch drop experiment (https://en.wikipedia.org/wiki/Pitch_drop_experiment):
+  "Each droplet forms and falls over a period of about a decade"; "the ninth drop snapped away from the funnel".
+  A drop gathers for nearly all of its life and separates at once. Our strands neck slowly, then faster, and let
+  go inside two frames.
+- **A neck forms and stretches; the thread then breaks into beads.** Plateau-Rayleigh
+  (https://en.wikipedia.org/wiki/Plateau%E2%80%93Rayleigh_instability): "liquids, by virtue of their surface
+  tensions, tend to minimize their surface area"; "a neck is formed and then stretched"; the fastest growing
+  wavelength is "λmax≈9.02a", a the thread's radius. So a thread left behind after a break gathers into beads
+  spaced about nine of its radii apart, and the beads run down it; a drop is round below and drawn out above.
+- **A layer under a ceiling drips at a spacing.** Rayleigh-Taylor
+  (https://en.wikipedia.org/wiki/Rayleigh%E2%80%93Taylor_instability): "spikes" of the heavy fluid grow down into
+  the light one, and "surface tension stabilises large wavenumbers or small length scales", with the fastest
+  growth at a third of the critical wavenumber. So the pool's underside and the curtain's lower edge do not sag
+  evenly: they go into fingers at a regular but not equal spacing, and each finger becomes a strand.
+- **A front runs and stalls.** docs/REFERENCE.md section 5 (Huppert 1982 as restated by Ball and Huppert): the
+  front of a viscous current goes as t^(1/8), "63 percent of the final radius is reached in the first 2.5
+  percent of the time", profile `(1 - x^2)^(1/3)`, steep at the nose; growth has to be fed in surges. The tongue
+  that comes out under the lintel has a thick rounded nose and moves in surges with creeping stalls between.
+- **Volume is kept.** docs/REFERENCE.md finding 6: radius = r0 / sqrt(stretch). A strand thins as it lengthens and
+  thickens as it is drawn back up; the drop swells only with what the thread delivers.
+- **A thread that lands coils.** Liquid rope coiling (https://en.wikipedia.org/wiki/Liquid_rope_coil_effect): a
+  "steadily rotating helical structure formed when pouring a thin stream of viscous fluid", "a buckling
+  instability in which the initially vertical fluid stream becomes unstable to bending". The room strand that
+  reaches the tiled floor lays itself down in a small coil.
+- **No bounce.** Day 2's notes (liminal-entities skill): viscous means slow to start, slow to stop, nothing
+  rebounds; sway is heavily damped and the tip lags the root.
+
+### Anatomy and which system part each piece uses
+
+| piece | what it is | built with |
+|---|---|---|
+| Pool | the tar on the ceiling of the room, a low dome with lumps, that the rest is fed from | one sphere mesh, flattened, breathing by scale; tar material |
+| Tongue and curtain | a thick sheet with a rounded nose that creeps forward along the ceiling, rolls out under the lintel and hangs down in front of the opening and the face: a roll at the lintel, a film below it, a thicker rim along the lower edge drawn into five fingers of unequal length | `entities/surface.js` grid wrapped into a flattened tube round a spine (ceiling, quarter turn, straight down), written on the CPU each frame; the seam at the back |
+| Curtain strands (5) | one from each finger: a root flare, a thread, beads running down it, a teardrop on the end; two let go (the drop falls, the thread snaps back and beads) | `entities/strands.js`, rows denser at the tip, radius per row from kept volume; one spring pair per strand for sway (`entities/spring.js`), tip lagging the root |
+| The long strand | the thickest, from the middle finger, hung further out than the others, carrying the big drop | same strands mesh |
+| The big drop | a teardrop that swells in front of door 1 to about a third of that door's width, with the eye in its front | the long strand's last rows |
+| Eye | one eye.js slit eye, lids in the tar's own colour (the film), set in the front of the drop so the cornea stands just proud of it; a nictitating flick as it opens | `makeEye` (eye.js), `kit.follow` for the pointer |
+| The tear (D192) | as the eye opens a thin strand necks from the underside of the drop and lets go: it weeps. The builder's addition | one more strand, one falling drop |
+| Room strands (2) | one from the pool to the tiled floor, landing and coiling; one beside the folded boards whose drop leans on them | same strands mesh; `kit.keepOut(.., press)` so the boards give; `kit.interior.touch` on the floor |
+| Falling drops | what lets go: a sphere under gravity (6.5 units/s², as the 5 Dec module), drawn out along its fall | `kit.instanced`, transient |
+
+Surfaces: tar black (ink towards purple), roughness about 0.15 for a sharp specular from the door lamp and the
+pointer lamp, and a painted rim (a Fresnel term mixed towards slate) so its edge reads against the dark sea and
+against itself. Opaque; day 2's refraction is not used. The kit's grey uniform is kept.
 
 ### Static state
 
-A hanging stalactite of tar with a drop on its tip, the eye in the drop shut.
+Inside the room (z < -0.05, clear of the board strip): the pool on the ceiling, the tongue lying short along the
+ceiling behind the lintel, short stalactites where the fingers are, and the long strand as a stalactite about
+0.85 long with a drop of radius about 0.13, the eye shut. A pure function of settle = 1.
 
-### Presentation (4.6 s)
+### The route out and the size it reaches (D191)
 
-| t (s) | beat |
-|---|---|
-| 0.20 to 1.20 | The mass swells in three pulses; the strands sag out. |
-| 0.40 to 2.20 | Strands stretch and break in turn, drops falling and splatting; one strand swings over and leans on the folded boards. The thick strand comes down the middle on a slow gather. |
-| 2.20 | Everything stops dead, drops in the air included (0.32 s). |
-| 2.52 | The eye opens in the big drop and finds you. |
-| 2.85 to 3.00 | The long strand plunges to the floor and lands. Hold. |
-| 3.00 to 4.60 | Climbs back up; the eye follows the pointer. |
+Out under the lintel through the top of the mouth, never through the face: while the tongue is level with the
+face it is no wider than the opening less the board strip (half-width 0.36 about x = +0.08) and hangs below the
+lintel by its own thickness. Once past the face it turns down, widens to about 1.3, and hangs with its back
+0.09 or more in front of the face (the lips and the neighbours' boards stand proud of it). The curtain's fingers
+reach to about the sill of its own door; the strands go on down over door 1, the longest to about 2.6 below the
+lintel; the long strand hangs 0.5 or more out from the face so the big drop (radius up to about 0.38, limited by
+`stage.maxScale` and `stage.fitView`, placed with `stage.safe`) clears the curtain behind it. The plunge takes
+the drop down towards the bottom of the calendar, as far as the view allows. The way home is the same route
+reversed. Alt (D191:alt): it all stays in the room at room size and the drop plunges to the floor.
 
-Proposal: in the tall door, the long strand could run out over the sill and down the calendar face below,
-as day 2 does, since it is free to leave the room.
+Clearance is designed in: strands are spaced in x by more than their drops and sway; short ones sit beside the
+long strand and end above where the big drop swells; the long strand is further out in z than the rest.
+`root.userData.selfCheck` measures strand against strand, drop against curtain and falling drops against
+strands every frame.
+
+### Beat script (presentFor about 6.6 s; one `makeBeats` script, no freeze)
+
+| t (s) | beat | cue |
+|---|---|---|
+| 0.04 to 1.2 | **Seep.** The pool swells in two surges; the tongue creeps to the lintel in surges with stalls; the room strand necks to the floor and lands at about 1.0, then coils; the boards strand's drop swings onto the folded boards (they give) | wet at each surge; tick at the landing; scrape on the boards |
+| 1.2 to 2.5 | **Slump.** The nose rolls out under the lintel and the curtain slumps down the front in two surges, widening; fingers form along its edge and the curtain strands start one after another (staggered about 0.2 s, never two neighbours together) | creak as it goes over; wet |
+| 2.2 to 3.6 | **The long strand.** It comes down the middle, slowly then faster, the drop swelling in front of door 1; two curtain strands neck and let go (2.9, 3.5), threads snapping back and beading | snap on the frame of each break |
+| 3.55 to 4.6 | **The eye.** It opens under its film, finds the viewer (then the pointer); the tear necks from the drop and falls (D192). The gather: everything slows, heavily, but the pool still breathes, the beads still run and the drop still turns (D122.19) | wet at the opening; tick at the tear |
+| 4.6 to 4.85 | **Plunge.** The drop goes down in under a quarter of a second, the thread drawn to almost nothing; it is caught at the bottom and the jolt travels up the thread into the curtain, each strand answering a little later than the one nearer | snap at the start, thud at the catch |
+| 4.85 to 5.4 | It hangs low, swinging once, heavily, the eye on you | creak |
+| 5.4 to 6.6 | **Home.** The thread thickens as it shortens, strands draw up into their fingers, the curtain is drawn back under the lintel and along the ceiling, last of all the nose | wet |
+
+Viscous timing throughout: slow to start, slow to stop, no rebound. D122.19:alt restores a 0.32 s dead stop
+before the eye opens.
 
 ### Mouse-over and click
 
-- Woken: the drop sags a little and the eye opens a crack and looks at the pointer.
-- Click: replay from 0.2.
+- Woken (hover on the open, settled door): the stalactite's drop sags a little and swings towards the pointer on
+  its spring, the eye opens a crack and follows the pointer (`kit.follow`: a hold, one quick move, then
+  following), a bead runs down the thread.
+- Click: replay from the static form (replayFrom 0).
 
 ### Light
 
-None. No run-time light.
+None added. No run-time light. The eye's own eyeshine comes from the lamps already in the scene (eye.js).
 
 ### Sound cues
 
-- wet for each pulse (three).
-- snap at each break (a few a second at most), wet at each splat (grouped).
-- thud at the dead stop; wet at the landing of the long strand.
+wet (surges, the eye), tick (landings, the tear), scrape (boards), creak (the lintel, the hang), snap (each
+break, the plunge), thud (the catch). At most 8 in any second; each snap cued on its frame.
 
-## Keep and drop
+### Decision keys
 
-- **Keep from 5dd04cf:** the stretch-and-break cycle, the frozen drops at the dead stop, the plunge.
+| key | chosen | alt |
+|---|---|---|
+| D190 | the rebuild, `day19-tar.js` | the 5 Dec module, `day19-drip.js`, moved and not edited |
+| D191 | the tar leaves the room and hangs over the calendar (coordinator's direction; Robin, 6 Dec, on entities leaving the room to grow) | it stays in the room |
+| D192 | the tear (builder's addition) | no tear |
+| D122.19 | no dead stop: the gather is a slowing with life in it | the 0.32 s dead stop before the eye opens |
+
+## Keep and rebuild
+
+- **Kept from 5dd04cf as ideas:** tar on the ceiling, strands that stretch, neck and break with volume kept, the
+  eye in the biggest drop under a film, the plunge, a strand leaning on the folded boards, gravity 6.5.
+- **Rebuilt:** everything else. One beat script in place of per-strand cycles on a frozen clock; a pool, a tongue
+  and a curtain in place of three lobes; strands on the GPU with a radius per row; the route out; the size; the
+  way home; springs for weight; self-clearance measured.
 
 ## Open questions for Robin
 
-- Should the long strand run out of the door and down the calendar, or stay inside the tall box?
+- None blocking. Each reading above that is not his own words has a decision key.
