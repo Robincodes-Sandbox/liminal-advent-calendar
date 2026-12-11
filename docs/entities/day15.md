@@ -22,6 +22,12 @@ Material stalk.
   freezes ... just remove all of the attempted glitches"*), *"yes keep the grey"*, entities may leave the room
   and grow in front of the calendar, *"clicking on any one should replay it"*.
 
+11 Dec 2026, typed, after watching the four round 13 builds live, day 15 included (as relayed to this agent by the
+coordinator): "these are really good." Then: "I don't think we need that many more iterations ... Yeah, I'm liking it."
+He named one fault, on day 14 only: it clips through itself. The coordinator's reading, followed here: the egg sac's
+direction is approved, no further form redesign; check day 15 for parts passing through each other or the calendar,
+run the checks, land.
+
 ## Where round 12 stood (measured 11 Dec, r13-d15)
 
 Frames of `?all&reset&day=15` at 1440x900, 0.7 s apart (`/tmp/liminal-r13/d15/p0`): the nest is a dish a little
@@ -138,14 +144,6 @@ To be checked from an offline render; nobody will have listened.
 The brief's list: clip and clip --wake (0 hits), gates desk, portrait and webgl, wake, motion measure and run,
 the D122 figures, each alt loads, static form the same after a reload, frame cost, triangles and draws, frames
 at the calendar's framing beside days 13 and 3, desk and portrait.
-
-## Robin's words
-
-11 Dec 2026, typed, after watching the four round 13 builds live, day 15 included (as relayed to this agent by the
-coordinator): "these are really good." Then: "I don't think we need that many more iterations ... Yeah, I'm liking it."
-He named one fault, on day 14 only: it clips through itself. The coordinator's reading, followed here: the egg sac's
-direction is approved, no further form redesign; check day 15 for parts passing through each other or the calendar,
-run the checks, land.
 
 ## Open questions for Robin
 
