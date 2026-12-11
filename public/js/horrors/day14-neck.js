@@ -622,6 +622,7 @@ export default {
     const rayS = new Float32Array(RAYS), rayShort = new Float32Array(RAYS).fill(1);
     const rayAng = new Float32Array(RAYS), raySide = new Int8Array(RAYS);
     const A_MIN = 0.12, A_MAX = 1.82;
+    let rayPrev = null;
     function rayAt(fk, ang, L) { fk.tip.copy(fT).multiplyScalar(-Math.cos(ang)).addScaledVector(fk.e, Math.sin(ang)).multiplyScalar(L).add(fk.base); }
     function rayLack(fk, r0, r1, L, rr, Gf) {
       let lack = 0;
@@ -636,6 +637,13 @@ export default {
       for (let q = 6; q >= 1; q--) {
         v1.lerpVectors(fk.base, fk.tip, q / 6); was.copy(v1);
         kit.keepOut(v1, rr, 0);
+        const l = was.distanceTo(v1);
+        if (l > lack) lack = l;
+      }
+      // and the membrane's edge to the ray before it, so no board or jamb stands between the two
+      if (rayPrev) for (let q = 1; q <= 2; q++) {
+        v1.lerpVectors(fk.tip, rayPrev.tip, q / 3); was.copy(v1);
+        kit.keepOut(v1, 0.02, 0);
         const l = was.distanceTo(v1);
         if (l > lack) lack = l;
       }
@@ -829,6 +837,7 @@ export default {
             // to a little forward of square
             fk.tip.sub(fk.base);
             const angS = Math.max(A_MIN, Math.min(A_MAX, Math.atan2(fk.tip.dot(fk.e), -fk.tip.dot(fT))));
+            rayPrev = k > 0 && fP.z < 0.3 + 0.5 * Gf ? fin[k - 1] : null;
             const ang = clearRay(k, fk, angS, L, 0.011 * Gf, 0.004 * Gf, rr, Gf, !staticPose, Math.min(0.1, s.dt || 0.016));
             if (presenting && ang !== angS && kit.interior) {
               // where a wall or a board turned it, the ray bears on it
@@ -846,6 +855,7 @@ export default {
           strands.done();
           // the membrane: stretched between neighbouring rays, stopping short of their tips, its edge drawn in
           // between them
+          const webNear = fP.z < 0.3 + 0.5 * Gf;
           web.write((i, j, u, v, out) => {
             const kf = u * (RAYS - 1), k0 = Math.min(RAYS - 2, Math.floor(kf)), f = kf - k0;
             const a = fin[k0], b = fin[k0 + 1], sag = Math.sin(Math.PI * f);
@@ -853,6 +863,8 @@ export default {
             v1.lerpVectors(a.base, a.tip, sv); v2.lerpVectors(b.base, b.tip, sv);
             out.lerpVectors(v1, v2, f);
             out.addScaledVector(fT, 0.012 * Gf * sag * v * flareNow * Math.sin(TAU * t * 1.7 + k0 * 1.9));
+            // the membrane is skin: where it spans a jamb, the lip or a board between two rays it lies against it
+            if (webNear && v > 0.2) kit.keepOut(out, 0.014, 0);
           });
           web.done();
         }
