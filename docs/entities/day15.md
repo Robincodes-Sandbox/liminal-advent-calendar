@@ -5,8 +5,9 @@ taut, opens like a pot turned out and throws guy lines onto the calendar, and th
 look at you.
 
 Door: 1x1. Room: attic (unchanged; its iron ring in the floor and the jars on the back wall are touched).
-Code: `public/js/horrors/day15-nest.js`, chosen by decision D150 in `public/js/horrors/day15.js`; the day as it
-stood on 5 Dec (90000ee) is `public/js/horrors/day15-net.js`, moved and not edited, at `?decide=D150:alt`.
+Code: `public/js/horrors/day15-sac.js` (round 13, decision D153), chosen in `public/js/horrors/day15.js`; round 12's
+nest is `public/js/horrors/day15-nest.js` at `?decide=D153:alt`; the day as it stood on 5 Dec (90000ee) is
+`public/js/horrors/day15-net.js`, moved and not edited, at `?decide=D150:alt`.
 Material stalk.
 
 ## Robin's words
@@ -14,102 +15,136 @@ Material stalk.
 - No note on day 15 itself. 2026-12-05-153145: *"complete them all to the same quality as number one"*.
 - Round 12 (10 Dec, typed): *"ok let's work on the entities for 14, 15, 16, bring them up to the high standard
   of all the others plz"*.
+- Round 13 (11 Dec, as the brief quotes him): days 14 to 17 are *"not to the same standard as the others"*; the
+  brief's reading is that the gap is form, staging and motion at the calendar's framing, not the motion score.
 - What he approved in 1 to 13 and asked of all of them: one script, one spring or solver per part, mass kept
   (*"preserve muscle mass ... highest quality skeletal physics"*), no freezes (D122: *"take away any of the
   freezes ... just remove all of the attempted glitches"*), *"yes keep the grey"*, entities may leave the room
   and grow in front of the calendar, *"clicking on any one should replay it"*.
 
-## Status before the rebuild
+## Where round 12 stood (measured 11 Dec, r13-d15)
 
-90000ee (on kit.js, before the system): 24/25, the miss S15 (counterpoint). It has the held cuts and dead
-stops D122 takes out: a 0.34 s freeze of the whole clock at the doorway, the opening in three held cuts,
-the threads twitching on stepped grids, the guy lines firing in three held steps, the settle closing in six
-steps and hauled home in ten.
+Frames of `?all&reset&day=15` at 1440x900, 0.7 s apart (`/tmp/liminal-r13/d15/p0`): the nest is a dish a little
+wider than its own door for about 2 s and never reads as out in front. Why, from the code and the frames:
 
-## What must exist (the rebuild)
+- **Scale.** `Gout = min(1.5, stage.maxScale(...))` on a radius of 0.42: the opened net is at most 0.63 across
+  its radius. Day 13 reaches `RB 0.49 * SBIG 4.2`, about 2.
+- **Route.** `OUTP = (0.02, 0.03, 0.4)`: 0.4 in front of the face at the door's own centre. It never uses
+  `stage.toward`, `stage.safe` or `stage.route`, so it never travels over the calendar's face.
+- **Thickness.** Thread radii of 0.010 to 0.016 do not grow with the net; at about 100 px a unit they are 2 to 3 px.
+- **Timing.** Out and open from 2.75 to 4.6 s of 5.4 s; a sheet at wide intervals catches two frames of it.
+- **Form.** Ten threads round a hoop with nothing between them is a wire cage, and the eggs are plain amber
+  ovoids with an eye a fifth of their width.
+
+## What was read for the form (round 13)
+
+- Orb weaver egg sac: *Argiope aurantia* lays on a sheet of silk, covers the eggs with a second layer and then
+  "a protective outer layer that is brownish", and shapes it "into a ball with an upturned neck"; 5/8 to 1 inch
+  across, hung near the web (https://en.wikipedia.org/wiki/Argiope_aurantia). A search summary of the University
+  of Florida page (https://ask.ifas.ufl.edu/publication/in1273, not opened: the fetch failed) and of a paper on
+  *Zygiella x-notata* (Journal of Arachnology 33(2), not opened) gives a wool-like "flocculent" layer between
+  the eggs and the tough outer shell. Taken: the wall in layers (a pale inner lining the eggs sit on, a darker
+  woven cover outside it), the closed form a ball with a neck where the rope takes it.
+- Silk: dragline for "the web's outer rim and spokes, also for lifeline"; attachment cement from the piriform
+  gland "is used to connect and fix different lines"; dragline shrinks "up to 50% in length" when wet and is
+  "like a weak rubber under tension" (https://en.wikipedia.org/wiki/Spider_silk). Taken: each guy line ends
+  in an attachment disc, a fan of short threads splayed on the calendar's face, not a tack; a line that has
+  stuck shortens and hauls (the haul beat), and the rim is drawn out to a point where a loaded line leaves it.
+- Weaver bird: the village weaver starts with an attachment and "a ring he constructs", works with his feet in
+  the same place, the nest "roofed, ovoid or kidney-shaped", the strip poked through and pulled back "regularly
+  reversing the direction", about 300 strips (https://en.wikipedia.org/wiki/Village_weaver). Collias and
+  Collias 1962 (Auk 79:568) was found but not opened. Taken: the rim is a ring heavier than the wall, built as
+  two plies twisted; the wall is two families of strands that pass over and under each other at each crossing.
+- In the house: day 13's staging (`stage.toward`, `safe`, `maxScale`, `fitView`, `route`) and its built-up
+  form (bands, pins, a stand) are the model for "out over the calendar" and "parts that fit together".
+
+## What must exist (round 13)
+
+Kept from round 12: the beat script's order and its cues, the seven sections on springs (collar heavy, rim
+quick) with the area kept as it opens, the XPBD rope paid out through the ring, guy lines a spring a row, eggs
+on springs of their own, the wake declaration, D150 to D152 and D122.15. Rebuilt: the body's form and the
+staging, as a new module so round 12 stays one switch away.
 
 ### Parts, and which system pattern each uses
 
-| Part | What it is | Pattern |
+| Part | Form | Pattern |
 |---|---|---|
-| Body | The net's frame: 7 sections collar to rim, each a centre, an aim, a radius and an opening angle | `makeSprings`, one spring per section channel, stiffest at the rim and softest at the collar: the mouth leads and the back end arrives late (mass) |
-| Threads | Two families on separate shells, 5 blue winding one way, 5 bone the other, crossing without touching, each 48 rows | `strands.js` (two meshes, own material each), laid on the body's shells every frame; no grid twitch |
-| Hoop and collar | A closed ring round the rim and the base | `strands.js` (one mesh with the rope) |
-| Rope | From the bottom of the collar back to the iron ring in the attic floor, 24 particles | `makeXPBD`: distance constraints at a fixed length, gravity, ring end and collar end pinned, `kit.keepOutChain` after each step. It sags as the net crawls and goes taut by itself when the net reaches the end of it |
-| Guy lines | Three thin lines shot from the rim and collar: to the face above, to the face at the right, and round the door's edge to hook the folded boards | one `makeSprings` per line over its rows, tip stiffest (the tip leads, the line pays out behind), `followLeader` so a line never stretches, `keepOutChain` against the calendar |
-| Eggs | Seven amber eggs on the inner shell, each with a slit eye in its front | an instanced egg shell, and `makeEyes` (eye.js, goat slit, the egg's amber as its lid skin) set in each (D152); one spring per egg for its turn, a different stiffness each |
+| Cover | two families of eight strands, blue one way and bone the other, each passing over then under the other family at every crossing (radial offset by crossing parity), radius growing with the net | `strands.js`, laid on the sections' shells |
+| Lining | the pale inner wall, a faceted sheet just inside the cover from the back pole to the rim: the eggs sit on it, the cover shows as bands across it | `surface.js` (CPU grid) |
+| Rim ring | two plies twisted round the mouth, heavier than any strand; drawn out to a point where a loaded guy line leaves it | `strands.js` |
+| Neck and rope | a collar of two plies at the back; the rope two plies twisted, thick at the neck, thin at the iron ring | `strands.js` on the XPBD chain |
+| Eggs | seven, seated on the lining each in a collar of thread; a pale waxy shell, and set in it an eye.js slit eye three fifths the egg's width with its lids in the shell's colour (D152). An egg turns in its collar as an eye turns in a socket | instanced shells and collars, `eye.js makeEyes` |
+| Guy lines | four: three thrown to the calendar's face (near its top edge, far to the right, down to the left), one from the neck to the folded boards. Each ends in an attachment disc: five short threads splayed on the face round a knot | `strands.js`, a spring a row |
+| The wrong thing (D155) | an eighth collar near the rim holds an empty split shell, and one thread runs from it over the rim and hangs down past the doors below, swaying | instanced half shell, one strand |
 
-Mass kept: the net's area is held as it opens. The shell is a spherical cap of radius R and opening angle a;
-its area 2 pi R^2 (1 - cos a) is kept at the static value, so as the rim flares (R grows) the bag grows
-shallower (a falls) and the threads, which lie on it, keep their length. Nothing on the net stretches or
-shrinks as it opens or closes.
+### Route out and size (D154)
+
+`stage.toward` and `stage.safe` place the centre out towards the camera, pulled 0.9 towards the middle of the
+calendar's face (`kit.face()`), at `min(3.4, stage.maxScale) * stage.fitView` times its room size: an opened
+bowl about 1.3 in radius, hung in front of the doors beside and below its own. It leaves closed through the
+mouth on `stage.route`; each section's size is capped by how far in front of the face it is, so nothing wider
+than the opening is ever level with it, out or home. The anchors are on the calendar's face in its own box,
+moved off any open neighbour's opening.
 
 ### Static state
 
-The small net low at the back of the attic, rope slack to the ring, eggs looking out through their slits,
-one (the late egg) still turned away. Pure function of `settle = 1`.
+The closed sac low at the back of the attic, as before: neck to the rope, rope slack to the ring, six eyes
+looking out through the mouth and one turned away, the empty shell just inside the rim with its thread hanging
+short to the floor. A pure function of settle 1.
 
 ### Beat script (no freezes, D122.15)
 
-One `makeBeats` script on the performance's own clock (no `motion.freeze`), every cue from it. Times in
-seconds; presentFor 5.4, so the way home is in the script and the settle only blends what is left.
-
-| t (s) | beat | cue |
+| s | Beat | Cue |
 |---|---|---|
-| 0.00 | The net breathes where it hangs; the eggs shift in it. | |
-| 0.30 | The crawl: forward on its rope, slow and even, the rope dragging. | creak |
-| 1.69 | The dash: the rim lunges for the door; the rope comes taut a frame later. | snap |
-| 2.05 | The mouth arrives in the doorway with a strike ease (fast in, braking hard); the back end slams in behind on its softer spring, 0.08 to 0.1 s later. Nothing stops: the sections settle into each other. | thud, then a lighter thud on the back end |
-| 2.12 to 2.75 | It opens in one ease like a pot turned out, area kept, and (D151) comes out of the doorway to hang in front of the calendar, as far as the rope lets it. | creak at the start, tick as it is full |
-| 2.72, 2.88, 3.06 | The three guy lines shoot (a quick snap each) and stick: face above, face right, the boards. | snap on each shot, tick on each landing |
-| 3.10 to 4.60 | The boards line tugs the boards in slow eased pulls; the net rides its lines, breathing. | tick on each pull |
-| 3.34 | Six eggs start to turn at once to look at you; each lands on its own spring, the quickest in 0.1 s, the slowest in 0.3 s. | wet |
-| 3.92 | The last egg turns. | tick |
-| 4.60 | The lines let go, one after another, and spring back to the rim. | snap (one) |
-| 4.70 to 5.40 | The net closes, area kept, and is drawn back on its rope to the back of the attic, slowing as it lands. | scrape while hauled, creak |
+| 0.3 to 1.69 | crawl forward on the rope | creak, scrapes |
+| 1.69 | dash to the doorway, rope taut | snap; thuds 2.05, 2.14 |
+| 2.12 to 2.9 | out through the mouth along the route, closed, growing as it clears the face | scrape |
+| 2.6 to 3.05 | turned out half way, like a pot | creak |
+| 3.0, 3.14, 3.28, 3.42 | four guy lines thrown, each sticks | snap and tick each |
+| 3.5 to 3.72 | the haul: the stuck lines shorten, the bowl is pulled fully open and to full size, the rim drawn to points, the boards pulled in | creak, thud |
+| 3.95 | six eggs turn in their collars to look at you | wet |
+| 3.9, 4.35, 4.8 | the boards line tugs | ticks |
+| 4.7 | the late egg turns | tick |
+| 5.3 to 5.45 | lines let go one after another | snaps |
+| 5.36 to 6.15 | closes and is drawn home on its rope | creak, scrapes |
 
-D122.15 alt: the old freezes rebuilt in the new module: a 0.34 s dead stop on arrival, the opening in three
-held cuts, the closing and haul in held steps.
+`presentFor` 6.3 s (5.4 before: the travel is about four times as far).
 
-### Hover
+### Hover, click
 
-Woken (eased by `wake`, posed from the static form, never accumulated): the six eggs that face out follow the
-pointer, each on its own spring stiffness, so they arrive one after another; the net swells a little and
-leans towards the pointer; the late egg never turns.
-
-### Click
-
-Replay from 0 (`replayFrom 0`), every posed value blended from the clicked form (static plus the woken offsets
-for `fromWake` and the pointer then) by `fromStatic`.
+Hover as before: woken = static + offsets through the module's own static update; six eyes follow the pointer
+each on its own spring, the sac swells and leans. Click replays from 0, blended from the clicked form.
 
 ### Light
 
-No run-time light. The eggs' amber shell carries a faint emissive core; the eyes are eye.js's own.
+None at run time. The eggs' amber is emissive and fades with the grey.
 
-### Sound cues
+### Sound
 
-Existing names only: creak, snap, thud, tick, wet, scrape. At most 7 in any second. Nobody has listened.
+The kit's cues only (creak, scrape, snap, thud, tick, wet), at most 7 a second. One new cue, the haul's thud.
+To be checked from an offline render; nobody will have listened.
 
 ### Decisions
 
 | Key | Chosen | Alt |
 |---|---|---|
-| D150 | the rebuild on the entity system (`day15-nest.js`) | the 5 Dec module (`day15-net.js`) |
-| D151 | the opened net comes out of the doorway and hangs in front of the calendar on its rope and guy lines | it opens in the doorway |
-| D152 | each egg carries an eye.js slit eye | an amber egg with an ink slit, as on 5 Dec |
-| D122.15 | no freezes: continuous eased motion | the dead stop, held cuts and stepped haul |
+| D153 | the round 13 body (`day15-sac.js`): layered wall, woven cover, plied ring and rope, seated eggs | round 12's nest (`day15-nest.js`) |
+| D154 | out over the calendar's face at up to 3.4 times its size, four guy lines with attachment discs, the haul | round 12's staging: 0.4 in front of its door at up to 1.5 |
+| D155 | the empty shell and its thread | seven eggs, nothing hatched |
+| D150, D151, D152, D122.15 | as round 12 | as round 12 |
 
 ### Checks before landing
 
-clip and clip `--wake` 0 hits; gate desk, portrait, webgl no fails; wake; motion standards against the old
-module's 24/25; longest still run and largest change of step, before and after; frame cost; frames under
-`docs/rounds/r12/shots/day15/`.
+The brief's list: clip and clip --wake (0 hits), gates desk, portrait and webgl, wake, motion measure and run,
+the D122 figures, each alt loads, static form the same after a reload, frame cost, triangles and draws, frames
+at the calendar's framing beside days 13 and 3, desk and portrait.
 
 ## Open questions for Robin
 
-- D151: out in front of the calendar on its lines, or left in the doorway?
+- D154: is a bowl of eyes about a quarter of the calendar wide the right size, or should it be larger still?
+- D155: is one hatched egg the right wrong thing?
 
-## Results (r12-d15, 10 Dec)
+## Results, round 12 (r12-d15, 10 Dec)
 - Motion (tools/motion/out/day15, not committed): before (`?decide=D150:alt`) 23 of 25, failing S15 counterpoint 21% and J3 jitter 7.7%, a 15-frame dead stop at 2.15 s; after (r12-after7) 25 of 25: snaps at 2.78, 2.93, 4.60, 4.70 s, all cued; S8 6 frames; J1 0.24, J2 0.35, J3 0.0%; S12 lags 2 and -2 frames; S15 100% over 2 pairs with the eggs declared as the net's wake (0.3 to 2.95 s, 4.5 to 5.4 s: they ride it); S23 6 cues a second at most.
 - What it took, against the plan: the guy lines shot as 0.05 s strikes on springs 34 to 80 rad/s and anchored wide on the face, because shots towards the face travel in depth and barely move on screen; their releases are snaps too, each cued; the body's omegas run 7 to 34 rad/s (squared over the sections) and the breathing ripple travels in about 0.14 s, so the rim leads the collar by a few frames.
 - Clip: 0 hits over 496 frames. Gates desk and portrait: no fails (portrait has a 3.5 s long frame while opening, the pipelines compiling).
