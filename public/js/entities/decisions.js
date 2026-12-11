@@ -376,6 +376,9 @@ export const DECISIONS = {
   D232: { day: 23, value: 'chosen',
     chosen: 'the stalk is long and extensible (read from Wikipedia, Anglerfish: Gigantactis macronema has an illicium around 4.9 times its standard length, and muscles extend and retract the lure): the lure runs out through the door first and bobs alone in front of the calendar while the fish is still in the dark, and the fish then comes out under it; the body form is Melanocetus, whose own stalk is short, so the long stalk is a mix of two animals and the choice is the agent r13-d23',
     alt: 'a short stalk, as Melanocetus has: the lure stays about a head length in front of the face and lure and fish come out of the door together' },
+  D233: { day: 23, value: 'chosen',
+    chosen: 'while the lure is lit it borrows the one lamp made at startup (root.userData.glow), at the lure, in its blue-green, so its light falls on the fish and on the calendar round it and goes out with it before the strike; no light is made at run time',
+    alt: 'the lure is emissive only: it glows but lights nothing, and the fish out front is lit by the scene alone' },
 };
 
 const override = (() => {
