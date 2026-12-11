@@ -223,3 +223,12 @@ liking it."* This changes two things above, for every day:
   against limb; where it does not cover a pair, segment distances against radii) and report the figures. Design it
   in from the start: self-collision or separation in the solver, joint limits, routes that keep parts apart.
 
+### Every Chrome run has a time limit (11 Dec, 17:25)
+
+A day 16 clip run sat on the lock for 24 minutes with a runaway loop on the page (renderer at 240% CPU, node idle;
+`page.evaluate` has no timeout) and every other agent queued behind it. So the lock line is now
+`lockf -k /tmp/liminal-chrome.lock nice -n 15 perl -e 'alarm 300; exec @ARGV' node tools/...` (five minutes; a
+motion measure may take 600). If a run of yours is killed by the alarm, the fault is in your module: find the loop
+before queueing another. If someone else's run has held the lock for over ten minutes, tell the coordinator; do not
+kill what you did not start.
+
