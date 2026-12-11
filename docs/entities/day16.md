@@ -108,7 +108,7 @@ the thud. D122.16 alt puts the held steps and the freeze back.
 - D161 (kept): the watcher's eye; alt a dark mouth.
 - D162 (round 12 module only): its size out of the door.
 - D163 (new): the round 13 body and staging (`day16-fan.js`); alt round 12's small tree (`day16-coral.js`).
-- D164 (new): the fan owns about 3 by 2.5 doors of the face (read from frames at SIZE 1.5, not measured); alt about 60% of that.
+- D164 (new): the fan owns about 2.3 by 2.5 times its own door (read from desk frames at SIZE 1.5, not measured); alt about 60% of that.
 - D165 (new): crowns of eight tentacles in corallite cups; alt bare branches with plain tubes and dark mouths.
 - D122.16: no freezes; alt the held steps and the stop.
 
