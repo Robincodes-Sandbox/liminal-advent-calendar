@@ -18,6 +18,9 @@ replayFrom 0.
 - 6 Dec, note 224128: *"take away any of the freezes"* (D122).
 - 10 Dec, typed: *"ok let's work on the entities for 14, 15, 16, bring them up to the high standard of all the
   others plz"*.
+- 11 Dec, typed, having watched the round 13 build live (relayed by the coordinator): *"these are really good."*
+  Then: *"I don't think we need that many more iterations. I think 14 is clipping through itself quite a lot.
+  Yeah, I'm liking it."* So: no more redesign; the body must not pass through itself.
 
 ## Status
 
