@@ -370,6 +370,9 @@ export const DECISIONS = {
   D230: { day: 23, value: 'chosen',
     chosen: 'round 13, the coordinator: day 23 rebuilt on the entity system as a deep-sea anglerfish (horrors/day23-angler.js): one skinned rig (a skull the lower jaw turns inside, 28 needle teeth each on its own hinge, a deep trunk and tail, five fins), an extensible stalk with an emissive lure and filaments on springs, two small eyes; one beat script; body, jaw, fins, tail and lure each their own probe group (ticket #80)',
     alt: 'day 23 as on master before round 13 (the 5 Dec kit build), moved to horrors/day23-kit.js and not edited' },
+  D231: { day: 23, value: 'chosen',
+    chosen: 'the fish leaves its room behind its lure, hangs in front of the calendar at about half size for the dangle, and strikes at the viewer at full size, its open jaws about 2.3 doors high, scaled down only where the view is tighter (stage maxScale and fitView); the reading that this is the size that owns part of the calendar as day 13 does is the agent r13-d23',
+    alt: 'out front it stays about 1.5 times its room size, close to the size of its own door, strike included' },
 };
 
 const override = (() => {
