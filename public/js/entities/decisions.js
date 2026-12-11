@@ -356,6 +356,9 @@ export const DECISIONS = {
   D171: { day: 17, value: 'chosen',
     chosen: 'Robin, 6 Dec: "they can move out of the room to grow i.e. floating in front of the calendar so they\'re not limited by size". Once out of its door it grows to at most 2.6 times its room size (less where the view will not hold it), as day 13 does; the size is the r13-d17 agent\'s reading',
     alt: 'it grows to at most 1.5 times its room size' },
+  D172: { day: 17, value: 'chosen',
+    chosen: 'the one big move (coordinator\'s brief for round 13: "the hose may yank it"): at 5.35 s the air hose, drawn taut back into the room, yanks the helmet toward the door; it swings back as a damped pendulum and the limbs lag behind it. The reading that this is the big move is the r13-d17 agent\'s',
+    alt: 'no yank: it hangs, then goes home' },
 };
 
 const override = (() => {
