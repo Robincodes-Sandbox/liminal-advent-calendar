@@ -5,7 +5,7 @@ head on its side, and hangs swaying in front of you.
 
 Door: 1x2, tall (col 0, row 3). Room: shaft (unchanged): the back of the box is a traced window into the side
 of a square brick shaft, amber glow far below, lightning from the open top. Cavity w 1, h 2.154, d 1.288.
-Code: `public/js/horrors/day14.js` is the entry; `day14-neck.js` is the rebuild (round 12), `day14-tube.js`
+Code: `public/js/horrors/day14.js` is the entry; `day14-neck.js` is the rebuild (round 12 system, round 13 body and staging), `day14-tube.js`
 the 5 Dec module (db3d453) moved and not edited, behind `?decide=D140:alt`. Material flesh, presentFor 4.8,
 replayFrom 0.
 
@@ -27,100 +27,115 @@ frames with every probe under 0.0005 a frame, 15 at 2.07 s; largest change of st
 0.40 s (the first snap). Clip 0 hits in 460 frames. It is built on kit.js, not the entity system: a kit.tube
 neck with a hand-made curve, its own five-mesh eyes (not eye.js), the motion on held tracks.
 
-## What must exist (the rebuild)
+## Round 13 (11 Dec 2026): what the frames showed
 
-One beat script drives everything. Each part is one system pattern; nothing is keyed per frame by hand.
+The round 12 build passed 24 of 25 motion standards and still read as "a putty-coloured potato of a head with
+dot eyes on a plain tube ... a friendly cartoon worm" with a frill that "does not read at all" (coordinator's
+assessment, docs/rounds/r13/BRIEF.md, frames in docs/rounds/r13/look/sheet-14.jpg). The gap is form and
+presence. Round 13 keeps round 12's beat script, springs, path-from-the-shaft neck and keys, and rebuilds the
+body and the staging.
+
+## What was read (sources for the anatomy)
+
+- Frilled lizard, *Chlamydosaurus kingii* (https://en.wikipedia.org/wiki/Frilled_lizard, read 11 Dec 2026): the
+  frill is "supported by rod-like hyoid bones" and Grey's cartilage; at rest it lies "like a cape over the neck
+  and shoulders"; the two sides "are attached at the bottom in a V-shape"; extended it is "disc-shaped", about
+  30 cm across on an animal of 27 cm head and body; the display comes with "a gaping mouth"; frills are red,
+  orange, yellow or white on a grey, brown or black body with a paler underside.
+- Bird anatomy (https://en.wikipedia.org/wiki/Bird_anatomy, first 100,000 characters read 11 Dec 2026): 8 to as
+  many as 25 cervical vertebrae in swans; the atlas meets the skull's occipital condyles; the skull's major
+  bones are the frontal, parietal, premaxillary, nasal and mandible; "the eye occupies a considerable amount of
+  the skull" and is "surrounded by a scleral ring", "a ring of tiny overlapping bones".
+- In the repo: `.claude/skills/liminal-entities/SKILL.md` (form, volume, eyes, not friendly), ENTITY-SYSTEM.md.
+
+Proportions taken from them: a swan's count of neck vertebrae, each about as long as the neck is thick; a frill
+whose disc is wider than the head is long; a skull that is mostly orbit and rostrum. **The one thing wrong:**
+the eyes. Where one orbit belongs on the left side there is a row of three, marching down the snout, each in
+its own bony ring, and a fifth sits off-centre on the brow. (The neck having no body is the room's doing.)
+
+## What must exist (round 13)
+
+One beat script drives everything (kept from round 12). Each part is one system pattern.
 
 ### Parts
 
 | Part | What it is | System pattern |
 |---|---|---|
-| Neck | One fixed-length spine, about 3.4 units, 18 bones, thick at the root (0.11) and thin under the head (0.045). It comes up out of the shaft through the back of the box: the neck is laid along a path that runs from deep in the shaft, up to an opening in the back wall low in the room (`root.userData.through`, the room drawn as it is), then on to the head. The last 3.4 units of that path ending at the head are the neck, so its length never changes: as the head rises the neck pays out of the shaft, as it settles it is drawn back in. | `makeRig` rod (18 bones, skinned on the GPU, one draw), control points on `makeSprings` with omega falling from head to root (tip leads, the thick end late), `followLeader` from the head for length, `keepOutChain` against the boards |
-| Vertebral ridges | A dorsal ridge on every other vertebra (9), tall at the shoulders and small under the skull, bone-coloured | `rig.solid` on the rod's bones, so they ride the skin with no extra pass |
-| Frill | A membrane down the back of the upper neck on 7 rays, each ray its own short spring hung off the neck's frame, so the frill answers every turn of the head a few frames after it (counterpoint, S15) and ripples | `rig.blade` per ray between ridges, ray tips on their own `makeSprings` (omega 9 to 14, a different one each, so neighbours never move alike) |
-| Head | Small and long (half-sizes 0.15, 0.13, 0.2), skull plates on one bone at the neck's tip, a lipless slit of a mouth. The head turns on its own spring (orientation goal from the script, turned toward the pointer), separate from the neck's position spring | `rig.solid` on the head bone, orientation on a spring (quaternion goal, `makeSprings` on a look vector and an up vector) |
-| Eyes | Five on the head, of three sizes, set unevenly round the front of the skull (D141; the alt has 13 and six along the neck opening late). They fixate and saccade on the pointer when it is over the canvas, and on the viewer when it is not; lids from the script | `makeEyes` (eye.js, instanced, two draws), placed each frame from the head's frame, `aim(target, t, {micro})` |
-| Surfaces | Pale flesh neck (`skin`), bone ridges and skull plates (`bone`), the frill `petal` (translucent, a faint rim), no glow of its own | `makeMaterials`, all through the kit grey uniform so the static and woken forms are pale grey |
+| Neck | One fixed-length spine, 6 units, 30 bones (one per vertebra), paid out of the shaft through the back wall along a path, as in round 12. Dark slate-green back, pale belly, a darker saddle over each vertebra. Deeper than wide. | `makeRig` rod (GPU skinned), control points on `makeSprings` with omega falling from head to root, `keepOutChain` against the boards; `under` for the belly, `paint` for the saddles |
+| Vertebrae under the skin | On every visible vertebra a neural spine (a raked bone blade breaking the dorsal outline, tall at the shoulders, small under the skull) and a pair of side processes (low knobs that catch the light either side of the spine). They fan apart on the outside of a bend and close up inside it. | `rig.solid` on the rod's own bones: no bones or per-frame work added |
+| Volume | The neck swells where it bends hard (the muscle bunching) and the whole upper neck grows with the head out in front | the rod's `girth(u)` from the local bend |
+| Skull | A long skull built as a loft with planes: a flat cranial table with a low sagittal crest, brow ridges over hollow orbits, a cheek bar, a hollow temple, a tapering rostrum with a nasal ridge and a blunt hooked tip, a flat palate. Pale bone with dark hollows (orbits, nostrils, the mouth's lining). | `rig.solid` on a head bone, creased normals so planes stay planes; `under` for the hollows; head orientation on the round 12 spring |
+| Mandible | A separate lower jaw, two rami meeting at the tip, hinged under the orbit. Shut at rest; it gapes as the frill flares (the lizard's display), no teeth | `rig.solid` on a jaw bone parented to the head bone, one channel in the script |
+| Eyes | Five `eye.js` eyes (D141) of three sizes, each sunk in a socket with a raised scleral ring of bone: one where it belongs on the right, three in a row down the left of the snout, one off-centre on the brow. Slit pupils, lids, saccades on the pointer. The alt has 13 and six along the neck. | `makeEyes` (instanced, two draws), sockets from the loft's own surface |
+| Frill | A lizard's frill behind the skull: 12 rays of bone round the neck from a notch at the nape to a V under the throat, a membrane between them. Folded, the rays lie back along the neck like a cape and the membrane pleats between them; flared, they stand out into a disc wider than the head is long, cupped forward, scalloped between the ray tips, which poke past the rim. Red membrane, dark at the root and along the rays. | ray tips on their own `makeSprings` in the world (round 12), rays drawn by `makeStrands` (one draw), the membrane a `makeSurface` grid written from the rays each frame |
+| Surfaces | Slate-green skin with a pale belly (`skin`), bone for the skull, spines, rings and rays (`bone`), red membrane (`petal`), ink hollows. No glow. All through the kit's grey uniform. | `makeMaterials` |
 
-### Space
+### Space and size
 
-- It may leave its room and hang in front of the calendar (D142): the head goes out of the opening, up and
-  forward over the face, and hangs about 0.9 in front of the boards, at most 1.4 above the door's centre.
-  The stage (`makeStage`) routes it out through the mouth and keeps it inside the view on desk and phone
-  (`fitView`, `safe`). The alt keeps the head within 0.35 of the face, framed by the tall door.
-- It passes through nothing solid: the neck leaves through the mouth, never through the lintel or the side
-  bars (`keepOutChain` with press, so it bears on the lintel as it goes over, the contact S21 wants); behind
-  the back wall only through the declared opening.
+- D142 (kept): the head leaves the room. D143 (new): out in front it grows to about 2.6 times and goes to the
+  right, over the face of the calendar, so the neck draws an S across the neighbouring doors and the flared
+  frill is about two doors across. The alt is the round 12 staging (straight up over its own door, 2.4 at most
+  but capped small by the view at the calendar's edge).
+- Growth follows the head's distance in front of the face, so it is the room's size at the mouth both ways.
+  `stage.safe`, `maxScale` and `fitView` keep it in view on desk and phone.
+- Through nothing solid: out through the mouth, `keepOutChain` on the neck with its grown radius, `keepOut` on
+  the head, the jaw tip and every ray tip; behind the back wall only through the declared opening.
 
 ### Static state
 
-The neck comes out of the opening low on the back wall, climbs the back wall like a swan's folded neck, arcs
-forward under the top of the room, and the head hangs bowed under the lintel, face down. One eye half open, the
-rest shut. Frill folded flat along the neck. Pale grey. Every point exactly the pose the settle ends on (the
-wake check, 1e-6).
+As round 12: the neck climbs the back wall like a swan's folded neck and the head hangs bowed under the top of
+the room, face down, jaw shut, the frill folded back along the neck as a pleated cape. One eye half open, the
+rest shut. Pale grey.
 
 ### Presentation (4.8 s), no freezes (D122.14)
 
-Ease names are `beats.js` eases. Every beat on a channel runs into the next; there is no hold, no dead stop and
-no cut between frames. The quick moves are snaps over 3 to 5 frames, each on a sound.
+The round 12 script, with two channels added:
 
-| t (s) | Beat | Channel, ease | Cue |
-|---|---|---|---|
-| 0.00 to 0.34 | The half-open eye rolls toward you, the head lifts a few centimetres off its bow (jo) | head, creep | |
-| 0.34 | The head jerks up out of the bow | head, snap (4 frames) | snap |
-| 0.44 | Its face turns square to you; the frill answers three frames later | head turn, snap | snap |
-| 0.45 to 1.90 | It rises out of the room past the lintel, the neck paying out of the shaft and the thick end late, the frill pressing over the lintel, then forward and up over the face (ha) | head, lunge then smooth | scrape (while the frill bears), creak |
-| 0.9 to 1.6 | The other eyes open one by one, uneven, each over 0.12 s | eyes | tick on the first |
-| 1.90 to 2.28 | It slows into a hover at the top: still creeping, a small drift in a figure of eight, the neck still settling under it. In place of the dead stop | head, creep | |
-| 2.28 | The head tips over onto its side, 80 degrees in 0.1 s; the frill flares a few frames later | head roll, strike | snap |
-| 2.40 to 3.90 | It comes down toward you slowly (kyū), the neck sagging; at 3.05 the neck takes its weight in a jolt | head, smooth; 3.05 jhk | thud at 3.05 |
-| 3.90 to 4.80 | It hangs in front of you, swaying as a pendulum, frill rippling | sway on the neck's springs | |
-| 4.20 | A blink runs round the eyes, one after another, lids from below | eyes | wet |
-| 4.40 | It jerks at you, 0.12 forward | head, snap | snap |
+| t (s) | Beat | Cue |
+|---|---|---|
+| 0.00 to 0.34 | the half-open eye rolls to you, the head lifts off its bow | |
+| 0.34, 0.44 | the head jerks up; its face turns to you; the frill answers three frames later | snap, snap |
+| 0.47 to 1.92 | it rises out of the room, the neck paying out of the shaft and bearing on the lintel, then up and to the right over the face, growing | creak, scrape |
+| 0.9 to 1.65 | the other eyes open one by one | tick |
+| 1.55 to 2.28 | it hovers, never still; a small look aside and back | tick, tick |
+| 2.28 | the head tips over on its side; the frill flares open to its disc over the next 0.25 s, ray by ray from the nape round to the throat; the jaw drops open with it | snap; a low creak for the frill |
+| 2.42 to 3.92 | it comes down at you slowly, the neck sagging into its S; at 3.05 the neck takes the weight in a jolt and the frill shivers | creak, thud |
+| 3.6 to 4.1 | the jaw closes slowly to a slit; the frill stays up, rippling | |
+| 4.20 | a blink runs round the eyes | wet |
+| 4.40 | it jerks at you; the frill snaps wider and the jaw with it | snap |
 
-The eyes follow the pointer throughout, with fixations and saccades.
-
-The settle (1.6 s) retracts the way it came: rolls upright, rises and goes back over the lintel, is drawn back
-into the shaft, and lands on the static pose exactly. One ease, no steps. Cue: a creak as it goes over the
-lintel, a thud as the head comes to rest.
+Settle (1.6 s): every channel eases back the way it came; the frill folds, the jaw shuts, it goes back over the
+lintel and lands on the static pose exactly.
 
 ### Mouse-over and click
 
-- Woken (hover): the head lifts off its bow and turns to the pointer (`kit.follow`, as day 13), the lids part
-  to half, the eyes follow the pointer, the frill lifts a little. Pale grey all the while.
-- Click: replays the presentation from the clicked form: the woken offsets are carried into the replay and
-  eased out over the first 1.2 s (`s.fromStatic`, `s.fromWake`), so nothing jumps.
+As round 12: woken, the head lifts and turns to the pointer, lids half open, eyes on the pointer, the frill
+lifts a little. Click replays from the clicked form.
 
-### Light
+### Light and sound
 
-None. No run-time light. The frill is translucent and takes the room's own amber from below through the scene
-as it is.
-
-### Sound cues
-
-snap (0.34, 0.44, 2.28, 4.40), scrape while the frill bears on the lintel, creak on the rise, tick on the first
-eye, thud at 3.05, wet for the blink; the settle's creak and thud. At most 7 a second. The cue names are the
-ones the 5 Dec module used, so the flesh voice set is unchanged; the timing changes, so the sound is checked
-from an offline render (nobody has listened).
+No run-time light. Cue names unchanged from round 12 (the flesh voice set); one creak added for the frill.
+Checked from an offline render; nobody has listened.
 
 ## Decision keys
 
 | Key | Chosen | Alt |
 |---|---|---|
-| D140 | The rebuild on the entity system (`day14-neck.js`) | The 5 Dec module as it was (`day14-tube.js`) |
-| D122.14 | No freezes: the hover in place of the dead stop, the tip-over as a 0.1 s eased snap on a sound | The rebuild with the 0.35 s dead stop at 1.92 s and the tip-over between two frames |
-| D141 | Five eyes on the head, none on the neck (Robin, 6 Dec, of the calendar: "too many eyeballs"; the reading is the agent's) | Thirteen on the head and six along the neck, opening late |
-| D142 | The head leaves the room and hangs in front of the calendar | It stays framed by its door, within 0.35 of the face |
+| D140 | The rebuild on the entity system (`day14-neck.js`) | The 5 Dec module (`day14-tube.js`) |
+| D122.14 | No freezes | The 0.35 s dead stop at 1.92 s and the tip-over between two frames |
+| D141 | Five eyes on the skull | Thirteen on the skull and six along the neck |
+| D142 | The head leaves the room | It stays within 0.36 of the face |
+| D143 | Out in front it goes right over the calendar's face and grows to about 2.6 | Straight up over its own door, as round 12 |
+| D144 | The jaw gapes with the frill (the lizard's display) | The mouth stays shut |
 
-## Keep and drop
+## Keep and rebuild (round 13)
 
-- **Keep from db3d453:** the idea, the beat order and its times, the frill, the cue names, the static pose's
-  shape (the swan's fold up the back wall), presentFor 4.8.
-- **Drop:** kit.tube and the hand-made curve, the five-mesh eyes, the held tracks, the dead stop, the cut, the
-  neck eyes opening on a hard step, the pointer aim held still through the stop.
-- **Fix:** S15 (the frill answers the head, never on the same frame).
+- **Keep from round 12:** the beat script and its times, the path out of the shaft and the fixed-length neck,
+  the springs (head, path, ray tips), the quick moves riding on the springs, the lintel contact, the gaze, the
+  wake and click replay, the keys, the probes.
+- **Rebuild:** the neck's skin and build, the skull, the jaw, the eye sockets, the frill, the colours, the
+  places it goes and the size it reaches.
 
 ## Open questions for Robin
 
-- Five eyes or thirteen (D141)?
-- Out over the calendar (D142) or framed by the tall door?
+- Five eyes or thirteen (D141)? Right over the calendar or over its own door (D143)? The gape (D144)?
