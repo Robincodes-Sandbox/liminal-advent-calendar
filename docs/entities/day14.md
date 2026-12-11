@@ -96,9 +96,13 @@ One beat script drives everything (kept from round 12). Each part is one system 
   Each vertebra's back direction (spines, frill) is carried on from the vertebra before and only blended toward
   the wanted direction where the neck does not run along it, so the roll cannot spin where the two line up (it
   did at the frill at rest: over 100 degrees in 5 frames on waking). The back wall pushes a vertebra only by
-  as much of its radius as is inside the room, so one coming out of the hole is not thrown forward. Resting
-  (the static pose only), the head hangs 0.12 nearer the opening than while the boards fold, so the folded
+  as much of its radius as is inside the room, so one coming out of the hole is not thrown forward. The head hangs
+  0.12 nearer the opening at rest and from 0.2 s into the performance than while the boards fold, so the folded
   frill has room off the back wall; the woken pose comes in over the whole of the door's wake ramp.
+  Performing, a ray turns no faster than its spring did plus 5 radians a second: where the clear angle leaps
+  (the neck bends onto the ray, a jamb comes onto it) it follows at that rate and is drawn in only as far as it
+  must be to stay clear on the way; where even a fifth of its length is not clear there, it takes the leap. A
+  ray that leaps or is drawn in by a quarter of its length at once is heard (a tick, at most one each 0.25 s).
 
 ### Static state
 
