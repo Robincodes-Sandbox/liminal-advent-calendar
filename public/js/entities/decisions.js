@@ -379,6 +379,9 @@ export const DECISIONS = {
   D153: { day: 15, value: 'chosen',
     chosen: 'round 13 (brief of 11 Dec: days 14 to 17 "not to the same standard as the others"; the reading that the gap is form and staging is the brief\'s). The nest rebuilt as a layered egg sac (day15-sac.js): a cover of two families of eight strands woven over and under, a pale lining the eggs sit on, a rim ring, neck collar and rope of two plies twisted, each egg a waxy shell seated in a collar with its eye set in it; every strand grows with the sac',
     alt: 'round 12\'s nest (day15-nest.js): ten threads round a hoop, the eggs plain amber' },
+  D154: { day: 15, value: 'chosen',
+    chosen: 'it leaves through the mouth and travels out over the face of the calendar (stage.toward, safe, route), pulled 0.9 towards the middle of the face, growing to at most 3.4 times its room size as it clears the face; four guy lines, three stuck to the calendar\'s face with attachment discs, then the haul pulls the bowl fully open and draws the rim to points; 6.3 s. The builder\'s reading of "they can move out of the room to grow" (Robin, 6 Dec) and of the round 13 brief\'s "owns part of it as day 13 does"',
+    alt: 'round 12\'s staging: 0.4 in front of its own door at up to 1.5 times its size, the lines close round the door' },
 };
 
 const override = (() => {

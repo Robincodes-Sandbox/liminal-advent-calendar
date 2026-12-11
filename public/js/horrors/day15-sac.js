@@ -73,7 +73,7 @@ export default {
     const root = new THREE.Group();
     const w2 = cavity.w / 2, h2 = cavity.h / 2;
     const D122 = chosen('D122.15'), D151 = chosen('D151'), D152 = chosen('D152');
-    const D154 = false, D155 = false;
+    const D154 = chosen('D154'), D155 = false;
     const stage = makeStage(kit);
 
     /* ---- meshes ---- */
