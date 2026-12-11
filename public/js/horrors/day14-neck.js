@@ -438,7 +438,7 @@ export default {
     const N = Array.from({ length: NP }, () => V()), before = Array.from({ length: NP }, () => V());
     // the neck keeps out by its radius and a margin (the skin between the joints bows a little), more where the
     // folded frill lies along it
-    const rad = (i) => { const u = i / NB; return radiusAt(u) * 1.16 + 0.03 + 0.03 * smoothstep(0.86, 0.93, u); };
+    const rad = (i) => { const u = i / NB; return radiusAt(u) * 1.16 + 0.03 + 0.06 * smoothstep(0.78, 0.88, u); };
     function layNeck() {
       for (let i = 0; i <= SAMPLES; i++) curve.getPoint(i / SAMPLES, S[i]);
       cum[0] = 0;
@@ -540,6 +540,131 @@ export default {
       return { from: neckFrom, neck: neckPts(), spines, G: gNow };
     };
 
+    /* ---- the body kept out of itself (Robin, 11 Dec: "I think 14 is clipping through itself quite a lot").
+     * The neck is a tube of the radius it is drawn at, so each frame, after the path is laid: no joint bends
+     * tighter than the tube allows (tighter still where the neural spines are on the inside of the bend), and
+     * no two stretches of it lie closer than their two radii and the spines between them. Both move the
+     * vertebrae themselves, so the route gives way; nothing is hidden. The frill's rays are turned off the
+     * neck in the same way further down. */
+    const nR = new Float64Array(NP), nH = new Float64Array(NP);
+    const nD = Array.from({ length: NP }, () => V());
+    const ua = V(), ub = V(), uc = V(), ud2 = V(), un = V();
+    const near = { s: 0, t: 0, d: 0 };
+    function segSeg(p0, p1, q0, q1) {
+      ua.subVectors(p1, p0); ub.subVectors(q1, q0); uc.subVectors(p0, q0);
+      const a = ua.lengthSq(), e = ub.lengthSq(), f = ub.dot(uc);
+      let s = 0, t = 0;
+      if (a > 1e-12 && e > 1e-12) {
+        const c = ua.dot(uc), b = ua.dot(ub), den = a * e - b * b;
+        s = den > 1e-12 ? clamp01((b * f - c * e) / den) : 0;
+        t = (b * s + f) / e;
+        if (t < 0) { t = 0; s = clamp01(-c / a); } else if (t > 1) { t = 1; s = clamp01((b - c) / a); }
+      }
+      un.copy(uc).addScaledVector(ua, s).addScaledVector(ub, -t);
+      near.s = s; near.t = t; near.d = un.length();
+      return near;
+    }
+    const spineH = (k) => { if (k < 12 || k > NB - 2) return 0; const u = (k + 0.5) / NB, r = smoothAt(u); return (0.02 * r + r * 0.95 * smoothstep(0.985, 0.9, u) * smoothstep(0.3, 0.42, u)) * 1.16; };
+    function untangle(lo, hi) {
+      for (let i = 0; i < NP; i++) {
+        const k = Math.min(NB - 1, i), u = Math.min(1, i / NB);
+        nR[i] = radiusAt(u) * girthOf[k] * 1.1;
+        nH[i] = spineH(k) * girthOf[k];
+      }
+      for (let it = 0; it < 12; it++) {
+        // the spines' side of each vertebra, as the rod will turn it
+        for (let i = 1; i < NP - 1; i++) {
+          ua.subVectors(N[i + 1], N[i - 1]).normalize();
+          nD[i].copy(dorsal).lerp(headUp, smoothstep(0.45, 0.95, i / NB));
+          nD[i].addScaledVector(ua, -nD[i].dot(ua)).normalize();
+        }
+        for (let i = Math.max(1, lo); i < hi; i++) {
+          ua.subVectors(N[i], N[i - 1]); ub.subVectors(N[i + 1], N[i]);
+          const la = ua.length(), lb = ub.length();
+          if (la < 1e-6 || lb < 1e-6) continue;
+          const th = Math.acos(Math.max(-1, Math.min(1, ua.dot(ub) / (la * lb))));
+          if (th < 0.02) continue;
+          uc.addVectors(N[i - 1], N[i + 1]).multiplyScalar(0.5);
+          ud2.subVectors(uc, N[i]).normalize();
+          const minR = nR[i] * 1.2 + (0.3 * nR[i] + 1.5 * nH[i]) * Math.max(0, nD[i].dot(ud2));
+          const maxTh = Math.min(1.2, (la + lb) / 2 / minR);
+          if (th > maxTh) N[i].lerp(uc, Math.min(0.9, 1 - Math.tan(maxTh / 2) / Math.tan(th / 2)));
+        }
+        if (it === 11) break;                               // the last pass only eases the bends
+        let moved = false;
+        for (let i = Math.max(0, lo - 1); i < NP - 1; i++) for (let j = i + 2; j < NP - 1; j++) {
+          const rs = Math.max(nR[i], nR[i + 1]) + Math.max(nR[j], nR[j + 1]), arc = (j - i - 1) * SEG;
+          if (arc < Math.PI * rs / 2) continue;
+          if (N[i].distanceToSquared(N[j]) > (rs * 2.2 + 2 * SEG) ** 2) continue;
+          const c = segSeg(N[i], N[i + 1], N[j], N[j + 1]);
+          if (c.d < 1e-6) continue;
+          un.multiplyScalar(1 / c.d);                       // from j's stretch to i's
+          const far = smoothstep(Math.PI * rs / 2, Math.PI * rs, arc);
+          const need = lerp(nR[i], nR[i + 1], c.s) + lerp(nR[j], nR[j + 1], c.t) + 0.012
+            + far * (Math.max(nH[i], nH[i + 1]) * Math.max(0, -nD[Math.max(1, i)].dot(un)) + Math.max(nH[j], nH[j + 1]) * Math.max(0, nD[Math.max(1, j)].dot(un)));
+          if (c.d >= need) continue;
+          const fi = i >= lo && i + 1 < hi, fj = j >= lo && j + 1 < hi;
+          if (!fi && !fj) continue;
+          const push = (need - c.d) * (fi && fj ? 0.5 : 1);
+          if (fi) { N[i].addScaledVector(un, push); N[i + 1].addScaledVector(un, push); }
+          if (fj) { N[j].addScaledVector(un, -push); N[j + 1].addScaledVector(un, -push); }
+          moved = true;
+        }
+        if (!moved && it > 1) it = Math.max(it, 9);
+      }
+    }
+    // a ray's sample point kept off the neck below the frill (the stretch from `lo` to the frill's root)
+    const FR_K = Math.floor(FRILL_U * NB) - 1;
+    // A ray hinges at its root in one plane (the neck's axis and its own way out), so the neck is cleared by
+    // swinging it in that plane, away from whatever stretch of neck it would lie in.
+    const rdir = V(), rdd = V(), rside = V();
+    function offNeck(fk, r0, r1, L) {
+      let hit = false;
+      for (let it = 0; it < 6; it++) {
+        let worst = 0, ws = 0, wsgn = 0;
+        rdir.subVectors(fk.tip, fk.base);
+        const a = -rdir.dot(fT), b = rdir.dot(fk.e);
+        rdd.copy(fT).multiplyScalar(b / L).addScaledVector(fk.e, a / L);       // the ray's direction turned a quarter, outward
+        for (let i = neckFrom; i < FR_K; i++) {
+          if (N[i].distanceToSquared(fk.base) > (L + 0.6) ** 2) continue;
+          const c = segSeg(fk.base, fk.tip, N[i], N[i + 1]);
+          if (c.s < 0.1 || c.d < 1e-6) continue;
+          const lack = lerp(nR[i], nR[i + 1], c.t) * 1.08 + lerp(r0, r1, c.s) + 0.006 - c.d;
+          if (lack > worst) { worst = lack; ws = c.s; wsgn = un.dot(rdd) >= 0 ? 1 : -1; }
+        }
+        if (worst <= 0) break;
+        hit = true;
+        const turn = wsgn * Math.min(0.3, (worst * 1.1) / (ws * L));
+        rside.crossVectors(fT, fk.e);
+        rdir.applyAxisAngle(rside, -turn);
+        fk.tip.copy(rdir).add(fk.base);
+      }
+      return hit;
+    }
+
+    function offWalls(fk, rr, L, press) {
+      let hit = false;
+      for (let it = 0; it < 5; it++) {
+        let q = 6;
+        for (; q >= 1; q--) {
+          v1.lerpVectors(fk.base, fk.tip, q / 6); was.copy(v1);
+          kit.keepOut(v1, rr, press && !hit && q === 6 ? press : 0);
+          if (was.distanceToSquared(v1) > 1e-10) break;
+        }
+        if (q < 1) break;
+        if (press && !hit && q === 6 && kit.interior) kit.interior.touch(v1, 0.3, 0.08);
+        hit = true;
+        rdir.subVectors(fk.tip, fk.base);
+        rdd.copy(fT).multiplyScalar(rdir.dot(fk.e) / L).addScaledVector(fk.e, -rdir.dot(fT) / L);
+        v1.sub(was);
+        const along = v1.dot(rdd), turn = Math.sign(along || 1) * Math.min(0.3, (Math.max(Math.abs(along), 0.3 * v1.length()) * 1.1) / ((q / 6) * L));
+        rside.crossVectors(fT, fk.e);
+        rdir.applyAxisAngle(rside, -turn);
+        fk.tip.copy(rdir).add(fk.base);
+      }
+      return hit;
+    }
+
     const self = {
       root,
       update(s) {
@@ -629,6 +754,7 @@ export default {
         }
         for (let k = 1; k < NB - 1; k++) girthOf[k] = (girthOf[k - 1] + 2 * girthOf[k] + girthOf[k + 1]) / 4;
         const girth = (u) => girthOf[Math.max(0, Math.min(NB - 1, Math.floor(u * NB)))];
+        untangle(Math.max(1, from), NP - 1);
         // kept out of the boards and walls in the static pose too, so the settle lands on it exactly
         for (let i = 0; i < NP; i++) before[i].copy(N[i]);
         kit.keepOutChain(N, (i) => rad(i) * girth(i / NB), NP - 2, { from: Math.max(1, from), press: presenting ? 0.5 : 0 });
@@ -684,15 +810,26 @@ export default {
             const out = fk.tip.dot(fk.e), fwd = fk.tip.dot(fT);
             if (out < 0.12 * L) fk.tip.addScaledVector(fk.e, 0.12 * L - out);
             if (fwd > 0.25 * L) fk.tip.addScaledVector(fT, 0.25 * L - fwd);
+            // and it hinges in one plane: its root lets it swing out from the neck, hardly at all sideways
+            rside.crossVectors(fT, fk.e);
+            const sw = fk.tip.dot(rside), swMax = 0.3 * (0.4 * fr + 0.45 * Math.max(0, fk.tip.dot(fk.e)));   // under a third of the way to its neighbour
+            if (Math.abs(sw) > swMax) fk.tip.addScaledVector(rside, Math.sign(sw) * swMax - sw);
             fk.tip.setLength(L).add(fk.base);
-            // a ray is stiff: where the face, the lip or a wall is in its way the whole ray is turned aside
-            for (let pass = 0; pass < 2; pass++) for (let q = 6; q >= 1; q--) {
-              v1.lerpVectors(fk.base, fk.tip, q / 6); was.copy(v1);
-              kit.keepOut(v1, rr, presenting && !pass && q === 6 ? 0.3 : 0);
-              if (was.distanceToSquared(v1) < 1e-10) continue;
-              if (presenting && !pass && q === 6 && kit.interior) kit.interior.touch(v1, 0.3, 0.08);
-              fk.tip.copy(v1).sub(fk.base).multiplyScalar(6 / q).add(fk.base);
+            // a ray is stiff: where the neck is in its way the whole ray is turned aside, and likewise at the
+            // face, the lip or a wall
+          }
+          // clear of the neck, then of the face, the lip, the walls and the boards, by the same swing; twice,
+          // since a ray swung off one can be swung into the other
+          for (let k = 0; k < RAYS; k++) {
+            const fk = fin[k], L = rayLen[k] * Gf;
+            for (let round = 0; round < 2; round++) {
+              const a = offNeck(fk, 0.011 * Gf, 0.004 * Gf, L);
+              const b = offWalls(fk, rr, L, presenting && !round ? 0.3 : 0);
+              if (!a && !b) break;
             }
+          }
+          for (let k = 0; k < RAYS; k++) {
+            const fk = fin[k];
             for (let i = 0; i < RAY_ROWS; i++) rayPts[i].lerpVectors(fk.base, fk.tip, i / (RAY_ROWS - 1));
             strands.set(k, rayPts, (u) => (0.011 - 0.007 * u) * Gf);
           }
