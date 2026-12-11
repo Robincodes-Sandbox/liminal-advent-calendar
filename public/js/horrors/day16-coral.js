@@ -397,8 +397,9 @@ export default {
       for (let c = 0; c <= mains.length; c++) {
         const P = ptsC[c], R = radC[c];
         v.addVectors(P[0], P[ROWS - 1]).multiplyScalar(0.5);
-        // the trunk's foot sits on the floor at row 0; every row above it is kept off the floor by its radius
-        const from = 1;
+        // the trunk's foot is rooted in the floor: kept out only from the first row clear of it
+        let from = 1;
+        if (c === 0) while (from < ROWS - 1 && P[from].y < -h2 + R[from] * 1.05) from++;
         if (!kit.clear(v, P[0].distanceTo(P[ROWS - 1]) * 0.5 + 0.12)) {
           for (let i = from; i < ROWS; i++) funnel(clearStack(P[i], Math.max(R[i], 0.004)), Math.max(R[i], 0.004));
           kit.keepOutChain(P, (i) => Math.max(R[i], 0.004), ROWS, { from });
