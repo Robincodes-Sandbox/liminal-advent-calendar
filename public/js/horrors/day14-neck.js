@@ -496,6 +496,7 @@ export default {
     const fin = Array.from({ length: RAYS }, () => ({ base: V(), tip: V(), e: V() }));
     const rayPts = Array.from({ length: RAY_ROWS }, () => V());
     const girthOf = new Float64Array(NB).fill(1);
+    const hzH = V(0, 0, 1);
     const pin = V(), was = V(), fT = V(), fX = V(), fY = V(), fP = V();
     let probe = {}, gNow = 1, lintel = 0, wasLintel = 0;
     const lin = V();
@@ -509,6 +510,35 @@ export default {
       { name: 'frill', group: 'frill', objects: [strands.mesh, web.mesh], probe: () => [1, 5, 9].map((k) => wp(fin[k].tip, 0.01)) },
     ];
     const gz = (z) => 1 + (gMax - 1) * smoothstep(0.15, 1.15, z);
+    /* The body as capsules, for tools/chains.mjs (docs/ENTITY-SYSTEM.md, "Chains against each other"): the neck as
+     * drawn, each frill ray, the skull along its axis and the lower jaw. The collar is the stretch where the
+     * frill's roots and the skull sit on the neck. `self()` gives the neck alone with each neural spine's tip,
+     * for measuring the neck against itself. */
+    const SK = [-0.1, 0.02, 0.14, 0.26, 0.36];
+    const skullR = (z) => Math.min(SW(z), (ST(z) + SB(z)) / 2) * 0.9;
+    let neckFrom = 0, frillG = 1, frillR = 0.07;
+    const neckPts = () => { const o = []; for (let i = neckFrom; i < NP; i++) o.push([N[i].x, N[i].y, N[i].z, radiusAt(Math.min(1, i / NB)) * girthOf[Math.min(NB - 1, i)]]); return o; };
+    root.userData.chains = () => {
+      const collar = [fP.x, fP.y, fP.z, HP.x, HP.y, HP.z, Math.max(frillR * 1.5, 0.13 * gNow)];
+      const out = [{ name: 'neck', pts: neckPts(), collar }];
+      for (let k = 0; k < RAYS; k++) { const f = fin[k]; out.push({ name: 'ray ' + k, pts: [[f.base.x, f.base.y, f.base.z, 0.011 * frillG], [f.tip.x, f.tip.y, f.tip.z, 0.004 * frillG]], collar }); }
+      out.push({ name: 'skull', collar, pts: SK.map((z) => { v3.copy(hzH).multiplyScalar(z * gNow).add(HP); return [v3.x, v3.y, v3.z, skullR(z) * gNow]; }) });
+      if (JAW) {
+        jawBone.updateWorldMatrix(true, false);
+        const m = jawBone.matrixWorld, pt = (z) => { v3.set(0, -0.012, z).applyMatrix4(m); root.worldToLocal(v3); return [v3.x, v3.y, v3.z, 0.016 * gNow]; };
+        out.push({ name: 'jaw', collar, pts: [pt(0.06), pt(0.2), pt(0.42)] });
+      }
+      return out;
+    };
+    root.userData.self = () => {
+      const spines = [];
+      for (let k = 12; k < NB - 1; k++) {
+        const u = (k + 0.5) / NB, f = rod.frameAt((k + 0.16) / NB), r = smoothAt(u), fade = smoothstep(0.985, 0.9, u) * smoothstep(0.3, 0.42, u);
+        const h = (r * 1.02 + r * (0.75 + 0.2 * Math.sin(k * 2.4)) * fade) * girthOf[k];
+        spines.push([k, f.p.x + f.x.x * h * 1.16, f.p.y + f.x.y * h * 1.16, f.p.z + f.x.z * h * 1.16]);
+      }
+      return { from: neckFrom, neck: neckPts(), spines, G: gNow };
+    };
 
     const self = {
       root,
@@ -619,7 +649,8 @@ export default {
         if (lintel > 0) kit.touch(lin, 0.25 + 0.5 * lintel);
         dorsal.set(0, 0, 1);
         rod.set(N, { girth, across: () => 1.16 });
-        hz.copy(F);
+        hz.copy(F); hzH.copy(F);
+        neckFrom = Math.max(1, from);
         rig.update();
 
         // ---- the frill: each ray's tip on its own spring, folded back along the neck at rest, standing open
@@ -629,6 +660,7 @@ export default {
           const f = rod.frameAt(FRILL_U);
           fT.copy(f.t); fX.copy(f.x); fY.crossVectors(fT, fX).normalize(); fP.copy(f.p);
           const fr = f.r, Gf = staticPose ? 1 : Math.min(G, gz(fP.z - 0.2)), rr = 0.012 * Gf + 0.03;
+          frillG = Gf; frillR = fr;
           // near the lintel the frill folds flat, so it slides under it
           const nearL = (Math.abs(fP.z) < 0.6 && fP.y > h2 - 0.6) ? 1 - smoothstep(0.15, 0.5, Math.hypot(fP.y - h2, fP.z)) : 0;
           for (let k = 0; k < RAYS; k++) {
