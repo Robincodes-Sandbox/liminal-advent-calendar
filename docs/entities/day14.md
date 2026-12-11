@@ -84,6 +84,16 @@ One beat script drives everything (kept from round 12). Each part is one system 
 - Through nothing solid: out through the mouth, `keepOutChain` on the neck with its grown radius, `keepOut` on
   the head, the jaw tip and every ray tip; behind the back wall only through the declared opening.
 
+- Through none of itself (Robin, 11 Dec: "I think 14 is clipping through itself quite a lot"). Each frame, after
+  the path is laid: `untangle()` moves the vertebrae so no joint bends tighter than the tube's widest radius and
+  the spines on the inside of the bend allow, and no two stretches of neck come closer than their radii, the
+  spines that face each other and 0.012. Each frill ray is a hinge in one plane (the neck's axis and the ray's
+  own way out), so two rays cannot cross; its angle is its spring's, or the nearest angle clear of the neck, the
+  face, the lip, the walls and the boards. A ray with no clear angle (squeezing past a jamb) is drawn in toward
+  its root, at once, and let out again at 2.5 lengths a second. The membrane lies against the room where it
+  spans a jamb or a board. `root.userData.chains()` gives the neck (at the section's widest), the rays, the
+  skull and the jaw as capsules for `tools/chains.mjs`, with the frill's root and the skull as their collar.
+
 ### Static state
 
 As round 12: the neck climbs the back wall like a swan's folded neck and the head hangs bowed under the top of
