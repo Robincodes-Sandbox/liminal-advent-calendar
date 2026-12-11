@@ -96,7 +96,7 @@ long strand and end above where the big drop swells; the long strand is further 
 `root.userData.selfCheck` measures strand against strand, drop against curtain and falling drops against
 strands every frame.
 
-### Beat script (presentFor about 6.6 s; one `makeBeats` script, no freeze)
+### Beat script (as planned at about 6.6 s; built at presentFor 7.2 s, see "As built"; one `makeBeats` script, no freeze)
 
 | t (s) | beat | cue |
 |---|---|---|
@@ -135,6 +135,28 @@ break, the plunge), thud (the catch). At most 8 in any second; each snap cued on
 | D191 | the tar leaves the room and hangs over the calendar (coordinator's direction; Robin, 6 Dec, on entities leaving the room to grow) | it stays in the room |
 | D192 | the tear (builder's addition) | no tear |
 | D122.19 | no dead stop: the gather is a slowing with life in it | the 0.32 s dead stop before the eye opens |
+
+## As built (11 Dec 2026, `horrors/day19-tar.js`)
+
+Where the build differs from the plan above:
+
+- presentFor is 7.2 s. Home runs 5.3 to 7.18 s; the plunge is 4.6 to 4.82 s.
+- Six fingers and five curtain strands beside the long one (xi -0.88, -0.55, 0.27, 0.66, 0.92; the long strand
+  at -0.12). Strands 2 and 5 let go (2.95 and 3.5 s).
+- One room strand, not two: the floor strand lands at 0.86 s and lays a coil. The contact with the folded boards
+  is strand 1's drop, which sticks to them on its way past (0.92 to 1.35 s, `kit.keepOut` with press, `kit.touch`)
+  and is pulled off. `kit.touch` reaches only the door's own boards, so "the boards below" in the coordinator's
+  brief is read as these and the room's floor: the builder's reading.
+- The curtain reaches a half-width of 1.05 about x = -0.42 and 1.35 below the lintel; the big drop's radius is
+  up to 0.46.
+- A thread that has let go, and strands 1 and 4 as they are drawn up, curl at the end (up to three quarters of
+  a turn over the last 0.36 of their length, length kept): the builder's licence.
+- Each drop follows its root 0.12 s late, so a move of the curtain runs down the thread; the lag never takes
+  more than half a thread's length.
+- The pool is part of the curtain for the motion measure, and the three falling drops are not measured parts
+  (their number of probes would change, which the lab does not take).
+- Self-clearance (`root.userData.selfCheck`): strand against strand, falling drops against strands, the big
+  drop and the lower strand rows against the curtain's front; a strand's own finger is left out.
 
 ## Keep and rebuild
 
