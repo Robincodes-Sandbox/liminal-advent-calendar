@@ -35,13 +35,13 @@ export function teeth() {
   for (let i = 0; i < NL; i++) {
     const f = i / (NL - 1) * 2 - 1, lam = f * 1.18, c = Math.cos(lam);
     // long fangs at the front, every other one shorter, shorter still towards the corners
-    const len = (i % 2 ? 0.052 : 0.086) * (0.35 + 0.65 * c) * (1 - 0.12 * Math.abs(Math.sin(i * 2.3)));
-    lower.push({ lam, len, lean: 0.14, r: 0.0085 * (0.6 + 0.4 * c) * (i % 2 ? 0.8 : 1) });
+    const len = (i % 2 ? 0.05 : 0.094) * (0.35 + 0.65 * c) * (1 - 0.12 * Math.abs(Math.sin(i * 2.3)));
+    lower.push({ lam, len, lean: 0.14, r: 0.0064 * (0.6 + 0.4 * c) * (i % 2 ? 0.8 : 1) });
   }
   for (let i = 0; i < NU; i++) {
     const f = i / (NU - 1) * 2 - 1, lam = f * 1.1, c = Math.cos(lam);
     const len = (i % 2 ? 0.058 : 0.036) * (0.4 + 0.6 * c) * (1 - 0.1 * Math.abs(Math.sin(i * 1.7)));
-    upper.push({ lam, len, lean: 0.25, r: 0.0075 * (0.6 + 0.4 * c) });
+    upper.push({ lam, len, lean: 0.25, r: 0.0058 * (0.6 + 0.4 * c) });
   }
   return { lower, upper };
 }

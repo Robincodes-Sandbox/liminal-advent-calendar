@@ -58,7 +58,7 @@ One `makeRig` skin (one draw), plus the esca (one mesh) and two eyes (`eye.js`, 
 | Part | Anatomy | System |
 |---|---|---|
 | Skull | A spheroid whose cross-section round the jaw hinge is a circle, so the lower jaw turns inside it without passing through it. Covers the top and back of the head and the gular pouch under the jaw. Inner surface: palate and throat, dark red-black. | `rig.solid` on the head bone; inner faces marked through the `under` attribute |
-| Lower jaw | The whole front of the face: a quarter-spheroid scoop hinged at the cheeks, mouth line 45 degrees above straight ahead when shut, underbite (its rim stands out past the upper lip). Opens 72 degrees. | `rig.solid` on a jaw bone, child of the head |
+| Lower jaw | The whole front of the face: a quarter-spheroid scoop hinged at the cheeks, mouth line 35 degrees above straight ahead when shut (planned at 45; 35 keeps the shut lower fangs clear of the eyes and the stalk's base), underbite (its rim stands out past the upper lip). Opens 72 degrees. | `rig.solid` on a jaw bone, child of the head |
 | Teeth | 15 lower and 13 upper needles of mixed length, long at the front and short at the corners, curved inward, each on its own hinge at the gum so it can fold inward (depressible). Lower ones pass outside the upper lip when the mouth shuts; upper ones go inside the lower jaw. | `rig.solid` per tooth on its own bone |
 | Trunk | Short and deep, belly hanging below the line of the spine, tapering fast to a thin tail stalk. The belly swells and sinks (breath; distensible). Flattened side to side. | `rig.rod`, `across` and `girth` |
 | Tail fin | A rayed fan. | `rig.blade` |
@@ -98,11 +98,11 @@ in tail first, still facing the viewer, shrinking, along the same route.
 | 1.55 to 2.20 | It bobs there and twitches twice like bait. | tick, tick |
 | 1.90 to 2.50 | The fish comes up to the door after it, brushing the boards. | scrape |
 | 2.50 to 3.30 | It glides out under its own lure and grows; the lure stays where it was and the stalk shortens. | wet |
-| 3.30 to 4.45 | The dangle: lure between its face and you, turning after the pointer, a twitch; the jaw creeps open; the teeth fold in and stand again in a ripple from the corners. | tick, creak |
+| 3.30 to 4.45 | The dangle: lure between its face and you, the fish three-quarters on so its profile reads, a twitch (the lure follows the pointer only when woken: the contract gives no live pointer during a presentation); the jaw creeps open; the teeth fold in and stand again in a ripple from the corners. | tick, creak |
 | 4.45 to 5.00 | The lure goes out (the room dims with it). The fish sinks back a little and the jaw gathers; it keeps sculling: no freeze. | tick |
 | 5.00 to 5.28 | The strike: at the viewer, to full size, jaw to its widest, the stalk whipped up and back over the head out of the way. | wet |
 | 5.30 to 5.39 | The jaw snaps shut on nothing; the lure flares back on. | snap, thud |
-| 5.45 to 6.30 | It hangs, eases off, the jaw works once, the lure swings back in front. | wet |
+| 5.45 to 6.30 | It hangs, turns side on as it eases off, the jaw works once, the lure swings back in front. | wet |
 | 6.30 to 7.60 | Home tail first, shrinking, still watching; the stalk draws in last and the lure dies to its ember. | scrape, tick |
 
 Order inside each exchange (#80): the lure leads, then head and jaw, then the pectorals, then the tail:

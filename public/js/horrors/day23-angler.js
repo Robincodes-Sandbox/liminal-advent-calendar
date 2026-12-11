@@ -204,10 +204,10 @@ export default {
         cue(2.05, 'scrape', 0.5, 0.6),
         // out under its lure, growing
         { at: 2.5, dur: 0.85, how: 'smooth', set: { fly: FD, carry: 0.45 }, cue: ['wet', { strength: 0.55, bulk: 0.7, where: 'head' }] },
-        { at: 2.6, dur: 0.75, how: 'smooth', set: { grow: 0.42, face: 0.6, yaw: 0.65 } },
+        { at: 2.6, dur: 0.75, how: 'smooth', set: { grow: 0.42, face: 0.6, yaw: 1.0 }, cue: ['scrape', { strength: 0.4, bulk: 0.5, where: 'head' }], cueAt: 0.63 },
         // it dangles the lure at you; the jaw creeps open, the teeth fold and stand
         { at: 3.38, dur: 0.5, how: 'smooth', set: { carry: 1 } },
-        { at: 3.4, dur: 1.0, how: 'creep', set: { gape: 0.38, yaw: 0.4 } },
+        { at: 3.4, dur: 1.0, how: 'creep', set: { gape: 0.38, yaw: 0.7 } },
         { at: 3.4, dur: 0.9, how: 'smooth', set: { pitch: 0.12 } },
         { at: 3.55, dur: 0.3, how: 'smooth', set: { bristle: 1 }, cue: ['tick', { strength: 0.35, bulk: 0.15, where: 'jaw' }] },
         { at: 3.9, dur: 0.07, how: 'lunge', set: { jig: 0.7 }, cue: ['creak', { strength: 0.4, bulk: 0.3, where: 'jaw' }] },
@@ -218,7 +218,7 @@ export default {
         { at: 4.5, dur: 0.45, how: 'smooth', set: { fly: 0.7, grow: 0.36, face: 1, yaw: 0, gape: 0.6, pitch: -0.1 } },
         { at: 4.6, dur: 0.35, how: 'smooth', set: { bend: 0.35, bristle: 0.6 } },
         // the strike
-        { at: 5.0, dur: 0.28, how: 'strike', set: { fly: 1, near: 1, grow: 1, bend: 1 }, cue: ['wet', { strength: 0.9, bulk: 1, where: 'jaw' }] },
+        { at: 5.0, dur: 0.28, how: 'strike', set: { fly: 1, near: 1, grow: 1, bend: 1 }, cue: ['wet', { strength: 0.9, bulk: 1, where: 'jaw' }], cueAt: 0.2 },
         { at: 5.0, dur: 0.22, how: 'strike', set: { gape: 1, pitch: 0.05 } },
         { at: 5.0, dur: 0.2, how: 'lunge', set: { reach: 0, whip: 1 } },
         { at: 5.0, dur: 0.15, how: 'lunge', set: { bristle: 0 } },
@@ -227,14 +227,15 @@ export default {
         cue(5.36, 'thud', 0.8, 1, 'jaw'),
         // it hangs there, swallows, eases
         { at: 5.5, dur: 0.7, how: 'smooth', set: { near: 0.55, lit: 0.9, pitch: 0 } },
-        { at: 5.6, dur: 0.6, how: 'smooth', set: { whip: 0 } },
-        { at: 5.85, dur: 0.18, how: 'smooth', set: { gape: 0.2 }, cue: ['wet', { strength: 0.5, bulk: 0.6, where: 'jaw' }] },
+        { at: 5.48, dur: 0.6, how: 'smooth', set: { yaw: -0.85 }, cue: ['thud', { strength: 0.6, bulk: 0.8, where: 'head' }], cueAt: 0 },
+        { at: 5.6, dur: 0.6, how: 'smooth', set: { whip: 0 }, cue: ['creak', { strength: 0.4, bulk: 0.5, where: 'head' }], cueAt: 0.15 },
+        { at: 5.85, dur: 0.18, how: 'smooth', set: { gape: 0.2 }, cue: ['wet', { strength: 0.5, bulk: 0.6, where: 'jaw' }], cueAt: 0.03 },
         { at: 6.08, dur: 0.14, how: 'lunge', set: { gape: 0 } },
         // home the way it came, tail first, still watching
-        { at: 6.3, dur: 0.6, how: 'smooth', set: { grow: 0, near: 0, bend: 0 } },
-        { at: 6.4, dur: 0.85, how: 'smooth', set: { fly: 0 } },
+        { at: 6.3, dur: 0.6, how: 'smooth', set: { grow: 0, near: 0, bend: 0 }, cue: ['wet', { strength: 0.45, bulk: 0.7, where: 'head' }], cueAt: 0.12 },
+        { at: 6.4, dur: 0.85, how: 'smooth', set: { fly: 0 }, cue: ['tick', { strength: 0.3, bulk: 0.1, where: 'lure' }], cueAt: 0.15 },
         cue(6.95, 'scrape', 0.45, 0.6),
-        { at: 6.9, dur: 0.7, how: 'smooth', set: { face: 0, turn: 0 } },
+        { at: 6.9, dur: 0.7, how: 'smooth', set: { face: 0, turn: 0, yaw: 0 } },
         { at: 7.15, dur: 0.5, how: 'smooth', set: { lift: 0 } },
         { at: 7.25, dur: 0.4, how: 'smooth', set: { lit: 0 }, cue: ['tick', { strength: 0.3, bulk: 0.1, where: 'lure' }], cueAt: 0.3 },
       ],
@@ -268,6 +269,8 @@ export default {
       kit.cue(name, { strength: o.strength, bulk: o.bulk, p: where[o.where] || P });
     }
     const wave = (t, per, ph) => Math.sin(TAU * (t / per + ph));
+    // a fin's twitch of its own: out in 0.14 s, back over 0.45 s, every `per` seconds
+    const flick = (t, per, off) => { const a = (((t - off) % per) + per) % per; return a < 0.14 ? sstep(0, 0.14, a) : a < 0.59 ? 1 - sstep(0.14, 0.59, a) : 0; };
 
     /** Where the head is, how it is turned and how large, at script time ct. `main`: this frame's own pose
      *  (kept off the room's walls and the boards); the trunk asks for earlier ones to trail behind. */
@@ -278,8 +281,8 @@ export default {
       stage.route(fly, IN, OUT, o.P);
       toCam.subVectors(stage.cam.pos, o.P).normalize();
       o.P.addScaledVector(toCam, NEAR * g('near'));
-      const hang = sstep(0.3, 1.1, o.P.z) * live;
-      o.P.x += 0.05 * hang * wave(tt, 3.1, 0.1); o.P.y += 0.045 * hang * wave(tt, 2.3, 0.4); o.P.z += 0.03 * hang * wave(tt, 2.7, 0.2);
+      const hang = sstep(0.3, 1.1, o.P.z) * live, idle = (0.3 + 0.7 * hang) * live;
+      o.P.x += 0.05 * idle * wave(tt, 3.1, 0.1); o.P.y += 0.045 * idle * wave(tt, 2.3, 0.4); o.P.z += 0.03 * idle * wave(tt, 2.7, 0.2);
       // no larger than the door lets it be until it is clear of it
       const z = o.P.z, cap = S0 + (1.55 - S0) * sstep(0, 0.5, z) + Math.max(0, SF - 1.55) * sstep(0.5, 1.3, z);
       o.S = Math.min(lerp(S0, SF, g('grow')), Math.max(S0, cap));
@@ -318,7 +321,7 @@ export default {
         P.copy(hp.P); Q.copy(hp.q); S = hp.S;
         if (wl > 0) { P.y += 0.035 * wl; Q.multiply(qa.setFromAxisAngle(Y, 0.3 * wl * Math.max(-1, Math.min(1, woke.p.x - P.x)))).multiply(qa.setFromAxisAngle(X, -0.12 * wl)); }
         const out = sstep(0.3, 1.1, P.z) * live;
-        gapeNow = (0.035 + g('gape') * (1 - 0.035) + 0.1 * wl + 0.012 * act * wave(tt, 1.7, 0.3)) * SH.GAPE * Math.PI / 180;
+        gapeNow = (0.035 + 0.14 * K * (1 - wl) + g('gape') * (1 - 0.035) + 0.2 * wl + 0.028 * act * wave(tt, 1.7, 0.3) + 0.05 * act * flick(tt, 2.1, 1.5)) * SH.GAPE * Math.PI / 180;
         head.position.copy(P); head.quaternion.copy(Q); head.scale.setScalar(S);
         jaw.quaternion.setFromAxisAngle(X, gapeNow);
         // the teeth fold inward in a ripple from the corners to the front
@@ -326,7 +329,7 @@ export default {
           const f = g('bristle', 0.12 * T.k) * (T.lower ? 0.75 : 0.55);
           T.b.quaternion.copy(T.q).multiply(qa.setFromAxisAngle(X, f));
         }
-        jawTip.set(0, 0, 0); { const p = SH.at(0, 0, 1.05); v1.set(p[0], p[1], p[2]).applyQuaternion(qj.setFromAxisAngle(X, gapeNow)).multiplyScalar(S).applyQuaternion(Q); jawTip.copy(P).add(v1); }
+        { const p = SH.at(0, 0, 1.05); v1.set(p[0], p[1], p[2]).applyQuaternion(qj.setFromAxisAngle(X, gapeNow)).multiplyScalar(S).applyQuaternion(Q); jawTip.copy(P).add(v1); }
 
         // ---- the trunk: each point further back is turned as the head was a little earlier, and the whole
         // sculls; at the strike it bends hard aside so the tail stays in front of the calendar
@@ -354,33 +357,33 @@ export default {
         // the tail fan: carries the trunk's wave on past its end
         st4[0].copy(TP[NTP - 1]).addScaledVector(tan, -0.02 * S);
         for (let k = 0; k < 3; k++) {
-          const a = 0.5 * swim * Math.sin(TAU * 1.3 * tt - 3.6 - 0.7 * (k + 1)) - 0.25 * bend * (k + 1) / 3;
+          const a = 0.62 * swim * Math.sin(TAU * 1.3 * tt - 3.6 - 0.7 * (k + 1)) - 0.25 * bend * (k + 1) / 3 + 0.45 * act * flick(tt, 2.9, 0.7) * (k + 1) / 3;
           v2.copy(tan).multiplyScalar(Math.cos(a)).addScaledVector(fr.x, Math.sin(a)).normalize();
           st4[k + 1].copy(st4[k]).addScaledVector(v2, (caudal.length / 3) * S);
           ac3[k].copy(up);
         }
         caudal.set(st4, ac3, () => S); finTips.caudal.copy(st4[3]);
-        const backFin = (bl, at, sgn, ph, tip) => {
+        const backFin = (bl, at, sgn, ph, tip, fl) => {
           const f = trunk.frameAt(at);
           up.crossVectors(f.x, f.t).normalize();
           st4[0].copy(f.p).addScaledVector(up, sgn * f.r * 0.7);
           for (let k = 0; k < 2; k++) {
-            const sway = 0.35 * swim * Math.sin(TAU * 1.3 * tt - 3.6 * at - ph - 0.6 * k);
+            const sway = 0.6 * swim * Math.sin(TAU * 1.3 * tt - 3.6 * at - ph - 0.6 * k) + 0.55 * act * fl * (k + 1) / 2;
             v2.copy(up).multiplyScalar(sgn * 0.7).addScaledVector(f.t, 0.7).addScaledVector(f.x, sway).normalize();
             st4[k + 1].copy(st4[k]).addScaledVector(v2, (bl.length / 2) * S);
             ac3[k].copy(f.t);
           }
           bl.set(st4, ac3, () => S); tip.copy(st4[2]);
         };
-        backFin(dorsal, 0.6, 1, 0.4, finTips.dorsal);
-        backFin(anal, 0.66, -1, 0.9, finTips.anal);
+        backFin(dorsal, 0.6, 1, 0.4, finTips.dorsal, flick(tt, 1.9, 0.3));
+        backFin(anal, 0.66, -1, 0.9, finTips.anal, -flick(tt, 2.3, 1.1));
         pecs.forEach((bl, i) => {
           const sd = i ? 1 : -1, f = trunk.frameAt(0.2);
           up.crossVectors(f.x, f.t).normalize();
           st4[0].copy(f.p).addScaledVector(f.x, sd * f.r * 0.8).addScaledVector(up, -f.r * 0.25);
           // sculling: each fin sweeps forward and back, the tip a beat behind the root, the two out of step
           for (let k = 0; k < 3; k++) {
-            const sweep = 0.75 + (0.2 + 0.4 * swim) * Math.sin(TAU * 0.95 * tt + (i ? 2.1 : 0) - 0.55 * k) * act - 0.5 * g('near');
+            const sweep = 0.75 + (0.2 + 0.4 * swim) * Math.sin(TAU * 0.95 * tt + (i ? 2.1 : 0) - 0.55 * k) * act - 0.5 * g('near') - 0.5 * act * flick(tt, 1.7, i ? 0.95 : 0.2);
             const dip = -0.25 + 0.3 * swim * Math.sin(TAU * 0.95 * tt + (i ? 2.1 : 0) - 0.55 * k + 1.3);
             v2.copy(f.x).multiplyScalar(sd * Math.cos(sweep)).addScaledVector(f.t, Math.sin(sweep)).addScaledVector(up, dip).normalize();
             st4[k + 1].copy(st4[k]).addScaledVector(v2, (bl.length / 3) * S);
