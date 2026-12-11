@@ -582,7 +582,7 @@ export default {
       const settle = staticPose ? 1 : (s.settle || 0);
       if (staticPose && !woke) lastWoke = null;
       const Wk = woke || (fs > 0 && lastWoke && s.fromWake > 0 ? { wake: s.fromWake * fs, yaw: lastWoke.yaw * fs, pitch: lastWoke.pitch * fs } : null);
-      const wl = Wk ? sm(clamp01(Wk.wake / 0.35)) : 0;
+      const wl = Wk ? sm(clamp01(Wk.wake / 0.7)) : 0;
       wkYaw = Wk ? Wk.yaw * wl : 0; wkPitch = Wk ? Wk.pitch * wl : 0;
       const t = staticPose ? 0 : s.t;
       const ct = frozen ? frozen(t) : t;
@@ -808,7 +808,8 @@ export default {
         let lid, turn;
         if (staticPose || !perform) {
           lid = b.order === 1 ? 0.72 + 0.23 * wl : 0; turn = 1;
-          if (Wk) w.set(Math.sin(Wk.yaw * 1.2), Math.sin(Wk.pitch * 1.2), 1).multiplyScalar(2).add(v); else w.copy(cam);
+          // (the woken gaze fades with the wake, so letting go is not a jump back to the viewer)
+          if (Wk) w.set(Math.sin(Wk.yaw * 0.4), Math.sin(Wk.pitch * 0.4), 1).multiplyScalar(2).add(v).lerp(cam, 1 - clamp01(wl)); else w.copy(cam);
         } else {
           lid = lerp(clamp01(lidSp.x[n]), b.order === 1 ? 0.72 : 0, Kshut);
           turn = Math.max(clamp01(g('turn', ct - EDLY[n])), b.order === 1 ? Kt : 0);
