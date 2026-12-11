@@ -367,7 +367,7 @@ export default {
     const RH = ACROSS ? 0.42 : 0.3;                   // the head and its open frill, at its own size
     const LINTEL = V(0.06, h2 - 0.04, 0.03);
     const As = V(0.0, 0.28, -D + 0.17), Ao = V(-0.03, 0.18, -D + 0.42);
-    const Bs = V(0.0, 0.76, -D + 0.24), Fs = V(0.0, 0.86, -0.8);
+    const Bs = V(0.0, 0.66, -D + 0.26), Fs = V(0.0, 0.74, -0.72);
     const P0 = V(HX, HY, -D - 8.2), P1 = V(HX, HY, -D - 0.25), P2 = V(HX, HY + 0.03, -D + 0.15), P3 = V(HX - 0.03, HY + 0.32, -D + 0.17);
     const OT = V(), OL = V(), toCam = V(), tmp = V(), tmp2 = V(), look = V(), ptrAim = V();
     // out in front it grows (the head and the upper neck), as large as the stage allows (D142)
@@ -438,7 +438,7 @@ export default {
     const N = Array.from({ length: NP }, () => V()), before = Array.from({ length: NP }, () => V());
     // the neck keeps out by its radius and a margin (the skin between the joints bows a little), more where the
     // folded frill lies along it
-    const rad = (i) => { const u = i / NB; return radiusAt(u) * 1.16 + 0.03 + 0.06 * smoothstep(0.78, 0.88, u); };
+    const rad = (i) => { const u = i / NB; return radiusAt(u) * 1.16 + 0.03; };
     function layNeck() {
       for (let i = 0; i <= SAMPLES; i++) curve.getPoint(i / SAMPLES, S[i]);
       cum[0] = 0;
@@ -517,7 +517,7 @@ export default {
     const SK = [-0.1, 0.02, 0.14, 0.26, 0.36];
     const skullR = (z) => Math.min(SW(z), (ST(z) + SB(z)) / 2) * 0.9;
     let neckFrom = 0, frillG = 1, frillR = 0.07;
-    const neckPts = () => { const o = []; for (let i = neckFrom; i < NP; i++) o.push([N[i].x, N[i].y, N[i].z, radiusAt(Math.min(1, i / NB)) * girthOf[Math.min(NB - 1, i)]]); return o; };
+    const neckPts = () => { const o = []; for (let i = neckFrom; i < NP; i++) o.push([N[i].x, N[i].y, N[i].z, radiusAt(Math.min(1, i / NB)) * girthOf[Math.min(NB - 1, i)] * 1.16]); return o; };
     root.userData.chains = () => {
       const collar = [fP.x, fP.y, fP.z, HP.x, HP.y, HP.z, Math.max(frillR * 1.5, 0.13 * gNow)];
       const out = [{ name: 'neck', pts: neckPts(), collar }];
@@ -568,7 +568,7 @@ export default {
     function untangle(lo, hi) {
       for (let i = 0; i < NP; i++) {
         const k = Math.min(NB - 1, i), u = Math.min(1, i / NB);
-        nR[i] = radiusAt(u) * girthOf[k] * 1.1;
+        nR[i] = radiusAt(u) * girthOf[k] * 1.16;        // its widest: the section is that much broader than deep
         nH[i] = spineH(k) * girthOf[k];
       }
       for (let it = 0; it < 12; it++) {
@@ -615,56 +615,76 @@ export default {
     }
     // a ray's sample point kept off the neck below the frill (the stretch from `lo` to the frill's root)
     const FR_K = Math.floor(FRILL_U * NB) - 1;
-    // A ray hinges at its root in one plane (the neck's axis and its own way out), so the neck is cleared by
-    // swinging it in that plane, away from whatever stretch of neck it would lie in.
-    const rdir = V(), rdd = V(), rside = V();
-    function offNeck(fk, r0, r1, L) {
-      let hit = false;
-      for (let it = 0; it < 6; it++) {
-        let worst = 0, ws = 0, wsgn = 0;
-        rdir.subVectors(fk.tip, fk.base);
-        const a = -rdir.dot(fT), b = rdir.dot(fk.e);
-        rdd.copy(fT).multiplyScalar(b / L).addScaledVector(fk.e, a / L);       // the ray's direction turned a quarter, outward
-        for (let i = neckFrom; i < FR_K; i++) {
-          if (N[i].distanceToSquared(fk.base) > (L + 0.6) ** 2) continue;
-          const c = segSeg(fk.base, fk.tip, N[i], N[i + 1]);
-          if (c.s < 0.1 || c.d < 1e-6) continue;
-          const lack = lerp(nR[i], nR[i + 1], c.t) * 1.08 + lerp(r0, r1, c.s) + 0.006 - c.d;
-          if (lack > worst) { worst = lack; ws = c.s; wsgn = un.dot(rdd) >= 0 ? 1 : -1; }
-        }
-        if (worst <= 0) break;
-        hit = true;
-        const turn = wsgn * Math.min(0.3, (worst * 1.1) / (ws * L));
-        rside.crossVectors(fT, fk.e);
-        rdir.applyAxisAngle(rside, -turn);
-        fk.tip.copy(rdir).add(fk.base);
+    // A ray hinges at its root in one plane (the neck's axis and its own way out), so two rays can never cross.
+    // Its angle from lying back along the neck is the spring's, unless the neck, the face, the lip, a wall or a
+    // board is in the way there: then it is the nearest angle that is clear.
+    const rdir = V(), rside = V();
+    const rayS = new Float32Array(RAYS), rayShort = new Float32Array(RAYS).fill(1);
+    const rayAng = new Float32Array(RAYS), raySide = new Int8Array(RAYS);
+    const A_MIN = 0.12, A_MAX = 1.82;
+    function rayAt(fk, ang, L) { fk.tip.copy(fT).multiplyScalar(-Math.cos(ang)).addScaledVector(fk.e, Math.sin(ang)).multiplyScalar(L).add(fk.base); }
+    function rayLack(fk, r0, r1, L, rr, Gf) {
+      let lack = 0;
+      const s0 = Math.min(0.5, 0.06 * Gf / L);              // its first part is the frill's own root, in the hide
+      rdir.lerpVectors(fk.base, fk.tip, s0);
+      for (let i = neckFrom; i <= FR_K; i++) {
+        if (N[i].distanceToSquared(fk.base) > (L + 0.6) ** 2) continue;
+        const c = segSeg(rdir, fk.tip, N[i], N[i + 1]);
+        const l = lerp(nR[i], nR[i + 1], c.t) + lerp(r0, r1, s0 + (1 - s0) * c.s) + 0.005 - c.d;
+        if (l > lack) lack = l;
       }
-      return hit;
+      for (let q = 6; q >= 1; q--) {
+        v1.lerpVectors(fk.base, fk.tip, q / 6); was.copy(v1);
+        kit.keepOut(v1, rr, 0);
+        const l = was.distanceTo(v1);
+        if (l > lack) lack = l;
+      }
+      return lack;
+    }
+    function clearRay(k, fk, angS, L, r0, r1, rr, Gf, sticky, dt) {
+      rayAt(fk, angS, L);
+      let best = angS, bestLack = rayLack(fk, r0, r1, L, rr, Gf);
+      if (bestLack <= 0) { raySide[k] = 0; rayShort[k] = sticky ? Math.min(1, rayShort[k] + 2.5 * dt) : 1; if (rayShort[k] < 1) rayAt(fk, angS, L * rayShort[k]); return angS; }
+      const side = sticky ? raySide[k] : 0, STEP = 0.05;
+      // outward from the spring's angle, the side it was turned to last frame tried a little further first
+      for (let n = 1; n <= 39 && bestLack > 0; n++) for (let pass = 0; pass < 2; pass++) {
+        const m = pass ? (side ? n - 3 : n) : n;
+        if (m < 1) continue;
+        const a = angS + (pass ? -1 : 1) * (side || 1) * STEP * m;
+        if (a < A_MIN || a > A_MAX) continue;
+        rayAt(fk, a, L);
+        const l = rayLack(fk, r0, r1, L, rr, Gf);
+        if (l < bestLack) { best = a; bestLack = l; }
+        if (l <= 0) {
+          // and back toward the spring's angle as far as stays clear, so it turns no further than it must
+          let no = a - (pass ? -1 : 1) * (side || 1) * STEP;
+          for (let q = 0; q < 4; q++) {
+            const mid = (no + best) / 2;
+            rayAt(fk, mid, L);
+            if (rayLack(fk, r0, r1, L, rr, Gf) > 0) no = mid; else best = mid;
+          }
+          break;
+        }
+      }
+      raySide[k] = best > angS ? 1 : -1;
+      rayAt(fk, best, L);
+      if (bestLack > 0) {
+        // caught between the neck and a wall with no angle clear (squeezing past a jamb): the last resort is
+        // that it is drawn in toward its root until it is
+        let lo = 0.2, hi = 1;
+        for (let q = 0; q < 5; q++) {
+          const m = (lo + hi) / 2;
+          rayAt(fk, best, L * m);
+          if (rayLack(fk, r0, r1, L * m, rr, Gf) > 0) hi = m; else lo = m;
+        }
+        rayShort[k] = Math.min(lo, sticky ? rayShort[k] + 2.5 * dt : 1);
+      } else rayShort[k] = sticky ? Math.min(1, rayShort[k] + 2.5 * dt) : 1;
+      // drawn in at once, let out again over a few frames
+      if (rayShort[k] < 1) rayAt(fk, best, L * rayShort[k]);
+      return best;
     }
 
-    function offWalls(fk, rr, L, press) {
-      let hit = false;
-      for (let it = 0; it < 5; it++) {
-        let q = 6;
-        for (; q >= 1; q--) {
-          v1.lerpVectors(fk.base, fk.tip, q / 6); was.copy(v1);
-          kit.keepOut(v1, rr, press && !hit && q === 6 ? press : 0);
-          if (was.distanceToSquared(v1) > 1e-10) break;
-        }
-        if (q < 1) break;
-        if (press && !hit && q === 6 && kit.interior) kit.interior.touch(v1, 0.3, 0.08);
-        hit = true;
-        rdir.subVectors(fk.tip, fk.base);
-        rdd.copy(fT).multiplyScalar(rdir.dot(fk.e) / L).addScaledVector(fk.e, -rdir.dot(fT) / L);
-        v1.sub(was);
-        const along = v1.dot(rdd), turn = Math.sign(along || 1) * Math.min(0.3, (Math.max(Math.abs(along), 0.3 * v1.length()) * 1.1) / ((q / 6) * L));
-        rside.crossVectors(fT, fk.e);
-        rdir.applyAxisAngle(rside, -turn);
-        fk.tip.copy(rdir).add(fk.base);
-      }
-      return hit;
-    }
-
+    root.userData.rayDbg = () => `G ${gNow.toFixed(2)} Gf ${frillG.toFixed(2)} fP ${fP.x.toFixed(2)},${fP.y.toFixed(2)},${fP.z.toFixed(2)} from ${neckFrom} ` + Array.from(rayAng, (a, k) => `${k}:${rayS[k].toFixed(2)}>${a.toFixed(2)}${rayShort[k] < 1 ? '!' + rayShort[k].toFixed(2) : ''}`).join(' ');
     const self = {
       root,
       update(s) {
@@ -805,28 +825,18 @@ export default {
             const fk = fin[k], L = rayLen[k] * Gf;
             if (staticPose) fk.tip.set(rayGoal[3 * k], rayGoal[3 * k + 1], rayGoal[3 * k + 2]);
             else fk.tip.set(lerp(rays.x[3 * k], rayGoal[3 * k], K), lerp(rays.x[3 * k + 1], rayGoal[3 * k + 1], K), lerp(rays.x[3 * k + 2], rayGoal[3 * k + 2], K));
-            // a ray is bone: its length is its own; it never lies inside the neck, nor reaches forward past the skull
+            // a ray is bone: its length is its own, and it hinges in one plane, from lying back along the neck
+            // to a little forward of square
             fk.tip.sub(fk.base);
-            const out = fk.tip.dot(fk.e), fwd = fk.tip.dot(fT);
-            if (out < 0.12 * L) fk.tip.addScaledVector(fk.e, 0.12 * L - out);
-            if (fwd > 0.25 * L) fk.tip.addScaledVector(fT, 0.25 * L - fwd);
-            // and it hinges in one plane: its root lets it swing out from the neck, hardly at all sideways
-            rside.crossVectors(fT, fk.e);
-            const sw = fk.tip.dot(rside), swMax = 0.3 * (0.4 * fr + 0.45 * Math.max(0, fk.tip.dot(fk.e)));   // under a third of the way to its neighbour
-            if (Math.abs(sw) > swMax) fk.tip.addScaledVector(rside, Math.sign(sw) * swMax - sw);
-            fk.tip.setLength(L).add(fk.base);
-            // a ray is stiff: where the neck is in its way the whole ray is turned aside, and likewise at the
-            // face, the lip or a wall
-          }
-          // clear of the neck, then of the face, the lip, the walls and the boards, by the same swing; twice,
-          // since a ray swung off one can be swung into the other
-          for (let k = 0; k < RAYS; k++) {
-            const fk = fin[k], L = rayLen[k] * Gf;
-            for (let round = 0; round < 2; round++) {
-              const a = offNeck(fk, 0.011 * Gf, 0.004 * Gf, L);
-              const b = offWalls(fk, rr, L, presenting && !round ? 0.3 : 0);
-              if (!a && !b) break;
+            const angS = Math.max(A_MIN, Math.min(A_MAX, Math.atan2(fk.tip.dot(fk.e), -fk.tip.dot(fT))));
+            const ang = clearRay(k, fk, angS, L, 0.011 * Gf, 0.004 * Gf, rr, Gf, !staticPose, Math.min(0.1, s.dt || 0.016));
+            if (presenting && ang !== angS && kit.interior) {
+              // where a wall or a board turned it, the ray bears on it
+              rdir.copy(fT).multiplyScalar(-Math.cos(angS)).addScaledVector(fk.e, Math.sin(angS)).multiplyScalar(L).add(fk.base);
+              was.copy(rdir); kit.keepOut(rdir, rr, 0.3);
+              if (was.distanceToSquared(rdir) > 1e-8) kit.interior.touch(rdir, 0.3, 0.08);
             }
+            rayAng[k] = ang; rayS[k] = angS;
           }
           for (let k = 0; k < RAYS; k++) {
             const fk = fin[k];
