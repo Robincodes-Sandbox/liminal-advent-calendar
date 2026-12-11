@@ -11,6 +11,11 @@
 // camera), OUT/tape.json (every sound call, the page's tape) and OUT/audio-full.wav (the tape rendered
 // offline from its own start; frames.json's startAt is frame 0 on that clock, which cut.mjs trims to).
 // BASE=http://127.0.0.1:8862/ points it at another server (a worktree); the default is the live site.
+// Close-ups: --close 5:2.6,6:3 puts the camera on a door from its press (or from frame 0 for the first one, or
+//   the --aim day), the view that many door heights tall (a wide door counts by its width); a third field,
+//   5:2.6:0.3, lifts the aim by that many door heights. The page's own camera move is replaced, not the site's code.
+// A shut door tapped: --rattle 11@1.0,1.75,2.5 plays the locked knock on that door at those times, and
+//   --locked FILE.json replaces the knock's moves (knocks.js LOCKED) for this recording only.
 import { chromium } from '/Users/robin/Projects/node_modules/playwright/index.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -20,9 +25,14 @@ const out = args[0];
 if (!out) { console.error('usage: node tools/video/record.mjs OUT [--w W] [--h H] [--presses s,s,...] [--seconds S] [--warm S]'); process.exit(2); }
 const opt = (k, d) => { const i = args.indexOf(k); return i < 0 ? d : args[i + 1]; };
 const W = +opt('--w', 1920), H = +opt('--h', 1080), FPS = 60;
-const presses = opt('--presses', '1.5,5.4,9.3,13.2,17.1').split(',').map(Number);
+const presses = opt('--presses', '1.5,5.4,9.3,13.2,17.1').split(',').filter(Boolean).map(Number);
 const seconds = +opt('--seconds', 27), warm = +opt('--warm', 1);
 const BASE = process.env.BASE || 'https://liminal-advent-calendar.projects.localhost/';
+const close = new Map(opt('--close', '').split(',').filter(Boolean).map((e) => { const [d, m, dy] = e.split(':').map(Number); return [d, { day: d, m, dy: dy || 0 }]; }));
+const aim = +opt('--aim', 0);
+const [rDay, rTimes] = opt('--rattle', '@').split('@');
+const rattles = new Set(rTimes ? rTimes.split(',').map((x) => Math.round(+x * FPS)) : []);
+const locked = opt('--locked', '') ? JSON.parse(fs.readFileSync(opt('--locked'), 'utf8')) : null;
 const frameDir = path.join(out, 'frames');
 fs.rmSync(frameDir, { recursive: true, force: true });
 fs.mkdirSync(frameDir, { recursive: true });
@@ -75,12 +85,32 @@ const backend = await page.evaluate(() => window.__advent.backend());
 console.log('backend', backend);
 
 // build and compile every horror that will open, before the clock is taken over
-const days = opt('--days', '') ? opt('--days').split(',').map(Number) : presses.map((_, i) => i + 1);
+const days = opt('--days', '') ? opt('--days').split(',').map(Number) : presses.length ? presses.map((_, i) => i + 1) : [];
 if (days.length !== presses.length) { console.error('--days and --presses need the same count'); process.exit(2); }
 await page.evaluate(async (days) => {
   const d = window.__advent.director;
   for (const day of days) { d.prefetch(day, true); await d.runtimeFor(day).prepP; }
 }, days);
+if (locked) await page.evaluate(async (ev) => { const k = await import('/js/calendar/knocks.js'); k.LOCKED.length = 0; k.LOCKED.push(...ev); }, locked);
+if (rDay) await page.evaluate(async (day) => { const d = window.__advent.director; d.prefetch(day, true); await d.runtimeFor(day).prepP; }, +rDay);
+if (close.size || aim) {
+  // the close-up camera: the page sets its camera and then calls camera.lookAt once a frame; that call is taken over
+  await page.evaluate(() => {
+    const A = window.__advent, cam = A.camera, orig = cam.lookAt.bind(cam), P = cam.position.clone();
+    cam.lookAt = (...a) => {
+      const c = window.__close;
+      if (!c) return orig(...a);
+      const d = A.doors.get(c.day);
+      d.anchor.getWorldPosition(P);
+      const span = Math.max(d.hole.h, d.hole.w * 0.6) * c.m;
+      P.y += c.dy * d.hole.h;
+      cam.position.set(P.x, P.y, P.z + span / 2 / Math.tan((26 * Math.PI) / 360));
+      orig(P);
+    };
+  });
+  const first = close.get(aim) || close.get(days[0]) || (aim ? { day: aim, m: 3, dy: 0 } : null);
+  if (first) await page.evaluate((c) => { window.__close = c; }, first);
+}
 // let the loader's fade, the sound's fade-in and any preloading finish
 await page.waitForTimeout(6000);
 await page.evaluate(() => window.__vclock.enter());
@@ -107,12 +137,15 @@ for (let i = 0; i < total; i++) {
     // as the page's click does, then let the (already resolved) mount run before the frame
     const ok = await page.evaluate(async (day) => { const p = window.__advent.director.open(day); await new Promise((r) => setTimeout(r, 0)); return p; }, day);
     if (!ok) console.warn(`door ${day} did not open`);
+    if (close.has(day)) await page.evaluate((c) => { window.__close = c; }, close.get(day));
   }
+  if (rattles.has(i)) await page.evaluate((day) => window.__advent.director.rattle(day), +rDay);
   const before = await page.evaluate(() => window.__sound.state().frame);
   await step();
   const s = await sample();
   s.i = i; s.sfStep = before;
   if (day) s.press = day;
+  if (rattles.has(i)) s.rattle = +rDay;
   frames.push(s);
   await page.screenshot({ path: path.join(frameDir, `f${String(i).padStart(5, '0')}.png`), type: 'png' });
   if (i % 120 === 0) console.log(`frame ${i}/${total}  ${((Date.now() - t0) / 1000).toFixed(0)} s`);

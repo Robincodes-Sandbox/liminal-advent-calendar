@@ -1,0 +1,11 @@
+{
+  "composition_plan": {
+    "positive_global_styles": ["minimal dark ambient beat", "80 bpm", "4/4", "soft muted kick", "quiet ticking hi-hat", "low droning pad", "eerie", "liminal", "hushed", "restrained", "instrumental", "lo-fi tape warmth"],
+    "negative_global_styles": ["vocals", "singing", "spoken words", "loud drums", "drops", "builds", "risers", "cinematic hits", "orchestral", "jump scare", "sound effects", "bright synth lead", "fast hi-hats", "happy"],
+    "sections": [
+      {"section_name": "Windows", "positive_local_styles": ["starts at once on a soft kick", "steady soft kick on every beat", "quiet ticking hat on the offbeat", "muffled", "low drone", "a faint detuned bell now and then", "even, unchanging"], "negative_local_styles": ["intro", "build", "louder", "fills"], "duration_ms": 10500, "lines": []},
+      {"section_name": "Last door", "positive_local_styles": ["drums drop away", "drone holds alone", "sparse", "one last soft low note that fades out"], "negative_local_styles": ["kick", "big ending", "loud"], "duration_ms": 7000, "lines": []}
+    ]
+  },
+  "model_id": "music_v1"
+}
