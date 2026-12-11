@@ -401,6 +401,9 @@ export const DECISIONS = {
   D181: { day: 18, value: 'chosen',
     chosen: 'six large eye.js eyes, three an antler: each beam\'s tip, each brow tine, one crown point',
     alt: 'an eye in every one of the twenty tips, smaller' },
+  D182: { day: 18, value: 'chosen',
+    chosen: 'the rack spreads over about 3.2 by 2.2 doors of the calendar\'s face, scaled to stay in view',
+    alt: '60% of that size' },
 };
 
 const override = (() => {
