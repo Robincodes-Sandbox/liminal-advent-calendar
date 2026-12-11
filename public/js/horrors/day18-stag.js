@@ -208,8 +208,9 @@ export default {
       const in1 = addB({ sd, par: beam, fu: 0.36, a: -0.8, len: 0.3, r0: 0.04, r1: 0.009, set: 'B', si: nB++, rows: B_ROWS, p0: 0.22, turn: 0.4, dur: 0.4 });
       const in2 = addB({ sd, par: beam, fu: 0.63, a: -0.7, len: 0.4, r0: 0.042, r1: 0.009, set: 'B', si: nB++, rows: B_ROWS, p0: 0.18, turn: 0.35, dur: 0.45 });
       HARD.push(bez, trez, cr2, in1, in2);
-      // the forks a stag does not have, each off its tine's outer side
-      for (const [par, fu, a, len] of [[brow, 0.5, 0.85, 0.24], [trez, 0.52, 0.8, 0.3], [cr1, 0.48, 0.8, 0.22], [cr2, 0.5, -0.75, 0.17], [in2, 0.5, -0.7, 0.2], [bez, 0.55, 0.8, 0.18]]) {
+      // the forks a stag does not have, each off its tine's outer side (none on a tine with an eye: its club
+      // swings through where its own fork would be)
+      for (const [par, fu, a, len] of [[trez, 0.52, 0.8, 0.3], [cr2, 0.5, -0.75, 0.17], [in2, 0.5, -0.7, 0.2], [bez, 0.55, 0.8, 0.18]]) {
         FORKS.push(addB({ sd, par, fu, a, len: len * r.range(0.92, 1.08), r0: 0.028, r1: 0.007, order: 3, set: 'C', si: nC++, rows: C_ROWS, p0: 0.12, turn: -0.3 * Math.sign(a), dur: 0.36,
           eye: D181 ? -1 : 0, eR: EYE_R[2] * 0.85 }));
       }
@@ -328,7 +329,10 @@ export default {
     const lidSp = makeSprings(EYES.length, { omega: EYES.map((b, n) => 26 - 2 * (n % 4)) });
     const EDLY = EYES.map((b, n) => (b.order === 1 ? 0 : 0.03 + 0.012 * n));
     const STRIPS = [];
-    if (D183) {
+    // POTENTIAL: strips of shed velvet hung from the cleaned bone. Built and switched off: a strip hangs across
+    // the tines under it and went through them (tools/chains.mjs, 11 December), and the rack reads without them.
+    const SHED_STRIPS = false;
+    if (D183 && SHED_STRIPS) {
       const add = (host, u, len) => STRIPS.push({ host: BR[host], u, len, ph: r.range(0, TAU), a: V(), tip: V(), show: 0, i: STRIPS.length, from: 1, x0: 0, x1: 0, y0: 0, y1: 0, rm: 0,
         rows: S_ROWS, W: Array.from({ length: S_ROWS }, () => V()), R: new Float32Array(S_ROWS) });
       for (let k = 0; k < 2; k++) {
@@ -347,7 +351,7 @@ export default {
     // ---- sound: the script's cues, at most 7 a second (5 for the minor ones)
     const heard = [];
     let now = 0;
-    const cueAt = { neck: V(), skull: V(), beamL: V(), beamR: V(), eye: V(), eye2: V(), grip0: anchors[0], grip1: anchors[1], grip2: anchors[2] };
+    const cueAt = { tine: V(), neck: V(), skull: V(), beamL: V(), beamR: V(), eye: V(), eye2: V(), grip0: anchors[0], grip1: anchors[1], grip2: anchors[2] };
     function say(name, o) {
       while (heard.length && (heard[0] > now || now - heard[0] >= 1)) heard.shift();
       if (heard.length >= (o.minor ? 5 : 7)) return;
@@ -360,10 +364,12 @@ export default {
     let woke = null, lastWoke = null, prevT = -1, prevSettle = -1;
     const q = new THREE.Quaternion(), qi = new THREE.Quaternion(), qS = new THREE.Quaternion(), qL = new THREE.Quaternion(), m4 = new THREE.Matrix4(), sc = V(), v = V(), w = V(), T = V(), U = V(), Rt = V();
     const Sp = V(), SpL = V(), cam = V(), tgt = V(), fanC = V(), P1 = V(), P2 = V(), P3 = V(), eul = new THREE.Euler();
-    let probe = {};
+    let probe = {}, born = null;
     let AX = 0, S = 1, Sg = 1, skS = 1, REST = false, restKey = '', oNow = 0;
     const KAP = [0, 0];
-    const LAGT = 0.16;                    // the tips are carried by where the skull was this long ago
+    const SpK = [V(), V(), V()], qK = [new THREE.Quaternion(), new THREE.Quaternion(), new THREE.Quaternion()];   // the skull at a quarter, a half and three quarters of LAGT ago
+    const LAGS = [1, 1, 1];   // one delay for a given distance along the rack, or a tine would leave its beam
+    const LAGT = 0.2;                     // the tips are carried by where the skull was this long ago
 
     // the skull's pose at time tau: into `pos` and `quat`. kh is how far home it is; Wk the woken static form.
     function skullAt(tau, kh, wk, pos, quat) {
@@ -379,6 +385,11 @@ export default {
       let pitch = lerp(REST_PITCH + 0.22 * rise, g('pitch', tau), inF) + live * (0.02 * br + 0.03 * hv);
       let yaw = live * (0.06 * hv2 + 0.03 * Math.sin(TAU * 0.31 * tau + 1));
       let roll = -0.6 * AX * inF + live * 0.04 * hv;
+      // out of the room the head is never still: the rack is a weight, and the neck swings it slowly
+      const sw = live * inF;
+      yaw += sw * (0.17 * Math.sin(TAU * 0.45 * tau + 0.4) + 0.05 * Math.sin(TAU * 0.93 * tau + 2));
+      roll += sw * 0.1 * Math.sin(TAU * 0.37 * tau + 1.7);
+      pitch += sw * 0.05 * Math.sin(TAU * 0.57 * tau + 0.9);
       if (wk > 0) { pos.y += 0.07 * wk; pitch += 0.2 * wk - 0.25 * wkPitch; yaw += 0.55 * wkYaw; roll += -0.12 * wkYaw; }
       quat.setFromEuler(eul.set(pitch, yaw, roll, 'YXZ'));
       return o;
@@ -484,7 +495,8 @@ export default {
       let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9, rm = 0;
       const A = b[key];
       for (let i = 0; i < b.rows; i++) { const p = A[i]; if (p.x < x0) x0 = p.x; if (p.x > x1) x1 = p.x; if (p.y < y0) y0 = p.y; if (p.y > y1) y1 = p.y; if (b.R[i] > rm) rm = b.R[i]; }
-      b.x0 = x0; b.x1 = x1; b.y0 = y0; b.y1 = y1; b.rm = rm;
+      const o = key === 'P' ? b.bP || (b.bP = [0, 0, 0, 0]) : b.bW || (b.bW = [0, 0, 0, 0]);
+      o[0] = x0; o[1] = x1; o[2] = y0; o[3] = y1; b.rm = rm;
     }
     function collarOf(b) {
       const par = b.par >= 0 ? BR[b.par] : null;
@@ -493,24 +505,25 @@ export default {
       b.from = ds > 1e-6 ? Math.min(b.rows - 1, Math.ceil(c / ds)) : b.rows - 1;
     }
     function apart(b, key, upTo, mg0) {
-      const n = b.rows, BP = b[key];
+      const n = b.rows, BP = b[key], bk = key === 'P' ? 'bP' : 'bW', bb = b[bk];
       for (let pass = 0; pass < 2; pass++) for (let m = 0; m < upTo; m++) {
         const a = BR[m];
         if (a === b.host && key === 'W' && false) continue;
-        if (a.G < 1e-4) continue;
-        const kin = b.par === a.i, mg = kin ? 0.012 : mg0, RM = a.rm + b.rm + mg;
-        if (b.x0 > a.x1 + RM || b.x1 < a.x0 - RM || b.y0 > a.y1 + RM || b.y1 < a.y0 - RM) continue;
+        if (a.G < 1e-4 || !a[bk]) continue;
+        const ab = a[bk], kin = b.par === a.i, mg = kin ? 0.03 : mg0, RM = a.rm + b.rm + mg;
+        if (bb[0] > ab[1] + 1.4 * RM || bb[1] < ab[0] - 1.4 * RM || bb[2] > ab[3] + 1.4 * RM || bb[3] < ab[2] - 1.4 * RM) continue;
         const j0 = kin ? 0 : Math.max(0, a.from - 1), AP = a[key], AR = a.R;
         for (let i = b.from; i < n; i++) {
           const p = BP[i], px = p.x, py = p.y, rb = b.R[i];
-          if (px > a.x1 + RM || px < a.x0 - RM || py > a.y1 + RM || py < a.y0 - RM) continue;
+          if (px > ab[1] + 1.4 * RM || px < ab[0] - 1.4 * RM || py > ab[3] + 1.4 * RM || py < ab[2] - 1.4 * RM) continue;
           let z = p.z;
           for (let j = j0; j < a.rows - 1; j++) {
             const q0 = AP[j], q1 = AP[j + 1], ex = q1.x - q0.x, ey = q1.y - q0.y, L = ex * ex + ey * ey;
             let t = L > 1e-12 ? ((px - q0.x) * ex + (py - q0.y) * ey) / L : 0; t = t < 0 ? 0 : t > 1 ? 1 : t;
             const dx = px - q0.x - ex * t, dy = py - q0.y - ey * t, RR = AR[j] + (AR[j + 1] - AR[j]) * t + rb + mg, d2 = dx * dx + dy * dy;
-            if (d2 >= RR * RR) continue;
-            const h = Math.sqrt(RR * RR - d2), za = q0.z + (q1.z - q0.z) * t;
+            // the lift fades in from 1.4 radii out with no corner, and is never less than the sphere needs
+            if (d2 >= (kin ? 1 : 1.96) * RR * RR) continue;
+            const fl = 1 - d2 / (1.96 * RR * RR), h = kin ? Math.sqrt(RR * RR - d2) : 1.35 * RR * fl * fl, za = Math.max(q0.z, q1.z);   // (a hooked club stands on end: clear its higher end)
             if (z < za + h) z = za + h;
           }
           p.z = z;
@@ -538,7 +551,8 @@ export default {
     // ---- the lab's view of it
     const pt = (p, rr) => [p.x, p.y, p.z, rr];
     const six = (rows) => [0, 1, 2, 3, 4, 5].map((k) => Math.round((k / 5) * (rows - 1)));
-    const limb = (b, name, objects) => ({ name, group: 'stag', objects, probe: () => six(b.rows).map((i) => pt(b.W[i], b.R[i])) });
+    const qF = () => [qS.x, qS.y, qS.z, qS.w];   // every antler rides the skull: its shape is read in the skull's frame
+    const limb = (b, name, objects) => ({ name, group: 'stag', objects, frame: qF, probe: () => six(b.rows).map((i) => pt(b.W[i], b.R[i])) });
     const three = (b, name, objects = []) => ({ name, group: 'stag', objects, probe: () => [0.4, 0.7, 1].map((u) => { const i = Math.round(u * (b.rows - 1)); return pt(b.W[i], Math.max(b.R[i], 0.004)); }) });
     const skP = [V(), V(), V()];
     root.userData.parts = [
@@ -549,7 +563,7 @@ export default {
       limb(BR[EYED[1]], 'crown tine left', []), limb(BR[EYED[3]], 'crown tine right', []),
       three(BR[HARD[0]], 'bez tine left', [setB.mesh]), three(BR[HARD[5]], 'bez tine right'),
       three(BR[HARD[1]], 'trez tine left'), three(BR[HARD[6]], 'trez tine right'),
-      three(BR[FORKS[1]], 'fork left', [setC.mesh]), three(BR[FORKS[7]], 'fork right'),
+      three(BR[FORKS[0]], 'fork left', [setC.mesh]), three(BR[FORKS[4]], 'fork right'),
       ...(NSTR ? [{ name: 'velvet strips', group: 'stag', objects: [strips.mesh], probe: () => [0, 3, 6].map((k) => pt(STRIPS[k].W[3], 0.008)) }] : []),
       ...EH.slice(0, 6).flatMap((e, n) => e.parts(root, `eye ${n + 1}`).map((p) => ({ ...p, group: 'stag' }))),
     ];
@@ -605,6 +619,7 @@ export default {
       const wk = Wk ? wl : 0;
       oNow = skullAt(ct, Kt, wk, Sp, qS);
       skullAt(ct - LAGT, Kt, wk, SpL, qL);
+      for (let k = 0; k < 3; k++) skullAt(ct - LAGT * (k + 1) / 4, Kt, wk, SpK[k], qK[k]);
       Sg = lerp(1, S, ss(0.55, 1, oNow));
       skS = lerp(1, SKULL_OUT * Math.min(1, S / SIZE), ss(0.55, 1, oNow));
       // on its way through the mouth the skull leans on the folded boards and they give (and again going home)
@@ -615,6 +630,7 @@ export default {
           const want = Math.max(-(w2 - rS), f.x1 + rS - 0.04);
           if (Sp.x > want) Sp.x += Math.max(-0.08, want - Sp.x) * pass;
           v.copy(Sp); kit.keepOut(v, rS, perform ? 0.7 : 0);
+          for (let k = 0; k < 3; k++) SpK[k].add(v).sub(Sp);
           SpL.add(v).sub(Sp); Sp.copy(v);
         }
       }
@@ -650,6 +666,7 @@ export default {
       // ---- every branch, parents first, in the skull's space; then carried out into the door's
       setA.begin(); setB.begin(); setE.begin(); setC.begin();
       const lowAll = oNow < 0.97;
+      born = null;
       for (let k = 0; k < NB; k++) {
         const b = BR[k];
         b.K = KS[b.order];
@@ -666,6 +683,8 @@ export default {
           }
         }
         b.held = h;
+        if (b.order === 2 && perform && settle <= 0 && prevT >= 0 && b.gWas < 0.04 && b.g >= 0.04) born = b;
+        b.gWas = b.g;
         if (b.G > 1e-4) { collarOf(b); bounds(b, 'P'); apart(b, 'P', k, 0.03 * Sg); }
         if (h > 1e-4) {
           v.copy(anchorsR[b.grip]).sub(P[n - 1]).multiplyScalar(h);
@@ -676,8 +695,10 @@ export default {
         // head travels up the rack and the points whip after it. A tine held on the face is not thrown.
         for (let i = 0; i < n; i++) {
           const wl2 = Math.pow(Math.min(0.9, b.u0 + b.du * b.g * (i / (n - 1))), 1.2) * (1 - h);
-          W[i].copy(P[i]).applyQuaternion(qS).add(Sp);
-          if (wl2 > 1e-4) W[i].lerp(v.copy(P[i]).applyQuaternion(qL).add(SpL), wl2);
+          // (each row at its own delay: the skull's pose is kept at five times and a row sits between two of them)
+          const dl = Math.min(3.999, 4 * wl2 * LAGS[b.i % 3]), k0 = Math.floor(dl), fr = dl - k0;
+          W[i].copy(P[i]).applyQuaternion(k0 === 0 ? qS : qK[k0 - 1]).add(k0 === 0 ? Sp : SpK[k0 - 1]);
+          if (fr > 1e-4) W[i].lerp(v.copy(P[i]).applyQuaternion(k0 === 3 ? qL : qK[k0]).add(k0 === 3 ? SpL : SpK[k0]), fr);
         }
         if (b.G > 1e-4) {
           // a row past the opening's edge stays in front of the face
@@ -686,6 +707,8 @@ export default {
             if (pi.z < m && (Math.abs(pi.x) > w2 + R[i] || Math.abs(pi.y) > h2 + R[i])) pi.z = m;
           }
           // while the skull is in the room or the mouth, the stubs are kept off the walls, the lip and the boards
+          // and whatever the late carry and the face have moved is lifted clear again, in the door's space
+          bounds(b, 'W'); apart(b, 'W', k, 0.02 * Sg);
           if (lowAll && b.order === 1) {
             // (the stack is cleared at a little under each row's size, so what is left presses on the boards)
             for (let i = 2; i < n; i++) funnel(clearStack(W[i], Math.max(R[i], 0.004) * 0.6), Math.max(R[i], 0.004));
@@ -771,7 +794,7 @@ export default {
       if (pw > 1e-3) tgt.lerp(v.set(eyeSp.x[ix], eyeSp.x[ix + 1], eyeSp.x[ix + 2] + 0.9), pw);
       for (let n = 0; n < NE; n++) {
         const b = EYES[n], e = EH[n], W = b.W, nn = b.rows - 1, eR = b.eRn || 0;
-        if (b.G <= 1e-4 || eR < 0.004) { e.hide(); continue; }
+        const shut = b.G <= 1e-4 || eR < 0.004;
         T.subVectors(W[nn], W[nn - 1]); if (T.lengthSq() < 1e-12) T.copy(Z); T.normalize();
         // the socket faces along its club, turned part of the way to the viewer
         w.subVectors(cam, W[nn]).normalize();
@@ -780,7 +803,8 @@ export default {
         v.crossVectors(U, Rt);
         q.setFromRotationMatrix(m4.makeBasis(Rt, v, U));
         v.copy(W[nn]).addScaledVector(T, -0.3 * eR);
-        e.place(v, q, eR);
+        e.place(v, q, Math.max(eR, 1e-4));
+        if (shut) { e.hide(); continue; }   // hidden, and already where it will open
         let lid, turn;
         if (staticPose || !perform) {
           lid = b.order === 1 ? 0.72 + 0.23 * wl : 0; turn = 1;
@@ -801,6 +825,8 @@ export default {
       cueAt.beamL.copy(BR[BEAMS[0]].W[A_ROWS - 1]); cueAt.beamR.copy(BR[BEAMS[1]].W[A_ROWS - 1]);
       cueAt.eye.copy(BR[EYED[0]].W[E_ROWS - 1]); cueAt.eye2.copy(BR[EYED[3]].W[E_ROWS - 1]);
       if (perform && fs < 0.5) {
+        // a tine breaking out of the beam cracks
+        if (born) { cueAt.tine.copy(born.W[0]); say('tick', { at: 'tine', strength: 0.4, bulk: 0.25, minor: true }); }
         if (prevT >= 0 && settle <= 0) script.cues(frozen ? frozen(prevT) : prevT, ct, say);
         const xK = (a) => prevSettle >= 0 && prevSettle < a && settle >= a;
         if (xK(0.02)) say('wet', { at: 'eye', strength: 0.3, bulk: 0.08 });
