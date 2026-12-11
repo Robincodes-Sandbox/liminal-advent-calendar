@@ -232,3 +232,14 @@ motion measure may take 600). If a run of yours is killed by the alarm, the faul
 before queueing another. If someone else's run has held the lock for over ten minutes, tell the coordinator; do not
 kill what you did not start.
 
+### From day 16's report (landed 7c11fe6)
+
+- `tools/clip.mjs` tests every vertex of every visible instance against all 106 boards each frame, so its time
+  goes with vertex count: 270,000 unindexed vertices took over 24 minutes. Index instanced geometry
+  (`mergeVertices`), keep small repeated parts simple, and run clip with `--dt 0.0333` if the default is slow.
+- The wrapper with the limit as an argument: `lockf -k /tmp/liminal-chrome.lock nice -n 15 perl -e 'alarm shift; exec @ARGV' 300 node tools/...`.
+- zsh reads `$a:alt` as a modifier: write `${a}:alt` when building `?decide=` URLs in a loop, or the default loads
+  and the alt looks fine when it was never tested.
+- Motion standards still count: day 16 landed at 19 of 25 where round 12's module had 25. Run the motion measure
+  early, while there is still time to stagger limbs (V2), put curl down them (V4) and cue the snaps (S22).
+

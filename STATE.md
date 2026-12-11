@@ -18,7 +18,7 @@ copied to `docs/rounds/r13/<agent>.md` on each branch.
 |---|---|---|---|---|---|
 | 14 neck | r13-d14 | r12-d14 | /tmp/r12-d14-wt | 8714 | #161 |
 | 15 nest | r13-d15 | r12-d15 | /tmp/r12-d15-wt | 8715 | #163 |
-| 16 coral | r13-d16 | r12-d16 | /tmp/r12-d16-wt | 8716 | #162 |
+| 16 coral | landed 7c11fe6 (sea fan), agent finished | r12-d16 | /tmp/r12-d16-wt | 8716 | #162 review |
 | 17 diver | r13-d17 | r13-d17 | /tmp/r13-d17-wt | 8717 | #167 |
 
 If stopped at the usage cap (hard 20% this week): restart each from its branch and hand-over with the same brief.
