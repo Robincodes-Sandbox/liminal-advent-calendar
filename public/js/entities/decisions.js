@@ -404,6 +404,9 @@ export const DECISIONS = {
   D182: { day: 18, value: 'chosen',
     chosen: 'the rack spreads over about 3.2 by 2.2 doors of the calendar\'s face, scaled to stay in view',
     alt: '60% of that size' },
+  D183: { day: 18, value: 'chosen',
+    chosen: 'velvet on whatever is still growing (the eyed tips keep theirs) and ten shed strips hanging from the rack',
+    alt: 'clean bone to the tips, no strips' },
 };
 
 const override = (() => {
