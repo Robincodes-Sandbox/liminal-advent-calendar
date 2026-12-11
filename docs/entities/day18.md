@@ -24,7 +24,7 @@ Readings that are mine, not his:
 - That six eyes is the count (D181). The idea says an eye on every tip; the rack has twenty tips.
 - That the big move is the stag lowering its head at you (the rack tipping forward off the face), all six eyes
   opening on you as it lands.
-- That velvet stays on the eyed tips and hangs in strips elsewhere (D183).
+- That velvet stays on the eyed tips (D183). Hanging strips were built and are switched off.
 
 ## Anatomy, with sources
 
@@ -57,22 +57,22 @@ What is built from that:
 | Neck | The hide still on it, from the floor at the back of the room to the occiput | It stretches further than a neck should to push the skull out of the door, thinning as it lengthens (volume kept) | One strand, fur |
 | Pedicles and burrs | Two stumps on the frontal bone, each with a rough coronet | none | Part of the beam's radius; burrs are two instances of a lumpy ring |
 | Beams | Heavy, a lyre curve out and up, gutters along the lower half | Grow while you watch, in surges, from the tip | Strands set A (2), growth as three seeded surges and a creep |
-| Tines | Brow, bez, trez off the outer side of the curve, a crown of three at the top | Brow, trez and both crown points fork again: twenty points on a head that should have twelve | Strands sets B (10) and C (8) |
+| Tines | Brow, bez, trez off the outer side of the curve, a crown of three at the top | Two more tines off the inner side of each beam, where a stag has none; the trez, bez, second crown point and upper inner tine fork again: twenty-four points on a head that should have twelve. No fork on a tine with an eye (its club swings through where the fork would be) | Strands sets B (10 hard tines), E (4 eyed tines) and C (8 forks) |
 | Velvet | Dark skin over whatever is still growing; bone behind it | It never finishes: the eyed tips stay clubbed and in velvet | `paint` along each strand's length |
-| Shed strips | Velvet hanging off cleaned antler | none | Strands set D (10), thin, hung under gravity on springs |
-| Eyes | none | Six, seated in the clubbed tips as sockets: each beam's tip, each brow tine, one crown point an antler | `makeEyes` (eye.js), two draws |
+| Shed strips | Velvet hanging off cleaned antler | none | Built (ten thin strands on springs) and switched off, `SHED_STRIPS` in the module: a strip hangs across the tines under it and passed through them |
+| Eyes | none | Six, seated in the clubbed tips as sockets: each beam's tip, each brow tine, one crown point an antler. The pupil is a horizontal bar, as a deer's is | `makeEyes` (eye.js, pupil 'slit', which lies level as the eyes are seated), two draws |
 
 ## What must exist
 
 1. Real parts at visible scale: skull with orbits and nose, pedicles, burrs, beams with gutters, named tines,
-   velvet, strips. Flat matte palette through `materials.js`; no texture files.
+   velvet. Flat matte palette through `materials.js`; no texture files.
 2. Size: the rack spreads over about 3.2 by 2.2 doors of the calendar's face in front of the neighbouring doors
    (D182), aimed toward the middle of the calendar, scaled by `stage.fitView` to stay in view on desk and phone.
 3. Nothing passes through anything. By construction: the two antlers lie either side of the skull's midline; the
    tines leave the outer, convex side of each beam so they diverge; forks leave the outer side of their tine.
    As a guard: day 16's lift (a later branch is raised toward the viewer over an earlier one it would cross).
    Measured: `root.userData.chains` for `tools/chains.mjs` at 1/20, 1/30, 1/60 and 1/120 s.
-4. Mass decides timing: the neck and skull slow, the beams slower than the tines, tips and strips quick. Every
+4. Mass decides timing: the neck and skull slow, the beams slower than the tines, tips quick. Every
    strand's rows are posed at their own late time so the tip leads the root.
 5. No freeze, no held frame, no stepping (D122.18). The gather before the big move has breath, creeping growth
    and darting eyes in it.
@@ -93,18 +93,18 @@ The neck straightens and pushes the skull through the middle of the opening to j
 beams grow from the pedicles there, so nothing wide has to pass the opening. Going home is growth reversed, tips
 first: eyes shut, forks, tines, beams draw in to the stubs, then the neck takes the skull back the way it came.
 
-## Beat script (present about 5.4 s)
+## Beat script (present 5.5 s)
 
 | At | What | Cue |
 |---|---|---|
 | 0.03 | The skull lifts off its rest; the neck arches | creak (bulk) |
 | 0.25 to 1.0 | The neck pushes the skull out of the door in two surges; the stub eyes look about the room | creak, thud as it clears the mouth |
-| 0.7 to 2.5 | The beams grow in three surges each, out of step; each tine starts as the beam's tip passes its fork, each fork as its tine's tip passes | creak for beams, tick or snap at forks, limited to 7 a second |
-| 1.9 to 2.4 | Three tines come down on the face one after another and press | snap each |
-| 2.0 to 2.6 | The other four eyes open as their clubs finish, each looking somewhere else | wet |
-| 2.6 to 3.1 | The gather: the rack draws up and back against the face, the skull lifts, the boards under the tines give | creak |
-| 3.15 | The big move: the head drops and the rack tips forward at you, all six eyes on you and wide | thud |
-| 3.3 to 5.4 | It stays lowered and alive: eyes follow the pointer, the brow tines feel about, strips swing | wet, soft |
+| 0.8 to 2.65 | The beams grow in three surges each, out of step; each tine starts as the beam's tip passes its fork, each fork as its tine's tip passes | creak for beams, tick or snap at forks, limited to 7 a second |
+| 2.0 to 2.5 | Three tines come down on the face one after another and press | snap each |
+| 2.1 to 2.6 | The other four eyes open as their clubs finish, each looking somewhere else | wet |
+| 2.7 to 3.2 | The gather: the rack draws up and back against the face, the skull lifts, the boards under the tines give | creak |
+| 3.25 | The big move: the head drops and the rack tips forward at you, all six eyes on you and wide | thud |
+| 3.4 to 5.5 | It stays lowered and alive: the neck swings the weight of the rack slowly and every row of it follows the skull late, tips last; eyes follow the pointer, the brow and crown tines feel about; two short lunges | wet, soft, thud |
 | settle | Home, tips first | wet, snap, creak |
 
 ## Decisions
@@ -113,8 +113,8 @@ first: eyes shut, forks, tines, beams draw in to the stubs, then the neck takes 
 |---|---|---|
 | D180 | The stag's skull and its rack out over the calendar | The 5 December mound and twigs (`day18-kit.js`) |
 | D181 | Six large eyes, three an antler | An eye in every one of the twenty tips, smaller |
-| D182 | The rack over about 3.2 by 2.2 doors | 60% of that |
-| D183 | Velvet on the growing tips and ten shed strips hanging | Clean bone, no strips |
+| D182 | The rack over about four doors by two and a half; the skull grows to twice its room size as it leaves the door | 60% of that |
+| D183 | Velvet on the growing tips | Clean bone |
 | D122.18 | The gather is continuous | The clock stops dead for 0.32 s at 2.72 s as the old spec had it |
 
 ## Kept and rebuilt

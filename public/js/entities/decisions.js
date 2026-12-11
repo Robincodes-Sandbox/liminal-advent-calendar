@@ -402,11 +402,11 @@ export const DECISIONS = {
     chosen: 'six large eye.js eyes, three an antler: each beam\'s tip, each brow tine, one crown point',
     alt: 'an eye in every one of the twenty tips, smaller' },
   D182: { day: 18, value: 'chosen',
-    chosen: 'the rack spreads over about 3.2 by 2.2 doors of the calendar\'s face, scaled to stay in view',
+    chosen: 'the rack spreads over about four doors by two and a half of the calendar\'s face, scaled to stay in view',
     alt: '60% of that size' },
   D183: { day: 18, value: 'chosen',
-    chosen: 'velvet on whatever is still growing (the eyed tips keep theirs) and ten shed strips hanging from the rack',
-    alt: 'clean bone to the tips, no strips' },
+    chosen: 'velvet on whatever is still growing (the eyed tips keep theirs)',
+    alt: 'clean bone to the tips' },
 };
 
 const override = (() => {
