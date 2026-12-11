@@ -367,6 +367,9 @@ export const DECISIONS = {
   D165: { day: 16, value: 'chosen',
     chosen: 'every polyp is a crown of eight tentacles round a dark mouth, sitting in a corallite cup; shut, it is a bud sunk in the cup; rows of smaller empty cups cover the side of every branch that faces the viewer (anatomy read from Wikipedia: Coral, Corallite, Alcyonacea; docs/entities/day16.md)',
     alt: 'plain polyps: a short tube with a dark mouth, and bare branches without cups' },
+  D230: { day: 23, value: 'chosen',
+    chosen: 'round 13, the coordinator: day 23 rebuilt on the entity system as a deep-sea anglerfish (horrors/day23-angler.js): one skinned rig (a skull the lower jaw turns inside, 28 needle teeth each on its own hinge, a deep trunk and tail, five fins), an extensible stalk with an emissive lure and filaments on springs, two small eyes; one beat script; body, jaw, fins, tail and lure each their own probe group (ticket #80)',
+    alt: 'day 23 as on master before round 13 (the 5 Dec kit build), moved to horrors/day23-kit.js and not edited' },
 };
 
 const override = (() => {
