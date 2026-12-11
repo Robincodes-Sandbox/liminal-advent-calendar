@@ -103,10 +103,33 @@ export default {
      * neural spine and side processes are solids on the rod's own bones, so they turn with their vertebra ---- */
     const rig = makeRig(kit, { radial: 16 });
     const dorsal = V(0, 0, 1), headUp = V(0, 1, 0);
+    /* Each vertebra's back. Where the neck runs nearly along the direction its back should face (the bowed
+     * head's up, over the top of the resting arch) that direction says nothing about the roll, and a small turn
+     * of the head would spin the spines and the frill round the neck: there the back is carried on from the
+     * vertebra before, turned only as the neck bends. */
+    const refX = Array.from({ length: NB }, () => V(1, 0, 0)), refT = V(), refT0 = V(), refC = V(), refQ = new THREE.Quaternion();
+    function backs(N) {
+      for (let k = 0; k < NB; k++) {
+        refT.subVectors(N[k + 1], N[k]);
+        if (refT.lengthSq() < 1e-12) { if (k) refX[k].copy(refX[k - 1]); continue; }
+        refT.normalize();
+        refC.copy(dorsal).lerp(headUp, smoothstep(0.45, 0.95, (k + 0.5) / NB));
+        refC.addScaledVector(refT, -refC.dot(refT));
+        const len = refC.length();
+        if (k === 0) { if (len > 1e-3) refX[0].copy(refC).divideScalar(len); else { refX[0].set(1, 0, 0); refX[0].addScaledVector(refT, -refT.x).normalize(); } }
+        else {
+          refQ.setFromUnitVectors(refT0, refT);
+          refX[k].copy(refX[k - 1]).applyQuaternion(refQ);
+          refX[k].addScaledVector(refT, -refX[k].dot(refT)).normalize();
+          if (len > 1e-3) refX[k].lerp(refC.divideScalar(len), smoothstep(0.2, 0.55, len)).addScaledVector(refT, -refX[k].dot(refT)).normalize();
+        }
+        refT0.copy(refT);
+      }
+    }
     const rod = rig.rod(NB, {
       radius: radiusAt, rings: 4, cap: 'point', capLen: 0.3,
       // the rod's x is the neck's back: away from the back wall low down, the head's up towards the skull
-      toward: (T, u, out) => out.copy(dorsal).lerp(headUp, smoothstep(0.45, 0.95, u)),
+      toward: (T, u, out) => out.copy(refX[Math.min(NB - 1, Math.floor(u * NB))]),
       under: (u, d) => smoothstep(-0.05, -0.55, d.x),
     });
     {
@@ -359,6 +382,7 @@ export default {
     const g = (ch, tt) => script.get(ch, tt) * liveAt(tt);
 
     /* ---- where things are ---- */
+    const REST_FWD = 0.12;
     const IN = V(0.02, 0.62, -0.46);                // the bowed head's centre at rest
     const BOW = V(0, -0.88, 0.47).normalize();      // its face, bowed
     // D143: up and to the right over the face of the calendar, then down in front of the doors beside its own
@@ -386,6 +410,10 @@ export default {
       const o = g('out', tt), dn = g('down', tt);
       stage.route(o, IN, OT, goalP);
       goalP.lerp(OL, dn);
+      // while the boards fold in it hangs back out of their way (the live pose, on the clock); it comes to
+      // rest (tt -1) that much nearer the opening, where the folded frill has room behind it off the back wall
+      const fwd = tt < -0.5 ? REST_FWD : 0;
+      goalP.z += fwd;
       const hv = g('hov', tt), sw = g('sway', tt);
       goalP.x += 0.05 * hv * Math.sin(TAU * tt / 1.3) + 0.085 * sw * Math.sin(TAU * (tt - 3.35) / 1.9);
       goalP.y += 0.035 * hv * Math.sin(TAU * tt / 0.65 + 0.4) + 0.02 * sw * Math.sin(TAU * (tt - 3.35) / 0.95);
@@ -413,6 +441,7 @@ export default {
       goalB.lerp(LINTEL, smoothstep(0.6, 0.95, o) * (1 - 0.5 * sm(dn)));
       stage.route(Math.max(0, o - 0.22), IN, OT, tmp);
       goalC.copy(Fs).lerp(tmp, smoothstep(0.05, 0.35, o));
+      goalC.z += fwd * 1.15 * (1 - smoothstep(0.05, 0.35, o));
       tmp2.addVectors(goalB, goalP).multiplyScalar(0.5); tmp2.y += ACROSS ? 0.55 : 0.32;
       goalC.lerp(tmp2, sm(dn));
     }
@@ -546,7 +575,8 @@ export default {
      * no two stretches of it lie closer than their two radii and the spines between them. Both move the
      * vertebrae themselves, so the route gives way; nothing is hidden. The frill's rays are turned off the
      * neck in the same way further down. */
-    const nR = new Float64Array(NP), nH = new Float64Array(NP);
+    const wallR = new Float64Array(NP);
+    const nR = new Float64Array(NP), nH = new Float64Array(NP), nW = new Float64Array(NP);
     const nD = Array.from({ length: NP }, () => V());
     const ua = V(), ub = V(), uc = V(), ud2 = V(), un = V();
     const near = { s: 0, t: 0, d: 0 };
@@ -566,16 +596,20 @@ export default {
     }
     const spineH = (k) => { if (k < 12 || k > NB - 2) return 0; const u = (k + 0.5) / NB, r = smoothAt(u); return (0.02 * r + r * 0.95 * smoothstep(0.985, 0.9, u) * smoothstep(0.3, 0.42, u)) * 1.16; };
     function untangle(lo, hi) {
+      backs(N);
       for (let i = 0; i < NP; i++) {
         const k = Math.min(NB - 1, i), u = Math.min(1, i / NB);
         nR[i] = radiusAt(u) * girthOf[k] * 1.16;        // its widest: the section is that much broader than deep
         nH[i] = spineH(k) * girthOf[k];
+        // how free it is to move: not at all behind the back wall, fully a little way into the room, with no step between
+        nW[i] = i < lo || i >= hi ? 0 : smoothstep(-D + 0.1, -D + 0.3, N[i].z);
       }
+      nW[NP - 1] = 0;
       for (let it = 0; it < 12; it++) {
         // the spines' side of each vertebra, as the rod will turn it
         for (let i = 1; i < NP - 1; i++) {
           ua.subVectors(N[i + 1], N[i - 1]).normalize();
-          nD[i].copy(dorsal).lerp(headUp, smoothstep(0.45, 0.95, i / NB));
+          nD[i].copy(refX[Math.min(NB - 1, i)]);
           nD[i].addScaledVector(ua, -nD[i].dot(ua)).normalize();
         }
         for (let i = Math.max(1, lo); i < hi; i++) {
@@ -588,29 +622,26 @@ export default {
           ud2.subVectors(uc, N[i]).normalize();
           const minR = nR[i] * 1.2 + (0.3 * nR[i] + 1.5 * nH[i]) * Math.max(0, nD[i].dot(ud2));
           const maxTh = Math.min(1.2, (la + lb) / 2 / minR);
-          if (th > maxTh) N[i].lerp(uc, Math.min(0.9, 1 - Math.tan(maxTh / 2) / Math.tan(th / 2)));
+          if (th > maxTh) N[i].lerp(uc, nW[i] * Math.min(0.9, 1 - Math.tan(maxTh / 2) / Math.tan(th / 2)));
         }
         if (it === 11) break;                               // the last pass only eases the bends
-        let moved = false;
         for (let i = Math.max(0, lo - 1); i < NP - 1; i++) for (let j = i + 2; j < NP - 1; j++) {
           const rs = Math.max(nR[i], nR[i + 1]) + Math.max(nR[j], nR[j + 1]), arc = (j - i - 1) * SEG;
           if (arc < Math.PI * rs / 2) continue;
-          if (N[i].distanceToSquared(N[j]) > (rs * 2.2 + 2 * SEG) ** 2) continue;
+          if (N[i].distanceToSquared(N[j]) > (rs + 0.012 + Math.max(nH[i], nH[i + 1]) + Math.max(nH[j], nH[j + 1]) + 2 * SEG) ** 2) continue;
           const c = segSeg(N[i], N[i + 1], N[j], N[j + 1]);
           if (c.d < 1e-6) continue;
           un.multiplyScalar(1 / c.d);                       // from j's stretch to i's
           const far = smoothstep(Math.PI * rs / 2, Math.PI * rs, arc);
-          const need = lerp(nR[i], nR[i + 1], c.s) + lerp(nR[j], nR[j + 1], c.t) + 0.012
+          const need = (lerp(nR[i], nR[i + 1], c.s) + lerp(nR[j], nR[j + 1], c.t) + 0.012)
             + far * (Math.max(nH[i], nH[i + 1]) * Math.max(0, -nD[Math.max(1, i)].dot(un)) + Math.max(nH[j], nH[j + 1]) * Math.max(0, nD[Math.max(1, j)].dot(un)));
           if (c.d >= need) continue;
-          const fi = i >= lo && i + 1 < hi, fj = j >= lo && j + 1 < hi;
-          if (!fi && !fj) continue;
-          const push = (need - c.d) * (fi && fj ? 0.5 : 1);
-          if (fi) { N[i].addScaledVector(un, push); N[i + 1].addScaledVector(un, push); }
-          if (fj) { N[j].addScaledVector(un, -push); N[j + 1].addScaledVector(un, -push); }
-          moved = true;
+          const wi = Math.min(nW[i], nW[i + 1]), wj = Math.min(nW[j], nW[j + 1]);
+          if (wi + wj < 1e-4) continue;
+          const push = (need - c.d) / Math.max(1, wi + wj);
+          N[i].addScaledVector(un, push * nW[i]); N[i + 1].addScaledVector(un, push * nW[i + 1]);
+          N[j].addScaledVector(un, -push * nW[j]); N[j + 1].addScaledVector(un, -push * nW[j + 1]);
         }
-        if (!moved && it > 1) it = Math.max(it, 9);
       }
     }
     // a ray's sample point kept off the neck below the frill (the stretch from `lo` to the frill's root)
@@ -649,14 +680,16 @@ export default {
       }
       return lack;
     }
+    // sticky: performing, the side it was turned to last frame is tried a little further first. Not sticky: the
+    // static pose, no memory, it opens the same way every time.
     function clearRay(k, fk, angS, L, r0, r1, rr, Gf, sticky, dt) {
       rayAt(fk, angS, L);
       let best = angS, bestLack = rayLack(fk, r0, r1, L, rr, Gf);
       if (bestLack <= 0) { raySide[k] = 0; rayShort[k] = sticky ? Math.min(1, rayShort[k] + 2.5 * dt) : 1; if (rayShort[k] < 1) rayAt(fk, angS, L * rayShort[k]); return angS; }
-      const side = sticky ? raySide[k] : 0, STEP = 0.05;
+      const side = sticky ? raySide[k] : 0, STEP = 0.05, lag = sticky ? 3 : 14;
       // outward from the spring's angle, the side it was turned to last frame tried a little further first
       for (let n = 1; n <= 39 && bestLack > 0; n++) for (let pass = 0; pass < 2; pass++) {
-        const m = pass ? (side ? n - 3 : n) : n;
+        const m = pass ? (side || !sticky ? n - lag : n) : n;
         if (m < 1) continue;
         const a = angS + (pass ? -1 : 1) * (side || 1) * STEP * m;
         if (a < A_MIN || a > A_MAX) continue;
@@ -666,7 +699,7 @@ export default {
         if (l <= 0) {
           // and back toward the spring's angle as far as stays clear, so it turns no further than it must
           let no = a - (pass ? -1 : 1) * (side || 1) * STEP;
-          for (let q = 0; q < 4; q++) {
+          for (let q = 0; q < 9; q++) {
             const mid = (no + best) / 2;
             rayAt(fk, mid, L);
             if (rayLack(fk, r0, r1, L, rr, Gf) > 0) no = mid; else best = mid;
@@ -700,7 +733,7 @@ export default {
         const fs = staticPose ? 0 : (s.fromStatic || 0);
         if (staticPose && !woke) lastWoke = null;
         const Wk = woke || (fs > 0 && lastWoke && s.fromWake > 0 ? { wake: s.fromWake * fs, yaw: lastWoke.yaw * fs, pitch: lastWoke.pitch * fs } : null);
-        const wl = Wk ? sm(clamp01(Wk.wake / 0.35)) : 0;
+        const wl = Wk ? sm(clamp01(Wk.wake)) : 0;
         const wk = Wk ? { w: wl, yaw: Wk.yaw, pitch: Wk.pitch } : null;
         const t = staticPose ? 0 : s.t, ct = clock(t);
         const settle = s.settle || 0;
@@ -764,7 +797,7 @@ export default {
         CP[4].copy(A); CP[5].copy(B); CP[6].copy(C);
         CP[7].copy(sockW).addScaledVector(inW, -0.16 * G); CP[8].copy(sockW);
         // a middle point that would fold the path back on itself is let go
-        if (CP[6].distanceTo(CP[7]) < 0.05) CP[6].lerp(CP[5], 0.5);
+        CP[6].lerp(CP[5], 0.5 * (1 - smoothstep(0.05, 0.2, CP[6].distanceTo(CP[7]))));
         layNeck();
         let from = 0;
         while (from < NP && N[from].z < -D + 0.12) from++;
@@ -785,7 +818,10 @@ export default {
         untangle(Math.max(1, from), NP - 1);
         // kept out of the boards and walls in the static pose too, so the settle lands on it exactly
         for (let i = 0; i < NP; i++) before[i].copy(N[i]);
-        kit.keepOutChain(N, (i) => rad(i) * girth(i / NB), NP - 2, { from: Math.max(1, from), press: presenting ? 0.5 : 0 });
+        // (where it comes out of the hole in the back wall it is no wider, to the wall, than its distance from it:
+        // the wall has a hole there, and a point is not thrown forward the frame it counts as in the room)
+        for (let i = 0; i < NP; i++) wallR[i] = Math.min(rad(i) * girth(i / NB), N[i].z + D);
+        kit.keepOutChain(N, wallR, NP - 2, { from: Math.max(1, from), press: presenting ? 0.5 : 0 });
         for (let i = from; i < NP - 2; i++) {
           const d = N[i].distanceTo(before[i]);
           if (d > pushed) { pushed = d; pin.copy(N[i]); }
@@ -802,6 +838,7 @@ export default {
         }
         if (lintel > 0) kit.touch(lin, 0.25 + 0.5 * lintel);
         dorsal.set(0, 0, 1);
+        backs(N);
         rod.set(N, { girth, across: () => 1.16 });
         hz.copy(F); hzH.copy(F);
         neckFrom = Math.max(1, from);
@@ -838,7 +875,15 @@ export default {
             fk.tip.sub(fk.base);
             const angS = Math.max(A_MIN, Math.min(A_MAX, Math.atan2(fk.tip.dot(fk.e), -fk.tip.dot(fT))));
             rayPrev = k > 0 && fP.z < 0.3 + 0.5 * Gf ? fin[k - 1] : null;
-            const ang = clearRay(k, fk, angS, L, 0.011 * Gf, 0.004 * Gf, rr, Gf, !staticPose, Math.min(0.1, s.dt || 0.016));
+            // (the static and woken pose has no memory; as the performance settles the remembered angle is let go into it)
+            const rdt = Math.min(0.1, s.dt || 0.016);
+            let ang = clearRay(k, fk, angS, L, 0.011 * Gf, 0.004 * Gf, rr, Gf, !staticPose && K < 1, rdt);
+            if (!staticPose && K > 0 && K < 1 && rayShort[k] >= 1) {
+              const side = raySide[k], a0 = clearRay(k, fk, angS, L, 0.011 * Gf, 0.004 * Gf, rr, Gf, false, 0), mix = lerp(ang, a0, K);
+              if (K < 0.5) raySide[k] = side;
+              if (rayShort[k] >= 1) { rayAt(fk, mix, L); if (rayLack(fk, 0.011 * Gf, 0.004 * Gf, L, rr, Gf) <= 0) ang = mix; else rayAt(fk, ang, L); }
+              else { rayShort[k] = 1; rayAt(fk, ang, L); }
+            }
             if (presenting && ang !== angS && kit.interior) {
               // where a wall or a board turned it, the ray bears on it
               rdir.copy(fT).multiplyScalar(-Math.cos(angS)).addScaledVector(fk.e, Math.sin(angS)).multiplyScalar(L).add(fk.base);
