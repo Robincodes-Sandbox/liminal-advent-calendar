@@ -20,6 +20,10 @@ finds you through the faceplate, and is hauled back in by its hose.
 ## Robin's words
 
 - No note on day 17 itself. 2026-12-05-153145: *"complete them all to the same quality as number one"*.
+- 11 Dec 2026, typed, relayed by the coordinator, after watching the four round 13 builds live (the first build of
+  this day included), about all four: "these are really good." Then: "I don't think we need that many more
+  iterations ... Yeah, I'm liking it." (He named one fault, on day 14 only: it clips through itself.) So the squid in
+  the helmet stands as built; what follows is checking it for parts passing through parts, not another redesign.
 
 ## Status
 
@@ -94,8 +98,9 @@ The squid, in one flesh rig (`entities/rig.js` rods and solids), dark wine red a
 chromatophore spots from noise on its own surface:
 
 - The mantle, inside the bonnet: a mottled wet mass seen through the lights, swelling and sinking as it breathes.
-- Two eyes (`horrors/eye.js`, no lids, slit pupil, as a squid has neither lid nor cornea), one that comes to the
-  faceplate and one at the left side light. They sit back in the dark and come up to the glass.
+- One eye (`horrors/eye.js`, no lids, slit pupil, as a squid has neither lid nor cornea), at the faceplate. It sits
+  back in the dark and comes up to the glass. (The plan had a second at the left side light; built with one, for
+  "too many eyeballs in all of this".)
 - The arm crown, hanging out of the neck of the corselet: a collar of flesh the limbs root in, and the funnel, a short
   tube under the front of it that opens and closes with the breathing.
 - Eight arms, each a tapering rod with a pale underside and two alternating rows of stalked suckers shrinking to the
@@ -176,7 +181,7 @@ tick (the eye finds you), snap and thud (the yank). Under 7 in any second.
 
 - "tentacles hanging down limply": taken as all ten limbs passive under gravity for the whole performance, with the
   small motions riding on top, and one tentacle's slow lift the only reach.
-- The eye at the glass rather than a face: he asked for a squid creature in the diver; the count of eyes (two, one at
+- The eye at the glass rather than a face: he asked for a squid creature in the diver; the count of eyes (one, at
   the faceplate) follows "too many eyeballs in all of this" (6 Dec, said of the whole calendar).
 - The hose leading up and back out of sight (to a surface) rather than to a point on the back wall.
 - The yank as the one big move, and a length of about 8.3 s, for "ominous" and unhurried.
