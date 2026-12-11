@@ -26,7 +26,7 @@ Worktrees in /tmp do not survive a reboot: `git worktree prune`, `git worktree a
 `public/vendor` and `node_modules` from this repo, serve `public/` with `python3 -m http.server PORT --bind 127.0.0.1`.
 
 Days 18 to 23 (Robin, 11 Dec: build up to 23, leave 24 to him): worktrees /tmp/r13-dNN-wt, branches r13-dNN, ports 87NN, set up;
-agents start as slots free (four at once at most). Started: 23, 19, 20. Not started: 18, 21, 22. Rows in the brief's extension.
+agents start as slots free (four at once at most). Robin, 11 Dec evening: finish 18 and 19 first, the others later. Running: 14, 18, 19. Paused part-built: 20 (r13-d20), 23 (r13-d23). Not started: 21, 22. Rows in the brief's extension.
 
 ## Next
 
