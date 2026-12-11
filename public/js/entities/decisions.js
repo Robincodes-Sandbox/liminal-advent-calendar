@@ -417,6 +417,9 @@ export const DECISIONS = {
   D143: { day: 14, value: 'chosen',
     chosen: 'Round 13 (Robin, 2026-12-11: "build out entities 14-17 to the same high quality as 1-13"; the reading that this means a size that owns part of the calendar, as day 13 does, is the brief\'s). Out of its room the neck goes up and to the right over the face of the calendar and comes down in front of the neighbouring doors, the head, upper neck and frill grown to about 3.6 times, so the flared frill is about three doors across',
     alt: 'the round 12 staging: straight up over its own door and down in front of it, grown to 2.4 at most' },
+  D144: { day: 14, value: 'chosen',
+    chosen: 'The jaw drops open as the frill flares (a frilled lizard\'s display comes with a gaping mouth), closes slowly to a slit and snaps wider on the last jerk. No teeth; the mouth is a dark hollow',
+    alt: 'the mouth stays shut throughout' },
 };
 
 const override = (() => {
