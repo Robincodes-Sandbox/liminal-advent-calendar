@@ -358,10 +358,7 @@ export const DECISIONS = {
   D162: { day: 16, value: 'chosen',
     chosen: 'out of the door the coral grows to about 1.6 times its size in front of the calendar, kept wholly in view (stage fitView), and shrinks back before it goes home; the static form is unchanged (the entity may leave its room, brief round 12)',
     alt: 'about 1.25 times at most, close to the 5 Dec size' },
-};
-
-const override = (() => {
-  const o = {  D163: { day: 16, value: 'chosen',
+  D163: { day: 16, value: 'chosen',
     chosen: 'round 13, the brief for days 14 to 17 (to the standard of days 1 to 13 in form, staging and motion): day 16 is a staghorn sea fan (horrors/day16-fan.js): a thick trunk grows out through the opening in surges and forks into a flat fan of branches, secondaries and twigs over the face of the calendar, three tips grip the face, it clenches, flares off the face and blooms, then draws back in tips first to a stump in the room',
     alt: 'round 12\'s coral (horrors/day16-coral.js): a small tree of five branches that leans out of the door and stays about the size of its room' },
   D164: { day: 16, value: 'chosen',
@@ -371,6 +368,9 @@ const override = (() => {
     chosen: 'every polyp is a crown of eight tentacles round a dark mouth, sitting in a corallite cup; shut, it is a bud sunk in the cup; rows of smaller empty cups cover the side of every branch that faces the viewer (anatomy read from Wikipedia: Coral, Corallite, Alcyonacea; docs/entities/day16.md)',
     alt: 'plain polyps: a short tube with a dark mouth, and bare branches without cups' },
 };
+
+const override = (() => {
+  const o = {};
   const q = typeof location !== 'undefined' ? new URLSearchParams(location.search).get('decide') : null;
   if (!q) return o;
   for (const part of q.split(',')) {
