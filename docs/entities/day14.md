@@ -61,7 +61,7 @@ One beat script drives everything (kept from round 12). Each part is one system 
 
 | Part | What it is | System pattern |
 |---|---|---|
-| Neck | One fixed-length spine, 6 units, 30 bones (one per vertebra), paid out of the shaft through the back wall along a path, as in round 12. Dark slate-green back, pale belly, a darker saddle over each vertebra. Deeper than wide. | `makeRig` rod (GPU skinned), control points on `makeSprings` with omega falling from head to root, `keepOutChain` against the boards; `under` for the belly, `paint` for the saddles |
+| Neck | One fixed-length spine, 8 units, 36 bones (one per vertebra), paid out of the shaft through the back wall along a path, as in round 12. Dark slate-green back, pale belly, a darker saddle over each vertebra. Deeper than wide. | `makeRig` rod (GPU skinned), control points on `makeSprings` with omega falling from head to root, `keepOutChain` against the boards; `under` for the belly, `paint` for the saddles |
 | Vertebrae under the skin | On every visible vertebra a neural spine (a raked bone blade breaking the dorsal outline, tall at the shoulders, small under the skull) and a pair of side processes (low knobs that catch the light either side of the spine). They fan apart on the outside of a bend and close up inside it. | `rig.solid` on the rod's own bones: no bones or per-frame work added |
 | Volume | The neck swells where it bends hard (the muscle bunching) and the whole upper neck grows with the head out in front | the rod's `girth(u)` from the local bend |
 | Skull | A long skull built as a loft with planes: a flat cranial table with a low sagittal crest, brow ridges over hollow orbits, a cheek bar, a hollow temple, a tapering rostrum with a nasal ridge and a blunt hooked tip, a flat palate. Pale bone with dark hollows (orbits, nostrils, the mouth's lining). | `rig.solid` on a head bone, creased normals so planes stay planes; `under` for the hollows; head orientation on the round 12 spring |
@@ -72,9 +72,9 @@ One beat script drives everything (kept from round 12). Each part is one system 
 
 ### Space and size
 
-- D142 (kept): the head leaves the room. D143 (new): out in front it grows to about 2.6 times and goes to the
+- D142 (kept): the head leaves the room. D143 (new): out in front it grows to about 3.6 times and goes to the
   right, over the face of the calendar, so the neck draws an S across the neighbouring doors and the flared
-  frill is about two doors across. The alt is the round 12 staging (straight up over its own door, 2.4 at most
+  frill is about three doors across. The alt is the round 12 staging (straight up over its own door, 2.4 at most
   but capped small by the view at the calendar's edge).
 - Growth follows the head's distance in front of the face, so it is the room's size at the mouth both ways.
   `stage.safe`, `maxScale` and `fitView` keep it in view on desk and phone.
@@ -125,7 +125,7 @@ Checked from an offline render; nobody has listened.
 | D122.14 | No freezes | The 0.35 s dead stop at 1.92 s and the tip-over between two frames |
 | D141 | Five eyes on the skull | Thirteen on the skull and six along the neck |
 | D142 | The head leaves the room | It stays within 0.36 of the face |
-| D143 | Out in front it goes right over the calendar's face and grows to about 2.6 | Straight up over its own door, as round 12 |
+| D143 | Out in front it goes right over the calendar's face and grows to about 3.6 | Straight up over its own door, as round 12 |
 | D144 | The jaw gapes with the frill (the lizard's display) | The mouth stays shut |
 
 ## Keep and rebuild (round 13)
