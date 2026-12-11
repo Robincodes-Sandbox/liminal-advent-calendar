@@ -114,7 +114,7 @@ export default {
 
     /* ---- the script ---- */
     const OPEN_HOW = D122 ? 'smooth' : 'snap', HOME_HOW = D122 ? 'smooth' : 'snap';
-    const GA = [3.0, 3.14, 3.28, 3.42], GL = [5.2, 5.28, 5.36, 5.44];
+    const GA = [3.0, 3.14, 3.28, 3.42], GL = [5.2, 5.28, 5.36, 5.36];
     const script = makeBeats({
       init: { go: 0, out: 0, open: 0, grow: 0, haul: 0, face: 0, slack: 0.3, g0: 0, g1: 0, g2: 0, g3: 0, tug: 0, turn: 0, late: 0, hk: 1, sway: 0 },
       beats: [
@@ -138,13 +138,12 @@ export default {
         // the guy lines: thrown, and they stick
         ...GA.flatMap((at, i) => [
           { at, dur: 0.05, how: 'strike', set: { [`g${i}`]: 1 }, cue: ['snap', { strength: 0.4, bulk: 0.15 }], cueAt: 0.065 },
-          { at: at + 0.13, cue: ['tick', { strength: 0.25, bulk: 0.15, minor: true }] },
         ]),
         // the haul: the stuck lines shorten, and the bowl is pulled fully open and to its full size
-        { at: 3.5, dur: 0.24, how: 'smooth', set: { haul: 1 }, cue: ['creak', { strength: 0.45, bulk: 0.6 }] },
-        { at: 3.5, dur: 0.24, how: OPEN_HOW, set: { open: 1 } },
-        { at: 3.5, dur: 0.24, how: 'smooth', set: { grow: 1 } },
-        { at: 3.72, cue: ['thud', { strength: 0.6, bulk: 0.7 }] },
+        { at: 3.5, dur: 0.3, how: 'smooth', set: { haul: 1 }, cue: ['creak', { strength: 0.45, bulk: 0.6 }] },
+        { at: 3.5, dur: 0.3, how: OPEN_HOW, set: { open: 1 } },
+        { at: 3.5, dur: 0.3, how: 'smooth', set: { grow: 1 } },
+        { at: 3.78, cue: ['thud', { strength: 0.6, bulk: 0.7 }] },
         // the boards line tugs the boards in slow eased pulls
         ...[3.9, 4.35, 4.8].flatMap((at) => [
           { at, dur: 0.18, how: 'smooth', set: { tug: 1 }, cue: ['tick', { strength: 0.22, bulk: 0.3, minor: true }], cueAt: 0.04 },
@@ -159,8 +158,8 @@ export default {
         { at: 5.3, dur: 0.45, how: HOME_HOW, set: { open: 0 }, cue: ['creak', { strength: 0.3, bulk: 0.55 }], cueAt: 0.05 },
         { at: 5.3, dur: 0.3, how: 'smooth', set: { haul: 0 } },
         { at: 5.42, dur: 0.3, how: 'smooth', set: { late: 0 } },
-        { at: 5.36, dur: 0.6, how: 'smooth', set: { out: 0 }, cue: ['scrape', { strength: 0.25, bulk: 0.35 }] },
-        { at: 5.36, dur: 0.5, how: 'smooth', set: { grow: 0 } },
+        { at: 5.36, dur: 0.68, how: 'smooth', set: { out: 0 }, cue: ['scrape', { strength: 0.25, bulk: 0.35 }] },
+        { at: 5.36, dur: 0.6, how: 'smooth', set: { grow: 0 } },
         { at: 5.6, dur: 0.4, how: 'smooth', set: { face: 0 } },
         { at: 5.88, dur: 0.4, how: HOME_HOW, set: { go: 0 }, cue: ['scrape', { strength: 0.2, bulk: 0.35, minor: true }], cueAt: 0.1 },
         { at: 5.95, dur: 0.33, how: 'smooth', set: { slack: 0.3 } },
@@ -462,6 +461,13 @@ export default {
           S.d.set(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch));
           S.q.setFromUnitVectors(Z, S.d); S.qi.copy(S.q).invert();
           S.c.copy(S.pole).addScaledVector(S.d, S.R);
+          // out in front, its wall stays clear of the face: the frame's lips and the neighbours' boards stand a little proud of it
+          if (pz > 0.06) {
+            const Rr = (S.R + COVER * G) * (k >= NS - 2 ? 1.16 : 1);
+            const zmin = S.c.z - Rr * Math.cos(Math.max(0, Math.acos(Math.max(-1, Math.min(1, S.d.z))) - S.a));
+            const need = 0.09 * grown(pz);
+            if (zmin < need) { S.c.z += need - zmin; S.pole.z += need - zmin; }
+          }
           // the sac keeps off the walls and the boards as a whole, section by section; its rim brushes the boards on the way out
           const reach = S.R + COVER * G + 0.006;
           if (!kit.clear(S.c, reach * 1.3 + 0.08)) {
@@ -567,7 +573,7 @@ export default {
             GRad[i][j] = rG * (1.4 - 0.5 * u) * clamp01(tip * 25);
           }
           followLeader(GP[i], (len / (GR - 1)) * 1.15 + 1e-4);
-          kit.keepOutChain(GP[i], rG, GR, { from: 1 });
+          kit.keepOutChain(GP[i], (j) => GRad[i][j] + 0.006, GR, { from: 1 });
           guys.set(i, GP[i], GRad[i]);
           if (i < 3) {
             // the attachment disc: a knot and a fan of short threads splayed on the face
