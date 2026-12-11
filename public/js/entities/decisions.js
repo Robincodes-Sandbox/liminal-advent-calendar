@@ -349,6 +349,10 @@ export const DECISIONS = {
   D121: { day: 10, value: 'chosen',
     chosen: 'Robin, voice note 2026-12-07-090010, on the galleon: "give it one or two more seconds": the performance runs 7.8 s where it ran 6.3 s, and the extra 1.5 s is spent out in front of the calendar, where the spirits circle her (D118): she heels and pitches gently on the swell for longer, then goes home on the same beats as before, each 1.5 s later',
     alt: 'the length as landed on 6 Dec (D85): she starts home at 5.3 s and the performance is 6.3 s' },
+  // Day 17, the diver, rebuilt (liminal-advent-calendar#167)
+  D170: { day: 17, value: 'chosen',
+    chosen: 'Robin, 6 Dec (typed): "the diver idea is good, I like the idea of some sort of ominous squid creature with tentacles hanging down limply". A squid in a four light, twelve bolt diving helmet on the entity system (day17-squid.js): eight arms and two tentacles hang as chains under gravity, it drifts out of the door on its air hose and hangs in front of the calendar',
+    alt: 'the walker of 5 Dec (day17-walker.js, untouched): a helmet that walks on tentacles' },
 };
 
 const override = (() => {
