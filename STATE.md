@@ -25,9 +25,12 @@ If stopped at the usage cap (hard 20% this week): restart each from its branch a
 Worktrees in /tmp do not survive a reboot: `git worktree prune`, `git worktree add /tmp/<name> <branch>`, symlink
 `public/vendor` and `node_modules` from this repo, serve `public/` with `python3 -m http.server PORT --bind 127.0.0.1`.
 
+Days 18 to 23 (Robin, 11 Dec: build up to 23, leave 24 to him): worktrees /tmp/r13-dNN-wt, branches r13-dNN, ports 87NN, set up;
+agents start as slots free (four at once at most). Rows in the brief's extension.
+
 ## Next
 
 - Review each agent's report against frames beside day 13 (not the numbers alone), land, run `~/Notes/liminal-process/sync.sh`.
 - Robin watches 14 to 17 and decides on unlocking.
-- Days 18 to 24 are still the 5 Dec modules.
+- Day 24 waits on Robin's ideas.
 - Not built: #164 number tag on open doors, #165 day 9 wall of water.

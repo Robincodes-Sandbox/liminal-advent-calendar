@@ -186,3 +186,27 @@ branch; figures before and after (motion standards, clip, gates, D122, frame cos
 failed or was not checked; the frames Robin should look at (paths, and `?all&reset&day=N` on
 https://liminal-advent-calendar.projects.localhost/ once landed); what in your day still falls short of day 13
 in your own judgement; each reading of his words that is yours.
+
+## Extension, 11 Dec, 16:20: days 18 to 23
+
+Robin watched the first builds of 14 to 17 in the agents' worktrees and typed: *"these are really good. I think just
+go ahead and build the rest ... 18 through to 24. 24 needs to be something ... I've got ideas for actually. Just
+build up to 23. We'll do 24 later."* So days 18 to 23 get the same rebuild, to everything above. **Day 24 is not to
+be touched**: Robin has his own ideas for it.
+
+He has left no note on any of 18 to 23; each spec's "Robin's words" says so. Their modules on master are the
+5 Dec kit.js builds (as day 17's was): full rebuilds from the list, `dayNN-<name>.js` on the entity system with
+`dayNN.js` as the entry and the 5 Dec module kept untouched behind the day's first key. The idea of each day in its
+spec stands; the anatomy numbers and beat tables there describe the old module and are not binding.
+
+| Day | Agent | Branch | Worktree | Port | Keys | Ticket |
+|---|---|---|---|---|---|---|
+| 18, the antlers | r13-d18 | r13-d18 | /tmp/r13-d18-wt | 8718 | D180 to D189; D122.18 | liminal-advent-calendar#61 |
+| 19, the drip | r13-d19 | r13-d19 | /tmp/r13-d19-wt | 8719 | D190 to D199; D122.19 | liminal-advent-calendar#62 |
+| 20, the egg | r13-d20 | r13-d20 | /tmp/r13-d20-wt | 8720 | D200 to D209; D122.20 | liminal-advent-calendar#63 |
+| 21, the choir | r13-d21 | r13-d21 | /tmp/r13-d21-wt | 8721 | D210 to D219; D122.21 | liminal-advent-calendar#64 |
+| 22, the fold beast | r13-d22 | r13-d22 | /tmp/r13-d22-wt | 8722 | D220 to D229; D122.22 | liminal-advent-calendar#65 |
+| 23, the lure | r13-d23 | r13-d23 | /tmp/r13-d23-wt | 8723 | D230 to D239; D122.23 | liminal-advent-calendar#66 |
+
+The weekly hard cap now stands at 30%. Up to ten agents share the one Chrome lock, so expect to queue: write and
+reason while you wait, and make each run count.
