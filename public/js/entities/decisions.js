@@ -364,6 +364,9 @@ const override = (() => {
   const o = {  D163: { day: 16, value: 'chosen',
     chosen: 'round 13, the brief for days 14 to 17 (to the standard of days 1 to 13 in form, staging and motion): day 16 is a staghorn sea fan (horrors/day16-fan.js): a thick trunk grows out through the opening in surges and forks into a flat fan of branches, secondaries and twigs over the face of the calendar, three tips grip the face, it clenches, flares off the face and blooms, then draws back in tips first to a stump in the room',
     alt: 'round 12\'s coral (horrors/day16-coral.js): a small tree of five branches that leans out of the door and stays about the size of its room' },
+  D164: { day: 16, value: 'chosen',
+    chosen: 'the fan spreads to about 2.9 doors across and 2.3 high over the face of the calendar, scaled down only where the view is tighter (stage fitView); the reading that this is the size that owns part of the calendar as day 13 does is the agent\'s',
+    alt: 'about 60% of that: the fan covers its own door and the edges of its neighbours' },
 };
   const q = typeof location !== 'undefined' ? new URLSearchParams(location.search).get('decide') : null;
   if (!q) return o;
