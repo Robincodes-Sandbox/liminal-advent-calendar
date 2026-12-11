@@ -27,6 +27,7 @@
  * Woken: the eye follows the pointer and opens wider, the stubs lean to it and their crowns part.
  * Replay: from 0.25 s, out of the clicked form. */
 import { uv, mix, color, smoothstep } from 'three/tsl';
+import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { makeStrands } from '../entities/strands.js';
 import { makeBeats } from '../entities/beats.js';
 import { makeMaterials } from '../entities/materials.js';
@@ -95,7 +96,7 @@ export default {
     };
 
     // ---- the script: one list for every move and cue
-    const BASE = V(0.13, -h2, -0.8);
+    const BASE = V(0.13, -h2 + 0.004, -0.8);
     const PIPE_PIN = V(w2 - 0.05, -0.12, -cavity.d + 0.05 + 0.03 + T_RUN + 0.004);
     const JARS_AT = V(-0.3, -0.15, -cavity.d + 0.09);
     const script = makeBeats({
@@ -125,6 +126,8 @@ export default {
         { at: 2.56, dur: 0.07, how: 'strike', set: { tug: 1 }, cue: ['creak', { at: 'boards', strength: 0.3, bulk: 0.2, minor: true }] },
         { at: 2.63, dur: 0.4, how: 'smooth', set: { tug: 0 } },
         { at: T_FLARE, dur: 0.15, how: 'lunge', set: { cl: -0.4, ln: 1, ext: 1.04 }, cue: ['thud', { at: 'hub', strength: 0.85, bulk: 0.8 }], cueAt: 0.1 },
+        // the middle grip lets go as the fan comes off the face; the two outer ones keep hold to the end
+        { at: T_FLARE - 0.02, dur: 0.1, how: 'lunge', set: { hold2: 0 } },
         { at: 3.0, dur: 0.5, how: 'smooth', set: { cl: 0, ln: 0.8, ext: 1 } },
         { at: 3.0, dur: 0.14, how: 'smooth', set: { open: 1 }, cue: ['wet', { at: 'hub', strength: 0.4, bulk: 0.1 }] },
         { at: 3.07, set: {}, cue: ['thud', { at: 'foot', strength: 0.45, bulk: 0.9 }] },
@@ -167,7 +170,7 @@ export default {
     }
 
     // ---- the skeleton: the trunk's curve through the door, then every branch as a record
-    const TC = [BASE.clone(), V(0.17, -0.2, -0.74), V(0.13, 0.0, -0.46), V(0.08, 0.05, -0.06), V(0.05, 0.08, 0.3)];
+    const TC = [BASE.clone(), V(0.13, -0.2, -0.8), V(0.13, 0.0, -0.46), V(0.08, 0.05, -0.06), V(0.05, 0.08, 0.3)];
     const cr = (a, b, c, d, f) => 0.5 * (2 * b + (c - a) * f + (2 * a - 5 * b + 4 * c - d) * f * f + (3 * b - a - 3 * c + d) * f * f * f);
     function trunkCurve(u, out) {
       const x = clamp01(u) * (TC.length - 1), i = Math.min(TC.length - 2, Math.floor(x)), f = x - i;
@@ -183,7 +186,7 @@ export default {
       const k = BR.length;
       const b = { par: -1, fu: 1, a: 0, abs: false, p0: 0, len: 0.5, r0: 0.03, r1: 0.012, order: 2, stub: false, grip: -1, inward: 0,
         side: o.a < 0 ? -1 : 1, jc: 0, rest0: 0, restP: 0, t0: 0, dur: 1, dist: 0,
-        sz: [0, 0, 0], st: [0, 0, 0], sw: [0, 0, 0],
+        sz: [0, 0, 0], st: [0, 0, 0], sw: [0, 0, 0], from: 0, x0: 0, x1: 0, y0: 0, y1: 0, rm: 0,
         q: SLOTS[k % 8], D: 0.68 * r.range(0.92, 1.1), tk: -r.range(0, 0.2) - 0.3, amp: r.range(0.85, 1.1), fF: r.range(2.6, 3.6),
         ph: r.range(0, TAU), ph2: r.range(0, TAU), ph3: r.range(0, TAU), wa: r.range(0.16, 0.28), wf: r.range(0.5, 0.9), wob: r.range(-0.35, 0.35),
         A: [1, 0, 0, 0, 0, 0], A2: [1, 0, 0, 0, 0, 0], g: 0, G: 0, Lf: 0, K: 0, live: 1, Sb: 1, gr: 0, ...o, i: k };
@@ -210,7 +213,7 @@ export default {
     ARMS.forEach((pa, k) => SEC_FU[k].forEach((fu, j) => {
       const side = SEC_SIDE[k][j], inner = k !== 1 && j === 1;
       SEC.push(addB({ par: pa, fu, a: side * r.range(0.75, 0.95), len: SEC_LEN[k][j] * r.range(0.92, 1.08), r0: 0.031, r1: 0.013, order: 2, set: 'B', si: SEC.length,
-        rows: B_ROWS, p0: inner ? 0.12 : k === 1 ? -0.04 : 0.02, jc: 3.2, dur: 0.62, inward: k === 0 ? 1 : k === 2 ? -1 : -side,
+        rows: B_ROWS, p0: inner ? 0.14 : k === 1 ? 0.05 : 0.08, jc: 3.2, dur: 0.62, inward: k === 0 ? 1 : k === 2 ? -1 : -side,
         grip: (k === 0 && j === 0) ? 0 : (k === 2 && j === 0) ? 1 : (k === 1 && j === 1) ? 2 : -1 }));
     }));
     // stubs: three short branches low on the trunk, in the room; their angles are their own (from straight up, and out of the wall)
@@ -220,7 +223,7 @@ export default {
     // twigs: two on every secondary, two near the end of every arm, one on every stub
     const TWIGS = [];
     const twig = (par, fu, side, len) => TWIGS.push(addB({ par, fu, a: side * r.range(0.7, 0.95), len, r0: 0.018, r1: 0.011, order: 3, set: 'C', si: TWIGS.length, rows: C_ROWS,
-      p0: r.range(-0.08, 0.14), jc: 3, dur: 0.38 }));
+      p0: r.range(0.06, 0.18), jc: 3, dur: 0.38 }));
     SEC.forEach((k, n) => { const s0 = n % 2 ? 1 : -1; twig(k, 0.45, s0, r.range(0.17, 0.26)); twig(k, 0.75, -s0, r.range(0.14, 0.2)); });
     ARMS.forEach((k, n) => { const s0 = n % 2 ? 1 : -1; twig(k, 0.8, s0, r.range(0.2, 0.28)); twig(k, 0.91, -s0, r.range(0.15, 0.2)); });
     STUBS.forEach((k, n) => { const s0 = n % 2 ? 1 : -1; twig(k, 0.55, s0, r.range(0.08, 0.11)); BR[BR.length - 1].stub = true; BR[BR.length - 1].t0 = -9; });
@@ -286,13 +289,15 @@ export default {
       const geo = new THREE.BufferGeometry();
       geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
       geo.setAttribute('under', new THREE.Float32BufferAttribute(und, 1));
-      geo.computeVertexNormals();
-      return geo;
+      // shared vertices (a third of the count, for the frame and for tools/clip.mjs, which tests every vertex)
+      const merged = mergeVertices(geo, 1e-5);
+      merged.computeVertexNormals();
+      return merged;
     }
     // a corallite: a cup with a thick rim, leaning walls and a dark calyx (unit: radius 1 at the foot, 1 tall)
     const cupGeo = shape(({ ring, band, cap }) => {
-      const s = 7, a = ring(1.0, -0.15, s), b = ring(0.86, 0.8, s), c = ring(0.72, 1.0, s), d = ring(0.52, 0.94, s), e = ring(0.4, 0.5, s);
-      band(a, b, 1); band(b, c, 1); band(c, d, 1); band(d, e, -1, 1); cap(e, 0.5, 1, 1);
+      const s = 6, a = ring(1.0, -0.15, s), c = ring(0.74, 1.0, s), d = ring(0.52, 0.94, s), e = ring(0.4, 0.5, s);
+      band(a, c, 1); band(c, d, 1); band(d, e, -1, 1); cap(e, 0.5, 1, 1);
     });
     // a polyp: column, oral disc, dark mouth, eight tentacles (unit: tentacle tips at radius 1, open)
     const polypGeo = D165 ? shape(({ tri, ring, band, cap, V: v3 }) => {
@@ -396,7 +401,7 @@ export default {
         kf += cl * b.inward * (1.3 / L) * ss(0.2, 1, sN);
         kp += (-Math.max(0, cl) * 0.9 + ln * 0.45 - Math.min(0, cl) * 0.5) / L * ss(0.15, 1, sN);
         // a growing tip searches from side to side
-        if (b.gr > 0.01) kf += b.gr * (2.6 / L) * ss(Math.max(0, b.g - 0.35), b.g, sN) * Math.sin(TAU * (1.9 * tau + 0.6 * sN) + b.ph2);
+        if (b.gr > 0.01 && b.g > 0.02) kf += b.gr * (2.6 / L) * ss(Math.max(0, b.g - 0.35), b.g, sN) * Math.sin(TAU * (1.9 * tau + 0.6 * sN) + b.ph2);
       }
       KAP[0] = kf; KAP[1] = kp;
     }
@@ -460,6 +465,46 @@ export default {
       }
     }
 
+    // ---- branches kept out of each other. The fan is close to flat, so where two branches cross in it the later
+    // one in the list (a child after its parent, a twig after a secondary) is lifted over the earlier, toward
+    // the viewer, by just what the two radii and a gap for the crowns need: it arches over, it does not dent.
+    // A branch's first rows, inside the skin of what it forks from (its collar), are left alone.
+    function bounds(b) {
+      let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9, rm = 0;
+      for (let i = 0; i < b.rows; i++) { const p = b.P[i]; if (p.x < x0) x0 = p.x; if (p.x > x1) x1 = p.x; if (p.y < y0) y0 = p.y; if (p.y > y1) y1 = p.y; if (b.R[i] > rm) rm = b.R[i]; }
+      b.x0 = x0; b.x1 = x1; b.y0 = y0; b.y1 = y1; b.rm = rm;
+    }
+    function collarOf(b) {
+      const par = b.par >= 0 ? BR[b.par] : null;
+      const rp = par ? lerp(par.r0, par.r1, Math.pow(b.fu, 0.8)) * par.Sb : R_TRUNK * 0.85;
+      const c = 1.9 * (rp + b.R[0]), ds = b.G / (b.rows - 1);
+      b.from = ds > 1e-6 ? Math.min(b.rows - 1, Math.ceil(c / ds)) : b.rows - 1;
+    }
+    function apart(b) {
+      const n = b.rows;
+      for (let pass = 0; pass < 2; pass++) for (let m = 0; m < b.i; m++) {
+        const a = BR[m];
+        if (a.stub || a.G < 1e-4) continue;
+        const kin = b.par === a.i, mg = kin ? 0.014 : 0.045 * S, RM = a.rm + b.rm + mg;
+        if (b.x0 > a.x1 + RM || b.x1 < a.x0 - RM || b.y0 > a.y1 + RM || b.y1 < a.y0 - RM) continue;
+        const j0 = kin ? 0 : Math.max(0, a.from - 1), AP = a.P, AR = a.R;
+        for (let i = b.from; i < n; i++) {
+          const p = b.P[i], px = p.x, py = p.y, rb = b.R[i];
+          if (px > a.x1 + RM || px < a.x0 - RM || py > a.y1 + RM || py < a.y0 - RM) continue;
+          let z = p.z;
+          for (let j = j0; j < a.rows - 1; j++) {
+            const q0 = AP[j], q1 = AP[j + 1], ex = q1.x - q0.x, ey = q1.y - q0.y, L = ex * ex + ey * ey;
+            let t = L > 1e-12 ? ((px - q0.x) * ex + (py - q0.y) * ey) / L : 0; t = t < 0 ? 0 : t > 1 ? 1 : t;
+            const dx = px - q0.x - ex * t, dy = py - q0.y - ey * t, RR = AR[j] + (AR[j + 1] - AR[j]) * t + rb + mg, d2 = dx * dx + dy * dy;
+            if (d2 >= RR * RR) continue;
+            const h = Math.sqrt(RR * RR - d2), za = q0.z + (q1.z - q0.z) * t;
+            if (z < za + h) z = za + h;
+          }
+          p.z = z;
+        }
+      }
+    }
+
     // a grip's anchor: under its tip at rest, on the face, clear of this door's opening and of any open neighbour's
     function anchorFor(k) {
       const b = GRIPS[k], a = anchors[k], pr = 0.05 * S, f = kit.face ? kit.face() : null;
@@ -501,6 +546,12 @@ export default {
       ...(eye ? eye.parts(root, 'eye').map((p) => ({ ...p, group: 'coral' })) : [{ name: 'watcher', group: 'coral', objects: [], probe: () => [pp(WATCH)] }]),
     ];
     const eul = new THREE.Euler();
+    // for tools/chains.mjs: the trunk and every grown branch as capsules, each from the end of its collar
+    root.userData.chains = () => [
+      { name: 'trunk', pts: ptsT.map((p, i) => [p.x, p.y, p.z, radT[i]]) },
+      ...BR.filter((b) => !b.stub && b.G > 1e-4).map((b) => ({ name: `${b.order === 1 ? 'arm' : b.order === 2 ? 'secondary' : 'twig'} ${b.i}`, from: b.from,
+        pts: b.P.map((p, i) => [p.x, p.y, p.z, b.R[i]]) })),
+    ];
     root.userData.probe = () => probe;
 
     function update(s) {
@@ -576,13 +627,20 @@ export default {
         poseBranch(b, ct);
         const P = b.P, R = b.R, n = b.rows;
         // a grip: its tip is drawn down to its anchor on the face and held there while the rest of it moves
+        let h = 0;
         if (b.grip >= 0 && b.G > 1e-4) {
-          const h = g(HOLD[b.grip], ct) * (1 - Khold);
+          h = g(HOLD[b.grip], ct) * (1 - Khold);
           if (h > 1e-4) {
             v.copy(anchors[b.grip]).sub(P[n - 1]).multiplyScalar(h);
             for (let i = 1; i < n; i++) P[i].addScaledVector(v, Math.pow(i / (n - 1), 1.6));
           }
           b.held = h;
+        }
+        if (!b.stub && b.G > 1e-4) { collarOf(b); bounds(b); apart(b); }
+        // (lifted over a branch that crosses it, its last rows still come down on the anchor)
+        if (h > 1e-4) {
+          v.copy(anchors[b.grip]).sub(P[n - 1]).multiplyScalar(h);
+          for (let i = 1; i < n; i++) P[i].addScaledVector(v, Math.pow(i / (n - 1), 5));
         }
         if (b.G > 1e-4) {
           let low = false;
@@ -592,6 +650,7 @@ export default {
             kit.keepOutChain(P, (i) => Math.max(R[i], 0.004), n, { from: b.stub ? 1 : 0 });
           }
         }
+        if (!b.stub && b.G > 1e-4) bounds(b);
         SETS[b.set].set(b.si, P, R);
       }
 
@@ -688,6 +747,7 @@ export default {
         const sr = base * show * (0.3 + 0.7 * open), sy = base * show * (1.45 - 0.6 * open);
         v.copy(st.p).addScaledVector(st.d, cr0 * lerp(-0.1, 0.75, open));
         if (st.room && sr > 1e-5) { kit.keepOut(funnel(clearStack(v, sr * 0.8), sr * 0.8), sr * 0.8); }
+        else if (v.z < sr + 0.012) v.z = sr + 0.012;       // a crown on the fan never dips into the face
         q.setFromUnitVectors(Y, po.dd);
         po.m.copy(v).addScaledVector(po.dd, 0.5 * sy);
         crowns.setMatrixAt(np, m4.compose(v, q, sc.set(Math.max(sr, 1e-6), Math.max(sy, 1e-6), Math.max(sr, 1e-6))));
