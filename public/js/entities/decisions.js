@@ -353,6 +353,9 @@ export const DECISIONS = {
   D170: { day: 17, value: 'chosen',
     chosen: 'Robin, 6 Dec (typed): "the diver idea is good, I like the idea of some sort of ominous squid creature with tentacles hanging down limply". A squid in a four light, twelve bolt diving helmet on the entity system (day17-squid.js): eight arms and two tentacles hang as chains under gravity, it drifts out of the door on its air hose and hangs in front of the calendar',
     alt: 'the walker of 5 Dec (day17-walker.js, untouched): a helmet that walks on tentacles' },
+  D171: { day: 17, value: 'chosen',
+    chosen: 'Robin, 6 Dec: "they can move out of the room to grow i.e. floating in front of the calendar so they\'re not limited by size". Once out of its door it grows to at most 2.6 times its room size (less where the view will not hold it), as day 13 does; the size is the r13-d17 agent\'s reading',
+    alt: 'it grows to at most 1.5 times its room size' },
 };
 
 const override = (() => {
