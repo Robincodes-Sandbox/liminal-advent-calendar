@@ -385,6 +385,10 @@ export const DECISIONS = {
   D155: { day: 15, value: 'chosen',
     chosen: 'the one thing wrong: an eighth collar near the rim holds an empty split shell, and a thread runs from it over the rim and hangs down past the doors below. The builder\'s choice; no note from Robin',
     alt: 'seven eggs and nothing hatched' },
+  // Day 17, the diver, rebuilt (liminal-advent-calendar#167)
+  D170: { day: 17, value: 'chosen',
+    chosen: 'Robin, 6 Dec (typed): "the diver idea is good, I like the idea of some sort of ominous squid creature with tentacles hanging down limply". A squid in a four light, twelve bolt diving helmet on the entity system (day17-squid.js): eight arms and two tentacles hang as chains under gravity, it drifts out of the door on its air hose and hangs in front of the calendar',
+    alt: 'the walker of 5 Dec (day17-walker.js, untouched): a helmet that walks on tentacles' },
 };
 
 const override = (() => {
