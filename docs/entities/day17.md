@@ -122,7 +122,7 @@ curtain, clear of the floor and of the folded boards; the tentacles are contract
 the faceplate. The hang is the solver's own rest, found once at build with the helmet at home, so the performance
 ends on it. A pure function at settle 1.
 
-### Presentation (about 8.3 s; D122.17: nothing holds still)
+### Presentation (about 8.1 s; D122.17: nothing holds still)
 
 It starts from the static form (so a replay starts from the clicked form; `replayFrom` is the first beat).
 
@@ -184,4 +184,18 @@ tick (the eye finds you), snap and thud (the yank). Under 7 in any second.
 - The eye at the glass rather than a face: he asked for a squid creature in the diver; the count of eyes (one, at
   the faceplate) follows "too many eyeballs in all of this" (6 Dec, said of the whole calendar).
 - The hose leading up and back out of sight (to a surface) rather than to a point on the back wall.
-- The yank as the one big move, and a length of about 8.3 s, for "ominous" and unhurried.
+- The yank as the one big move, and a length of about 8.1 s, for "ominous" and unhurried.
+
+## As built and checked, 11 Dec 2026 (r13-d17)
+
+- Parts through parts, checked after Robin's note on day 14: the air hose went through the lip of the opening for 13
+  frames at the yank (deepest 0.021) and once through the room's ceiling; woken, arm 6's coiling tip went 0.017 into
+  arm 7; the bases of neighbouring arms met by up to 0.017 on the way home at 60 and 120 frames a second. Fixed: the
+  hose is never fully taut (slack 0.05) and is kept out of the lip, the ceiling, the bonnet and the corselet after
+  the solver; the chains keep apart when woken as well as in the performance (margin 0.008, 12 iterations); the crown
+  (where the arm bases are joined, radius 0.11 of the body) is the body's, not a clash; a last keep-out pass puts no
+  limb in a board. clip 0 hits (and with --wake), chains clear at 1/20, 1/30, 1/60 and 1/120.
+- The yank eases in over 0.13 s (it was 0.36 units in one frame, now at most 0.146 a frame). The helmet stirs on its
+  hose from 0.12 s, so nothing stands still while the door finishes opening. The performance ends at 8.08 s.
+- Going out and coming home it passes close by the folded boards, so the corselet's rim brushes them.
+- The agent's readings: the crown collar as the body's own; the 0.13 s onset of the yank.
