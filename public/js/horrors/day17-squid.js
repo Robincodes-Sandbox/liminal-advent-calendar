@@ -64,7 +64,7 @@ export default {
     const floorY = -cavity.h / 2;
     const D122 = chosen('D122.17');   // nothing holds still: no stop of the clock before the yank
     const D171 = chosen('D171');      // grows to about 2.6 once out
-    const D172 = true;                // the hose yanks it
+    const D172 = chosen('D172');      // the hose yanks it
     const stage = makeStage(kit);
     const MAT = makeMaterials(kit);
     const uOut = uniform(0);
