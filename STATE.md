@@ -34,3 +34,5 @@ agents start as slots free (four at once at most). Robin, 11 Dec evening: finish
 - Robin watches 14 to 17 and decides on unlocking.
 - Day 24 waits on Robin's ideas.
 - Not built: #164 number tag on open doors, #165 day 9 wall of water.
+
+12 Dec: day 14 pose changed to Robin's note (head turned to the viewer, dipped, neck arched over the frill; all checks pass; #176 review; local only, live is still f9082a6). Comparison video video/liminal-advent-opus-vs-fable.mp4 made (#177 review). Waiting on Robin: where door 11 shows as a ball; whether doors 14 to 19 unlock on solarise.dev (#175).

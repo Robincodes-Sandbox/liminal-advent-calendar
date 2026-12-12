@@ -56,6 +56,8 @@ const HINGE = [0, -0.05, -0.085];  // the jaw's hinge
 const GAPE = 0.52;                 // how far the jaw drops (radians)
 const RAYS = 12, RAY_ROWS = 6;     // the frill's rays
 const FRILL_U = 0.945;             // where on the neck the frill is rooted
+const DIP = 0.34;                  // how far the face dips as it comes down (a blend towards straight down)
+const ARCH = 0.95;                 // how high the neck arches over the lowered head (was 0.55)
 const ROLL = 1.4;                  // how far it tips its head over (radians, about 80 degrees)
 const SKULL = { z0: -0.17, z1: 0.4 };
 
@@ -360,6 +362,10 @@ export default {
         { at: 3.05, dur: 0.08, how: 'lunge', set: { jolt: 1 }, cue: ['thud', { strength: 0.6, bulk: 0.7 }], cueAt: 0 },
         { at: 3.13, dur: 0.45, how: 'smooth', set: { jolt: 0 } },
         { at: 3.35, dur: 0.9, how: 'smooth', set: { sway: 1 } },
+        // off its side as it comes down, so the skull faces you (Robin, 12 Dec: it sat on its side throughout),
+        // and cocked a little the other way on the jerk
+        { at: 2.7, dur: 1.0, how: 'smooth', set: { roll: 0.24 } },
+        { at: 4.4, dur: 0.09, how: 'lunge', set: { roll: -0.2 } },
         // the jaw closes to a slit and the frill sinks a little as it hangs there
         { at: 3.0, dur: 1.1, how: 'smooth', set: { jaw: 0.22 } },
         { at: 3.2, dur: 0.9, how: 'smooth', set: { flare: 0.72 } },
@@ -428,6 +434,8 @@ export default {
       goalF.applyAxisAngle(tmp.set(0, 1, 0), 0.55 * f).normalize();
       const yaw = g('yaw', tt);
       if (yaw) goalF.applyAxisAngle(tmp.set(0, 1, 0), yaw);
+      // coming down it dips its head, so the neck shows arching over behind it and not hidden by the skull
+      if (dn) goalF.lerp(tmp.set(0, -1, 0.1), DIP * sm(dn) * f).normalize();
       if (wk) {   // woken: lifted a little off its bow and turned to the pointer
         goalP.y += 0.05 * wk.w; goalP.z += 0.03 * wk.w;
         goalF.lerp(tmp.set(0.6 * wk.yaw, 0.15 + 0.5 * wk.pitch, 1).normalize(), 0.4 * wk.w).normalize();
@@ -442,7 +450,7 @@ export default {
       stage.route(Math.max(0, o - 0.22), IN, OT, tmp);
       goalC.copy(Fs).lerp(tmp, smoothstep(0.05, 0.35, o));
       goalC.z += fwd * 1.15 * (1 - smoothstep(0.05, 0.35, o));
-      tmp2.addVectors(goalB, goalP).multiplyScalar(0.5); tmp2.y += ACROSS ? 0.55 : 0.32;
+      tmp2.addVectors(goalB, goalP).multiplyScalar(0.5); tmp2.y += ACROSS ? ARCH : 0.32;
       goalC.lerp(tmp2, sm(dn));
     }
     const head = makeSprings(15, { omega: [15, 15, 15, 20, 20, 20, 5, 5, 5, 7, 7, 7, 10, 10, 10] });

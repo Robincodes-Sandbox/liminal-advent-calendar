@@ -13,7 +13,7 @@
 // BASE=http://127.0.0.1:8862/ points it at another server (a worktree); the default is the live site.
 // Close-ups: --close 5:2.6,6:3 puts the camera on a door from its press (or from frame 0 for the first one, or
 //   the --aim day), the view that many door heights tall (a wide door counts by its width); a third field,
-//   5:2.6:0.3, lifts the aim by that many door heights. The page's own camera move is replaced, not the site's code.
+//   5:2.6:0.3:1, lifts the aim by that many door heights and a fourth moves it right by that many door widths. The page's own camera move is replaced, not the site's code.
 // A shut door tapped: --rattle 11@1.0,1.75,2.5 plays the locked knock on that door at those times, and
 //   --locked FILE.json replaces the knock's moves (knocks.js LOCKED) for this recording only.
 import { chromium } from '/Users/robin/Projects/node_modules/playwright/index.mjs';
@@ -28,7 +28,7 @@ const W = +opt('--w', 1920), H = +opt('--h', 1080), FPS = 60;
 const presses = opt('--presses', '1.5,5.4,9.3,13.2,17.1').split(',').filter(Boolean).map(Number);
 const seconds = +opt('--seconds', 27), warm = +opt('--warm', 1);
 const BASE = process.env.BASE || 'https://liminal-advent-calendar.projects.localhost/';
-const close = new Map(opt('--close', '').split(',').filter(Boolean).map((e) => { const [d, m, dy] = e.split(':').map(Number); return [d, { day: d, m, dy: dy || 0 }]; }));
+const close = new Map(opt('--close', '').split(',').filter(Boolean).map((e) => { const [d, m, dy, dx] = e.split(':').map(Number); return [d, { day: d, m, dy: dy || 0, dx: dx || 0 }]; }));
 const aim = +opt('--aim', 0);
 const [rDay, rTimes] = opt('--rattle', '@').split('@');
 const rattles = new Set(rTimes ? rTimes.split(',').map((x) => Math.round(+x * FPS)) : []);
@@ -104,6 +104,7 @@ if (close.size || aim) {
       d.anchor.getWorldPosition(P);
       const span = Math.max(d.hole.h, d.hole.w * 0.6) * c.m;
       P.y += c.dy * d.hole.h;
+      P.x += (c.dx || 0) * d.hole.w;
       cam.position.set(P.x, P.y, P.z + span / 2 / Math.tan((26 * Math.PI) / 360));
       orig(P);
     };
