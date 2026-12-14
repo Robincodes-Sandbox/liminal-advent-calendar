@@ -3,8 +3,8 @@
 **The idea:** a folded paper packet is pulled out of a maroon office and unfolds, joint by joint, into a paper
 beast that rears at you and is caught short on a cord, straining.
 
-Door: 1x1. Room: maroon office (unchanged). Code: `public/js/horrors/day22.js`, 0efc810. Material panel,
-presentFor 4.6, replayFrom 0.
+Door: 1x1. Room: maroon office with the iron ring (unchanged). Code: `public/js/horrors/day22.js` is the entry;
+the round 13 build is `day22-fold.js`, the 5 December module is `day22-kit.js` behind `?decide=D220:alt`.
 
 ## Robin's words
 
@@ -12,61 +12,141 @@ presentFor 4.6, replayFrom 0.
 
 ## Status
 
-0efc810 scores 23/25. The worst miss is V2 at 43% (neighbouring limbs doing the same kind of action at once;
-the target is 35% or less).
+Round 13 (14 December 2026): rebuilt on the entity system. The numbers and beat tables this file held before
+described the 5 December module (0efc810, 23 of 25, V2 at 43%) and no longer bind. Figures for the new build are
+in `docs/rounds/r13/r13-d22.md`.
 
-## What must exist
+## What Robin said, and the readings that are mine
 
-### Anatomy (skeletal limbs built from folds, plus a hard surface)
+- No note on day 22 itself. 2026-12-05-153145: *"complete them all to the same quality as number one"*.
+- 6 Dec: *"rebuild all entities from first principles ... they can move out of the room to grow i.e. floating in
+  front of the calendar so they're not limited by size"*. 11 Dec: *"build the rest ... 18 through to 24"*.
+- 5 Dec: *"still retaining our shading style overall but increasing realism of form and structure"*.
+- Mine: that the beast is winged and held by one leg, as a hawk is on a jess; that the paper's reverse is the
+  sea-dark blue and the cord is red; the size; the count of two eyes; the teeth. Each is a decision key below.
 
-- **Packet.** A square sheet folded into a packet; four corners that snap open one at a time.
-- **Beast.** Paper, white outside and sea-dark blue on the reverse. A spine of fold segments, a head with a jaw
-  that opens on the dark reverse, two forelegs and two hind legs, a tail. Every limb is a chain of rigid flat
-  panels joined at crease hinges (the skeletal-limb pattern, with creases as joints and hard angle limits);
-  it unfolds from the spine outwards, each limb from its tip in, growing as it goes.
-- **Eyes.** Three ink eyes a side, printed on the paper, with a flat ink pupil that can move.
-- **Cord.** A paper cord (9 points) from the neck back into the door to an iron ring on the floor.
+## Paper, with sources
 
-### Static state
+What was read, and what the build takes from each. Where only an abstract or a search summary of the abstract
+was read, that is said.
 
-The packet folded shut, leaning against the back of the cavity, the cord running to the ring.
+1. **A crease is a hinge with a rest angle, joining panels that stay flat.** Lechenault, Thiria and Adda-Bedia,
+   "Mechanical response of a creased sheet", Phys. Rev. Lett. 112, 244301 (2014), arXiv:1404.1243 (abstract
+   read): the response of a creased sheet depends on "the bending deformation of the panels and the hinge-like
+   intrinsic response of the crease", and "a characteristic length scale, defined by the ratio of bending to
+   hinge energies, governs whether the structure's response consists in angle opening or panel bending".
+   Taken: every piece of the beast is a rigid flat panel; all motion is at creases (`rig.solid` panels on bones
+   set at the crease lines). Small stiff panels open at the crease; nothing bends like cloth.
+2. **A released fold opens fast, then creeps.** Thiria and Adda-Bedia, "Relaxation mechanisms in the unfolding
+   of thin sheets", Phys. Rev. Lett. 107, 025506 (2011) (a search summary of the abstract was read, not the
+   paper): unfolding is "a quick opening at first and then a progressive slow relaxation of the crease", and
+   the force to hold it open falls logarithmically in time; measured on Mylar and on paper. Taken: each crease
+   opens in a snap to most of its angle with a sprung overshoot, then keeps opening slowly on a logarithm of
+   the time since release, so nothing arrives and stops.
+3. **A crease remembers.** Jules, Lechenault and Adda-Bedia, "Plasticity and aging of folded elastic sheets",
+   arXiv:2004.11825 (abstract read): "plasticity mostly affects the rest angle of the creases", and relaxation
+   with memory "can give rise to a non-monotonic response", described by "a classical double-logarithmic time
+   evolution". Taken: no crease ever opens flat (the wings stay a zigzag, the body keeps its ridges); going
+   home, every crease closes along the line it opened on, in reverse order.
+4. **Four creases at a vertex move as one.** "Explicit kinematic equations for degree-4 rigid origami
+   vertices", arXiv:2206.12691 (a search summary was read): a degree-4 vertex has one degree of freedom, and
+   for a flat-foldable one the fold angles are proportional in tan(angle/2). Taken: the reverse folds at the
+   neck's base and the head, and the crimps at knee and ankle, each run off one number; the two side creases
+   follow the main one through tan of the half angle.
+5. **The folds themselves.** Wikipedia, "Yoshizawa-Randlett system" (read through a summary): valley ("folded
+   in front of itself") and mountain folds, the pleat ("also called an accordion fold"), reverse folds
+   ("typically used to produce feet or birds heads"), crimps, and the bird base. Wikipedia, "Crease pattern":
+   Maekawa's theorem "gives the mountain-valley count condition" and Kawasaki's "the angle condition" for
+   flat folding at a vertex. Taken: the anatomy below is those folds. Each wing is a pleated fan whose creases
+   alternate mountain and valley and whose sectors are equal, so it folds flat into one blade.
+6. **The tether.** Wikipedia, "Jess (falconry)": "A jess is a thin strap ... used in falconry to tether a
+   trained hawk, falcon, or owl", looped round the leg just above the ankle. Taken: the cord is tied above one
+   ankle and runs back to the room's iron ring. (That a tethered hawk throws itself off the fist and is
+   brought up short is from the agent's memory, not from a page read today.)
 
-### Presentation (4.6 s)
+## Anatomy, and the system part for each piece
 
-| t (s) | beat |
-|---|---|
-| 0.00 to 0.50 | The packet creeps up to the lip, shoved by the boards as they fold. |
-| 0.50 to 0.85 | Pulled out; stops dead in the air and hangs dead still. |
-| 1.10, 1.17, 1.27, 1.35 | The corners snap open one at a time. |
-| 1.45 to 2.20 | The body unfolds from the spine outwards, then each limb from its tip in, growing. |
-| 2.20 | The head turns to you and stays there whatever the body does. |
-| 2.20 to 3.19 | Stretches chest down with its tail curling up, then rears at you. |
-| 3.19 | Caught: the cord goes taut, yanks it back and jerks the ring up. |
-| 3.20 to 4.60 | It strains: neck drawn too long, jaw open on the dark reverse, one foreleg reaching out, the other curled tight, tail wrapping round. |
-| settle (1.6) | Folds back in tip first, corners shut, the cord reels the packet back in. |
+One paper rig (`entities/rig.js`, `rig.solid` panels, one draw): white outside, sea-dark blue reverse through
+the material's `under` colour. Every limb section is a ridge with two faces (a tent in section), so it has a
+lit face and a shaded face and shows its reverse from below.
 
-V2 fix: give each limb its own job in the strain (reach, curl, wrap, scrabble) and during the unfold (one
-limb holds while its neighbour unfolds), so neighbours are not doing the same thing at once.
+| Piece | Folds | Panels | Driven by |
+|---|---|---|---|
+| Body | a bird base's body: back ridge, a hump at the centre point, chest facets, open belly | 12 | one bone; flight bob, the cord |
+| Neck | three ridge sections, a reverse fold at the base and one behind the head | 6 | a spring a joint, each a few frames behind the last |
+| Head | upper jaw a long ridge; lower jaw hinged; two swept horns (rabbit ears); teeth crimped along both jaws | about 40 | jaw channel, gaze |
+| Eyes | two `eye.js` eyes (`makeEyes`), one in each face of the head, paper lids | 2 draws | lids channel, pointer |
+| Wings | two pleated fans of seven sectors, 17 degrees each, creases alternating; flat-folded they are one blade | 14 | a spring a pleat, delayed outward along the fan; flap |
+| Tail | five ridge sections tapering to a spade, crimped | 12 | a chain of springs, late |
+| Legs | thigh, shank, three-clawed foot, crimped at knee and ankle | 2 x 9 | hang; the tied leg is pulled straight down the cord |
+| Cord | a red cord from the ring: a coil on the floor by the ring that pays out, over the door's lip, to the ankle | `rig.rod`, second rig, 1 draw | arc length; sag from the slack; `kit.keepOut` |
 
-### Mouse-over and click
+Budget: under 1,500 triangles of paper, the eyes, about 600 for the cord; four draws.
 
-- Woken: the packet's lid lifts a crack and the jaw shows (r6 code cues creak and snap on these).
-- Click: replay from 0.
+## Static form
 
-### Light
+Folded in the room on the floor right of the folded boards: wings shut to two blades along the flanks, neck
+reverse-folded back so the head lies along the back, tail and legs folded under, the cord coiled by the ring
+with one turn of slack to the ankle. Eyes shut to a slit. A pure function of settle = 1 (the cord is a curve
+worked out from the two ends and the slack, not a simulation). Hover wakes it: the head lifts off the back,
+both eyes open and follow the pointer, the upper wing blade parts a few degrees and closes.
 
-None. Paper catches the room's light. No run-time light.
+## The route out and the size
 
-### Sound cues
+Out through the mouth of the door along `stage.route`, small and still folded (`stage.fitScale`), leaning on
+the folded boards as it passes (`kit.keepOut` with press); then up and toward the middle of the calendar to a
+hover point about one door up and 0.9 in front of the face, where it grows. Spread, the wings span about 3.4
+door openings and it stands about 2.4 tall (D221), scaled by `stage.fitView` to stay in view on a phone. The
+cord leaves through the mouth and bends over the lip where a straight line would cut the face. Home is the same
+route backwards, wings first.
 
-- scrape as the boards shove it.
-- snap for the dead stop; tick for each corner (four, grouped); creak for the unfold.
-- snap at the cord going taut; creak while it strains.
+## Beat script (present 6.0 s; settle 1.6 s)
 
-## Keep and drop
+| At | What | Cue |
+|---|---|---|
+| 0.00 | the packet jumps on the floor: the first crease lets go (the body's ridge opens, legs drop) | snap |
+| 0.25 to 1.25 | out through the mouth, the cord paying off the coil behind it; the boards give | scrape |
+| 0.9 to 1.8 | grows; the tail lets go section by section | tick each |
+| 1.25, 1.6 | the neck's reverse fold opens, then the head's; eyes open after the second | snap, tick |
+| 1.9 to 2.4 | the wing pleats part one at a time from the leading edge | tick each (limited) |
+| 2.55 | **the big move**: both fans snap to full spread across the face, overshoot and ring | snap, strength 1 |
+| 2.8 to 3.8 | two slow beats of the wings, climbing; the head finds you | creak on each downstroke |
+| 3.9 | it throws itself at the viewer | |
+| 4.08 | the cord comes taut: the tied leg is pulled straight, the body swings back under it, the pleats half shut, the ring jumps on its plate (`kit.interior.touch`) | thud, creak at the ring |
+| 4.2 to 5.4 | strains on the cord: hard short wingbeats each ending in a paper snap, jaw open, the cord quivering | snap per beat, creak |
+| 5.4 to 6.0 | slackens, drifts back toward the door | |
+| settle | wings shut pleat by pleat, the two reverse folds close, drawn in along the cord, folded | tick, creak, thud |
 
-- **Keep from 0efc810:** the beat script, the paper look, the cord catch.
-- **Fix:** V2 (see above).
+Each limb has its own job at each time (the wings beat, the neck aims, the tail counters, the free leg paddles,
+the tied leg is the cord's) to keep neighbouring limbs from doing the same thing at once (V2, the old module's
+miss). Nothing holds still: every crease keeps the slow creep of source 2 (D122; `?decide=D122.22:alt` stops
+the clock dead when the cord comes taut).
+
+Click replays from 0. No run-time light. Sound: the cues above through `kit.cue`, at most seven a second.
+
+## Nothing passes through anything
+
+Joint limits keep the neck off the wings and the jaw off the throat; the wings' roots are above the flanks and
+their stroke stops short of the body and of each other; the tail and legs are below. The cord is tied on the
+side away from the body and is kept off the face and the boards by `kit.keepOut`. `root.userData.chains`
+gives neck, tail, legs, wing edges and cord to `tools/chains.mjs`.
+
+## Decisions
+
+| Key | Chosen | Alternative |
+|---|---|---|
+| D220 | the round 13 fold beast (`day22-fold.js`) | the 5 December module (`day22-kit.js`) |
+| D221 | wings span about 3.4 doors out in front | 60% of that |
+| D222 | two `eye.js` eyes in the head | a blank paper head |
+| D223 | tied by one leg to the ring; the cord catches the lunge | no cord; the lunge runs out on its own |
+| D224 | the paper's reverse is sea-dark blue | the reverse is red |
+| D225 | teeth crimped along both jaws | plain jaws |
+| D122.22 | nothing stops dead | the clock stops for 0.3 s as the cord comes taut |
+
+## Kept and rebuilt
+
+Kept: the idea, the room, the ring and its jump, the cord catch. Rebuilt: everything drawn and every motion.
+The 5 December module is kept whole as `day22-kit.js`.
 
 ## Open questions for Robin
 
