@@ -115,7 +115,7 @@ export default {
         const liver = smoothstep(0.204, 0.214, und).mul(float(1).sub(smoothstep(0.222, 0.23, und)));
         const yolk = smoothstep(0.226, 0.234, und).mul(float(1).sub(smoothstep(0.241, 0.25, und)));
         c = mix(c, col(liverHex).mul(mix(float(0.8), float(1.1), mott)), liver.mul(0.8));
-        c = mix(c, col(yolkHex).mul(mix(float(0.9), float(1.12), mott)), yolk.mul(0.78));
+        c = mix(c, col(blend(yolkHex, PALETTE.ink, 0.45)).mul(mix(float(0.8), float(1.05), mott)), yolk.mul(0.85));
         const vessel = float(1).sub(smoothstep(0.0, 0.05, mx_noise_float(p.mul(vec3(21, 12, 21)).add(17)).abs()));
         c = mix(c, col(gutHex), liver.max(yolk).mul(vessel).mul(0.7));
         // (the feather tracts: bands of darker skin down the back and the flanks, stippled with the pins under it)
@@ -226,20 +226,26 @@ export default {
     // the pot belly: a bag of gut in thin skin, with the navel's scar on it
     const bBelly = rig.bone('belly', null, [0, 0, 0]);
     {
-      // (a pear, heavy at the end that hangs lowest, which is towards the head; lobes of gut push it out)
-      const g = new THREE.SphereGeometry(1, 22, 16), P = g.attributes.position;
+      // (one taut pear, heavy at the end that hangs lowest, which is towards the head. Nothing stands proud of
+      // it: the liver, in two lobes at the head end, and what is left of the yolk by the navel are flat dark
+      // shapes under the skin, painted)
+      const g = new THREE.SphereGeometry(1, 48, 34), P = g.attributes.position;
       for (let i = 0; i < P.count; i++) {
         const y = P.getY(i), k = 1 + 0.26 * y - 0.1 * y * y;
         P.setXYZ(i, 0.175 * k * P.getX(i), 0.255 * y, 0.17 * k * P.getZ(i) * (P.getZ(i) < 0 ? 0.6 : 1));
       }
       g.computeVertexNormals();
-      const und = (p, n) => 0.2 * clamp01(0.8 + 1.3 * n.z);
+      const und = (p, n) => {
+        const front = sm(clamp01((n.z - 0.02) / 0.3));
+        const patch = (cx, cy, rx, ry, tilt) => {
+          const c = Math.cos(tilt), s = Math.sin(tilt), dx = p.x - cx, dy = p.y - cy;
+          return front * (1 - sm(clamp01((Math.hypot((c * dx + s * dy) / rx, (c * dy - s * dx) / ry) - 0.78) / 0.24)));
+        };
+        const liver = Math.max(patch(-0.058, 0.118, 0.082, 0.105, 0.35), patch(0.07, 0.14, 0.06, 0.08, -0.3));
+        const yolk = patch(0.03, -0.055, 0.072, 0.064, 0.5);
+        return lerp(lerp(0.2 * clamp01(0.8 + 1.3 * n.z), 0.218, liver), 0.237, yolk);
+      };
       rig.solid(bBelly, g, { under: und });
-      for (const [x, y, z, r] of [[-0.075, 0.11, 0.085, 0.105], [0.085, 0.02, 0.09, 0.095], [-0.03, -0.11, 0.07, 0.09]]) {
-        const l = new THREE.SphereGeometry(r, 12, 10);
-        l.scale(1, 1.2, 0.9); l.translate(x, y, z);
-        rig.solid(bBelly, l, { under: (q, n) => 0.2 * clamp01(0.8 + 1.3 * n.z) + 0.036 * sm(clamp01((n.z - 0.1) / 0.6)) });
-      }
       // (the navel: a puckered slit)
       const nv = new THREE.SphereGeometry(1, 8, 6);
       nv.scale(0.008, 0.035, 0.01); nv.translate(0.012, -0.16, 0.128);
