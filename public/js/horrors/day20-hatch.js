@@ -348,7 +348,8 @@ export default {
     const follow = kit.follow({ hold: 0.4, cut: 0.8, rate: 1.1 });
     let woke = null, lastWoke = null;
     const CP = [[0, -0.2, 0], [0.17, -0.05, 0], [-0.17, -0.05, 0]];
-    const collarOf = (w) => { const a = w.armPts[1], b = w.armPts[3]; return [a.x, a.y, a.z, b.x, b.y, b.z, 0.06 * B.S]; };
+    // the collar: the stretch of the arm its ribs leave from, where their skins meet as a branch's does
+    const collarOf = (w) => { const a = w.armPts[1], b = w.armPts[4]; return [a.x, a.y, a.z, b.x, b.y, b.z, 0.05 * B.S + 0.08 * a.distanceTo(b) * 2]; };
     const rodPts = (rod, pts) => pts.map((p, c) => [p.x, p.y, p.z, rod.frameAt(c / (pts.length - 1)).r]);
     root.userData.parts = [
       { name: 'shell', objects: [shellSkin], probe: () => CP.map((p) => { toDoor(p[0], p[1], p[2], v1); return [v1.x, v1.y, v1.z, 0.02 * B.S]; }) },
