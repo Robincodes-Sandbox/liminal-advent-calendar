@@ -2,7 +2,7 @@
 
 Updated 14 Dec 2026.
 
-14 Dec: days 20, 21 and 22 running, one Fable 5.2 agent each (r13-d20, r13-d21, r13-d22; worktrees /tmp/r13-dNN-wt, ports 8720 to 8722; brief extension "14 Dec" in docs/rounds/r13/BRIEF.md). Hard cap 30% (Robin, 14 Dec), week 19% at start. Day 23 stays paused, 24 is Robin's.
+14 Dec: days 20, 21 and 22 landed on master (396e03d), local only; live is still f9082a6 and doors 14 on stay locked. Each keeps its 5 Dec module behind its first key (D200, D210, D220). Day 21 (choir wheels, 22/25 motion) and day 22 (paper dragon on a cord, 22/25) are new forms. Day 20 (egg, 20/25) is the old egg's design rebuilt almost beat for beat; Robin: "20 still looks like old egg". Proposed: keep the hatch, replace what comes out with something far larger than the shell; waiting on his yes. Not rerun after the last change: day 21 wake and webgl gate, day 20 everything but clip and desk gate after the rebase. Nobody has listened to 14 on. Remote branches r13-d20/21/22 hold pre-rebase commits (no force-push); master is the record. Week 25% of a 30% hard cap. Day 23 paused, 24 Robin's.
 
 ## Now
 
