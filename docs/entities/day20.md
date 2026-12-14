@@ -1,4 +1,136 @@
-# Day 20, The hatchling
+# Day 20, The brood
+
+Door: 1x1, bottom left. Room: warm plaster (unchanged, frozen). Entry `public/js/horrors/day20.js`; the round 14
+build is `public/js/horrors/day20-brood.js`, with the shell from `day20-shell.js` (kept as it is).
+
+**The idea (kept):** a speckled egg is knocked from inside, chipped round its girdle and loses its cap.
+**What comes out (new, round 14):** a naked hatchling that plainly never fitted in the shell. Its head flops out
+over the rim, too heavy for its neck, and its weight pulls the cup over; then it keeps coming, neck and more neck,
+a chest with two stub wings stuck to it, a pot belly twice as wide as the shell, until three doors of wet animal
+hang head down from a shell the size of a fist. Once it throws its head up at the viewer and gapes: there is an eye
+in its throat.
+
+## Robin's words
+
+- 14 Dec, of the round 13 hatchling: *"20 still looks like old egg"*, then *"yeah that egg is super weak. refer to
+  14-17 they're very high quality"*.
+- 14 Dec, of Codex's doors 19 to 23: *"hmm they're not great ... they need to be much higher quality and match the
+  unnerving, liminal aesthetic of the others"*; to be made *"high quality, please, just like 14 to 17"*.
+- The round 14 brief (the coordinator's reading of those words, not Robin's own): keep the hatch, replace what comes
+  out; a hatchling, not a small adult; "three doors of wet folded animal out of a shell the size of a fist"; wings,
+  if any, a bat's or pterosaur's arm and hand with skin between, folded and wet, opened once and unevenly; no horns,
+  no ears, no mask, no pink.
+
+## What must exist (round 14, agent r14-d20, 14 Dec)
+
+Readings that are mine, not Robin's: that the animal hangs from the shell instead of standing out of it; that its
+eyes are sealed and the only open eye is the one in its throat; the colours; every figure below.
+
+### Sources (read 14 Dec)
+
+- Altricial young, [Precociality and altriciality](https://en.wikipedia.org/wiki/Precociality_and_altriciality):
+  "newly hatched or born young are relatively immobile, lack hair or down, are not able to obtain food on their own";
+  "closed eyes are common, though not ubiquitous."
+- Gape and flanges, [Beak, "Gape"](https://en.wikipedia.org/wiki/Beak#Gape): "Gapes of juvenile altricial birds are
+  often brightly coloured"; "When born, the chick's gape flanges are fleshy."
+- Egg tooth, [Beak, "Egg tooth"](https://en.wikipedia.org/wiki/Beak#Egg_tooth): "Full-term chicks of most bird
+  species have a small sharp, calcified projection on their beak", "which they use to chip their way out of their egg."
+- Wing skin, [Patagium](https://en.wikipedia.org/wiki/Patagium), bats: "Dactylopatagium: the portion found within the
+  digits."; "Plagiopatagium: the portion found between the last digit and the hindlimbs."
+- Not found at a source and so from general knowledge, labelled as such: the pot belly, the head large for the body,
+  the dark eyeballs showing through the sealed lids, the dotted feather tracts under the skin of the back, the head
+  thrown up on a wobbling neck to beg and dropped again. The Wikipedia page "Pipping" is a disambiguation and gave
+  nothing on how the cap is cut.
+
+### Anatomy (the thing's own units, times its size C; the shell's are egg units times S)
+
+| Piece | System part | Notes |
+|---|---|---|
+| Shell: cup, cap, six chips | `makeShell` (`day20-shell.js`), unchanged | Egg R 0.2, H 0.56. Stays small: S 0.9 in the room, at most 1.4 out front |
+| Spine: tail, pot belly, chest, neck | one `rig.rod`, 22 bones, `wet` skin | 2.0 long. Radius: tail 0.03, belly 0.2 (twice the cup's mouth at full size), chest 0.115, neck 0.05 for the last 1.1. Paid out of the cup's mouth by arc length; inside the cup it is bunched and no wider than the mouth, and it fills over the first 0.3 past the rim, so the belly is seen squeezing through. The tail never leaves |
+| Backbone | small `rig.solid` knobs on the rod's bones, dorsal side | chest and neck |
+| Head | `rig.solid` lathes on a head bone and a jaw bone | Cranium 0.165, short wide soft bill to 0.29 with an egg tooth, a swollen flange at each corner of the mouth, a lower jaw hinged to drop 65 degrees. Two eyeballs as dark bulges under sealed lids, each with a lid seam; they never open |
+| Throat eye (D205) | `makeEyes(kit, 1)` (eye.js) | At the back of the mouth, shown only while the jaw is open; it looks at the viewer, and at the pointer when woken |
+| Stub wings, two | per wing: a jointed arm rod (humerus 0.16, forearm 0.2), three finger rods (0.22, 0.19, 0.15), a thumb claw, one written surface (`makeSurface`, 12 by 8) for the skin between the fingers and from the last finger to the flank | Folded in a Z against the flank and stuck. The left peels off and hangs; the right sticks. Opened once, in the beg, the left wide and the right about half |
+
+Colour: grey bone skin (bone with slate), mottled darker along the back with dotted feather tracts; a pale belly
+with the dark of the gut showing through; ink-blue eyeballs under the lids; dull amber for the flanges and the mouth,
+the one palette colour. No pink or red. The resting grey is the kit's and is untouched.
+
+Nothing passes through itself, by construction and then measured:
+- the spine is one curve whose direction turns smoothly from the cup's axis to straight down, with a swing that
+  grows from nothing at the shoulders; when it begs the neck curls up in the vertical plane towards the viewer, which
+  is square to the plane the wings lie in;
+- the cup is tipped to within 30 degrees of upside down before the belly comes, and the belly's widest ring is 0.3 C
+  past the rim, so the pear clears the rim's outside;
+- each wing is laid out flat in its own half plane (left and right of the chest) with a fixed order of angles, then
+  bent as one sheet; the folded fingers stay outside the neck's radius plus its sway at that distance;
+- `root.userData.chains()`: the neck from the shoulders with the head as a ball, each arm, each finger (collar: the
+  wrist). `tools/chains.mjs` at four step sizes, and the belly against the cup by a probe figure.
+
+### Static state
+
+The cup lying on its side on the room's floor (resting on its lowest point, `lowY`), mouth to the right and a little
+forward, away from the folded boards. The head lies out of the mouth on the floor on a hand's length of neck, lids
+sealed, jaw shut. Everything else is inside the cup. Pure function of settle 1.
+
+### Route out and size
+
+`stage.route` from the floor out through the mouth at room size, then up and towards the camera's line to hang with
+its top in the upper part of the safe zone. The ball the stage keeps in view covers the whole hanging animal (radius
+1.35 C about a point 1.0 C below the cup). The animal grows from 0.8 in the room to at most 2.2 (D206; alt 1.4),
+lowered by `stage.maxScale` and `stage.fitView`; the shell to at most 1.4. Replays blend every channel and the route
+parameter by K = max(settle, fromStatic), never position.
+
+### Presentation (9.5 s; replayFrom 2.6, chips and cap hidden on a replay)
+
+| t | What | Cue |
+|---|---|---|
+| 0.06, 0.83, 1.29 | knocks from inside; the egg rocks; it is drawn out past the folded boards (0.1 to 1.55) and up | thud; creak; scrape; room touched |
+| 1.55 to 2.23 | six chips of the girdle, faster each time | crumble, ticks |
+| 2.35 | the cap is struck off and thrown clear; the head squeezes out and flops over the rim | snap, wet |
+| 2.6 to 5.1 | it keeps coming, in creeps and three slips (3.25, 4.1, 4.9): neck, the chest squeezing through, the belly dropping out. Each slip swings the head as a pendulum, bobs the shell and pulls the cup further over (to 150 degrees). The left wing peels off the flank at 3.7; the right sticks and gropes | wet, creak, snap at each slip, tick |
+| 5.1 to 5.8 | hangs, turning slowly; the head rolls on its neck; a small blind gape | wet |
+| 5.8 to 6.4 | the beg (D207), the one big move: the neck gathers into a J and the head is thrown up at the viewer (6.3, 0.12 s), the gape whole, the throat eye on the viewer, the left wing thrown wide and the right half open | snap |
+| 6.4 to 7.1 | it cannot hold it: the head wobbles and sags | creak |
+| 7.1 | the jaw claps shut; the neck gives and the head falls and swings | tick, wet |
+| 7.6 to 8.7 | drawn back into the cup, belly first, the cup righting as the weight leaves | wet |
+| 8.4 to 9.3 | home along the route, the head dragged over the sill; down on the floor at 9.35 | scrape, thud; room touched |
+
+No freeze or dead stop (D122.20): the slow turn, the swing and the breathing run on real time.
+
+### Mouse-over and click
+
+Hover: the head lifts off the floor and turns its blind face to the pointer, the jaw opens a crack and the throat
+eye (D205) follows the pointer. Click: replays from 2.6 s.
+
+### Light
+
+None at run time. The throat eye has eye.js's own shine only.
+
+### Sound
+
+Door 20's entry in `public/js/audio/score.js` is reworked to these cues (same instruments and bus), checked from an
+offline render.
+
+### Decision keys
+
+| Key | Chosen | Alt |
+|---|---|---|
+| D204 | day 20 hatches the brood (`day20-brood.js`) | Codex's bone hood (`day20-mask.js`; with `D209:alt` as well, the green hatchling) |
+| D205 | an eye in its throat, seen when it gapes | no eye; a dark throat |
+| D206 | swells to at most 2.2 times its room size | at most 1.4 |
+| D207 | it begs at the viewer once, as its one big move | it hangs and goes home |
+| D122.20 | no hold | (existing) |
+
+### Keep and rebuild
+
+Keep: the shell, the knocks, the chips, the cap (`day20-shell.js`), the route out, the room, the door.
+Rebuild: everything that comes out. Not carried over from the stopped `r13-d20b` module: its pink skin, its two open
+eyes, its wings as the main event, its upright pose. Carried over: the spine paid out of the mouth by arc length, the
+flat wing plan bent as one sheet.
+
+## Codex build (the bone hood, `day20-mask.js`; now D204's alternative)
 
 14 December. Robin wanted the creature inside the egg rebuilt to the standard of days 14 to 17.
 The egg now opens onto a hooked bone mask, a long breast and one pair of membranous wings.
@@ -30,7 +162,7 @@ presentFor 5.0, replayFrom 3.0.
 
 fdff464 scores 20/25. The coordinator accepted it as stiff-winged in #72.
 
-## What must exist
+## Round 13 plan (the green hatchling, `day20-hatch.js`; now reached with `D204:alt` and `D209:alt` together)
 
 Round 13 plan (agent r13-d20, 14 Dec). New module `public/js/horrors/day20-hatch.js` on the entity system,
 `day20.js` the entry; the 5 Dec module kept untouched as `day20-kit.js` behind D200. Pattern: `day17-squid.js`.
