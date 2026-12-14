@@ -73,9 +73,9 @@ const ROPE = [
 // wv is how far it wanders from its line. The second forks from the first and climbs the seam: a groove wicks it up.
 const RUNS = [
   { pts: [[-0.47, -1.154], [-1.731, -1.154], [-1.731, -2.7]], rT: 0.03, rH: 0.05, wv: 0.014 },
-  { pts: [[-0.577, -1.154], [-0.577, 0], [-1.6, 0]], rT: 0.019, rH: 0.03, wv: 0.02, fork: true },
-  { pts: [[0.47, -1.19], [0.66, -1.19], [0.79, -1.42], [0.79, -3.75]], rT: 0.048, rH: 0.085, wv: 0.03, frame: true },
-  { pts: [[0.47, -1.118], [0.6, -1.14], [0.6, -2.35]], rT: 0.028, rH: 0.05, wv: 0.012, frame: true },
+  { pts: [[-0.577, -1.154], [-0.577, 0], [-1.6, 0]], rT: 0.019, rH: 0.03, wv: 0.02, fork: 0.1 },
+  { pts: [[0.47, -1.19], [0.7, -1.19], [0.84, -1.42], [0.84, -3.75]], rT: 0.048, rH: 0.085, wv: 0.03, frame: true },
+  { pts: [[0.6, -1.19], [0.6, -2.35]], rT: 0.028, rH: 0.05, wv: 0.012, frame: true, fork: 0.17 },
 ];
 const NRUN = RUNS.length;
 // trickles down the back wall from the pool's edge: where across, length at rest, further length
@@ -409,13 +409,14 @@ export default {
     const rP = mk(NRUN + NTRK, NRC), rR = Array.from({ length: NRUN + NTRK }, () => new Float32Array(NRC));
     const pP = mk(ROPE.length, NRP), pR = Array.from({ length: ROPE.length }, () => new Float32Array(NRP));
     const P0 = Array.from({ length: ND }, () => V());
-    const RK = new Float32Array(ND), runL = new Float32Array(NRUN + NTRK), ropeOn = new Float32Array(ROPE.length);
+    const rArc = Array.from({ length: NRUN + NTRK }, () => new Float32Array(NRC));
+    const RK = new Float32Array(ND), ropeGone = new Float32Array(ND).fill(-1), runL = new Float32Array(NRUN + NTRK), ropeOn = new Float32Array(ROPE.length);
     const TIP = FG.map(() => V()), HEAD = Array.from({ length: NRUN + NTRK }, () => V()), LANDP = ROPE.map(() => V());
     const FALL = Array.from({ length: NFALL }, () => V()), fallR = new Float32Array(NFALL);
     const fallOf = [[2, T2], [0, T0], [3, T3], [3, T3B], [6, T6], [5, T5]];
     const v1 = V(), v2 = V(), q1 = new THREE.Quaternion(), m4 = new THREE.Matrix4(), sc = V(), o2 = { x: 0, y: 0 };
     const mound = new Float32Array(ROPE.length);
-    let life = 0, bt = 0, lvl = 0, heap = 0, roll = 0, drain = 0, sB = -9, bAmp = 0, Lmid = L0, poolK = 0, poolH = 0.03;
+    let life = 0, bt = 0, dry = 1, lvl = 0, heap = 0, roll = 0, drain = 0, sB = -9, bAmp = 0, Lmid = L0, poolK = 0, poolH = 0.03;
 
     const sheetX = (xi, s, dep) => {
       const wf = sm(clamp01(dep / 0.14));
@@ -484,6 +485,7 @@ export default {
       const hC = S.turns * 2 * S.r1 * 0.82 * w, fall = yTop - yLand;
       const y0 = yTop - e * (fall - hC), y1 = Math.min(y0, yTop - p * (fall - hC));
       const Lf = y0 - y1;
+      ropeGone[S.d] = e > 0 ? yTop - y0 : -1;
       LANDP[k].set(rt.x, yLand + hC, rt.z);
       ropeOn[k] = Lf > 0.03 ? 1 : 0;
       const ph0 = S.spin * TAU * bt, cR = S.cR * w, rb = 1.9 * S.r1 * (1 - sm(clamp01(w * 2.5)));
@@ -559,8 +561,8 @@ export default {
           r = i === NRC - 1 ? 0 : rH * Math.cos(th);
         }
         if (wall) P[i].set(T.x + 0.012 * Math.sin(5.3 * a + 2.1 * k), yw - a, zw + r);
-        else { runAt(k, a, v2); P[i].set(v2.x, v2.y, ZC0 + r); }
-        Rr[i] = r;
+        else { r *= dry; runAt(k, a, v2); P[i].set(v2.x, v2.y, ZC0 + r); }
+        Rr[i] = r; rArc[k][i] = a;
       }
       runs.set(k, P, Rr);
       HEAD[k].copy(P[CT + CUP]);
@@ -685,7 +687,10 @@ export default {
         if (presenting && fold && NOSE.z > fold.z0 - 0.05 && NOSE.z < 0.05 && adv > 0.02) kit.touch(v1.set(fold.x1, -h2 + 0.08, Math.min(NOSE.z, fold.z1)), 0.3);
 
         /* ---- the veins on the face and the trickles on the wall ---- */
-        for (let k = 0; k < NRUN; k++) run(k, routes[k].len * g(`c${k}`) * out);
+        // (settling, they do not run back up: they thin where they lie, and the dissolve takes them)
+        const outV = sm(clamp01((L0 + script.get('adv', ct) * (LMAX - L0) - SD) / 0.2));
+        dry = staticPose ? 0 : Math.sqrt(live);
+        for (let k = 0; k < NRUN; k++) run(k, staticPose ? 0 : routes[k].len * script.get(`c${k}`, ct) * outV);
         const tr = g('tr');
         for (let k = 0; k < NTRK; k++) run(NRUN + k, TRK[k].l0 + TRK[k].l1 * sm(clamp01(tr * 1.25 - 0.08 * k)) + 0.02 * wl);
         runs.done();
@@ -696,8 +701,10 @@ export default {
           const D = DR[k];
           if (k < 5) {
             // from the ceiling pool: longer and thinner as it necks, shorter than at rest once it has let go
-            const a = k === 1 ? 0 : g(`a${k}`), L = Math.max(0.07, D.l0 + D.l1 * a + 0.06 * wl);
-            const R = D.rd * (k === 4 ? 1 : g(`d${k}`)) * (1 + 0.03 * life * Math.sin(TAU * (bt / 2.2 + k * 0.31)));
+            const a = k === 1 ? 0 : g(`a${k}`), L = Math.max(0.07, D.l0 + D.l1 * a + (0.07 + 0.05 * M.hash(k, 9)) * wl);
+            let R = D.rd * (k === 4 ? 1 : g(`d${k}`)) * (1 + 0.03 * life * Math.sin(TAU * (bt / 2.2 + k * 0.31)));
+            // under a rope that has let go, it is what the rope's end leaves behind: no bigger than the gap
+            if (ropeGone[k] >= 0) R *= sm(clamp01((ropeGone[k] - L - 0.05) / 0.2));
             P0[k].copy(ROOT[k]);
             drip(k, P0[k], P0[k].y - L + R, R, Math.max(0.01, D.thr * Math.sqrt(D.l0 / Math.max(D.l0, L))),
               k === 1 || k === 4 ? 0 : g(`n${k}`), k === 1 || k === 4 ? 0 : (k % 2 ? -1 : 1) * g(`h${k}`), 0.8,
@@ -712,10 +719,10 @@ export default {
           } else {
             // from the level stretch of the vein over door 1, once its front has gone by
             const grown = sm(clamp01((runL[D.run] - D.a - 0.12) / 0.55));
-            const L = D.l1 * grown * (1 + 0.03 * life * Math.sin(TAU * (bt / (1.9 + 0.2 * k) + k * 0.4))), R = D.rd * clamp01(grown * 2.5);
+            const L = D.l1 * grown * (1 + 0.03 * life * Math.sin(TAU * (bt / (1.9 + 0.2 * k) + k * 0.4))), R = D.rd * clamp01(grown * 2.5) * dry;
             runAt(D.run, D.a, v2);
             P0[k].set(v2.x, v2.y - 0.012, ZC0 + Math.max(RUNS[D.run].rT, R + 0.004));
-            drip(k, P0[k], P0[k].y - L + R, R, grown > 0.001 ? D.thr : 0, 0, 0, 0.7 * grown, 0, 0);
+            drip(k, P0[k], P0[k].y - L + R, R, grown > 0.001 ? D.thr * dry : 0, 0, 0, 0.7 * grown, 0, 0);
           }
         }
         drips.done();
@@ -774,12 +781,12 @@ export default {
     root.userData.probe = () => probe;
 
     // Veins, trickles, drips and the ropes' falls as capsules, for tools/chains.mjs. A drip is given from clear of
-    // what it hangs from. A rope's coil is left out: its turns lie on each other, which is what a coil is.
+    // what it hangs from, and the vein that forks off another from clear of the one it leaves. A rope's coil is left out: its turns lie on each other, which is what a coil is.
     root.userData.chains = () => {
       const res = [];
       for (let k = 0; k < NRUN + NTRK; k++) {
         const pts = [];
-        if (runL[k] > 0.02) for (let i = 0; i < NRC; i += 2) { const a = runs.at(k, i); if (k >= NRUN ? i >= 8 : true) pts.push([a.p.x, a.p.y, a.p.z, a.r]); }
+        if (runL[k] > 0.02) for (let i = 0; i < NRC; i += 2) { const a = runs.at(k, i); if (k >= NRUN ? i >= 8 : !(RUNS[k].fork && rArc[k][i] < RUNS[k].fork)) pts.push([a.p.x, a.p.y, a.p.z, a.r]); }
         res.push({ name: names[k], pts });
       }
       for (let k = 0; k < ND; k++) {
