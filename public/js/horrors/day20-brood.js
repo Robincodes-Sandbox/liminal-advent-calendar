@@ -1,0 +1,649 @@
+/* Day 20, the brood (Decision D204). docs/entities/day20.md has the list and the script.
+ *
+ * The egg and its hatching are kept (day20-shell.js): a speckled egg, blunt end up, drawn out of its door,
+ * knocked from inside, six chips of the girdle popped out one after another, the cap struck off. What comes
+ * out is a naked hatchling that never fitted in the shell. Its head, too heavy for its neck, flops out over
+ * the rim and its weight pulls the cup over; then it keeps coming, in creeps and slips: neck and more neck,
+ * a chest with two stub wings stuck to its flanks, a pot belly twice as wide as the shell, until the whole
+ * animal hangs head down from a shell the size of a fist, swinging. Its eyeballs are dark bulges under
+ * sealed lids. Once it throws its head up at the viewer and gapes (D207), and there is an eye in the back
+ * of its throat (D205); it cannot hold the head up, and it falls. Then it is drawn back into the cup.
+ * Static: the cup lying on its side in the room, the head lolled out of its mouth on the floor.
+ *
+ * Everything is a pure function of time. The spine is one curve paid out of the cup's mouth by arc length:
+ * its direction turns from the cup's axis to straight down, swings as a pendulum after each slip (the swing
+ * arriving later down the neck), and curls up in a J towards the viewer for the beg. A wing is laid out
+ * flat (humerus, forearm, three fingers in a fixed order of angle) in its own half plane and bent as one
+ * sheet, so it cannot pass through itself; the J curls square to that plane.
+ *
+ * The shell is one skinned rig, the flesh another (spine rod, head, jaw, arm and finger rods, thumb
+ * claws); each wing's skin is a surface written every frame. The throat eye is eye.js's. Six draws. No light. */
+
+import { float, vec3, vec2, mix, smoothstep, attribute, positionGeometry, mx_noise_float, uv, sin } from 'three/tsl';
+import { makeEyes } from './eye.js';
+import { makeShell } from './day20-shell.js';
+import { makeRig } from '../entities/rig.js';
+import { makeSurface } from '../entities/surface.js';
+import { makeBeats } from '../entities/beats.js';
+import { makeMaterials } from '../entities/materials.js';
+import { makeStage } from '../entities/stage.js';
+import { chosen } from '../entities/decisions.js';
+
+const TAU = Math.PI * 2, DEG = Math.PI / 180;
+const R = 0.2, H = 0.56;                            // the egg (day20-shell.js): largest radius, height
+const S0 = 0.9, SHELL = 1.4;                        // the shell's size in the room, and the most it grows to out front
+const C0 = 0.8;                                     // the animal's size in the room
+const MOUTH = 0.165;                                // what passes the cup's mouth, egg units
+const BASE_Y = -0.2;                                // where the tail is rooted in the cup
+const TILT_PRE = 0.25, TILT_ST = 1.36;              // how the whole egg leans before it hatches; how the cup lies afterwards
+const RB = 1.35, TOP = 1.0;                         // the ball the stage keeps in view, and how far above its centre the egg hangs
+const T_CAP = 2.35, T_END = 9.5;
+const T_CHIP = [1.55, 1.78, 1.95, 2.07, 2.16, 2.23];
+const KNOCKS = [[0.06, 0.16], [0.83, -0.12], [1.29, 0.14], [1.55, -0.1], [1.78, 0.11], [1.95, -0.1], [2.07, 0.1], [2.16, -0.1], [2.23, 0.11]];   // time, how far it is rocked
+const SLIPS = [[3.25, 0.6], [4.1, 0.75], [4.9, 1]]; // when a length of it slips out at once, and how hard the shell is pulled
+// what sets the head swinging: time, how far, which way round
+const SWINGS = [[2.5, 0.3, 0.3], [3.3, 0.3, 2.0], [4.17, 0.3, 3.6], [4.98, 0.4, 0.9], [7.4, 0.5, 2.6]];
+// the spine, tail to skull, in the animal's own units: its length, how much of it ever leaves the cup, where
+// the shoulders and hips are along it, how far past the rim it takes to fill out
+const LEN = 2.0, PAYMAX = 1.88, USH = 0.44, UHIP = 0.22, TAPER = 0.3, NSP = 18, NBODY = 22;
+const JL = 0.85, PSI = 2.45;                        // the beg: how much neck curls up, and how far round
+// a wing, flat: bone lengths, and each angle in its plane folded and open (degrees; 0 is straight out from
+// the flank, 90 is towards the head)
+const LH = 0.16, LF = 0.2, FL = [0.22, 0.19, 0.15], NF = 3;
+const HUM = [70, 24], FOR = [-58, 10];
+const FIN = [[55, -30], [69, 12], [82, 48]], CURL = [[-24, -8], [-34, -12], [-44, -18]];
+const AMAX = 0.7, NT = 12;                          // the bend table: how far out it runs, and its steps
+const WINGS = [
+  { name: 'wing left', sx: -1, ch: 'wl', per: 1.31, ph: 0.1 },
+  { name: 'wing right', sx: 1, ch: 'wr', per: 1.9, ph: 0.55 },
+];
+const MC = 12, MR = 8;                              // a wing's skin: columns (four a panel) and rows
+// what every channel is in the static form
+const ST = { fly: 0, grow: 0, swell: 0, pay: 0.11, lie: 1, lift: 0, gape: 0, wl: 0, wr: 0 };
+
+export default {
+  name: 'The hatchling',
+  presentFor: T_END,
+  // a replay picks up with the cap off and the head just out
+  replayFrom: 2.6,
+
+  build(kit) {
+    const { THREE, PALETTE, clamp01, lerp, cavity, blend, shade } = kit;
+    const M = kit.motion, sm = M.ease.smooth;
+    const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
+    const Qn = () => new THREE.Quaternion();
+    const Y = V(0, 1, 0), DOWN = V(0, -1, 0);
+    const wave = (t, per, ph) => Math.sin(TAU * (t / per + ph));
+    const root = new THREE.Group();
+    const floorY = -cavity.h / 2;
+    const D205 = chosen('D205');      // the eye in its throat
+    const D206 = chosen('D206');      // swells to 2.2 times its room size
+    const D207 = chosen('D207');      // it begs at the viewer
+    const SBIG = D206 ? 2.2 : 1.4;
+    const stage = makeStage(kit, { maxFrac: 0.66 });
+    const MAT = makeMaterials(kit);
+    const { shellSkin, srig, bCup, bCap, CAP_C, chips, lowY, RIM_Y } = makeShell(kit, root, MAT);
+
+    /* ---- materials ---- */
+    const col = (hex) => vec3(...new THREE.Color(hex).toArray());
+    // naked skin: grey bone, blotched darker, veined, dotted with feather tracts down the back. `under` marks
+    // the rest: below zero the dark of an eyeball under its lid; 0.2 the pale belly; 0.4 horn; 0.6 the flanges;
+    // 0.8 the mouth's lining
+    const skinHex = blend(PALETTE.bone, PALETTE.slate, 0.3), bruise = blend(PALETTE.slate, PALETTE.purple, 0.35);
+    const bellyHex = blend(PALETTE.bone, PALETTE.amber, 0.16), gutHex = blend(PALETTE.ink, PALETTE.purple, 0.3);
+    const hornHex = blend(PALETTE.bone, PALETTE.amber, 0.34), flangeHex = blend(PALETTE.bone, PALETTE.amber, 0.55);
+    const liningHex = shade(blend(PALETTE.amber, PALETTE.redDark, 0.3), 0.45), ballHex = blend(PALETTE.ink, PALETTE.blue, 0.3);
+    const flesh = MAT.make('wet', skinHex, { side: 'double', rough: 0.3,
+      paint: (base) => {
+        const und = attribute('under', 'float'), p = positionGeometry;
+        const mott = mx_noise_float(p.mul(vec3(30, 11, 30))).mul(0.5).add(0.5);
+        const vein = float(1).sub(smoothstep(0.0, 0.04, mx_noise_float(p.mul(vec3(15, 7, 15)).add(3)).abs()));
+        // (the tracts: two rows of dark dots under the skin either side of the backbone)
+        const back = smoothstep(0.0, 0.03, p.z.negate()).mul(float(1).sub(smoothstep(0.03, 0.09, p.x.abs())));
+        const dots = smoothstep(0.35, 0.8, sin(p.y.mul(190)).mul(sin(p.x.mul(150))));
+        let c = mix(base.mul(mix(float(1.08), float(0.84), smoothstep(0.35, 0.7, mott))), col(bruise), smoothstep(0.55, 0.9, mott).mul(0.3).add(vein.mul(0.3)).clamp(0, 0.55));
+        c = mix(c, col(gutHex), back.mul(dots).mul(0.6));
+        // (the belly: thin pale skin with the dark of the gut showing through it)
+        const belly = smoothstep(0.02, 0.15, und);
+        c = mix(c, col(bellyHex).mul(mix(float(0.9), float(1.05), mott)), belly.mul(0.75).mul(float(1).sub(vein.mul(0.5))));
+        c = mix(c, col(gutHex), belly.mul(smoothstep(0.45, 0.8, mx_noise_float(p.mul(vec3(7, 5, 7)).add(11)).mul(0.5).add(0.5))).mul(0.5));
+        c = mix(c, col(hornHex), smoothstep(0.26, 0.38, und));
+        c = mix(c, col(flangeHex), smoothstep(0.5, 0.58, und));
+        c = mix(c, col(liningHex), smoothstep(0.7, 0.78, und));
+        return mix(c, col(ballHex), und.negate().clamp(0, 1).mul(0.86));
+      } });
+    // the wings' skin: thin, darker than the body, darker again along the fingers, veined, pale at its free edge.
+    // uv: x across the three panels (the first finger to the flank), y from the wrist out
+    const webHex = blend(blend(PALETTE.slate, PALETTE.purple, 0.3), PALETTE.bone, 0.3);
+    const web = MAT.make('petal', webHex, { side: 'double', rough: 0.5,
+      paint: (base) => {
+        const U = uv().x.mul(3), ul = U.fract(), v = uv().y;
+        const nearBone = float(1).sub(smoothstep(0.0, 0.2, ul.min(float(1).sub(ul))));
+        const vein = float(1).sub(smoothstep(0.0, 0.05, mx_noise_float(vec2(U.mul(2.6), v.mul(7))).abs()));
+        let c = base.mul(mix(float(0.84), float(1.1), mx_noise_float(vec2(U.mul(1.3), v.mul(3)).add(5)).mul(0.5).add(0.5)));
+        c = mix(c, col(bruise), nearBone.mul(0.55));
+        c = mix(c, col(gutHex), vein.mul(0.45));
+        return mix(c, col(bellyHex), smoothstep(0.88, 0.99, v).mul(0.6));
+      } });
+
+    /* ---- the flesh: spine, head, jaw, wings ---- */
+    const rig = makeRig(kit);
+    // radius along the spine: tail, pot belly, chest, and a neck that goes on
+    const RK = [[0, 0.03], [0.05, 0.075], [0.2, 0.2], [0.33, 0.15], [0.42, 0.115], [0.5, 0.07], [0.57, 0.052], [0.94, 0.046], [1, 0.056]];
+    const bodyR = (u) => {
+      for (let i = 0; i < RK.length - 1; i++) if (u <= RK[i + 1][0]) return lerp(RK[i][1], RK[i + 1][1], sm((u - RK[i][0]) / (RK[i + 1][0] - RK[i][0])));
+      return 0.056;
+    };
+    const bodyX = V(1, 0, 0);          // the animal's left-to-right, which the spine's bones are turned to: its belly is x cross the spine
+    const bodyRod = rig.rod(NBODY, { radius: bodyR, rings: 3, cap: 'round', toward: (T, u, out) => out.copy(bodyX),
+      under: (u, d) => 0.2 * clamp01(d.z * 1.5 - 0.05) * sm(clamp01((u - 0.05) / 0.1)) * (1 - sm(clamp01((u - 0.42) / 0.1))) });
+    // knobs of the backbone under the skin, and the two shoulders the wings leave from
+    for (let k = Math.ceil(0.3 * NBODY); k < NBODY; k++) {
+      const u = (k + 0.5) / NBODY, r = bodyR(u), g = new THREE.SphereGeometry(u > 0.52 ? 0.019 : 0.027, 8, 6);
+      g.scale(1, 1.3, 0.8); g.translate(0, 0.5 / NBODY, -0.93 * r);
+      rig.solid(bodyRod.bones[k], g);
+    }
+    for (const sx of [-1, 1]) {
+      const g = new THREE.SphereGeometry(0.046, 10, 8);
+      g.translate(sx * 0.8 * bodyR(USH), (USH * NBODY - Math.floor(USH * NBODY)) / NBODY, 0);
+      rig.solid(bodyRod.bones[Math.floor(USH * NBODY)], g);
+    }
+    const bodyPts = Array.from({ length: NSP + 1 }, () => V());
+    const bodyP = new Float32Array(NSP + 1);   // how far each is out of the cup, along the body
+
+    /** a surface turned about z from a profile [z, r], squashed in y by sy(z) and bent down by hook(z) */
+    function latheZ(profile, seg, sy, hook) {
+      const P = [], I = [];
+      for (let i = 0; i < profile.length; i++) for (let k = 0; k < seg; k++) {
+        const [z, r] = profile[i], a = (k / seg) * TAU;
+        P.push(r * Math.cos(a), r * Math.sin(a) * sy(z) + hook(z), z);
+      }
+      for (let i = 0; i < profile.length - 1; i++) for (let k = 0; k < seg; k++) {
+        const a = i * seg + k, b = i * seg + ((k + 1) % seg), c = a + seg, d = b + seg;
+        I.push(a, b, c, b, d, c);
+      }
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3));
+      g.setIndex(I);
+      g.computeVertexNormals();
+      return g;
+    }
+    // the head: a bulbous cranium and a short, wide, soft bill, flattened and a little hooked at its tip
+    const bHead = rig.bone('head', null, [0, 0, 0]);
+    const billSy = (z) => lerp(1, 0.44, sm(clamp01((z - 0.06) / 0.08)));
+    const billHook = (z) => 0.018 * sm(clamp01((z - 0.07) / 0.06)) - (z > 0.18 ? 2.0 * (z - 0.18) ** 2 : 0);
+    rig.solid(bHead, latheZ([[-0.165, 0], [-0.156, 0.055], [-0.125, 0.11], [-0.07, 0.15], [-0.005, 0.165], [0.05, 0.15], [0.09, 0.12], [0.12, 0.098], [0.16, 0.082], [0.2, 0.066], [0.24, 0.047], [0.27, 0.026], [0.29, 0]], 24, billSy, billHook),
+      { under: (p, n) => (p.z > 0.075 ? (n.y < -0.25 ? 0.8 : 0.4 * clamp01((p.z - 0.075) / 0.03)) : (n.y < -0.55 && p.z > -0.02 ? 0.8 : 0)) });
+    {
+      // the egg tooth on top of the bill near its tip; the flanges, swollen at the corners of the mouth; the
+      // eyeballs, dark under their sealed lids, and the seam of each lid
+      const g = new THREE.ConeGeometry(0.012, 0.03, 5);
+      g.translate(0, billHook(0.24) + 0.047 * 0.44 + 0.012, 0.24);
+      rig.solid(bHead, g, { under: () => 0.2 });
+      for (const sx of [-1, 1]) {
+        const f = new THREE.SphereGeometry(0.042, 12, 9);
+        f.scale(0.85, 0.66, 1.55); f.translate(sx * 0.084, -0.028, 0.112);
+        rig.solid(bHead, f, { under: () => 0.6 });
+        const e = new THREE.SphereGeometry(0.084, 16, 12);
+        e.scale(0.78, 1, 1.05); e.translate(sx * 0.112, 0.034, 0.03);
+        rig.solid(bHead, e, { under: (p) => -sm(clamp01((Math.abs(p.x) - 0.128) / 0.04)) });
+        const l = new THREE.SphereGeometry(1, 8, 6);
+        l.scale(0.008, 0.009, 0.07); l.rotateX(-0.22); l.translate(sx * 0.177, 0.03, 0.03);
+        rig.solid(bHead, l);
+      }
+    }
+    const JAW = V(0, -0.05, 0.065);
+    const bJaw = rig.bone('jaw', null, [0, 0, 0]);
+    rig.solid(bJaw, latheZ([[-0.02, 0], [0, 0.055], [0.04, 0.082], [0.1, 0.076], [0.16, 0.052], [0.2, 0.025], [0.215, 0]], 16, () => 0.35, () => 0), { under: (p, n) => (n.y > 0.15 ? 0.8 : 0.4) });
+
+    const wings = WINGS.map((w, wi) => {
+      const arm = rig.rod(2, { radius: (u) => lerp(0.03, 0.018, u), rings: 2, side: 7, jointed: true, cap: 'round' });
+      const fingers = FL.map((len, i) => ({ len, i, rod: rig.rod(NF, { radius: (u) => lerp(0.014, 0.006, u), rings: 2, side: 5 }), pts: Array.from({ length: NF + 1 }, () => V()) }));
+      const bThumb = rig.bone(`thumb${wi}`, null, [0, 0, 0]);
+      const cg = new THREE.ConeGeometry(0.012, 0.07, 6); cg.translate(0, 0.035, 0);
+      rig.solid(bThumb, cg, { under: () => 0.4 });
+      return { ...w, wi, arm, armPts: [V(), V(), V()], fingers, bThumb, flank: Array.from({ length: 5 }, () => V()),
+        O: V(), ex: V(), tx: new Float32Array(NT + 1), tz: new Float32Array(NT + 1), sc: 0, f: 0, skin: makeSurface(kit, web, { cols: MC, rows: MR }) };
+    });
+    const skin = rig.build(flesh);
+    root.add(skin);
+    for (const w of wings) root.add(w.skin.mesh);
+
+    // the one open eye, in its throat: between the jaws, looking out along the open mouth
+    const eyes = makeEyes(kit, 1, { pupil: 'round', seed: 20, palette: { skin: liningHex } });
+    root.add(eyes.group);
+    const THROAT = V(0, -0.046, 0.08);
+    const throatQ = (() => { const d = V(0, -0.45, 0.89).normalize(), ex = V(1, 0, 0), ey = V().crossVectors(d, ex); return Qn().setFromRotationMatrix(new THREE.Matrix4().makeBasis(ex, ey, d)); })();
+
+    /* ---- the script ---- */
+    const beg = D207 ? [
+      { at: 5.8, dur: 0.5, how: 'creep', set: { lift: 0.3 } },
+      { at: 6.3, dur: 0.12, how: 'strike', set: { lift: 1, gape: 1 }, cue: ['snap', { strength: 0.9, bulk: 0.8 }], cueAt: 0.1 },
+      { at: 6.33, dur: 0.12, how: 'lunge', set: { wl: 1 } },
+      { at: 6.38, dur: 0.2, how: 'lunge', set: { wr: 0.5 } },
+      { at: 6.45, dur: 0.63, how: 'creep', set: { lift: 0.8 }, cue: ['creak', { strength: 0.45, bulk: 0.5 }], cueAt: 0.2 },
+      { at: 7.08, dur: 0.06, how: 'snap', set: { gape: 0 }, cue: ['tick', { strength: 0.55, bulk: 0.4 }], cueAt: 0.04 },
+      { at: 7.14, dur: 0.3, how: 'strike', set: { lift: 0 }, cue: ['wet', { strength: 0.6, bulk: 0.7 }], cueAt: 0.28 },
+      { at: 7.16, dur: 0.4, how: 'smooth', set: { wl: 0.2 } },
+      { at: 7.2, dur: 0.45, how: 'smooth', set: { wr: 0.06 } },
+    ] : [];
+    const script = makeBeats({
+      init: { fly: 0, grow: 0, swell: 0, pay: 0, lie: 0, lift: 0, gape: 0, wl: 0, wr: 0 },
+      beats: [
+        { at: KNOCKS[0][0], cue: ['thud', { strength: 0.5, bulk: 0.5 }] },
+        // drawn out of the door and up
+        { at: 0.1, dur: 1.45, how: 'smooth', set: { fly: 1 }, cue: ['creak', { strength: 0.5, bulk: 0.7 }], cueAt: 0.1 },
+        { at: 0.7, cue: ['scrape', { strength: 0.4, bulk: 0.6 }] },
+        { at: 0.8, dur: 1.0, how: 'smooth', set: { grow: 1 } },
+        { at: KNOCKS[1][0], cue: ['thud', { strength: 0.6, bulk: 0.6 }] },
+        { at: KNOCKS[2][0], cue: ['thud', { strength: 0.7, bulk: 0.7 }] },
+        // the girdle goes, chip by chip
+        ...T_CHIP.map((at, i) => ({ at, cue: [i ? 'tick' : 'crumble', { strength: 0.4 + 0.06 * i, bulk: 0.3, minor: i > 0 }] })),
+        // the cap is struck off; the head squeezes out and flops over the rim
+        { at: T_CAP - 0.03, dur: 0.2, how: 'strike', set: { pay: 0.1 }, cue: ['snap', { strength: 0.9, bulk: 0.7 }], cueAt: 0.03 },
+        { at: 2.5, cue: ['wet', { strength: 0.5, bulk: 0.5 }] },
+        // it keeps coming: creeps, and three slips
+        { at: 2.55, dur: 0.65, how: 'creep', set: { pay: 0.24 } },
+        { at: 2.6, dur: 2.4, how: 'smooth', set: { swell: 1 } },
+        { at: SLIPS[0][0], dur: 0.12, how: 'lunge', set: { pay: 0.36 }, cue: ['wet', { strength: 0.55, bulk: 0.5 }], cueAt: 0.03 },
+        { at: 3.37, dur: 0.73, how: 'creep', set: { pay: 0.55 }, cue: ['creak', { strength: 0.4, bulk: 0.5, minor: true }], cueAt: 0.3 },
+        { at: 3.7, dur: 0.09, how: 'snap', set: { wl: 0.22 }, cue: ['tick', { strength: 0.45, bulk: 0.3 }], cueAt: 0.03 },
+        { at: SLIPS[1][0], dur: 0.14, how: 'lunge', set: { pay: 0.68 }, cue: ['snap', { strength: 0.6, bulk: 0.6 }], cueAt: 0.03 },
+        { at: 4.24, dur: 0.66, how: 'creep', set: { pay: 0.86 }, cue: ['creak', { strength: 0.5, bulk: 0.7, minor: true }], cueAt: 0.3 },
+        { at: 4.6, dur: 0.5, how: 'smooth', set: { wr: 0.1 } },
+        { at: SLIPS[2][0], dur: 0.16, how: 'lunge', set: { pay: 1 }, cue: ['thud', { strength: 0.75, bulk: 0.9 }], cueAt: 0.05 },
+        // a small blind gape
+        { at: 5.2, dur: 0.35, how: 'smooth', set: { gape: 0.3 }, cue: ['wet', { strength: 0.4, bulk: 0.4, minor: true }], cueAt: 0.1 },
+        { at: 5.58, dur: 0.2, how: 'smooth', set: { gape: 0.04 } },
+        ...beg,
+        // drawn back into the cup, and home
+        { at: 7.62, dur: 0.28, how: 'smooth', set: { wl: 0 } },
+        { at: 7.7, dur: 0.3, how: 'smooth', set: { wr: 0 } },
+        { at: 7.7, dur: 1.0, how: 'creep', set: { pay: ST.pay }, cue: ['wet', { strength: 0.45, bulk: 0.6 }], cueAt: 0.15 },
+        { at: 7.7, dur: 1.0, how: 'smooth', set: { swell: 0 } },
+        { at: 8.35, dur: 0.95, how: 'smooth', set: { fly: 0 }, cue: ['scrape', { strength: 0.4, bulk: 0.6 }], cueAt: 0.5 },
+        { at: 8.35, dur: 0.7, how: 'smooth', set: { grow: 0 } },
+        { at: 8.85, dur: 0.45, how: 'smooth', set: { lie: 1 } },
+        { at: 9.32, cue: ['thud', { strength: 0.45, bulk: 0.6 }] },
+      ],
+    });
+
+    /* ---- state ---- */
+    const IN = V(-0.06, 0, -0.6), OUT = V(0, 0, 2), HOUT = V(0, 0, 2), toCam = V();
+    const LW = V(0.88, 0, 0.47).normalize(), AW = V().crossVectors(Y, LW).normalize();   // the way the cup tips, and the axis it tips about
+    const F = V(0, 0, 1), SIDE = V(1, 0, 0);          // towards the viewer, level and a little off the line; and across that
+    const qa = Qn(), qb = Qn(), qHead = Qn(), qS = Qn(), qi = Qn();
+    const B = { P: V(), q: Qn(), S: S0, hang: 0 }, B2 = { P: V(), q: Qn(), S: S0, hang: 0 };
+    let SF = 1.4, K = 1, rep = false, prevT = -1, now = 0, C = C0, hs = C0, born = 1, pe = 0, cupGap = 9;
+    const v1 = V(), v2 = V(), v3 = V(), nAx = V(), rimC = V(), cur = V(), dir = V(), headC = V(), neck = V(), capP = V();
+    const shP = V(), ut = V(), fz = V(), bill = V(), hint = V(), hx = V(), hy = V();
+    const mB = new THREE.Matrix4();
+    const g0 = (ch, ct) => lerp(script.get(ch, ct), ST[ch], K);
+    /** how hard something tugs, d seconds after it starts: up at once, then let go */
+    const tug = (d) => (d > 0 ? (1 - Math.exp(-25 * d)) * Math.exp(-2.2 * d) : 0);
+
+    /** where the shell is and how it is turned: a pure function of time (and K) */
+    function place(ct, press, o) {
+      const fly = g0('fly', ct), pay = g0('pay', ct), live = 1 - K;
+      // the knocks rock it; each slip jerks it
+      let rock = 0;
+      for (const [at, a] of KNOCKS) { const d = ct - at; if (d > 0) rock += a * Math.exp(-3.2 * d) * Math.sin(19 * d) * live; }
+      for (const [at, a] of SLIPS) { const d = ct - at; if (d > 0) rock += 0.12 * a * Math.exp(-2.6 * d) * Math.sin(11 * d) * live; }
+      const air = sm(clamp01(fly / 0.3));
+      // (it is tipped by what hangs out of it: over by the time the belly comes)
+      const tipped = 0.12 + 2.45 * sm(clamp01((pay - 0.04) / 0.5));
+      const tilt = lerp(lerp(TILT_PRE, TILT_ST, g0('lie', ct)), tipped, air) + rock + 0.04 * live * air * wave(ct, 3.1, 0.2);
+      IN.y = floorY - lowY(tilt) * S0 + 0.006;
+      stage.route(fly, IN, HOUT, o.P);
+      const hang = sm(clamp01((o.P.z - 0.3) / 0.8));
+      o.hang = hang;
+      o.S = lerp(S0, S0 + (SHELL - S0) * clamp01((SF - 1) / 1.2), g0('grow', ct) * hang);
+      // over the sill, and by the folded boards close enough to brush them
+      o.P.y += 0.12 * sm(clamp01(fly / 0.12)) * (1 - hang);
+      if (fly > 0 && fly < 1) { const dz = (o.P.z + 0.1) / 0.3; o.P.x -= 0.4 * Math.exp(-dz * dz) * Math.min(1, 14 * fly, 14 * (1 - fly)); }
+      // its weight: the shell sinks as more hangs from it, drops with each slip, and is tugged by the beg
+      let drop = 0.1 * sm(clamp01(pay)) + 0.03 * wave(ct, 4.1, 0.4) * live;
+      for (const [at, a] of SLIPS) drop += 0.09 * a * tug(ct - at) * live;
+      drop -= 0.07 * tug(ct - 6.36) * live * (D207 ? 1 : 0);
+      o.P.y -= drop * SF * hang;
+      o.P.x += 0.04 * SF * hang * live * wave(ct, 5.3, 0.1); o.P.z += 0.03 * SF * hang * live * wave(ct, 6.1, 0.2);
+      if (o.P.z < 0.6 && fly > 0) kit.keepOut(o.P, 0.21 * o.S, press);
+      o.q.setFromAxisAngle(AW, tilt).multiply(qa.setFromAxisAngle(LW, 0.5 * rock + 0.03 * hang * live * wave(ct, 4.7, 0.3)));
+      return o;
+    }
+    /** a point of the egg's frame (in the shell's units) in the door's */
+    const toDoor = (o, x, y, z, out) => out.set(x, y, z).multiplyScalar(o.S).applyQuaternion(o.q).add(o.P);
+
+    /* ---- sound: at most 7 cues in any second, 5 for the minor ones ---- */
+    const heard = [];
+    function say(name, o) {
+      while (heard.length && (heard[0] > now || now - heard[0] >= 1)) heard.shift();
+      if (heard.length >= (o.minor ? 5 : 7)) return;
+      heard.push(now);
+      const { minor, ...rest } = o;
+      kit.cue(name, { ...rest, p: B.P });
+    }
+
+    const follow = kit.follow({ hold: 0.4, cut: 0.8, rate: 1.1 });
+    let woke = null, lastWoke = null;
+    const CP = [[0, -0.2, 0], [0.17, -0.05, 0], [-0.17, -0.05, 0]];
+    const bodyFrame = () => [B.q.x, B.q.y, B.q.z, B.q.w];
+    const girthAt = (u) => { const p = bodyP[Math.min(NSP, Math.round(u * NSP))]; return born * (p > 0 ? lerp(Math.min(C, (MOUTH * B.S) / bodyR(u)), C, sm(clamp01(p / TAPER))) : 0.5 * Math.min(C, (MOUTH * B.S) / bodyR(u))); };
+    const rodPts = (pts, r0, r1, sc) => pts.map((p, c) => [p.x, p.y, p.z, sc * lerp(r0, r1, c / (pts.length - 1))]);
+    const armPts = (w) => rodPts(w.armPts, 0.03, 0.018, w.sc);
+    const spinePts = (from, to = NSP) => bodyPts.slice(from, to + 1).map((p, c) => [p.x, p.y, p.z, bodyR((from + c) / NSP) * girthAt((from + c) / NSP)]);
+    const NECK0 = Math.round(0.52 * NSP);
+    // the collar: the wrist, where the three fingers leave the arm together
+    const collarOf = (w) => { const p = w.armPts[2]; return [p.x, p.y, p.z, Math.max(0.01, 0.06 * w.sc)]; };
+    root.userData.parts = [
+      { name: 'shell', objects: [shellSkin], probe: () => CP.map((p) => { toDoor(B, p[0], p[1], p[2], v1); return [v1.x, v1.y, v1.z, 0.02 * B.S]; }) },
+      { name: 'body', group: 'thing', objects: [skin], probe: () => spinePts(2, NECK0 - 1).filter((_, i) => i % 2 === 0) },
+      { name: 'neck', group: 'neck', objects: [skin], probe: () => spinePts(NECK0) },
+      { name: 'head', group: 'thing', objects: [skin, eyes.group], probe: () => [[headC.x, headC.y, headC.z, 0.16 * hs]] },
+      ...wings.map((w) => ({ name: w.name, group: w.name, objects: [skin, w.skin.mesh], frame: bodyFrame,
+        probe: () => { const s = w.sc > 0.1 * C ? 1 : 0; return [...armPts(w), ...[1, 2, 3].map((c) => { const p = w.fingers[1].pts[c]; return [p.x, p.y, p.z, 0.008 * w.sc]; })].map((p) => (p[3] *= s, p)); } })),
+    ];
+    root.userData.chains = () => [
+      // (the neck from below the shoulders, with the head as a ball at its end)
+      { name: 'neck', pts: spinePts(NECK0), head: [headC.x, headC.y, headC.z, 0.16 * hs] },
+      ...wings.flatMap((w) => [
+        { name: `${w.name} arm`, collar: collarOf(w), pts: armPts(w) },
+        ...w.fingers.map((fg) => ({ name: `${w.name} finger ${fg.i + 2}`, collar: collarOf(w), pts: rodPts(fg.pts, 0.014, 0.006, w.sc) })),
+      ]),
+    ];
+    let probe = {};
+    root.userData.probe = () => probe;
+
+    const hide = (b) => { b.position.copy(B.P); b.scale.setScalar(1e-4); };
+    /** a loose piece under gravity and drag, `d` seconds after it let go: offset in door units */
+    const fall = (d, vx, vy, vz, out) => {
+      const k = 1.2, e = (1 - Math.exp(-k * d)) / k, vt = 5.8;
+      return out.set(vx * e, vy * e - vt * (d - e), vz * e);
+    };
+    /** a point of a wing's flat plan (a out from the shoulder, b towards the head) on the bent sheet, in the door's frame */
+    const onWing = (w, a, b, out) => {
+      let x = a, z = 0;
+      if (a > 0) { const q = Math.min(NT - 1e-4, (a / AMAX) * NT), i = Math.floor(q), f = q - i; x = lerp(w.tx[i], w.tx[i + 1], f); z = lerp(w.tz[i], w.tz[i + 1], f); }
+      return out.copy(w.O).addScaledVector(w.ex, x * w.sc).addScaledVector(fz, z * w.sc).addScaledVector(ut, b * w.sc);
+    };
+    const railA = V(), railB = V();
+    /** a point `s` (0..1) along one of a wing's four rails: the three fingers from the wrist, then the flank from the shoulder to the hip */
+    const rail = (w, r, s, out) => {
+      const pts = r < 3 ? w.fingers[r].pts : w.flank, n = pts.length - 1, q = Math.min(n - 1e-4, Math.max(0, s) * n), i = Math.floor(q);
+      return out.copy(pts[i]).lerp(pts[i + 1], q - i);
+    };
+    /** how far a ball is from the outside of the cup (door units; rough, for the probe) */
+    const offCup = (p, r) => {
+      v3.copy(p).sub(B.P).applyQuaternion(qi.copy(B.q).invert()).divideScalar(B.S);
+      if (v3.y > RIM_Y) return 9;
+      const ph = Math.acos(Math.max(-1, Math.min(1, -v3.y / (H / 2)))), rr = v3.y < -H / 2 ? 0 : R * Math.sin(ph) * (1 - 0.14 * Math.cos(ph));
+      return (Math.hypot(v3.x, v3.z, Math.min(0, v3.y + H / 2)) - rr) * B.S - r;
+    };
+
+    const self = {
+      root,
+      update(s) {
+        const staticPose = s.phase === 'static';
+        const fs = staticPose ? 0 : (s.fromStatic || 0);
+        K = staticPose ? 1 : Math.max(sm(clamp01(s.settle || 0)), fs);
+        const live = 1 - K;
+        if (staticPose && !woke) lastWoke = null;
+        const Wk = woke || (fs > 0 && lastWoke && s.fromWake > 0 ? { wake: s.fromWake * fs, yaw: lastWoke.yaw * fs, pitch: lastWoke.pitch * fs } : null);
+        const wl = Wk ? sm(clamp01(Wk.wake / 0.35)) : 0;
+        const t = staticPose ? 0 : s.t, wt = s.t || 0;
+        const sounding = !staticPose && !woke && fs < 0.5 && (s.settle || 0) < 1;
+        const presenting = s.phase === 'present' && !woke && fs === 0;
+        if (!staticPose) { if (fs > 0) rep = true; else if (t < 1) rep = false; }
+        now = t;
+        if (t < prevT) prevT = -1;
+        stage.view();
+
+        // ---- where it may hang and how large (D206)
+        stage.toward(stage.cam.pos.length() - (RB * SBIG + 0.3), OUT);
+        stage.safe(OUT, RB * SBIG, OUT);
+        SF = Math.max(1.0, Math.min(SBIG, stage.maxScale(OUT, RB)) * stage.fitView(OUT, RB));
+        HOUT.set(OUT.x, OUT.y + TOP * SF, OUT.z);
+
+        // ---- the shell
+        const ct = t;
+        place(ct, presenting ? 0.7 : 0, B);
+        const g = (ch) => g0(ch, ct);
+        const S = B.S, hang = B.hang;
+        bCup.position.copy(B.P); bCup.quaternion.copy(B.q); bCup.scale.setScalar(S);
+        toCam.subVectors(stage.cam.pos, B.P);
+        F.set(toCam.x, 0, toCam.z).normalize().applyAxisAngle(Y, -0.42);
+        SIDE.crossVectors(Y, F);
+
+        // ---- the loose shell: on the egg until its time, then falling from where it let go; gone from the static
+        // form and a replay
+        const loose = !staticPose && !rep && K < 1;
+        for (let i = 0; i < 6; i++) {
+          const c = chips[i], d = ct - T_CHIP[i];
+          if (!loose || d > 2.2) { hide(c.b); continue; }
+          const o = d > 0 ? place(T_CHIP[i], 0, B2) : B;
+          toDoor(o, c.c.x, c.c.y, c.c.z, c.b.position); c.b.quaternion.copy(o.q); c.b.scale.setScalar(o.S);
+          if (d > 0) {
+            v1.copy(c.out).applyQuaternion(o.q);
+            c.b.position.add(fall(d, v1.x * 1.5 * c.kick, c.up, v1.z * 1.5 * c.kick + 0.5, v2));
+            c.b.quaternion.premultiply(qa.setFromAxisAngle(c.axis, c.spin * d));
+          }
+        }
+        {
+          const d = ct - T_CAP;
+          if (!loose || d > 2.2) hide(bCap);
+          else {
+            const o = d > 0 ? place(T_CAP, 0, B2) : B;
+            toDoor(o, CAP_C.x, CAP_C.y, CAP_C.z, bCap.position); bCap.quaternion.copy(o.q); bCap.scale.setScalar(o.S);
+            if (d > 0) {
+              bCap.position.add(fall(d, -2.4, 3.2, 2.4, v2));
+              bCap.quaternion.premultiply(qa.setFromAxisAngle(v1.set(0.5, 0, 0.85).normalize(), 6.5 * d));
+            }
+          }
+          capP.copy(bCap.position);
+        }
+
+        // ---- the animal's size, and how much of it is out
+        born = loose ? Math.max(1e-3, sm(clamp01((ct - (T_CAP - 0.03)) / 0.15))) : 1;
+        C = lerp(C0, SF, g('swell') * hang);
+        const life = Math.max(live, wl), lt = Wk ? wt : ct;
+        const pay = Math.min(g('pay'), ST.pay + (1 - ST.pay) * hang);
+        pe = PAYMAX * pay - 0.25 * (1 - born) + 0.02 * life * hang * pay * wave(lt, 2.3, 0.15);
+        const lift = g('lift') * hang;
+        const liftT = lift * (1 + 0.035 * live * wave(ct, 0.23, 0) * clamp01(lift * 2 - 1));
+        nAx.copy(Y).applyQuaternion(B.q);
+        rimC.copy(nAx).multiplyScalar(RIM_Y * S).add(B.P);
+        const DEPTH = (RIM_Y - BASE_Y) * S;
+        // (it turns slowly as it hangs, as a thing on a string does)
+        const turn = 0.5 + hang * life * (0.45 * wave(lt, 7.9, 0.1) + 0.12 * wave(lt, 3.3, 0.4));
+        v1.copy(F).applyAxisAngle(Y, turn);
+        bodyX.set(-v1.z, 0, v1.x);
+
+        // ---- the spine: paid out of the mouth of the cup along one curve. Its direction turns from the cup's
+        // axis (over the rim while the cup is still upright) to straight down; it swings; the last of it curls up
+        // towards the viewer when it begs, and lifts off the floor when it is woken
+        const bend = Math.min(0.45, 0.6 * pe + 0.05);
+        const over = clamp01(nAx.y + 0.3);
+        const dirAt = (a, out) => {
+          const w = sm(clamp01(a / bend)), ws = sm(clamp01(a / 0.6)) * live * hang;
+          out.copy(nAx).multiplyScalar(1 - w).addScaledVector(DOWN, w).addScaledVector(LW, 3.6 * w * (1 - w) * over);
+          let sx = 0.07 * wave(ct - 0.3 * a, 3.7, 0.1), sz = 0.05 * wave(ct - 0.3 * a, 4.9, 0.6);
+          for (const [at, amp, ph] of SWINGS) { const d = ct - at - 0.2 * a; if (d > 0) { const e = amp * Math.exp(-1.3 * d) * Math.sin(4.2 * d); sx += e * Math.cos(ph); sz += e * Math.sin(ph); } }
+          out.addScaledVector(LW, ws * sx).addScaledVector(AW, ws * sz);
+          if (wl > 0) out.addScaledVector(Y, 0.75 * wl * w).addScaledVector(SIDE, 0.5 * wl * w * Wk.yaw);
+          out.normalize();
+          const e = pe - a;
+          if (liftT > 0 && e < JL) {
+            const psi = liftT * PSI * sm(clamp01(1 - e / JL));
+            v3.copy(F).addScaledVector(out, -F.dot(out)).normalize();
+            out.multiplyScalar(Math.cos(psi)).addScaledVector(v3, Math.sin(psi));
+          }
+          return out;
+        };
+        let done = 0; cur.copy(rimC);
+        for (let k = 0; k <= NSP; k++) {
+          const p = pe - (1 - k / NSP) * LEN;
+          bodyP[k] = p;
+          if (p <= 0) { bodyPts[k].copy(rimC).addScaledVector(nAx, Math.max(-1, p / LEN) * DEPTH); continue; }
+          while (done < p - 1e-6) {
+            const h = Math.min(0.04, p - done);
+            cur.addScaledVector(dirAt(done + h / 2, dir), h * C);
+            done += h;
+          }
+          bodyPts[k].copy(cur);
+        }
+        dirAt(Math.max(0, pe), dir);
+        // (in the room, and over the sill, it lies on the floor)
+        const onFloor = (p, r) => {
+          const wf = 1 - sm(clamp01((p.z - 0.25) / 0.3)), yMin = floorY + r + 0.004;
+          if (wf > 0 && p.y < yMin) p.y = lerp(p.y, yMin, wf);
+        };
+        for (let k = 0; k <= NSP; k++) if (bodyP[k] > 0) onFloor(bodyPts[k], bodyR(k / NSP) * girthAt(k / NSP));
+        const breath = 1 + 0.04 * life * wave(lt, 2.7, 0);
+        bodyRod.set(bodyPts, { girth: (u) => {
+          const p = pe - (1 - u) * LEN, inside = Math.min(C, (MOUTH * S) / bodyR(u));
+          return born * lerp(inside, C * (u > 0.08 && u < 0.46 ? breath : 1), sm(clamp01(p / TAPER)));
+        } });
+        neck.copy(bodyPts[NSP]);
+
+        // ---- the head: limp, it hangs off the end of the neck, lolled over and rolling; begging, the bill is up
+        // and at the viewer; woken, it turns its blind face to the pointer
+        hs = C * born;
+        const beg = sm(clamp01(lift));
+        bill.copy(dir).addScaledVector(SIDE, 0.4 * Math.cos(0.8 * lt + 1) * (1 - beg)).addScaledVector(F, 0.3 * Math.sin(0.8 * lt + 1) * (1 - beg) + 0.18);
+        hint.copy(F).multiplyScalar(0.45).addScaledVector(SIDE, 0.9 + 0.4 * life * wave(lt, 5.1, 0.3)).addScaledVector(Y, 0.2);
+        if (beg > 0) { bill.lerp(v1.copy(F).multiplyScalar(0.82).addScaledVector(Y, 0.5).addScaledVector(SIDE, 0.12 + 0.03 * wave(ct, 0.19, 0)), beg); hint.lerp(Y, beg); }
+        if (wl > 0) { bill.lerp(v1.copy(F).addScaledVector(SIDE, 0.9 * Wk.yaw).addScaledVector(Y, 0.3 + 0.5 * Wk.pitch), wl); hint.lerp(Y, wl); }
+        bill.normalize();
+        hx.crossVectors(hint, bill).normalize(); hy.crossVectors(bill, hx);
+        qHead.setFromRotationMatrix(mB.makeBasis(hx, hy, bill));
+        headC.copy(neck).addScaledVector(bill, 0.1 * hs).addScaledVector(hy, 0.02 * hs);
+        onFloor(headC, 0.15 * hs);
+        if (headC.z < 0.5 && hang < 1 && g('fly') > 0) kit.keepOut(headC, 0.16 * hs, 0);
+        bHead.position.copy(headC); bHead.quaternion.copy(qHead); bHead.scale.setScalar(hs);
+        const gape = g('gape') + 0.04 * life * Math.max(0, wave(lt, 2.7, 0.3)) + 0.3 * wl;
+        bJaw.position.copy(JAW).multiplyScalar(hs).applyQuaternion(qHead).add(headC);
+        bJaw.quaternion.copy(qHead).multiply(qa.setFromAxisAngle(v1.set(1, 0, 0), 0.02 + 1.12 * gape));
+        bJaw.scale.setScalar(hs);
+
+        // ---- the wings
+        // (their frame is the chest's: along the spine at the shoulders, and square to it)
+        const sh = bodyRod.frameAt(USH);
+        shP.copy(sh.p); ut.copy(sh.t); v2.copy(sh.x);
+        const shR = sh.r, pSh = pe - (1 - USH) * LEN;
+        fz.crossVectors(v2, ut).normalize();
+        const gate = Math.min(hang, sm(clamp01((pSh - 0.05) / 0.2)));
+        for (const w of wings) {
+          const f = Math.min(g(w.ch), gate);
+          w.f = f;
+          const left = w.wi === 0;
+          w.ex.copy(v2).multiplyScalar(w.sx);
+          w.O.copy(shP).addScaledVector(w.ex, 0.8 * shR);
+          w.sc = C * Math.max(0.02, gate * lerp(0.75, 1, sm(f)));
+          const eh = sm(clamp01(f / 0.6)), ef = sm(clamp01((f - 0.1) / 0.65)), eg = sm(clamp01((f - 0.3) / 0.7));
+          // each wing its own work: the left, once it has peeled off the flank, dangles and paddles; the right is
+          // stuck, and gropes with its elbow
+          const loose1 = sm(clamp01(f / 0.2)) * live;
+          const dangle = left ? loose1 * (0.16 * wave(ct, w.per, w.ph) + 0.06 * wave(ct, w.per * 0.37, 0.3)) : 0;
+          const grope = left ? 0 : (1 - eg) * sm(clamp01(f / 0.08)) * live * (0.5 + 0.5 * wave(ct, 0.83, 0.2));
+          const shiver = beg * live * 0.07 * wave(ct, 0.13 + 0.02 * w.wi, w.ph);
+          const ah = lerp(HUM[0], HUM[1], eh) * DEG - dangle - 0.3 * grope + shiver;
+          const af = lerp(FOR[0], FOR[1], ef) * DEG - 0.7 * dangle + 0.6 * grope;
+          // the bend of the sheet at each distance out: cupped a little, thrown forward to beg, the paddle arriving
+          // late towards the tip
+          w.tx[0] = 0; w.tz[0] = 0;
+          for (let i = 0; i < NT; i++) {
+            const a = ((i + 0.5) / NT) * AMAX, dl = ct - 0.4 * a;
+            let b = 0.12 * eg + 0.5 * g0('lift', ct - 0.04 - 0.03 * w.wi) * hang * f
+              + loose1 * (left ? 0.22 * wave(dl, w.per, w.ph + 0.25) : 0.3 * wave(dl, w.per, w.ph)) + shiver * (0.5 + 2 * a)
+              + (Wk ? 0 : 0);
+            b = Math.max(-1.2, Math.min(1.2, b * sm(clamp01(a / 0.08))));
+            w.tx[i + 1] = w.tx[i] + Math.cos(b) * (AMAX / NT); w.tz[i + 1] = w.tz[i] + Math.sin(b) * (AMAX / NT);
+          }
+          const ex = LH * Math.cos(ah), ey = LH * Math.sin(ah), wx = ex + LF * Math.cos(af), wy = ey + LF * Math.sin(af);
+          w.armPts[0].copy(w.O); onWing(w, ex, ey, w.armPts[1]); onWing(w, wx, wy, w.armPts[2]);
+          w.arm.set(w.armPts, { girth: () => w.sc });
+          // the fingers: fanned in a fixed order, each hooked more than the one before it
+          const curlW = left ? 0.3 * loose1 * (0.5 + 0.5 * wave(ct, w.per * 0.8, w.ph + 0.3)) : 0.4 * grope;
+          for (const fg of w.fingers) {
+            const i = fg.i, a0 = lerp(FIN[i][0], FIN[i][1], eg) * DEG - 0.6 * dangle + 0.25 * grope;
+            const cu = lerp(CURL[i][0], CURL[i][1], eg) * DEG - curlW * (0.6 + 0.25 * i);
+            let px = wx, py = wy;
+            fg.pts[0].copy(w.armPts[2]);
+            for (let k = 0; k < NF; k++) {
+              const a = a0 + cu * Math.pow((k + 0.5) / NF, 1.4);
+              px += (fg.len / NF) * Math.cos(a); py += (fg.len / NF) * Math.sin(a);
+              onWing(w, px, py, fg.pts[k + 1]);
+            }
+            fg.rod.set(fg.pts, { girth: () => w.sc });
+          }
+          // the thumb: a claw at the wrist, towards the tail
+          onWing(w, wx + 0.05 * Math.cos(af - 1.1), wy + 0.05 * Math.sin(af - 1.1), v1);
+          w.bThumb.position.copy(w.armPts[2]);
+          w.bThumb.quaternion.setFromUnitVectors(Y, v1.sub(w.armPts[2]).normalize());
+          w.bThumb.scale.setScalar(w.sc);
+          // the flank, from the shoulder to the hip
+          for (let q = 0; q < 5; q++) {
+            const fr = bodyRod.frameAt(lerp(USH, UHIP, q / 4));
+            w.flank[q].copy(fr.p).addScaledVector(w.ex, 0.85 * fr.r * (w.sc / Math.max(1e-6, C)) / Math.max(0.02, lerp(0.75, 1, sm(f))));
+          }
+          w.flank[0].copy(w.O);
+        }
+        rig.update();
+        srig.update();
+
+        // ---- the wings' skin: three panels, finger to finger and the last finger to the flank; scalloped along
+        // the free edge, bellied off the bones, wrinkled while it is slack
+        for (const w of wings) {
+          const slack = 1 - sm(w.f), sc = w.sc;
+          w.skin.write((i, j, u, v, out) => {
+            const pn = Math.min(2, Math.floor(u * 3)), ul = u * 3 - pn, sn = Math.sin(Math.PI * ul);
+            const ve = v * (1 - (pn < 2 ? 0.3 : 0.2) * sn);
+            rail(w, pn, ve, railA); rail(w, pn + 1, ve, railB);
+            const belly = -0.03 * sn * Math.sin(Math.PI * Math.min(1, 1.3 * v)) * (0.4 + 0.6 * (1 - slack)) * (1 + 0.4 * live * wave(ct - 0.6 * v, w.per * 0.7, w.ph + 0.2 * pn))
+              + 0.012 * slack * Math.sin(ul * Math.PI * 5 + v * 5) * sn;
+            out.copy(railA).lerp(railB, ul).addScaledVector(fz, belly * sc);
+          });
+          w.skin.done(w.sx < 0);
+        }
+
+        // ---- the eye in its throat: seen only while the jaw is open; on the viewer, or the pointer
+        {
+          const e = eyes.at(0), r = D205 ? 0.05 * hs * sm(clamp01((gape - 0.12) / 0.25)) : 0;
+          if (r < 1e-4) e.hide();
+          else {
+            v1.copy(THROAT).multiplyScalar(hs).applyQuaternion(qHead).add(headC);
+            qS.copy(qHead).multiply(qa.setFromAxisAngle(v2.set(1, 0, 0), 0.5 * gape)).multiply(throatQ);
+            e.place(v1, qS, r); e.setLids(1); e.setPupil(0.3 + 0.35 * beg);
+            if (Wk) v2.set(Wk.yaw * 2, Wk.pitch * 2, 1.5).add(headC); else v2.copy(stage.cam.pos);
+            v2.sub(v1).applyQuaternion(qb.copy(qS).invert());
+            const aim = Math.max(live, wl);
+            const yaw = Math.max(-0.6, Math.min(0.6, Math.atan2(v2.x, v2.z))), pitch = Math.max(-0.5, Math.min(0.5, Math.atan2(v2.y, Math.hypot(v2.x, v2.z))));
+            e.setGaze(yaw * aim + 0.012 * aim * M.fixate(lt, 20), pitch * aim + 0.01 * aim * M.fixate(lt, 31));
+          }
+        }
+
+        // ---- contact with the room and sound
+        if (presenting && kit.interior) {
+          for (const [at] of KNOCKS) if (ct >= at && ct < at + 0.08 && B.P.z < 0) kit.interior.touch(B.P, 0.8, 0.25 * S);
+          const fly = g('fly');
+          if (fly > 0 && fly < 1 && B.P.z < -0.05) kit.interior.touch(B.P, 0.5, 0.25 * S);
+          if (ct >= 9.3 && ct < 9.4) kit.interior.touch(B.P, 0.8, 0.25 * S);
+        }
+        if (sounding && prevT >= 0) script.cues(prevT, ct, say);
+        if (!staticPose && !woke) prevT = t;
+        cupGap = 9;
+        for (let k = 0; k <= NSP; k++) if (bodyP[k] > 0.05) cupGap = Math.min(cupGap, offCup(bodyPts[k], bodyR(k / NSP) * girthAt(k / NSP)));
+        cupGap = Math.min(cupGap, offCup(headC, 0.16 * hs));
+        probe = { ct, SF, S, C, hs, K, pay, pe, lift, hang, cupGap, p: [B.P.x, B.P.y, B.P.z], out: [OUT.x, OUT.y, OUT.z], head: [headC.x, headC.y, headC.z],
+          wings: wings.map((w) => w.f), cap: [capP.x, capP.y, capP.z], cav: [cavity.w, cavity.h, cavity.d] };
+      },
+      look(s) {
+        const a = follow.update(Math.max(-1, Math.min(1, s.pointer.x)), Math.max(-0.8, Math.min(0.8, s.pointer.y)), s);
+        woke = { wake: s.wake, yaw: a.yaw, pitch: a.pitch };
+        try { self.update({ phase: 'static', settle: 1, t: s.t, dt: s.dt }); } finally { lastWoke = { ...woke }; woke = null; }
+      },
+    };
+    self.update({ phase: 'static', settle: 1, t: 0, dt: 0 });
+    return self;
+  },
+};
