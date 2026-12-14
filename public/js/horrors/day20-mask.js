@@ -170,7 +170,7 @@ export default {
       const radius = 1.47;
       stage.toward(stage.cam.pos.length() - 3.4, destination);
       stage.safe(destination, 3.1, destination);
-      const big = min(2.22, stage.maxScale(destination, radius), 2.22 * stage.fitView(destination, radius * 2.22));
+      const big = min(2.22, stage.maxScale(destination, radius), 2.22 * stage.fitView(destination, 1.65 * 2.22));
       destination.y -= 0.41 * big;
       let rock = 0;
       if (!still && !replay) for (let k = 0; k < KNOCK.length; k++) {

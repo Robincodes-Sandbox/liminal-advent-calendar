@@ -371,6 +371,7 @@ export const SCORES = {
         len: length, fadeIn: attack, fadeOut: 0.25, lp: 1400, level: -7, group: 'voices' });
       if (name === 'thud' && P.t > 4) {
         for (const n of [-10, -3.2, 1.4]) voice(n, 0.74, 0.08);
+        k.note(P, 'inst-crotale', at + 0.14, { rate: 0.23, len: 1.35, fadeOut: 0.55, level: -8 });
       } else if (name === 'thud' || (name === 'tick' && s >= 0.6 && P.t < 3)) {
         voice([-10, -3.2, 1.4][P.n++ % 3], 2.1, 0.24);
       } else if (name === 'snap') {

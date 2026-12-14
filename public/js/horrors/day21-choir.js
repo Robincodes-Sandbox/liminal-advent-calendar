@@ -30,6 +30,7 @@
  * with its eye a slit on the pointer, the figures nearest the pointer lift their heads.
  * Replay: from 0.3 s. */
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
+import { makeSurface } from '../entities/surface.js';
 import { makeStrands } from '../entities/strands.js';
 import { makeBeats } from '../entities/beats.js';
 import { makeMaterials } from '../entities/materials.js';
@@ -70,7 +71,7 @@ export default {
     const stage = makeStage(kit);
     const MAT = makeMaterials(kit);
     const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
-    const BIG = D212 ? 1.5 : 1.0;
+    const BIG = D212 ? 1.62 : 1.0;
     const frozen = D122 ? null : M.freeze([[3.35, 0.45, 0]]);
 
     // ---- the script
@@ -99,12 +100,12 @@ export default {
         // let go one by one, the other way
         { at: 3.6, dur: 1.3, how: 'smooth', set: { w0: 0.72 }, cue: ['creak', { at: 'w0', strength: 0.3, bulk: 0.9, minor: true }] },
         { at: 3.9, dur: 1.0, how: 'smooth', set: { w1: -0.5 } },
-        { at: 4.2, dur: 0.7, how: 'smooth', set: { w2: 1.3 } },
+        { at: 4.2, dur: 0.7, how: 'smooth', set: { w2: 1.3 }, cue: ['creak', { at: 'hub', strength: 0.29, bulk: 0.42, minor: true }] },
         { at: 4.9, dur: 1.3, how: 'creep', set: { w0: 0.68, w1: -0.44, w2: 1.2 } },
         // heads lift round each wheel, and they sing
         { at: 1.5, dur: 0.5, how: 'smooth', set: { up2: 1 } },
         { at: 1.95, dur: 0.55, how: 'smooth', set: { up1: 1 } },
-        { at: 2.35, dur: 0.5, how: 'smooth', set: { up0: 1 } },
+        { at: 2.35, dur: 0.5, how: 'smooth', set: { up0: 1 }, cue: ['wet', { at: 'low', strength: 0.26, bulk: 0.33, minor: true }], cueAt: 0.31 },
         { at: 1.6, dur: 0.4, how: 'smooth', set: { sing: 1 } },
         // the iris, the strike, the eye
         { at: 2.9, dur: 0.12, how: 'lunge', set: { iris: 1 }, cue: ['snap', { at: 'hub', strength: 0.6, bulk: 0.4 }] },
@@ -123,14 +124,14 @@ export default {
         { at: 5.05, dur: 0.36, how: 'smooth', set: { neck: 0 } },
         { at: 5.45, dur: 0.12, how: 'lunge', set: { iris: 0 }, cue: ['snap', { at: 'hub', strength: 0.45, bulk: 0.4 }] },
         { at: 5.35, dur: 0.4, how: 'smooth', set: { up0: 0 }, cue: ['tick', { at: 'w0', strength: 0.3, bulk: 0.3, minor: true }] },
-        { at: 5.5, dur: 0.4, how: 'smooth', set: { up1: 0 } },
-        { at: 5.65, dur: 0.4, how: 'smooth', set: { up2: 0 } },
+        { at: 5.5, dur: 0.4, how: 'smooth', set: { up1: 0 }, cue: ['tick', { at: 'w1', strength: 0.25, bulk: 0.24, minor: true }], cueAt: 0.05 },
+        { at: 5.65, dur: 0.4, how: 'smooth', set: { up2: 0 }, cue: ['tick', { at: 'hub', strength: 0.22, bulk: 0.18, minor: true }], cueAt: 0.06 },
       ],
     });
     const g = (ch, t) => script.get(ch, Math.max(0, t));
 
     // ---- geometry. Everything is in units of the rose's radius; the figures in units of their own height.
-    const stone = MAT.make('bone', blend(PALETTE.bone, PALETTE.grey, 0.3), { rim: 0.25, side: 'double', print: 'dots', printScale: 26 });
+    const stone = MAT.make('bone', blend(PALETTE.bone, PALETTE.amber, 0.29), { rim: 0.25, side: 'double', print: 'dots', printScale: 26 });
     function wheelGeo(W, k) {
       const gs = [];
       const d = W.rw * 0.62, w = W.rw, R = W.rim;
@@ -165,9 +166,9 @@ export default {
       for (let i = 0; i < P.count; i++) {
         let x = P.getX(i), y = P.getY(i), z = P.getZ(i);
         const k = ss(0.02, 0.26, y) * ss(0.14, -0.2, z);
-        y += 0.1 * k; z -= 0.1 * k * k; x *= 1 - 0.45 * k * k;
+        y += 0.25 * k; z -= 0.1 * k * k; x *= 1 - 0.45 * k * k;
         // the cloth hangs a little fuller under the chin
-        if (y < 0) y *= 1 + 0.12 * ss(-0.05, 0.2, z);
+        if (y < 0) y *= 1 + 0.44 * ss(-0.05, 0.2, z);
         P.setXYZ(i, x, y, z);
       }
       gq.computeVertexNormals();
@@ -185,20 +186,20 @@ export default {
       gq.computeVertexNormals();
       return gq;
     }
-    const RED = PALETTE.red, DARK = blend(PALETTE.redDark, PALETTE.ink, 0.25);
+    const RED = blend(PALETTE.redDark, PALETTE.red, 0.56), DARK = blend(PALETTE.redDark, PALETTE.ink, 0.25);
     const cloth = MAT.make('petal', RED, { rim: 0.45, print: 'hatch', printScale: 30 });
     const cloth2 = MAT.make('petal', DARK, { rim: 0.4, print: 'hatch', printScale: 30 });
     const HG = hoodGeo();
     const capes = kit.instanced(capeGeo(), cloth2, NFIG);
     const hoods = kit.instanced(HG, cloth, NFIG);
-    const faceG = new THREE.SphereGeometry(1, 12, 9); faceG.scale(0.19, 0.22, 0.09); faceG.translate(0, 0.005, 0.06);
+    const faceG = new THREE.SphereGeometry(1, 12, 9); faceG.scale(0.175, 0.26, 0.091); faceG.translate(0, 0.005, 0.081);
     const faces = kit.instanced(faceG, MAT.make('bone', blend(PALETTE.bone, PALETTE.slate, 0.3), { rim: 0.2 }), NFIG);
     // two pits for eyes, one mesh
-    const pitG = mergeGeometries([-1, 1].map((sd) => { const x = new THREE.SphereGeometry(1, 8, 6); x.scale(0.043, 0.05, 0.02); x.translate(sd * 0.07, 0.055, 0.136); return x; }));
+    const pitG = mergeGeometries([-1, 1].map((sd) => { const x = new THREE.SphereGeometry(1, 8, 6); x.scale(0.034, 0.079, 0.024); x.translate(sd * 0.07, 0.055, 0.159); return x; }));
     const pits = kit.instanced(pitG, MAT.make('chitin', PALETTE.ink, { rim: 0.1 }), NFIG);
     const jawG = new THREE.SphereGeometry(1, 12, 5, 0, TAU, Math.PI * 0.56, Math.PI * 0.44); jawG.scale(0.135, 0.17, 0.08); jawG.translate(0, -0.04, 0.085);
     const jaws = kit.instanced(jawG, MAT.make('bone', blend(PALETTE.bone, PALETTE.grey, 0.15), { rim: 0.3, side: 'double' }), NFIG);
-    const glowG = new THREE.SphereGeometry(1, 10, 7); glowG.scale(0.093, 0.078, 0.036);
+    const glowG = new THREE.SphereGeometry(1, 10, 7); glowG.scale(0.071, 0.116, 0.041);
     const glows = kit.instanced(glowG, D213 ? kit.mat(PALETTE.amber, { emissive: 2.6, glow: PALETTE.amber }) : kit.mat(PALETTE.ink), NFIG);
     // an iris leaf: hinged along x at the origin, lying towards the hub's middle (+y), ribbed
     function leafGeo() {
@@ -214,6 +215,21 @@ export default {
     for (const m of [capes, hoods, faces, pits, jaws, glows, leaves]) { m.frustumCulled = false; root.add(m); }
     glows.castShadow = false;
 
+    // A drowned vestment caught under the rose. Folds are gathered at the stone
+    // and draw out into separate wet tails. A tug takes time to reach the hem.
+    const vestment = makeSurface(kit, MAT.make('petal', DARK, { side: 'double', rim: 0.48,
+      print: 'hatch', printScale: 58 }), { cols: 144, rows: 32 });
+    root.add(vestment.mesh);
+    const bells = kit.instanced(new THREE.LatheGeometry([
+      [0.002, 0.1], [0.032, 0.075], [0.038, 0.014], [0.052, -0.012],
+      [0.057, -0.025], [0.049, -0.025], [0.032, 0.03], [0.001, 0.06],
+    ].map(a => new THREE.Vector2(...a)), 12), stone, 9);
+    bells.frustumCulled = false; root.add(bells);
+    const fringe = makeStrands(kit, MAT.make('skin', blend(PALETTE.amber, PALETTE.ink, 0.43), { rim: 0.4 }),
+      { count: 9, rows: 18, radial: 6 });
+    root.add(fringe.mesh);
+    const ropes = Array.from({ length: 18 }, () => V()), ropeWidths = new Float32Array(18);
+    const hems = Array.from({ length: 9 }, () => V());
     // the conductor
     const cHood = kit.mesh(HG, MAT.make('petal', blend(PALETTE.ink, PALETTE.redDark, 0.45), { rim: 0.5, print: 'hatch', printScale: 30 }));
     cHood.matrixAutoUpdate = false; cHood.frustumCulled = false; root.add(cHood);
@@ -300,6 +316,8 @@ export default {
       { name: 'rose', group: 'rose', objects: [wheels[0], capes], probe: () => [pt(Pc, 0.3 * Sr)] },
       ...[0, 1, 2].map((k) => ({ name: `wheel ${k + 1}`, group: `wheel ${k + 1}`, objects: [wheels[k], ...(k ? [] : [hoods, faces, pits, jaws, glows])],
         probe: () => [0, 1, 2].map((i) => { const f = WF[k][Math.floor(i * WF[k].length / 3)]; return pt(f.hc, 0.27 * f.W.h * Sr); }) })),
+      { name: 'vestment', group: 'rose', objects: [vestment.mesh, fringe.mesh, bells],
+        probe: () => hems.map((h) => pt(h, vestment.mesh.visible ? 0.01 * Sr : 0)) },
       { name: 'neck', group: 'conductor', objects: [neck.mesh, verts, cHood, cFace], probe: () => [5, 8, 11, 14, 17, 20, 23].map((i) => pt(ptsN[i], neckShown > 0.03 ? radN[i] : 0)) },
       { name: 'iris', group: 'rose', objects: [leaves], probe: () => [pt(cueAt.hub, 0.12 * Sr)] },
       ...(eye ? eye.parts(root, 'eye').map((p) => ({ ...p, group: 'conductor', probe: () => { const r = p.probe(); return neckShown > 0.03 ? r : r.map((x) => [x[0], x[1], x[2], 0]); } })) : []),
@@ -370,7 +388,7 @@ export default {
         }
       }
       Pc.lerp(C, big);
-      Pc.y += big * 0.06 * Math.sin(live * 1.3); Pc.x += big * liveK * 0.05 * Math.sin(live * 0.9 + 2);
+      Pc.y += big * 0.415 + big * 0.06 * Math.sin(live * 1.3); Pc.x += big * liveK * 0.05 * Math.sin(live * 0.9 + 2);
       RM.compose(Pc, Qr, sc.set(Sr, Sr, Sr));
       RMi.copy(RM).invert();
       camL.copy(cam.pos).applyMatrix4(RMi);
@@ -386,6 +404,48 @@ export default {
       }
       cueAt.w0.set(0, 0.97, 0).applyMatrix4(wheels[0].matrix); cueAt.w1.set(0, 0.66, 0).applyMatrix4(wheels[1].matrix);
 
+      const wet = ss(0.28, 0.98, big);
+      vestment.mesh.visible = fringe.mesh.visible = bells.visible = wet > 0;
+      if (wet > 0) {
+        const pull = g('all', ct) * liveK;
+        vestment.write((i, j, u, v, point) => {
+          const a = (u - 0.5) * 2.14;
+          const phase = 2.3 * live - 2.8 * v + a;
+          const fold = TAU * 9 * u + 0.36 * v * Math.sin(phase);
+          const hem = 0.46 + 0.26 * Math.cos(9 * a) + 0.082 * Math.sin(41 * a) + 0.19 * Math.cos(3 * a);
+          const l = v * wet;
+          const billow = 0.075 * Math.sin(phase) + 0.025 * Math.cos(1.6 * phase);
+          const scallop = 0.069 * Math.sin(fold) + 0.018 * Math.cos(2 * fold);
+          point.set(0.976 * Math.sin(a) + l * (billow - 0.095 * a),
+            -0.976 * Math.cos(a) - l * (0.128 + hem - 0.11 * pull),
+            -0.012 + l * (0.24 + scallop + 0.13 * Math.sin(phase + a) + 0.06 * pull));
+          point.applyMatrix4(RM);
+        });
+        vestment.done();
+        fringe.begin();
+        for (let j = 0; j < 9; j++) {
+          const hem = vestment.at(32, 8 + 16 * j, hems[j]);
+          const len = Sr * wet * (0.155 + 0.07 * Math.sin(j * 17.8));
+          for (let k = 0; k < ropes.length; k++) {
+            const u = k / 17, sway = 0.35 * Math.sin(live * 3.3 - 0.89 * u + j * 0.83);
+            ropes[k].set(hem.x + len * u * sway, hem.y - len * u, hem.z + 0.031 * wet * Math.sin(Math.PI * u));
+            ropeWidths[k] = Sr * wet * 0.007;
+          }
+          fringe.set(j, ropes, ropeWidths);
+          const scale = Sr * wet * (j % 2 ? 0.76 : 1);
+          mA.makeScale(scale, scale, scale);
+          mA.setPosition(ropes[17].x, ropes[17].y - 0.083 * scale, ropes[17].z);
+          bells.setMatrixAt(j, mA);
+        }
+        fringe.done();
+        bells.instanceMatrix.needsUpdate = true;
+      } else {
+        for (let j = 0; j < hems.length; j++) {
+          const a = ((j + 0.5) / hems.length - 0.5) * 2.14;
+          hems[j].set(0.976 * Math.sin(a), -0.976 * Math.cos(a), -0.012).applyMatrix4(RM);
+        }
+      }
+
       // ---- the conductor: where it looks (a moment late), how far out
       const th = ct - 0.07;
       const neckK = Math.max(g('neck', ct) * (1 - Kfig), 0.31 * wl);
@@ -395,9 +455,9 @@ export default {
       w.set(camL.x, camL.y, Math.max(0.5, camL.z)).sub(b0).normalize();
       if (Wk) { w.x += 0.5 * Wk.yaw * wl; w.y += 0.5 * Wk.pitch * wl; w.normalize(); }
       T.copy(b0).addScaledVector(w, 1.02);
-      T.x += 0.05 * Math.sin(live * 1.7) * liveK; T.y += 0.1 + 0.04 * Math.sin(live * 2.3 + 1) * liveK;
+      T.x -= 0.23 * big; T.x += 0.05 * Math.sin(live * 1.7) * liveK; T.y += 0.1 + 0.04 * Math.sin(live * 2.3 + 1) * liveK;
       gz.copy(w);
-      v.set(0.5 * Math.cos(ga), 0.5 * Math.sin(ga), 0.84);
+      v.set(0.61 * Math.cos(ga), 0.61 * Math.sin(ga), 0.84);
       T.lerp(v, sw);
       gzT.set(0.86 * Math.cos(ga - 0.12), 0.86 * Math.sin(ga - 0.12), 0.12).sub(v).normalize();
       // half at the wheel, half still at you, so the eye is never turned away
@@ -434,7 +494,7 @@ export default {
       // the head: the hood's back sits over the neck's end, its face along the gaze
       mA.lookAt(gz, O, up); q.setFromRotationMatrix(mA);
       headR.copy(Hn).addScaledVector(gz, 0.1);
-      const hs = HC * Sr * (1 + 0.9 * latK);
+      const hs = HC * Sr * (1 + 1.21 * latK);
       q2.copy(Qr).multiply(q);
       headC.copy(headR).applyMatrix4(RM);
       cHood.matrix.compose(headC, q2, sc.set(hs, hs, hs));
@@ -443,7 +503,8 @@ export default {
       cueAt.head.copy(headC);
       if (eye) {
         v.set(0, 0, 0.075).applyQuaternion(q).multiplyScalar(hs / Sr).add(headR).applyMatrix4(RM);
-        eye.place(v, q2, 0.15 * hs);
+        eye.place(v, q2, 0.18 * hs);
+        eye.setShine(0.72 * neckK);
         const lid = Math.max(g('lid', ct) * (1 - Kfig), 0.38 * ss(0.5, 1, wl));
         eye.setLids(lid);
         eye.setPupil(perform ? lerp(0.45, 0.2, clamp01(g('lid', ct - 0.25))) : 0.3);
@@ -474,11 +535,11 @@ export default {
         // under the conductor's eye they shut and bow
         const swf = g('sw', tau - 0.05), gaf = TAU * g('ga', tau - 0.05);
         let dA = (phi - gaf) % TAU; if (dA > Math.PI) dA -= TAU; if (dA < -Math.PI) dA += TAU;
-        const hush = swf * ss(0.85, 0.3, Math.abs(dA));
+        const hush = swf * ss(1.34, 0.14, Math.abs(dA));
         upK *= 1 - 0.85 * hush; jaw *= 1 - hush;
         jaw = Math.max(jaw, g('all', tau * 0.5 + ct * 0.5) * upK);
         upK *= 1 - Kfig; jaw *= 1 - Kfig;
-        let turn = 0.22 * Math.sin(1.1 * live + fg.seed) * upK;
+        let turn = 0.31 * Math.sin(1.1 * live + fg.seed) * upK - 0.42 * g('all', tau) * liveK * Math.cos(phi);
         if (Wk) {
           const fx = Math.cos(phi) * (W.base + 0.6 * W.h), fy = Math.sin(phi) * (W.base + 0.6 * W.h);
           const near = wl * ss(0.8, 0.2, Math.hypot(fx - px, fy - py));
@@ -487,7 +548,10 @@ export default {
         fg.up = upK; fg.jaw = jaw;
         const pitch = lerp(BOW, -0.1, upK) + 0.03 * Math.sin(1.3 * live + fg.seed * 2) * liveK;
         mA.makeRotationZ(phi - Math.PI / 2); mA.setPosition(0, 0, WHEELS[k].z);
-        mB.makeScale(W.h, W.h, W.h); mB.setPosition(0, W.base, 0.32 * W.h + 0.024);
+        const stand = upK * big * (k === 0 ? 1 : 0.36);
+        const width = W.h * (1 + 0.47 * stand);
+        mB.makeScale(width, W.h * (1 + 0.68 * stand), width);
+        mB.setPosition(0, W.base, 0.32 * W.h + 0.024 + 0.027 * stand);
         mF.multiplyMatrices(RM, mA).multiply(mB);
         capes.setMatrixAt(n, mF);
         fg.ca.set(0, 0.3, 0).applyMatrix4(mF);
@@ -500,7 +564,7 @@ export default {
         mB.multiplyMatrices(mH, mA);
         jaws.setMatrixAt(n, mB);
         // the mouth: a slit when shut, a hole as the jaw drops
-        mA.makeScale(0.7 + 0.3 * jaw, 0.035 + 0.965 * jaw, 1); mA.setPosition(0, -0.07 - 0.035 * jaw, 0.133 - 0.012 * jaw);
+        mA.makeScale(0.7 + 0.3 * jaw, 0.035 + 0.965 * jaw, 1); mA.setPosition(0, -0.07 - 0.035 * jaw, 0.164 - 0.011 * jaw);
         mB.multiplyMatrices(mH, mA);
         glows.setMatrixAt(n, mB);
         n++;
