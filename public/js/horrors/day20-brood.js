@@ -53,10 +53,10 @@ const NL = 0.95, SBEND = 1.0;                       // the S the limp neck hangs
 // a wing, flat: bone lengths, and each angle in its plane folded and open (degrees; 0 is straight out from
 // the flank, 90 is towards the head)
 const LH = 0.17, LF = 0.23, FL = [0.44, 0.38, 0.3], NF = 3;
-const FR0 = 0.017, FR1 = 0.006, PALM = 0.046, WRIST = 0.08;   // a finger's radius at its root and tip; how far apart the three are rooted across the palm; the wrist they share
+const FR0 = 0.017, FR1 = 0.006, PALM = 0.038, WRIST = 0.08;   // a finger's radius at its root and tip; how far apart the three are rooted across the palm, away from the forearm; the wrist they share
 const HUM = [70, 24], FOR = [-58, 10];
 // (folded, the fingers lie side by side from the palm, the outer one hooked most; open, they fan)
-const FIN = [[68, -40], [77, 6], [86, 52]], CURL = [[-32, -8], [-25, -12], [-18, -18]];
+const FIN = [[62, -40], [75, 6], [88, 52]], CURL = [[-32, -8], [-25, -12], [-18, -18]];
 const AMAX = 0.9, NT = 12;                          // the bend table: how far out it runs, and its steps
 const WINGS = [
   { name: 'wing left', sx: -1, ch: 'wl', per: 1.31, ph: 0.1 },
@@ -349,11 +349,16 @@ export default {
       const bThumb = rig.bone(`thumb${wi}`, null, [0, 0, 0]);
       const cg = new THREE.ConeGeometry(0.012, 0.07, 6); cg.translate(0, 0.035, 0);
       rig.solid(bThumb, cg, { under: () => 0.4 });
-      // (the wrist: a swollen pad the hand's bones leave from)
-      const pg = new THREE.SphereGeometry(0.05, 10, 8);
-      pg.scale(1, 1, 0.62);
-      rig.solid(bThumb, pg, { under: () => -0.5 });
-      return { ...w, wi, arm, armPts: [V(), V(), V()], fingers, bThumb, flank: Array.from({ length: 5 }, () => V()),
+      // (the wrist, a knob; and the palm the hand's bones leave from side by side: a flat pad, its long way
+      // across the hand, on its own bone)
+      const kg = new THREE.SphereGeometry(0.03, 8, 6);
+      kg.scale(1, 1, 0.7);
+      rig.solid(bThumb, kg, { under: () => -0.5 });
+      const bPalm = rig.bone(`palm${wi}`, null, [0, 0, 0]);
+      const pg = new THREE.SphereGeometry(1, 12, 8);
+      pg.scale(0.064, 0.04, 0.021);
+      rig.solid(bPalm, pg, { under: () => -0.5 });
+      return { ...w, wi, arm, armPts: [V(), V(), V()], fingers, bThumb, bPalm, flank: Array.from({ length: 5 }, () => V()),
         O: V(), ex: V(), tx: new Float32Array(NT + 1), tz: new Float32Array(NT + 1), sc: 0, f: 0, skin: makeSurface(kit, web, { cols: MC, rows: MR }) };
     });
     // what it still drags from the shell: a strap of the shell's wet membrane stuck down its rump, off to one
@@ -544,7 +549,7 @@ export default {
       if (a > 0) { const q = Math.min(NT - 1e-4, (a / AMAX) * NT), i = Math.floor(q), f = q - i; x = lerp(w.tx[i], w.tx[i + 1], f); z = lerp(w.tz[i], w.tz[i + 1], f); }
       return out.copy(w.O).addScaledVector(w.ex, x * w.sc).addScaledVector(fz, z * w.sc).addScaledVector(ut, b * w.sc);
     };
-    const railA = V(), railB = V();
+    const railA = V(), railB = V(), palmX = V(), palmY = V(), palmZ = V(), palmM = new THREE.Matrix4();
     /** a point `s` (0..1) along one of a wing's four rails: the three fingers from the wrist, then the flank from the shoulder to the hip */
     const rail = (w, r, s, out) => {
       const pts = r < 3 ? w.fingers[r].pts : w.flank, n = pts.length - 1, q = Math.min(n - 1e-4, Math.max(0, s) * n), i = Math.floor(q);
@@ -839,7 +844,7 @@ export default {
           for (const fg of w.fingers) {
             const i = fg.i, a0 = lerp(FIN[i][0], FIN[i][1], eg) * DEG - 0.6 * dangle + 0.25 * grope;
             const cu = lerp(CURL[i][0], CURL[i][1], eg) * DEG - curlW * (0.7 + 0.06 * i);
-            let px = wx + (1 - i) * PALM * Math.cos(across), py = wy + (1 - i) * PALM * Math.sin(across);
+            let px = wx + (2 - i) * PALM * Math.cos(across), py = wy + (2 - i) * PALM * Math.sin(across);
             onWing(w, px, py, fg.pts[0]);
             for (let k = 0; k < NF; k++) {
               const a = a0 + cu * Math.pow((k + 0.5) / NF, 1.4);
@@ -847,6 +852,16 @@ export default {
               onWing(w, px, py, fg.pts[k + 1]);
             }
             fg.rod.set(fg.pts, { girth: () => w.sc });
+          }
+          // the palm: under the three roots, its long way from the first finger's to the last's
+          {
+            const f0 = w.fingers[0].pts, f1 = w.fingers[1].pts, f2 = w.fingers[2].pts;
+            palmX.subVectors(f0[0], f2[0]).normalize();
+            palmY.subVectors(f1[1], f1[0]); palmY.addScaledVector(palmX, -palmY.dot(palmX)).normalize();
+            palmZ.crossVectors(palmX, palmY);
+            w.bPalm.position.copy(f1[0]).addScaledVector(palmY, 0.012 * w.sc);
+            w.bPalm.quaternion.setFromRotationMatrix(palmM.makeBasis(palmX, palmY, palmZ));
+            w.bPalm.scale.setScalar(w.sc);
           }
           // the thumb: a claw at the wrist, towards the tail
           onWing(w, wx + 0.05 * Math.cos(af - 1.1), wy + 0.05 * Math.sin(af - 1.1), v1);
