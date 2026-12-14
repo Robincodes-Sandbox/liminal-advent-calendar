@@ -4,7 +4,7 @@ Updated 11 Dec 2026.
 
 ## Now
 
-- Days 1 to 13 are on the entity system, landed on master and live on https://solarise.dev/apps/eldritch-advent-calendar/.
+- Days 1 to 13 are on the entity system, landed on master and live on https://solarise.dev/apps/eldritch-advent-calendar/. Live copy is commit f9082a6 since 11 Dec 20:43 (release 20261211-204340, calendar only; rollback `deploy/deploy.sh --rollback 20261210-115821` in ~/Work/sol-sep-26); it carries days 14 to 19 but they stay locked.
   Doors 14 to 24 are locked on public hosts (`LAST_READY` 13, D128); only Robin unlocks.
 - Round 13 is running: days 14, 15, 16 and 17 to the standard of 1 to 13. Brief `docs/rounds/r13/BRIEF.md`,
   assessment frames `docs/rounds/r13/look/`, ticket liminal-advent-calendar#166.
@@ -26,7 +26,7 @@ Worktrees in /tmp do not survive a reboot: `git worktree prune`, `git worktree a
 `public/vendor` and `node_modules` from this repo, serve `public/` with `python3 -m http.server PORT --bind 127.0.0.1`.
 
 Days 18 to 23 (Robin, 11 Dec: build up to 23, leave 24 to him): worktrees /tmp/r13-dNN-wt, branches r13-dNN, ports 87NN, set up;
-agents start as slots free (four at once at most). Started: 23, 19, 20. Not started: 18, 21, 22. Rows in the brief's extension.
+agents start as slots free (four at once at most). Robin, 11 Dec evening: finish 18 and 19 first, the others later. Day 19 landed 09ba1de (tar, #62 review). Day 14 landed efcbae6 (#161 review). Day 18 landed 84b4de3 (#61 review). No agents running. Close-up trailer made (#171 review): video/liminal-advent-days-5-11-closeup.mp4, waiting on Robin's look. Paused: 20 (r13-d20, hand-over only), 23 (r13-d23, first build, last commit unverified). Not started: 21, 22. Rows in the brief's extension.
 
 ## Next
 
@@ -34,3 +34,5 @@ agents start as slots free (four at once at most). Started: 23, 19, 20. Not star
 - Robin watches 14 to 17 and decides on unlocking.
 - Day 24 waits on Robin's ideas.
 - Not built: #164 number tag on open doors, #165 day 9 wall of water.
+
+12 Dec: day 14 pose changed to Robin's note (head turned to the viewer, dipped, neck arched over the frill; all checks pass; #176 review; local only, live is still f9082a6). Comparison video video/liminal-advent-opus-vs-fable.mp4 made (#177 review). Waiting on Robin: where door 11 shows as a ball; whether doors 14 to 19 unlock on solarise.dev (#175).

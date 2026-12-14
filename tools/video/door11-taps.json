@@ -1,0 +1,8 @@
+[
+  [0, "give", {"amt": 0.42, "hold": 0.19, "back": 0.05}],
+  [0, "flare", {"amt": 0.9, "hold": 0.19, "back": 0.05}],
+  [1.2, "knock", {"board": "last", "amt": 0.02}],
+  [1.2, "lurch", {"z": -0.02, "hold": 0.02, "back": 0.14}],
+  [1.2, "emit", {"kind": "dust", "seam": "right", "count": 10}],
+  [1.2, "shiver", {"amp": 0.004, "dur": 0.16}]
+]

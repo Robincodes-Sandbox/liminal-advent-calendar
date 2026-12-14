@@ -243,3 +243,20 @@ kill what you did not start.
 - Motion standards still count: day 16 landed at 19 of 25 where round 12's module had 25. Run the motion measure
   early, while there is still time to stagger limbs (V2), put curl down them (V4) and cue the snaps (S22).
 
+
+## Extension, 14 Dec: days 20, 21 and 22
+
+Robin, 14 Dec: *"Let's create three more entities ... Work on the next three ... there's already been work done on
+those but yeah let's finish it up."* Days 14 to 19 have landed; 20, 21 and 22 are next, one Fable 5.2 agent each, to
+everything above (the 11 Dec extension and its two follow-ups included: converge in one considered build and one form
+pass, nothing passes through itself, every Chrome run under the time limit). Day 23 stays paused on r13-d23 and day 24
+stays Robin's.
+
+- Day 20 has a hand-over on its branch (`docs/rounds/r13/r13-d20.md`): what was read, the order of work and a
+  candidate build. Nothing was built. Day 21 and day 22 start from master.
+- The usage hard cap is now **50%** (19% when this extension began). Keep the hand-over current after every commit.
+- Since the extension, day 19 has landed and Robin has said it is "not a favourite as it stands" (the drippy ceiling).
+  Read the day 17 and day 18 builds (`day17-squid.js`, `day18-*.js`) as the latest examples of the bar.
+- Branches were brought up to origin/master by the coordinator before you started (day 20 by a merge, 21 and 22 by
+  fast-forward). Land with `git fetch -q origin && git rebase origin/master` as above; if your branch carries a merge
+  commit, `git rebase origin/master` flattens it, which is fine, and push with `git push -q origin HEAD:master`.
