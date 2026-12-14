@@ -18,6 +18,7 @@
  * little later than the joint before it, and the static form is the script at 0. The cord is a curve worked
  * out from its two ends and its length (a coil by the ring that pays out, over the door's lip, to the ankle).
  * Decisions D220 to D225 and D122.22. */
+import { uv, mix, vec3, smoothstep, float } from 'three/tsl';
 import { makeRig } from '../entities/rig.js';
 import { makeBeats } from '../entities/beats.js';
 import { makeMaterials } from '../entities/materials.js';
@@ -30,9 +31,9 @@ const T_TAUT = 4.06;
 const D2R = Math.PI / 180;
 const NP = 7;                           // pleats (sectors) a wing
 const ALPHA = 15 * D2R;                 // a sector
-const RAY = [1.3, 1.34, 1.3, 1.22, 1.1, 0.96, 0.82, 0.68];
+const RAY = [1.3, 1.415, 1.18, 1.35, 1.01, 1.18, 0.83, 0.94];
 const RHO_SHUT = 3.03, RHO_OPEN = 0.52; // a pleat's fold angle folded flat and at rest open
-const NECK = [0.26, 0.24, 0.2], HS = 1.35, HEAD = 0.38 * HS;
+const NECK = [0.31, 0.29, 0.24], HS = 1.6, HEAD = 0.38 * HS;
 const TAIL = [0.26, 0.24, 0.22, 0.2, 0.18], SPADE = 0.24;
 const THIGH = 0.24, SHANK = 0.26, TOE = 0.15;
 const CORD_N = 64, CORD_R = 0.013, COIL_R = 0.07;
@@ -60,7 +61,7 @@ export default {
 
     // ------------------------------------------------------------------ the paper: panels on bones
     const rig = makeRig(kit);
-    const store = new Map();
+    const store = new Map(), prints = new Map();
     const pa = V(), pb = V(), pc = V(), nn = V();
     /** A flat panel on a bone: a fan of triangles through pts, white on the side `hint` points to, the
      *  paper's reverse on the other. */
@@ -90,6 +91,13 @@ export default {
       const H = [0, 0.22, 0], Sh = [0, 0.1, 0.32], R = [0, 0.02, -0.5], C = [0, -0.14, 0.3], IN = [0, -0.02, -0.1];
       for (const sx of [-1, 1]) {
         const Ef = [0.17 * sx, -0.1, 0.22], Em = [0.2 * sx, -0.12, -0.05], Eb = [0.1 * sx, -0.08, -0.4];
+        for (let i = 0; i < 5; i++) {
+          const z = 0.27 - i * 0.11;
+          const keel = [0, -0.225, z], tuck = [0.156 * sx, -0.095, z - 0.02];
+          const tip = [sx * (0.26 - 0.015 * i), -0.17, z - 0.20];
+          panel(body, [keel, tuck, tip], [sx, -1, 0]);
+          panel(body, [keel, [0, -0.225, z - 0.11], tip], [sx, -1, 0]);
+        }
         const out = (a, b, c) => [(a[0] + b[0] + c[0]) / 3 - IN[0], (a[1] + b[1] + c[1]) / 3 - IN[1], (a[2] + b[2] + c[2]) / 3 - IN[2]];
         for (const tri of [[H, Sh, Ef], [H, Ef, Em], [H, Em, Eb], [H, Eb, R], [Sh, Ef, C]]) panel(body, tri, out(...tri));
       }
@@ -103,12 +111,20 @@ export default {
       for (let k = 0; k < 3; k++) {
         const b = rig.bone(`neck${k}`, parent, at, { quat: k ? null : qNeck0 });
         tent(b, 0, NECK[k], w[k], w[k + 1], h[k], h[k + 1]);
+        // Reverse folds open down the throat. Keep the tips free of the next joint.
+        for (const sx of [-1, 1]) {
+          const a = [w[k] * sx, 0, 0], c = [w[k + 1] * sx, NECK[k], 0];
+          const d = [0, 0.48 * NECK[k], -h[k]], tip = [sx * w[k] * 1.92, 0.09, -0.115];
+          panel(b, [a, c, tip], [sx, 0, 0]);
+          panel(b, [a, tip, d], [sx, 0, -1]);
+          panel(b, [d, tip, c], [sx, 0, -1]);
+        }
         neck.push(b); parent = b; at = [0, NECK[k], 0];
       }
     }
     const head = rig.bone('head', neck[2], [0, NECK[2], 0]);
     const jaw = rig.bone('jaw', head, [0, 0.03 * HS, -0.012 * HS]);
-    const EYE_R = 0.05 * HS, eyeSeat = [];
+    const EYE_R = 0.042 * HS, eyeSeat = [];
     {
       const k = HS;
       const P = (x, y, z) => [x * k, y * k, z * k];
@@ -143,7 +159,18 @@ export default {
       let parent = rootB;
       for (let i = 0; i < NP; i++) {
         const b = rig.bone(`pleat${wi}.${i}`, parent, [0, 0, 0], { quat: i ? Q().setFromAxisAngle(AZ, ALPHA) : null });
-        panel(b, [[0.03, 0.004, 0], [RAY[i], 0, 0], [RAY[i + 1] * Math.cos(ALPHA), RAY[i + 1] * Math.sin(ALPHA), 0]], [0, 0, -up]);   // white underneath, where it is seen from
+        // An inset fold down the middle of each bay takes a deep bite out of the hem.
+        // Both edges still share their straight crease with the neighbouring sector.
+        const A = [0, 0, 0], B = [RAY[i], 0, 0], C = [RAY[i + 1] * Math.cos(ALPHA), RAY[i + 1] * Math.sin(ALPHA), 0];
+        const inset = (r, z) => [(B[0] + C[0]) * r / 2, C[1] * r / 2, z * up];
+        const D = inset(0.48, 0.026), E = inset(i % 2 ? 0.76 : 0.83, -0.027);
+        for (const tri of [[A, B, D], [A, D, C], [D, B, E], [D, E, C]]) panel(b, tri, [0, 0, -up]);
+        const tex = [], pos = store.get(b).p;
+        for (let j = 0; j < pos.length; j += 3) {
+          const x = pos[j], y = pos[j + 1], t = y / C[1], r = t + (x - t * C[0]) / B[0];
+          tex.push(i + (r > 0 ? t / r : 0.5), r);
+        }
+        prints.set(b, tex);
         pl.push(b); parent = b;
       }
       return { root: rootB, pl, sx, up, tips: Array.from({ length: NP + 2 }, () => V()) };
@@ -183,10 +210,22 @@ export default {
       g.setAttribute('position', new THREE.Float32BufferAttribute(st.p, 3));
       g.setAttribute('normal', new THREE.Float32BufferAttribute(st.n, 3));
       let i = 0;
+      if (prints.has(bone)) g.setAttribute('uv', new THREE.Float32BufferAttribute(prints.get(bone), 2));
       rig.solid(bone, g, { under: () => st.u[i++] });
     }
     const reverse = D224 ? blend(PALETTE.blue, PALETTE.ink, 0.38) : PALETTE.redDark;
-    const paperMat = MAT.make('skin', PALETTE.paper, { rough: 0.92, rim: 0.1, under: reverse });
+    // A double rule and a chain of hollow lozenges cross the pleats.
+    const paperMat = MAT.make('skin', PALETTE.paper, { rough: 0.92, rim: 0.1, under: reverse,
+      paint(base) {
+        const u = uv().x.fract().sub(0.5).abs(), v = uv().y;
+        const line = (a, w) => float(1).sub(smoothstep(w, w + 0.006, a.abs()));
+        const diamond = u.mul(0.33).add(v.sub(0.625).abs());
+        const band = line(v.sub(0.395), 0.01).max(line(v.sub(0.36), 0.004)).max(line(diamond.sub(0.128), 0.007));
+        const gold = vec3(...new THREE.Color(PALETTE.amber).toArray());
+        const blood = vec3(...new THREE.Color(PALETTE.redDark).toArray());
+        const ink = smoothstep(0.755, 0.767, v).max(line(diamond, 0.085));
+        return mix(mix(base, blood, ink), gold, band.max(line(diamond, 0.028)).max(line(v.sub(0.80), 0.01)));
+      } });
     const paper = rig.build(paperMat);
     root.add(paper);
 
@@ -198,7 +237,7 @@ export default {
     const cordPts = Array.from({ length: CORD_N + 1 }, () => V());
 
     // ------------------------------------------------------------------ the eyes
-    const eyes = D222 ? makeEyes(kit, 2, { pupil: 'slit', seed: 22, lidOpen: 0.8, palette: { skin: PALETTE.paper, sclera: PALETTE.bone, wet: reverse, deep: PALETTE.ink } }) : null;
+    const eyes = D222 ? makeEyes(kit, 2, { pupil: 'slit', seed: 22, lidOpen: 0.8, palette: { skin: PALETTE.paper, sclera: PALETTE.ink, wet: reverse, deep: PALETTE.ink } }) : null;
     if (eyes) root.add(eyes.group);
 
     // ------------------------------------------------------------------ the beat script
@@ -228,8 +267,8 @@ export default {
         { at: 1.12, dur: 0.6, how: 'smooth', set: { wopen: 1 } },
         { at: 1.9, dur: 0.6, how: 'creep', set: { pleat: 0.3 } },
         ...[0, 1, 2, 3].map((k) => ({ at: 1.95 + 0.14 * k, cue: ['tick', { at: k % 2 ? 'wingR' : 'wingL', strength: 0.3 + 0.05 * k, bulk: 0.15, minor: true }] })),
-        { at: 2.55, dur: 0.13, how: 'strike', set: { pleat: 1.12 }, cue: ['snap', { at: 'body', strength: 1, bulk: 0.6 }], cueAt: 0.1 },
-        { at: 2.69, dur: 0.3, how: 'smooth', set: { pleat: 1 } },
+        { at: 2.55, dur: 0.13, how: 'strike', set: { pleat: 1.12 }, cue: ['snap', { at: 'body', strength: 1, bulk: 0.6 }], cueAt: 0.16 },
+        { at: 2.69, dur: 0.3, how: 'smooth', set: { pleat: 1 }, cue: ['creak', { at: 'wingL', strength: 0.29, bulk: 0.24 }], cueAt: 0.1 },
         { at: 2.9, dur: 0.5, how: 'smooth', set: { turn: 1 } },
         ...beatFlap,
         { at: 3.88, dur: 0.18, how: 'strike', set: { lunge: 1, dive: 1 } },
@@ -307,7 +346,7 @@ export default {
       now = t;
       if (t < prevT) { prevT = -1; prevSettle = -1; pushHeld = 0; }
       // going home: the creases close in the reverse of the order they opened
-      const kS = (a, b) => (staticPose ? 1 : ss(a, b, settle));
+      const kS = (a, b) => (staticPose ? 1 : Math.max(fs, ss(a, b, settle)));
       const kJ = kS(0, 0.2), kW = kS(0, 0.3), kG = kS(0.04, 0.42), kL = kS(0.12, 0.42), kT = kS(0.16, 0.46), kWo = kS(0.22, 0.52), kN = kS(0.26, 0.56), kOut = kS(0.42, 0.96);
       const live = 1 - kOut;
 
@@ -318,7 +357,7 @@ export default {
       const hx = cal ? Math.max(-0.55, Math.min(0.55, (cal.x0 + cal.x1) / 4)) : 0.3;
       H.set(hx, 1.05, 1.55);
       const S = Math.max(0.35, SIZE * stage.fitView(H, 1.45 * SIZE));
-      P0.set(-0.06, -h2 + 0.3 * S0 + 0.022, -0.64);
+      P0.set(-0.06, -h2 + 0.3 * S0 + 0.022, -0.71);
       M1.set(-0.02, -0.1, 0.78);
       C1.subVectors(M1, P0).normalize();
       const yawPath = Math.atan2(C1.x, C1.z), pitchPath = Math.asin(C1.y);
@@ -344,7 +383,7 @@ export default {
 
       // ---- the body
       const o = ch('out', ct, kOut), grow = ch('grow', ct, kG), rear = ch('rear', ct, kG), dive = ch('dive', ct, kJ);
-      const lunge = ch('lunge', ct, kJ), taut = D223 ? ch('taut', ct, kJ) : 0, hop = ch('hop', ct, 0);
+      const lunge = ch('lunge', ct, kJ), taut = D223 ? ch('taut', ct, kJ) : 0, hop = ch('hop', ct, kJ);
       const flap = ch('flap', ct, kW), wopen = ch('wopen', ct, kWo);
       const Sg = lerp(S0, S, grow);
       if (o < 0.45) P.lerpVectors(P0, M1, o / 0.45);
@@ -356,9 +395,11 @@ export default {
       P.y += 0.05 * hop + air * Sg * (-0.035 * ch('flap', ct - 0.05, kW) + 0.02 * Math.sin(1.7 * ct));
       P.x += air * Sg * 0.03 * Math.sin(1.1 * ct + 1);
       P.addScaledVector(dirL, LUNGE * S * lunge * (D223 ? 1 : 1.25));
-      const yaw = lerp(lerp(0.3, yawPath, ss(0, 0.14, o)), yawOut, air) + 0.05 * air * Math.sin(0.9 * ct);
+      // Bank across the board before the turn. The bound foot drags the body sideways.
+      const bank = air * wopen * (1 - 0.76 * lunge);
+      const yaw = lerp(lerp(0.3, yawPath, ss(0, 0.14, o)), yawOut, air) - 0.87 * bank + 0.09 * air * Math.sin(0.9 * ct);
       const pitch = lerp(lerp(0, pitchPath, ss(0, 0.14, o)), PITCH_UP + 0.1 * creep(ct, 1.75), rear) - PITCH_DIVE * dive + 0.05 * hop;
-      qB.setFromAxisAngle(AY, yaw).multiply(q.setFromAxisAngle(AX, -pitch)).multiply(q.setFromAxisAngle(AZ, 0.04 * air * Math.sin(1.3 * ct)));
+      qB.setFromAxisAngle(AY, yaw).multiply(q.setFromAxisAngle(AX, -pitch)).multiply(q.setFromAxisAngle(AZ, 0.18 * bank + 0.27 * lunge + 0.07 * air * Math.sin(1.3 * ct)));
       qBi.copy(qB).invert();
 
       // ---- what the head looks at
@@ -376,10 +417,10 @@ export default {
         const NB = (d) => ch('n2', ct - d, kN) + 0.14 * creep(ct - d, 1.73) * (1 - kN);
         const lg = (d) => ch('lunge', ct - d, kJ);
         const sway = air * (1 - 0.6 * lunge);
-        const a0 = lerp(lerp(100, 38, NA(0)), 72, lg(0)) + 5 * sway * Math.sin(1.9 * ct);
-        const a1 = lerp(lerp(-118, 10, NA(0.07)), 8, lg(0.05)) + 6 * sway * Math.sin(1.9 * ct - 0.9);
-        const a2 = lerp(lerp(118, 26, NB(0.03)), -4, lg(0.1)) - 34 * wl + 5 * sway * Math.sin(1.9 * ct - 1.8);
-        const ah = lerp(lerp(-40, 58, NB(0.06)), 18, lg(0.15)) - 20 * wl - aimPitch * 40 + 4 * sway * Math.sin(2.3 * ct - 2.6);
+        const a0 = lerp(lerp(100, 13, NA(0)), 72, lg(0)) + 5 * sway * Math.sin(1.9 * ct);
+        const a1 = lerp(lerp(-118, 34, NA(0.07)), 8, lg(0.05)) + 6 * sway * Math.sin(1.9 * ct - 0.9);
+        const a2 = lerp(lerp(118, 49, NB(0.03)), -4, lg(0.1)) - 34 * wl + 5 * sway * Math.sin(1.9 * ct - 1.8);
+        const ah = lerp(lerp(-40, 69, NB(0.06)), 53, lg(0.15)) - 20 * wl - aimPitch * 40 + 4 * sway * Math.sin(2.3 * ct - 2.6);
         q2.setFromAxisAngle(AX, a0 * D2R); neck[0].quaternion.copy(q2).multiply(qNeck0);
         bend(neck[1], a1 * D2R, aimYaw * 0.25);
         bend(neck[2], a2 * D2R, aimYaw * 0.3);
@@ -396,7 +437,7 @@ export default {
           const u = Math.min(1.12, un + 0.12 * creep(ct - d, 1.8) * (1 - kT) * (un > 0 ? 1 : 0));
           const folded = k === 0 ? -5 : (k % 2 ? -118 : 118);
           const open = (k === 0 ? 30 : 11) - 14 * ch('lunge', ct - 0.05 - d, kJ) + 5 * ch('flap', ct - 0.12 - d, kW) * sway;
-          const yw = sway * 0.16 * Math.sin(1.5 * ct - 0.7 * k) * u;
+          const yw = sway * (0.16 * Math.sin(1.5 * ct - 0.7 * k) + (k === 0 ? 0.61 : -0.08) * bank) * u;
           bend(tail[k], lerp(folded, open, u) * D2R, yw, k === 0 ? qTail0 : null);
         }
       }
@@ -407,7 +448,7 @@ export default {
         const fv = ch('flap', ct - fd, kW);
         const wo = wi ? wopen : ch('wopen', ct - 0.06, kWo);
         const wakeEl = wi ? 0.16 * wl * (0.7 + 0.3 * Math.sin(1.4 * wt)) : 0.05 * wl;
-        const el = lerp(0.32 + wakeEl, 0.02 + fv * 0.44 - 0.2 * dive, wo);
+        const el = lerp(0.32 + wakeEl, 0.02 + fv * (wi ? 0.49 : 0.37) - 0.2 * dive + (wi ? -0.43 : 0.25) * lunge, wo);
         const sw = lerp(78 * D2R, (-30 + 26 * ch('lunge', ct - fd, kJ) * (0.8 + 0.2 * fv)) * D2R, wo);
         const tw = lerp(72 * D2R, 0, wo);
         const p0 = ch('pleat', ct - fd, kW);
@@ -420,9 +461,9 @@ export default {
           const d = fd + 0.03 * i;
           // going home the trailing pleats shut first
           const kPl = staticPose ? 1 : ss(0.04 * (NP - 1 - i), 0.2 + 0.04 * (NP - 1 - i), settle / 0.34);
-          let pl = lerp(script.get('pleat', ct - d), 0, kPl);
+          let pl = lerp(script.get('pleat', ct - d), 0, Math.max(fs, kPl));
           { const f1 = 0.5 + 0.5 * ch('flap', ct - d, kW); pl -= 0.3 * f1 * f1 * clamp01(pl) * (1 - 0.4 * i / NP); }
-          pl -= 0.25 * taut * clamp01(pl) * (i / NP);
+          pl -= (wi ? 0.66 : 0.16) * taut * clamp01(pl) * (i / NP);
           pl += (wi ? 0.05 * wl * (0.6 + 0.4 * Math.sin(1.4 * wt + i)) : 0);
           pl += 0.03 * creep(ct, 2.7) * clamp01(pl);
           const rho = lerp(RHO_SHUT, RHO_OPEN, Math.min(1.15, pl));
@@ -491,11 +532,14 @@ export default {
         e.place(v, q, EYE_R * Sg);
         const lid = lerp(ch('lid', ct - 0.04 * n, kJ), 1, wl) * (1 - 0.25 * dive);
         e.setLids(lid);
-        e.setPupil(perform ? lerp(0.5, 0.2, lunge) : 0.4 - 0.1 * wl);
-        if (staticPose) {
+        e.setPupil(lerp(0.5 - 0.3 * lunge, 0.4 - 0.1 * wl, kOut));
+        if (staticPose || kOut === 1) {
           // woken, the eyes lead the head by the same angles; nothing at rest, and no wrap when the socket faces away
           e.setGaze(Math.max(-0.5, Math.min(0.5, wkYaw * 0.9)) + 0.012 * wl * M.fixate(wt, 22 + n), Math.max(-0.4, Math.min(0.4, wkPitch * 0.9)) + 0.009 * wl * M.fixate(wt, 25 + n));
-        } else e.aim(root.localToWorld(w.copy(tgt)), ct, { micro: 0.5 * live });
+        } else {
+          const gaze = e.aim(root.localToWorld(w.copy(tgt)), ct, { micro: 0.5 * live });
+          e.setGaze(lerp(gaze.yaw, wkYaw * 0.9, kOut), lerp(gaze.pitch, wkPitch * 0.9, kOut));
+        }
       }
 
       // ---- the cord: ring, coil, the door's lip, the ankle

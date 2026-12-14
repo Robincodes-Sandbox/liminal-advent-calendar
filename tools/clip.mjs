@@ -28,6 +28,11 @@ page.on('console', (m) => { if (m.type() === 'error' && /day \d+/.test(m.text())
 await page.goto(`${base}?reset&all&still${process.env.MOTION_QUERY ? '&' + process.env.MOTION_QUERY : ''}`, { waitUntil: 'load' });
 await page.waitForFunction(() => document.body.classList.contains('ready'), null, { timeout: 30000 });
 
+// page.evaluate has no Playwright timeout. Close Chrome as well if a check stalls.
+const watchdog = setTimeout(() => {
+  console.error('Clip evaluation exceeded five minutes for day ' + day);
+  browser.close().finally(() => process.exit(2));
+}, 300000);
 const out = await page.evaluate(async ({ day, dt, wake, surface }) => {
   const A = window.__advent, dir = A.director, d = A.doors.get(day);
   const V3 = A.camera.position.constructor, M4 = A.camera.matrixWorld.constructor;
@@ -46,14 +51,14 @@ const out = await page.evaluate(async ({ day, dt, wake, surface }) => {
     const body = b.children[0];
     body.geometry.computeBoundingBox();
     const bb = body.geometry.boundingBox;
-    return { body, who, inv: new M4(), lo: [bb.min.x + TOL_B, bb.min.y + TOL_B, bb.min.z + TOL_B], hi: [bb.max.x - TOL_B, bb.max.y - TOL_B, bb.max.z - TOL_B] };
+    return { body, who, bounds: bb.clone(), inv: new M4(), lo: [bb.min.x + TOL_B, bb.min.y + TOL_B, bb.min.z + TOL_B], hi: [bb.max.x - TOL_B, bb.max.y - TOL_B, bb.max.z - TOL_B] };
   };
   const boards = d.door.boards.map((b, i) => boardBox(b, `board ${i}`));
   for (const [n, o] of A.doors) if (n !== day && o.door?.boards) o.door.boards.forEach((b, i) => boards.push(boardBox(b, `door ${n} board ${i}`)));
 
   // Everything solid on the calendar's face round the door (frame, dividers, rivets, hinges), for points
   // lying over the face: a ray from in front, along the door's axis, must reach the point before any of it.
-  const THREE = surface ? await import('three') : null;
+  const THREE = await import('three');
   const solids = [];
   if (surface) {
     const skip = new Set();
@@ -71,17 +76,41 @@ const out = await page.evaluate(async ({ day, dt, wake, surface }) => {
     for (const [x, y, z] of [[-1.6, -1.6, -0.2], [1.6, 1.6, 0.5], [-1.6, 1.6, 0.5], [1.6, -1.6, -0.2]]) near.expandByPoint(c.set(x * cav.w, y * cav.h, z).applyMatrix4(d.anchor.matrixWorld));
     for (let i = solids.length - 1; i >= 0; i--) { bb.setFromObject(solids[i]); if (!bb.intersectsBox(near)) solids.splice(i, 1); }
   }
+  // The surface rays are parallel to the door axis. Bound each solid in that space,
+  // recomputing every sampled frame to account for movement of the other doors.
+  const extent = solids.map(() => new THREE.Box3()), candidates = [], toDoor = new M4();
+  function prepareRays() {
+    for (let i = 0; i < solids.length; i++) {
+      const o = solids[i];
+      toDoor.multiplyMatrices(toH, o.matrixWorld);
+      if (o.isInstancedMesh || o.isSkinnedMesh) {
+        o.computeBoundingBox();
+        extent[i].copy(o.boundingBox);
+      } else {
+        o.geometry.computeBoundingBox();
+        extent[i].copy(o.geometry.boundingBox);
+      }
+      extent[i].applyMatrix4(toDoor).expandByScalar(1e-5);
+    }
+  }
   let surfaceFrame = 0;
   const ray = surface ? new THREE.Raycaster() : null, RAY_L = 1.5;
   const oW = new V3(), dW = new V3(), vW = new V3();
   /** depth (horror units) a point over the face sits under the calendar's surface, or 0 */
   function under(x, y, z) {
+    candidates.length = 0;
+    for (let i = 0; i < solids.length; i++) {
+      const { min, max } = extent[i];
+      if (z > max.z || x < min.x || x > max.x || y < min.y || y > max.y) continue;
+      candidates.push(solids[i]);
+    }
+    if (!candidates.length) return null;
     oW.set(x, y, z + RAY_L).applyMatrix4(d.anchor.matrixWorld);
     vW.set(x, y, z).applyMatrix4(d.anchor.matrixWorld);
     const L = oW.distanceTo(vW);
     dW.copy(vW).sub(oW).normalize();
     ray.set(oW, dW); ray.far = L;
-    const h = ray.intersectObjects(solids, false)[0];
+    const h = ray.intersectObjects(candidates, false)[0];
     if (!h) return null;
     const depth = (L - h.distance) * (RAY_L / L);
     return depth > TOL_W ? { what: `surface ${h.object.name || h.object.geometry?.type || 'mesh'}`, depth } : null;
@@ -140,6 +169,7 @@ const out = await page.evaluate(async ({ day, dt, wake, surface }) => {
   }
 
   let world = new Float32Array(0), hz = new Float32Array(0), loc = [];
+  const bounds = new THREE.Box3(), nearby = [];
   function checkMesh(o, inst, hits) {
     const g = o.geometry, pos = g.attributes.position;
     const idx = g.index;
@@ -149,18 +179,26 @@ const out = await page.evaluate(async ({ day, dt, wake, surface }) => {
     if (nv === 0) return;
     mw.copy(o.matrixWorld);
     if (inst >= 0) { o.getMatrixAt(inst, mi); if (Math.abs(mi.determinant()) < 1e-12) return; mw.multiply(mi); }
-    if (world.length < nv * 3) { world = new Float32Array(nv * 3); hz = new Float32Array(nv * 3); loc = boards.map(() => new Float32Array(nv * 3)); }
+    if (world.length < nv * 3) { world = new Float32Array(nv * 3); hz = new Float32Array(nv * 3); loc = []; }
+    bounds.makeEmpty();
     for (let i = 0; i < nv; i++) {
       v.fromBufferAttribute(pos, i);
       if (o.isSkinnedMesh) o.applyBoneTransform(i, v);   // skinned on the GPU: pose it here the same way
       else if (o.userData.vertexAt) o.userData.vertexAt(i, v);   // posed in its vertex shader: asks the mesh (ENTITY-SYSTEM.md, "Shader-posed meshes")
       v.applyMatrix4(mw);
       world[i * 3] = v.x; world[i * 3 + 1] = v.y; world[i * 3 + 2] = v.z;
+      bounds.expandByPoint(v);
       v.applyMatrix4(toH); hz[i * 3] = v.x; hz[i * 3 + 1] = v.y; hz[i * 3 + 2] = v.z;
-      for (let b = 0; b < boards.length; b++) {
-        v.set(world[i * 3], world[i * 3 + 1], world[i * 3 + 2]).applyMatrix4(boards[b].inv);
-        loc[b][i * 3] = v.x; loc[b][i * 3 + 1] = v.y; loc[b][i * 3 + 2] = v.z;
-      }
+    }
+    // Use the posed vertices, including shader and skin deformation. A disjoint world box
+    // rules out every edge. Keep scratch buffers only for boards near this instance.
+    nearby.length = 0;
+    for (const board of boards) {
+      if (!bounds.intersectsBox(board.bounds)) continue;
+      const slot = nearby.length;
+      nearby.push(board);
+      const L = loc[slot] ??= new Float32Array(world.length);
+      for (let j = 0; j < nv * 3; j += 3) v.fromArray(world, j).applyMatrix4(board.inv).toArray(L, j);
     }
     const name = label(o, inst);
     const note = (what, depth) => {
@@ -182,8 +220,8 @@ const out = await page.evaluate(async ({ day, dt, wake, surface }) => {
         if (ia > ib) continue;                       // each shared edge once, near enough
         const w = wallDepth((hz[ia * 3] + hz[ib * 3]) / 2, (hz[ia * 3 + 1] + hz[ib * 3 + 1]) / 2, (hz[ia * 3 + 2] + hz[ib * 3 + 2]) / 2);
         if (w) note(w.what, w.depth);
-        for (let b = 0; b < boards.length; b++) {
-          const L = loc[b], B = boards[b];
+        for (let b = 0; b < nearby.length; b++) {
+          const L = loc[b], B = nearby[b];
           if (segBox(L[ia * 3], L[ia * 3 + 1], L[ia * 3 + 2], L[ib * 3], L[ib * 3 + 1], L[ib * 3 + 2], B.lo, B.hi) >= 0) {
             // depth: how far the edge's midpoint is inside the board, through its thickness
             const mz = (L[ia * 3 + 2] + L[ib * 3 + 2]) / 2;
@@ -200,7 +238,12 @@ const out = await page.evaluate(async ({ day, dt, wake, surface }) => {
     openNow = (r.kit.neighbours?.() || []).filter((n) => n.open);
     calendar.updateMatrixWorld(true);
     toH.copy(d.anchor.matrixWorld).invert();
-    for (const b of boards) b.inv.copy(b.body.matrixWorld).invert();
+    for (const b of boards) {
+      b.inv.copy(b.body.matrixWorld).invert();
+      // Unshrunk, with room for the float32 world coordinates used by the edge tests.
+      b.bounds.copy(b.body.geometry.boundingBox).applyMatrix4(b.body.matrixWorld).expandByScalar(1e-5);
+    }
+    if (surface && surfaceFrame % 3 === 0) prepareRays();
     const hits = new Map();
     for (const o of parts) {
       if (!o.visible) continue;
@@ -255,6 +298,7 @@ const out = await page.evaluate(async ({ day, dt, wake, surface }) => {
   }
   return result;
 }, { day, dt, wake, surface });
+clearTimeout(watchdog);
 
 let total = 0, framesHit = 0;
 const worst = new Map();

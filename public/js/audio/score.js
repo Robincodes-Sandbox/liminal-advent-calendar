@@ -333,6 +333,123 @@ export const SCORES = {
       if (name === 'thud' && s >= 0.6 && gap(P, 'end', at, 1)) choir(P, at, k, -5, -9, 0.15);
     },
   },
+  // Each drop that lands is one pitched drip. A bowed bass sinks a quarter-tone with each surge. The gurgle is
+  // for where it pours and for where it goes over the sill.
+  19: chosen('D193') ? {
+    gain: -5, names: ['drip', 'gurgle', 'inst-bassbow'],
+    cue(P, name, s, at, k) {
+      // round 14's ooze: 'tick' is a drop landing, 'wet' a rope landing or the pool taking it, 'creak' a surge down
+      // the door or along a seam, 'thud' the one time it goes over the sill; a neck breaking ('snap') is left to
+      // the ooze's own squelch
+      if (name === 'tick' && gap(P, 'drop', at, 0.14)) {
+        const rate = r([1, -6, -2, -9, 3][P.n++ % 5]);
+        k.note(P, 'drip', at, { fx: true, rate, from: 0.045, len: 0.51, fadeOut: 0.2, level: -8 + 5 * s });
+      }
+      if (name === 'wet' && gap(P, 'pour', at, 0.3)) k.note(P, 'gurgle', at, { fx: true, rate: 0.9, rateTo: 0.68, lp: 900, len: 0.55, fadeOut: 0.3, level: -15 + 6 * s, group: 'pour' });
+      if (name === 'creak' && gap(P, 'creep', at, 0.4)) {
+        // each surge a quarter-tone under the last, sliding a quarter-tone further as it goes
+        const n = -3 - 0.5 * P.c++;
+        k.cancel(P, 'creep', at);
+        k.note(P, 'inst-bassbow', at, { rate: r(n), rateTo: r(n - 0.5), len: 0.9, fadeIn: 0.18, fadeOut: 0.45, level: -6 + 6 * s, group: 'creep' });
+      }
+      if (name !== 'thud' || !gap(P, 'pool', at, 0.52)) return;
+      k.cancel(P, 'pool', at); k.cancel(P, 'creep', at);
+      k.note(P, 'gurgle', at, { fx: true, rate: 0.76, rateTo: 0.45, lp: 1250, len: 1.4, fadeOut: 0.45, level: -8, group: 'pool' });
+      k.note(P, 'inst-bassbow', at, { rate: r(-3), rateTo: r(-7), len: 1.65, fadeIn: 0.23, fadeOut: 0.6, level: 0, group: 'pool' });
+    },
+  } : {
+    // the seep (D193 alt): drops shrink as their pitch rises, each fresh feed into the pool drowns the last
+    gain: -5, names: ['drip', 'gurgle', 'inst-bassbow'],
+    cue(P, name, s, at, k) {
+      if (name === 'wet' && gap(P, 'drop', at, 0.14)) {
+        const rate = r([1, -6, -2, -9, 3][P.n++ % 5]);
+        k.note(P, 'drip', at, { fx: true, rate, from: 0.045, len: 0.51, fadeOut: 0.2, level: -8 + 5 * s });
+      }
+      if (name !== 'thud' || !gap(P, 'pool', at, 0.52)) return;
+      k.cancel(P, 'pool', at);
+      k.note(P, 'gurgle', at, { fx: true, rate: 0.76, rateTo: 0.45, lp: 1250, len: 1.4, fadeOut: 0.45, level: -8, group: 'pool' });
+      k.note(P, 'inst-bassbow', at, { rate: r(-3), rateTo: r(-7), len: 1.65, fadeIn: 0.23, fadeOut: 0.6, level: 0, group: 'pool' });
+    },
+  },
+
+  // The shell rings higher at each knock and chip until the cap goes. What comes out of it is wet: each slip of
+  // the neck and each drag lets go a step lower, one bowed string is held and bent flat under the gape, and the
+  // emptied shell rings once more, low, as it is drawn back in.
+  20: {
+    gain: -7, names: ['inst-marimba', 'sucker', 'flesh-slap', 'inst-violinhold'],
+    cue(P, name, s, at, k) {
+      const out = P.t > 2.3;      // the cap is thrown off at 2.35 s
+      if (!out && (name === 'tick' || name === 'thud' || name === 'crumble')) {
+        k.note(P, 'inst-marimba', at, { pick: 0, rate: r(-9 + P.n++ * 1.4), len: 0.33, level: -6 });
+      } else if (name === 'snap') {
+        k.note(P, 'flesh-slap', at, { fx: true, rate: 1.3 - 0.75 * s, level: -7, lp: 2300 });
+        if (s > 0.75 && P.t > 5) k.note(P, 'inst-violinhold', at, { rate: 0.65, rateTo: 0.51, len: 0.95, fadeIn: 0.19, fadeOut: 0.4, level: -11 });
+      } else if (out && (name === 'creak' || name === 'wet') && gap(P, 'slip', at, 0.3)) {
+        k.note(P, 'sucker', at, { fx: true, rate: r(-3 - P.c++ * 1.5), level: -8, len: 0.55 });
+      } else if (out && name === 'thud') {
+        if (P.t > 8) k.note(P, 'inst-marimba', at, { pick: 0, rate: r(-12), len: 0.6, fadeOut: 0.3, level: -8 });
+        else k.note(P, 'flesh-slap', at, { fx: true, rate: 0.62, level: -8, lp: 1300 });
+      }
+    },
+  },
+
+  // One voice for each wheel as it engages, cut off by the conductor. All three answer the bow.
+  21: {
+    gain: -5, names: ['inst-choir', 'inst-crotale'],
+    cue(P, name, s, at, k) {
+      const voice = (n, length, attack) => k.note(P, 'inst-choir', at, { rate: r(n), rateTo: r(n - 0.65),
+        len: length, fadeIn: attack, fadeOut: 0.25, lp: 1400, level: -7, group: 'voices' });
+      if (name === 'thud' && P.t > 4) {
+        for (const n of [-10, -3.2, 1.4]) voice(n, 0.74, 0.08);
+        k.note(P, 'inst-crotale', at + 0.14, { rate: 0.23, len: 1.35, fadeOut: 0.55, level: -8 });
+      } else if (name === 'thud' || (name === 'tick' && s >= 0.6 && P.t < 3)) {
+        voice([-10, -3.2, 1.4][P.n++ % 3], 2.1, 0.24);
+      } else if (name === 'snap') {
+        k.cancel(P, 'voices', at);
+        k.note(P, 'inst-crotale', at, { rate: 0.38, len: 0.72, fadeOut: 0.45, level: -9 });
+      }
+    },
+  },
+
+  // Paper chatters up a scale. The tether rings much lower than the paper.
+  22: {
+    gain: -3, names: ['scratch', 'inst-piano', 'inst-harp'],
+    cue(P, name, s, at, k) {
+      if (name === 'tick' && gap(P, 'crease', at, 0.07)) {
+        const n = [-7, 0, 1, 5, 8, 9, 12][P.n++ % 7];
+        k.note(P, 'inst-piano', at, { rate: r(n), len: one(n), fadeOut: 0.02, level: -6 });
+      } else if (name === 'creak' || name === 'snap') {
+        k.note(P, 'scratch', at, { fx: true, hp: 740, rate: r(7 - 9 * s), len: 0.19, fadeOut: 0.11, level: -7 });
+      } else if (name === 'thud' && s > 0.7) {
+        k.note(P, 'inst-harp', at, { rate: 0.58, rateTo: 0.44, len: 1.35, fadeOut: 0.6, level: -2 });
+      }
+    },
+  },
+
+  // The esca sounds alone while it hangs in front of the calendar. The fish comes out on a low pressure, its
+  // teeth stand with dry ticks under a lower, longer note; that note is cut with the light, the two rows of the
+  // jaw shut in the silence, and one thin note comes back with the ember.
+  23: {
+    gain: -5, names: ['inst-vibes', 'bone-click', 'hull-splash'],
+    cue(P, name, s, at, k) {
+      if (name === 'tick' && P.t < 3) {
+        k.cancel(P, 'light', at);
+        k.note(P, 'inst-vibes', at, { rate: r([5, 6, 5][P.n++ % 3]), len: 1.7, fadeOut: 0.74, level: -2, group: 'light' });
+      } else if (name === 'creak' && P.t > 4 && P.t < 5.5) {
+        k.cancel(P, 'light', at);
+        k.note(P, 'inst-vibes', at, { rate: r(-1), len: 2.6, fadeOut: 0.5, level: -3, group: 'light' });
+      } else if (name === 'tick' && P.t < 5.5) {
+        k.note(P, 'bone-click', at, { fx: true, rate: 1.5 + 0.5 * s, level: -15 });
+      } else if (name === 'tick' && P.t < 7) k.cancel(P, 'light', at);
+      else if (name === 'tick') k.note(P, 'inst-vibes', at, { rate: r(5), len: 1.3, fadeOut: 0.7, level: -10, group: 'light' });
+      if (name === 'wet' && s > 0.5) k.note(P, 'hull-splash', at, { fx: true, rate: 0.6, lp: 890, len: 1.35, fadeOut: 0.6, level: -9 });
+      if (name === 'snap' && s > 0.8) {
+        k.note(P, 'bone-click', at, { fx: true, rate: 0.72, level: -3 });
+        k.note(P, 'bone-click', at + 0.045, { fx: true, rate: 1.18, level: -6 });
+      }
+      if (name === 'thud' && s > 0.7) k.note(P, 'hull-splash', at, { fx: true, rate: 0.45, lp: 520, len: 1.35, fadeOut: 0.6, level: -6 });
+    },
+  },
 };
 
 // two trombones a quarter-tone apart, swelling, sliding from a to b

@@ -357,3 +357,47 @@ Renders (made by the checks, not kept in the repo):
 - Output latency on real hardware has not been measured (headless reports 32 ms). If the knock feels late,
   the fix is a short visual delay, not an earlier sound.
 - Safari: the MP3 fallback path is written but has only run in Chrome.
+
+## Doors 19 through 23, 14 December
+
+The five scores in `public/js/audio/score.js` follow the entity cues. D90 and the existing per-door
+fade apply. All the recordings come from the current bank.
+
+| Door | Movement | Sound |
+|---|---|---|
+| 19 | Drops land, ropes land, it surges down the door and along the seams, it goes over the sill | A pitched drip for each drop, a short low gurgle for each pour, a bowed bass a quarter-tone lower at each surge, and at the sill the gurgle and the bowed bass sliding down |
+| 20 | Shell is knocked and chipped from inside, the cap goes, the neck slips out in stages, one gape, drawn back | Marimba rising to the cap, a slap, suction a step lower at each slip, one bowed string bent flat under the gape, a low marimba note as the shell is drawn back (round 14) |
+| 21 | Wheels engage, conductor cuts off, ensemble answers | Three detuned choir entries and a low crotale |
+| 22 | Pleats open, tether arrests the flight | Short prepared piano notes and scratches, then a falling harp note |
+| 23 | Lure hangs alone, the fish passes side-on, the lure goes out and the jaw shuts in the dark | Three vibraphone notes for the lure alone, a low splash as the fish comes out, a lower vibraphone note under dry ticks as the jaw drops and the teeth stand, cut with the light; two bone clicks 45 ms apart and a lower splash in the dark; one quiet note as it goes home (round 14, r14-d23) |
+
+Measured with `tools/audio/motifs.mjs --plan "19@1,20@13,21@26,22@37,23@48" --seconds 61 --name doors-19-23`.
+The first render put 13.4 dB between the strongest and weakest motifs. After balancing the parts, the
+range was 1.5 dB. The full mix peaked at −3.80 dBFS. No samples clipped in the mix or any of the three
+stems. This is a browser recording rendered offline. Listening on speakers is still outstanding.
+
+### Door 19, round 14 (14 December)
+
+The ooze was rebuilt (`horrors/day19-ooze.js`) and its cues mean different things, so the score was reworked
+with the same three recordings and the same bus. `tick` is a drop landing on the floor: one pitched drip, the run
+of intervals Codex wrote (it was on `wet`). `wet` is a rope landing or the pool taking it: a short gurgle,
+low-passed at 900 Hz, falling. `creak` is a surge down the door or along a seam: a bowed bass note of 0.9 s that
+starts a quarter-tone under the last one and slides a quarter-tone further, no closer than 0.4 s apart. `thud` is
+the one time it goes over the sill: Codex's gurgle and bowed bass sliding down, unchanged, and it cuts a surge
+note still sounding. `snap` (a neck breaking, a rope starting or letting go) is left to the ooze's own squelch.
+
+Measured with `tools/audio/motifs.mjs --plan "19@1" --seconds 13 --name r14-d19-c`: 16 notes scheduled, none
+stopped, no sample clipped in the mix or any stem, mix peak -3.46 dBFS, motif level (L90) -39.0 dBFS. In one run
+with doors 20 and 23 as they stood on this branch (`--plan "19@1,20@13,23@26"`, before the surge notes were raised
+4 dB) door 19 read -39.1 against -35.3 and -36.2. The note at the sill alone reads -37.0 over its own 1.85 s; the
+surge notes sit about 7 dB under it (-43.9 to -44.3) and pull the door's 90th percentile down. They were left
+under the sill note on purpose. Nobody has listened to it.
+
+### Door 23, round 14 (14 December)
+
+Door 23's score was rewritten in round 14 to the seadevil's script (agent r14-d23). Measured with
+`tools/audio/motifs.mjs --plan "22@1,23@14" --seconds 27 --name r14-d23-b`: 11 notes scheduled for door 23
+(vibraphone at 0.19, 1.52 and 2.18 s of the performance, splash at 3.15, vibraphone at 4.45, ticks at 5.07 and
+5.22, two clicks at 6.28 and a splash at 6.36, vibraphone at 8.6), motif level -35.6 dBFS against door 22's
+-36.1, mix peak -3.73 dBFS, no samples clipped in the mix or the stems. An offline render only: nobody has
+listened to it.

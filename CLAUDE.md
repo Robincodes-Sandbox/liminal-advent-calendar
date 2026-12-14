@@ -18,6 +18,7 @@ A floating advent calendar in a liminal void. Twenty-four doors, an eldritch thi
 - Verify with `node tools/shot.mjs` (timed screenshots, state and console errors).
 
 ## Learnings
+- 14 Dec, Robin on doors 19–23 at 594f59c: "hmm they're not great. Do some adversarial review phases please. they need to be much higher qwuality and match the unnerving, liminal aesthetic of the others"
 
 - The SSGI node samples to its AO texture when used as a value; the bounce light is
   `getGINode()`. Treating the node as `vec4(gi, ao)` doubled every colour (2026-12-04).

@@ -1,5 +1,12 @@
 # Day 21: The choir
 
+## 14 December
+
+The three wheels bring in three choir notes as their throats light up. The conductor cuts the voices
+with the iris. An off-centre pointer now raises the neck in door space, including on replay.
+
+## Original round 13 brief
+
 **The idea:** a rose window of small red hoods rises out of a drowned cathedral, three rings of them turning
 like the wheels of a lock and singing in waves, round a conductor whose too-long neck lurches out to stare.
 
