@@ -1,0 +1,12 @@
+# The final six doors
+
+14 December. Robin asked to finish 19 through 24 to the standard of 14 through 17, with sound. Keep the rooms, date lock, grey wake and replay. Look at the shapes from the calendar camera, especially in portrait. Use the existing effects bus and cue clock so a cut to another door silences the whole performance.
+
+* 19, D193. Begin with wet beads under the tiled ceiling. A neck thins, breaks, hits the floor and fills a glossy pool. Unequal feeds push it over the sill. The heavy front divides into fingers running down the calendar. Lighter veins wick sideways along the seams and climb against gravity. Drain back into a stain and a few suspended drips that lean on hover. Use the viscous fronts and necking in REFERENCE section 5. Drop the eye. Keep both earlier builds available.
+* 20, D204. Keep the speckled shell, knocks, spinning cap, six chips and route. Replace the small hatchling with a long keeled breast and a hood of bone around a low, watchful face. One pair of outsized wings. Each wrist opens at a different time, with a hooked thumb and long jointed fingers carrying scalloped, cambered skin. Show folds under compression and light through stretched skin, following [Cheney et al.](https://pmc.ncbi.nlm.nih.gov/articles/PMC4424667/). Sweep and wrap, then sink back into the cup. Wake through the eyes. Replay from the break.
+* 21. Keep the three wheels and conductor. Follow the successive wheels with distant voices and close the mouths with the iris. Check the wake and WebGL on the integrated tree.
+* 22. Keep the paper skeleton and tether. Give the pleats a sequence of dry attacks and a different, resonant sound at the arrest. Check that the folds read against the calendar.
+* 23. Bring back the paused angler on r13-d23. Check the silhouette at the side-on turns, the darkness before the strike and the jaw in the resting form. Keep its fins, trunk, jaw, eyes and lure separate in the lab. Follow the lure with a high narrow sound that disappears before the jaw shuts.
+* 24. Start with the small planked door and two knocks. Let the keyhole eye come through the doorway. Grow an escapement with 24 stations around it, and let the arms open in succession around the wheels. The eye finds the viewer after the last tooth engages. Reverse the path for the return to the ajar door. Wake the eye through the gap. Use bronze, wood and a low falling chord.
+
+Checks and frames will follow on feat/final-six.
