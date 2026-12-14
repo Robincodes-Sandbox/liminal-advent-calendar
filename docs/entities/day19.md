@@ -1,4 +1,113 @@
-# Day 19, The seep
+# Day 19, The ooze
+
+Round 14 (14 December 2026): the module is `public/js/horrors/day19-ooze.js` behind D193. Codex's seep
+(`day19-seep.js`) is `?decide=D193:alt`, the round 13 tar `?decide=D199:alt`, the 5 December drip `?decide=D190:alt`.
+
+## What must exist (round 14 plan, written before the code)
+
+### Robin's words, and what is my reading
+
+- 14 Dec, of the round 13 tar: *"19 isn't good. I like the idea but the execution is terrible. I don't think it
+  should lunge out, but the ooze should be dripping, pouring out, liike it's a corruption that spreads from inside
+  the room"*.
+- 14 Dec, of Codex's doors 19 to 23: *"hmm they're not great ... they need to be much higher quality and match the
+  unnerving, liminal aesthetic of the others"*; then *"high quality, please, just like 14 to 17"*.
+- 6 Dec: *"take away any of the freezes"* (D122). 6 Dec: *"yes keep the grey"*.
+- The round 14 brief (the coordinator's, not Robin's) names what is missing: mass and liquid form, a pool with a
+  meniscus, ropes that neck and coil, a thick sheet over the sill, a few fat unequal fingers with bulbous heads and
+  a thin film behind them, veins along the seams, glossy where thick, far down the right side over door 1, a stain
+  and a few hanging drips left, one wrong thing small and late, no eye.
+- **My readings**, none of them Robin's words: "dripping" is the ceiling's stalactites that neck and let go;
+  "pouring out" is two ropes from ceiling to floor and the sheet that rolls over the sill; "spreads from inside the
+  room" is the order (ceiling, floor, sill, face, seams) and that nothing is ever in front of the door's own
+  opening or comes towards the viewer; "corruption" is that it leaves a stain where it has been. How far it gets,
+  the number of fingers and the wrong thing are mine.
+
+### What the liquid does (sources)
+
+The physics is what the round 13 builder read and quoted in "What tar does, read at source" below and in
+docs/REFERENCE.md section 5; I have read those two files, not the pages behind them again. What each gives here:
+
+- Pitch drop: a drop gathers for nearly all its life and separates at once. The stalactites neck slowly, let go
+  inside two frames, and the thread left behind snaps back in a hook.
+- Plateau-Rayleigh: a thread gathers into beads about 9.02 thread radii apart; they run down the ropes and veins.
+- Rayleigh-Taylor: a heavy layer's lower edge goes into spikes at a spacing, not evenly. The sheet's edge under the
+  sill goes into five fingers of unequal width and length, each on its own clock.
+- Huppert's viscous current (REFERENCE.md section 5): the front goes as t^(1/8), so it stalls unless fed, and its
+  profile `(1 - x^2)^(1/3)` is steep at the rim. Every front (pool, sheet, finger, vein) moves in surges with
+  creeping stalls and has a thick rounded rim, never a feathered edge.
+- Volume kept (REFERENCE.md finding 6): radius = r0 / sqrt(stretch). Ropes thin as they fall, a finger's trail is
+  thinner and narrower than its head, a vein thins with distance.
+- Liquid rope coiling: a viscous thread that lands buckles and lays itself in a rotating helix. Each rope stacks a
+  coil where it lands, and the coil slumps into the pool.
+- No bounce: nothing rebounds; sway is heavily damped.
+- From my memory only, not read at source this round: a film draining down a wall thickens into a ridge at its
+  front before it fingers (Huppert, Nature 1982). Used only as the reason a finger's head is thicker than its trail.
+
+### Anatomy, and the system part for each piece
+
+| Piece | Built as | Notes |
+|---|---|---|
+| Ceiling pool, in the back top corner | `surface.js`, a polar grid | lobed edge, steep rim (the meniscus), sagging lumps where each stalactite and rope hangs so they grow out of it; Codex's ceiling beads round it (instanced) |
+| Stalactites (5) | `strands.js` drips: thread, drawn-out top, round underside | unequal; three neck and let go (a falling drop each); the hanging drips of the static form |
+| Ropes (2), ceiling to floor | `strands.js`, 72 rows | flared root, thinning with the fall, beads running down, a helix where it lands; ends by necking at the top and falling in |
+| Wall trickles (4) | `strands.js`, lying on the back wall | from the pool's edge down the tiles, bulb heads, unequal; the stain of the static form |
+| The mass: floor pool, sill, face | `surface.js`, one wrapped sheet 112 by 102 | heaps at the sill before it goes over (a slowing, no freeze); rolled lip; over the seam under the door one sheet with a thick rim; below that five fingers whose columns pinch in behind the head, so the head is wider and thicker than its trail |
+| Finger drips (2) and lintel drips (3) | `strands.js` drips | neck and fall |
+| Veins (4) | `strands.js`, 72 rows, on rounded-corner routes | along the seam under the door and down the seam beside door 1; up the seam beside the door; two down the frame at the right, one fat and long. Each stops short of any door's opening and the panel's edge (`kit.face`, `kit.neighbours`) |
+| Falling drops | instanced spheres under gravity | drawn out along the fall |
+
+Material: one tar (near black with purple in it), low roughness where thick and matte where thin (a per-vertex
+`wet` attribute on the sheet), a rim towards slate, and a reflection function on the material in the manner of day
+17's helmet (D63: what it reflects is a function, not a lamp), greyed with the door. No lights, no eye.
+
+### Where it goes
+
+Door 19 is top right, one wide and two high; big door 1 is under it. Everything on the face lies in front of the
+boards and lips (back of anything at z 0.127), so it reads the same whether door 1 is shut (over its boards) or
+open (hanging from its lintel in front of the opening); it never goes into another door's opening. The longest
+finger reaches about 1.75 below the sheet's edge, most of the way down door 1; the fat vein goes down the frame
+past door 1's lower edge. Portrait puts door 17 under 19; the routes are cut where a door or the edge is, so
+they are checked in portrait frames, not assumed.
+
+### Static form
+
+All inside the room and clear of the folded boards: the ceiling pool at its resting size, five stalactites of
+unequal length, four short trickles on the back wall, a low dark lip of pool on the floor behind the sill. It is
+the script at t = 0, a pure function. On the pointer the stalactites lengthen a little and lean after it, slowly.
+
+### Beat script (one `makeBeats` script, about 8.4 s, no freeze)
+
+1. 0 to 1.3 s, it drips: the pool swells; stalactites neck and let go at different times (snap, then tick where
+   each lands); the trickles creep down the wall in surges.
+2. 1.2 to 2.9 s, it pours: rope A comes down and coils, then rope B, thicker; the floor pool rises and heaps
+   against the sill, slower and slower (creak).
+3. 2.9 to 3.5 s, it goes over: the heap rolls over the sill in one move (wet, then thud as it hangs).
+4. 3.4 to 6.2 s, it spreads: five fingers down the face in surges and stalls, a neighbour stalling while one
+   runs; veins along the seams and down the frame; two fingers and the lintel grow drops that fall.
+5. 6.0 to 7.4 s, the wrong thing: one bulge, the size of a fist, travels up the longest finger against the flow,
+   over the sill and into the room. Nothing else answers it.
+6. 6.6 to 8.4 s, it drains: the ropes neck at the top and fall in; the heads empty into their trails and the face
+   is left with a thin matte film (the stain) and hanging drips. The settle then draws what is left back the way
+   it came while the film on the face is eaten away (a mask on the material above the sill, driven by the kit's
+   dissolve), and the room is left as the static form.
+
+Cues: `wet`, `thud`, `creak`, `snap`, `tick`, from the script, at most 7 a second. Door 19's score is reworked to
+these with the instruments it already has.
+
+### Decision keys
+
+D193: the ooze (alt: Codex's seep). D122.19 already exists (no freezes; the alt is a dead stop at the sill).
+D194: the bulge that goes up the finger (alt: none). D195: how far it gets (alt: fingers at 0.45 of the length and
+no veins on the frame).
+
+### Kept from Codex, and rebuilt
+
+Kept: the idea and its order (ceiling, pool, sill, seams), the ceiling beads and first drips, the cue names and
+the score's structure, `presentFor` near 8 s. Rebuilt: every form (the film, the sticks along the seams, the
+flat stain), the material, the spread over the face, the drain.
+
+## Codex's seep (D193:alt), its own description
 
 14 December. Robin asked for a corruption spreading out of the room. The eye and the plunge are gone.
 The script in `day19-seep.js` runs for 7.8 s, then drains away. Replay starts at zero.
@@ -40,7 +149,7 @@ Round 13 (11 Dec 2026): rebuilt on the entity system (`horrors/day19-tar.js`, de
 scored 24/26 on motion and read at the calendar's framing as a small black blot on the ceiling with a few thin
 strands, a few dozen pixels in all (docs/rounds/r13/look/sheet-19.jpg).
 
-## What must exist (round 13 plan)
+## Round 13 plan (the tar, D199:alt)
 
 ### What tar does, read at source
 
