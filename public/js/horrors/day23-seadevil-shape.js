@@ -83,7 +83,11 @@ function relief(z, phi) {
   r += 0.006 * gauss(a, 1.35 - 0.5 * (z + 0.1), 0.05) * Math.pow(Math.max(0, Math.cos(2 * Math.PI * z / 0.031)), 3) * win(z, -0.45, -0.05);
   r += 0.005 * gauss(Math.hypot((a - 1.0) * 0.16, z - 0.03), 0.034, 0.008) * Math.pow(Math.max(0, Math.cos(9 * Math.atan2(z - 0.03, (a - 1.0) * 0.16))), 2);
   // loose skin: upright wrinkles down the flank behind the head, long folds under the belly
-  r += 0.0055 * Math.sin(2 * Math.PI * z / 0.052 + 2.4 * Math.cos(2 * a)) * win(z, -0.38, -0.1) * sstep(0.9, 1.5, a) * (1 - sstep(2.5, 2.9, a));
+  // (no two alike: two slanted trains of unequal pitch, and a slow swell that deepens some and lets others go)
+  const f1 = Math.sin(2 * Math.PI * z / 0.067 + 3.1 * Math.cos(1.7 * a) + 1.3 * Math.sin(31 * z));
+  const f2 = Math.sin(2 * Math.PI * z / 0.039 + 2.2 * Math.sin(2.3 * a + 1) - 4 * a);
+  const fold = (0.62 * f1 + 0.38 * f2) * (0.5 + 0.5 * Math.sin(19 * z + 2.6 * a + 0.7));
+  r += 0.0075 * (fold > 0 ? Math.pow(fold, 0.8) : -0.45 * Math.pow(-fold, 1.5)) * win(z, -0.4, -0.06) * sstep(0.75, 1.4, a) * (1 - sstep(2.5, 2.9, a));
   r += 0.005 * Math.pow(Math.cos(5.5 * a), 2) * sstep(2.2, 2.7, a) * win(z, -0.36, -0.12);
   return r;
 }
@@ -313,8 +317,11 @@ export const AT = {
   gill: [-0.2, 2.05],
   male: [-0.255, Math.PI],
   tail: -0.455,                               // where the tail stalk's rod leaves the loft
-  dorsal: [-0.235, -0.47, 17],                // from, to, how many rays
-  anal: [-0.33, -0.475, 15],
+  dorsal: [-0.215, -0.425, 17],                // from, to, how many rays
+  anal: [-0.3, -0.43, 15],
 };
 /** Ellipsoids that hold the body and the jaw, for pushing the rays out: [cx, cy, cz, rx, ry, rz]. */
 export const HULLS = [[0, 0.115, -0.15, 0.175, 0.235, 0.3], [0, 0.14, -0.38, 0.09, 0.11, 0.16], [0, 0.02, 0.06, 0.15, 0.2, 0.2]];
+// an ellipsoid [cx, cy, cz, rx, ry, rz] that holds the front of the jaw through its whole swing and every tooth
+// at every gape and fold: what hangs in front of the mouth (the lure, its filaments, the stalk) stays outside it
+export const MOUTH = [0, 0.04, 0.08, 0.17, 0.25, 0.27];
