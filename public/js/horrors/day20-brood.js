@@ -368,11 +368,14 @@ export default {
     root.add(skin);
     for (const w of wings) root.add(w.skin.mesh);
 
-    // the one open eye, in its throat: between the jaws, looking out along the open mouth
-    const eyes = makeEyes(kit, 1, { pupil: 'round', seed: 20, palette: { skin: liningHex } });
+    // the one open eye, in its throat: small, set deep between the jaws and looking out along the open mouth.
+    // Mostly iris, what white there is stained by the lining; the throat's own tissue lids it, half shut and
+    // askew
+    const eyes = makeEyes(kit, 1, { pupil: 'round', seed: 20, iris: 0.76,
+      palette: { skin: liningHex, sclera: blend(PALETTE.bone, liningHex, 0.62), wet: blend(liningHex, PALETTE.ink, 0.3) } });
     root.add(eyes.group);
-    const THROAT = V(0, -0.075, 0.062);
-    const throatQ = (() => { const d = V(0, -0.45, 0.89).normalize(), ex = V(1, 0, 0), ey = V().crossVectors(d, ex); return Qn().setFromRotationMatrix(new THREE.Matrix4().makeBasis(ex, ey, d)); })();
+    const THROAT = V(0, -0.076, 0.064), EYE_R = 0.052, EYE_LID = 0.74;
+    const throatQ = (() => { const d = V(0, -0.45, 0.89).normalize(), ex = V(1, 0, 0), ey = V().crossVectors(d, ex); return Qn().setFromRotationMatrix(new THREE.Matrix4().makeBasis(ex, ey, d)).multiply(Qn().setFromAxisAngle(V(0, 0, 1), 0.5)); })();
 
     /* ---- the script ---- */
     const beg = D207 ? [
@@ -877,12 +880,12 @@ export default {
 
         // ---- the eye in its throat: seen only while the jaw is open; on the viewer, or the pointer
         {
-          const e = eyes.at(0), r = D205 ? 0.058 * hs * sm(clamp01((gape - 0.12) / 0.25)) : 0;
+          const e = eyes.at(0), r = D205 ? EYE_R * hs * sm(clamp01((gape - 0.12) / 0.25)) : 0;
           if (r < 1e-4) e.hide();
           else {
             v1.copy(THROAT).multiplyScalar(hs).applyQuaternion(qHead).add(headC);
             qS.copy(qHead).multiply(qa.setFromAxisAngle(v2.set(1, 0, 0), 0.5 * gape)).multiply(throatQ);
-            e.place(v1, qS, r); e.setLids(1); e.setPupil(0.3 + 0.35 * beg);
+            e.place(v1, qS, r); e.setLids(EYE_LID); e.setPupil(0.3 + 0.35 * beg);
             if (Wk) v2.set(Wk.yaw * 2, Wk.pitch * 2, 1.5).add(headC); else v2.copy(stage.cam.pos);
             v2.sub(v1).applyQuaternion(qb.copy(qS).invert());
             const aim = Math.max(live, wl);
