@@ -1,10 +1,12 @@
 # State
 
-Updated 14 Dec 2026.
+Updated 14 Dec 2026, 12:45.
 
 14 Dec: days 20, 21 and 22 landed on master (396e03d), local only; live is still f9082a6 and doors 14 on stay locked. Each keeps its 5 Dec module behind its first key (D200, D210, D220). Day 21 (choir wheels, 22/25 motion) and day 22 (paper dragon on a cord, 22/25) are new forms. Day 20 (egg, 20/25) is the old egg's design rebuilt almost beat for beat; Robin: "20 still looks like old egg". Proposed: keep the hatch, replace what comes out with something far larger than the shell; waiting on his yes. Not rerun after the last change: day 21 wake and webgl gate, day 20 everything but clip and desk gate after the rebase. Nobody has listened to 14 on. Remote branches r13-d20/21/22 hold pre-rebase commits (no force-push); master is the record. Week 25% of a 30% hard cap. Day 23 paused, 24 Robin's.
 
 14 Dec, later: Robin stopped the coordinator's redos of 19 and 20 ("I've got another LLM working on it"). Unfinished, unchecked work saved on branches r13-d19b (9863a97, day19-ooze.js) and r13-d20b (a75b8e3, day20-brood.js); not on master. Briefs for both are in docs/rounds/r13/BRIEF.md.
+
+14 Dec, 12:45: round 14. Robin: "pick up all the entities that Codex was working on earlier today and improve upon them. Make them high quality, please, just like 14 to 17." Codex's work is doors 19 to 23 on feat/final-six (snapshot 2f5b960; Robin on it: "not great"). Brief docs/rounds/r14/BRIEF.md, ticket #178, before frames docs/rounds/r14/look/before-codex.jpg. One Fable agent per door on branch r14-dNN in /tmp/r13-dNN-wt, server 127.0.0.1:87NN, hand-over /tmp/liminal-r14/r14-dNN.md and docs/rounds/r14/ on each branch. Running: 19, 20, 22, 23. Waiting for a slot: 21. Agents land on origin feat/final-six, not master; the coordinator looks at frames, pulls /tmp/liminal-final-six (served on 8730), runs the gates on the integrated tree and merges to master. Hard cap 45%, 29% at the start. Restart a stopped agent from its branch and hand-over with the prompt pattern in the brief's table.
 
 ## Now
 
