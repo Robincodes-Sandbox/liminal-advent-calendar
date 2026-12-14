@@ -407,6 +407,16 @@ export const DECISIONS = {
   D192: { day: 19, value: 'chosen',
     chosen: 'the one thing wrong: when the eye opens a tear necks from under the big drop and falls. The builder\'s addition; no note from Robin',
     alt: 'no tear' },
+  // Day 19, the ooze (round 14, liminal-advent-calendar#62)
+  D193: { day: 19, value: 'chosen',
+    chosen: 'round 14 (Robin, 14 Dec: "the ooze should be dripping, pouring out, liike it\'s a corruption that spreads from inside the room"; then "high quality, please, just like 14 to 17"). The ooze (day19-ooze.js): a lobed pool on the ceiling with stalactites that neck and let go, two ropes that pour and coil, a mass that heaps at the sill and rolls over it as one thick sheet, five fat unequal fingers down the face with heads wider and thicker than their trails, veins along the seams and down the frame, a thin matte stain left where it has been. No eye, nothing comes at the viewer. The forms and the reach are the builder\'s reading',
+    alt: 'Codex\'s seep as handed over (day19-seep.js)' },
+  D194: { day: 19, value: 'chosen',
+    chosen: 'the one thing wrong, small and late (the round 14 brief asks for one; which one is the builder\'s choice, no note from Robin): a single bulge travels up the longest finger against the flow, over the sill and into the room',
+    alt: 'no bulge' },
+  D195: { day: 19, value: 'chosen',
+    chosen: 'how far it gets (round 14 brief: "down the right side of the calendar over big door 1 at least"; the lengths are the builder\'s): the longest finger about 1.75 door widths below the sheet\'s edge, a fat vein down the frame past door 1',
+    alt: 'it stays near its own door: fingers at 0.45 of the length, no veins on the frame' },
   // Day 14, the neck, rebuilt on the entity system (round 12, liminal-advent-calendar#161)
   D140: { day: 14, value: 'chosen',
     chosen: 'Robin, 2026-12-10: "ok let\'s work on the entities for 14, 15, 16, bring them up to the high standard of all the others plz". The neck rebuilt on the entity system (day14-neck.js): one beat script, a rod of 18 bones paid out of the shaft through the back wall, the head, the path\'s middle points and each frill ray on their own springs, five eye.js eyes',
