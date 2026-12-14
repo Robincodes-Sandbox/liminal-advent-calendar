@@ -331,10 +331,16 @@ export default {
       if (rp) ringP.copy(rp.p); else ringP.copy(RING_AT);
       coilC.set(ringP.x + 0.15, -h2, ringP.z + 0.02);
       E.set(coilC.x, -h2 + CORD_R, coilC.z + COIL_R);
-      qLng.setFromAxisAngle(AY, yawOut).multiply(q.setFromAxisAngle(AX, -(PITCH_UP - PITCH_DIVE)));
-      hipW.copy(HIP[0]).multiplyScalar(S).applyQuaternion(qLng).add(H).addScaledVector(dirL, LUNGE * S);
-      lip(E, hipW, Mp);
-      const LC = E.distanceTo(Mp) + Mp.distanceTo(hipW) - LEG_STRAIGHT * S;
+      const cordLen = (yawO, dir, size) => {
+        qLng.setFromAxisAngle(AY, yawO).multiply(q.setFromAxisAngle(AX, -(PITCH_UP - PITCH_DIVE)));
+        hipW.copy(HIP[0]).multiplyScalar(size).applyQuaternion(qLng).add(H).addScaledVector(dir, LUNGE * size);
+        lip(E, hipW, Mp);
+        return E.distanceTo(Mp) + Mp.distanceTo(hipW) - LEG_STRAIGHT * size;
+      };
+      // at rest the length is the one a viewer square on to the door would give, so the coil does not turn with the camera
+      w.set(0, 0, 4).sub(H).normalize(); w.y -= 0.12; w.normalize();
+      const LCrest = cordLen(Math.atan2(-H.x, 4 - H.z) + (hx >= 0 ? -0.15 : 0.15), w, SIZE);
+      const LC = kOut >= 1 ? LCrest : lerp(cordLen(yawOut, dirL, S), LCrest, kOut);
 
       // ---- the body
       const o = ch('out', ct, kOut), grow = ch('grow', ct, kG), rear = ch('rear', ct, kG), dive = ch('dive', ct, kJ);
@@ -486,8 +492,10 @@ export default {
         const lid = lerp(ch('lid', ct - 0.04 * n, kJ), 1, wl) * (1 - 0.25 * dive);
         e.setLids(lid);
         e.setPupil(perform ? lerp(0.5, 0.2, lunge) : 0.4 - 0.1 * wl);
-        if (staticPose && !Wk) e.setGaze(0, 0);
-        else e.aim(root.localToWorld(w.copy(tgt)), staticPose ? wt : ct, { micro: staticPose ? wl : 0.5 * live });
+        if (staticPose) {
+          // woken, the eyes lead the head by the same angles; nothing at rest, and no wrap when the socket faces away
+          e.setGaze(Math.max(-0.5, Math.min(0.5, wkYaw * 0.9)) + 0.012 * wl * M.fixate(wt, 22 + n), Math.max(-0.4, Math.min(0.4, wkPitch * 0.9)) + 0.009 * wl * M.fixate(wt, 25 + n));
+        } else e.aim(root.localToWorld(w.copy(tgt)), ct, { micro: 0.5 * live });
       }
 
       // ---- the cord: ring, coil, the door's lip, the ankle
