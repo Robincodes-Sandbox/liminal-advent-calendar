@@ -55,6 +55,7 @@ export default {
 
   build(kit) {
     const { THREE, clamp01 } = kit;
+    const W2 = kit.cavity.w / 2, H2 = kit.cavity.h / 2;
     const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
     const Qn = () => new THREE.Quaternion();
     const root = new THREE.Group();
@@ -499,7 +500,17 @@ export default {
           }
           if (near) {
             v1.copy(pts[0]).add(pts[NROW - 1]).multiplyScalar(0.5);
-            if (!kit.clear(v1, 0.5 * r.len * S + 0.02)) kit.keepOutChain(pts, 0.016 * S, NROW, { from: 1, passes: 3, press: presenting && j % 6 === 0 ? 0.25 : 0 });
+            if (!kit.clear(v1, 0.5 * r.len * S + 0.02)) {
+              // Out in front, a ray whose place is behind the calendar's face lies on the face, and over the
+              // opening it dips in only as far as it is from the lip. The kit keeps anything behind the face
+              // inside the room, so without this a tip sliding over the face jumped to the room's wall and back.
+              const rr = 0.016 * S, lift = sstep(0, 0.3, pts[0].z);
+              if (lift > 0) for (let k = 1; k < NROW; k++) {
+                const q = pts[k], fl = rr - Math.max(0, Math.min(W2 - Math.abs(q.x), H2 - Math.abs(q.y)));
+                if (q.z < fl) q.z += (fl - q.z) * lift;
+              }
+              kit.keepOutChain(pts, rr, NROW, { from: 1, passes: 3, press: presenting && j % 6 === 0 ? 0.25 : 0 });
+            }
           }
           strands.set(j, pts, rayR);
         }
@@ -618,7 +629,7 @@ export default {
     ];
 
     // for tools/d23-self.mjs: this frame's points in the body's own frame, to test against the shape
-    const toBody = (p, r, kind) => { c0.copy(p).sub(P).divideScalar(S).applyQuaternion(Qi); return [c0.x, c0.y, c0.z, r / S, kind]; };
+    const toBody = (p, r, kind) => { c0.copy(p).sub(P).divideScalar(S).applyQuaternion(Qi); return [c0.x, c0.y, c0.z, r / S, kind, p.x, p.y, p.z]; };
     root.userData.self = () => {
       const pts = [];
       for (let j = 0; j < NSTR; j++) for (let k = 1; k < NROW; k++) pts.push(toBody(RP[j][k], (j < NRAY ? 0.0042 * S : 0.004 * Sl) * (1 - k / NROW), j < NRAY ? 'ray' : 'filament'));

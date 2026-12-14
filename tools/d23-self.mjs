@@ -8,7 +8,8 @@
 // (day23-seadevil-shape.js): insideBody for the loft, the shells' own surfaces turned by the gape, every tooth
 // at its fold, and the tail's line. The jaw, shells and teeth against the body and one another are a matter
 // of numbers alone: tools/d23-shape-check.mjs. Not tested: ray against ray.
-// Prints one line of JSON. Exit code 1 on any point through.
+// Also counts pops: a step of any of those points, in the body's own frame, that stands alone among the
+// steps either side of it (over 0.015 of a body length and five times both). Prints one line of JSON. Exit code 1 on any point through or any pop.
 import { chromium } from '/Users/robin/Projects/node_modules/playwright/index.mjs';
 
 const args = process.argv.slice(2);
@@ -55,6 +56,11 @@ const out = await page.evaluate(async ({ dt, wake }) => {
   const hit = (kind, what, frame) => { const k = `${kind} through ${what}`; tally[k] = (tally[k] || 0) + 1; if (!worst[k]) worst[k] = frame; };
   const sizes = [];
   let frames = 0, bad = 0, points = 0;
+  // pops: one frame's step of a point, in the body's own frame (so the whole fish darting is not counted),
+  // that stands alone: over POP_MIN of a body length and POP_X times the step before it and the step after
+  // (a part that runs up to speed and stops dead, or darts for two frames, is a chosen snap and not counted)
+  const POP_MIN = 0.015, POP_X = 5;
+  const hist = []; let pops = 0; const popList = [];
 
   function check(tag) {
     const s = dir.state().find((x) => x.day === day), d = self();
@@ -66,6 +72,16 @@ const out = await page.evaluate(async ({ dt, wake }) => {
       const f = d.fold[i] || 0, pts = [0, 0.5, 1].map((u) => { const p = SH.toothAt(t, u, f, [0, 0, 0]); return t.lower ? turn(p[0], p[1], p[2], d.gape) : p; });
       return { pts, r: t.r };
     });
+    hist.push({ where, pts: d.pts.map((p) => [p[0], p[1], p[2], p[4]]) });
+    if (hist.length > 5) hist.shift();
+    if (hist.length === 5 && hist.every((h) => h.pts.length === d.pts.length)) {
+      for (let i = 0; i < d.pts.length; i++) {
+        const st = [];
+        for (let j = 0; j < 4; j++) { const a = hist[j].pts[i], b = hist[j + 1].pts[i]; st.push(Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2])); }
+        const e = st[2], rest = Math.max(st[1], st[3]);
+        if (e > POP_MIN && e > POP_X * Math.max(rest, 0.001)) { pops++; popList.push({ ...hist[3].where, i, kind: d.pts[i][4], step: +e.toFixed(3), round: +rest.toFixed(4) }); }
+      }
+    }
     for (const [x, y, z, rad, kind] of d.pts) {
       points++;
       if (!(Number.isFinite(x) && Number.isFinite(y) && Number.isFinite(z))) { bad++; continue; }
@@ -136,9 +152,10 @@ const out = await page.evaluate(async ({ dt, wake }) => {
     const g = o.geometry, c = g.index ? g.index.count : g.attributes.position.count, dr = g.drawRange;
     budget.meshes++; budget.triangles += Math.round(Math.min(c, dr.count === Infinity ? c : dr.count) / 3) * (o.isInstancedMesh ? o.count : 1);
   });
-  return { budget, frames, performance, points, bad, through: Object.values(tally).reduce((a, b) => a + b, 0), tally, first: worst, leastPerMille: round(least), sizes };
+  popList.sort((a, b) => b.step - a.step);
+  return { budget, pops, worstPops: popList.slice(0, 8), frames, performance, points, bad, through: Object.values(tally).reduce((a, b) => a + b, 0), tally, first: worst, leastPerMille: round(least), sizes };
 }, { dt, wake });
 clearTimeout(watchdog);
 await browser.close();
 console.log(JSON.stringify({ ...out, errors }));
-process.exit(out.error || out.through || out.bad || errors.length ? 1 : 0);
+process.exit(out.error || out.through || out.bad || out.pops || errors.length ? 1 : 0);
