@@ -369,9 +369,16 @@ fade apply. All the recordings come from the current bank.
 | 20 | Shell chips away, wrists turn out, skin tightens | Rising marimba, suction, slap and a bowed string |
 | 21 | Wheels engage, conductor cuts off, ensemble answers | Three detuned choir entries and a low crotale |
 | 22 | Pleats open, tether arrests the flight | Short prepared piano notes and scratches, then a falling harp note |
-| 23 | Lure flickers out before the strike | Vibraphone cut at blackout, splash and two bone clicks 45 ms apart |
+| 23 | Lure hangs alone, the fish passes side-on, the lure goes out and the jaw shuts in the dark | Three vibraphone notes for the lure alone, a low splash as the fish comes out, a lower vibraphone note under dry ticks as the jaw drops and the teeth stand, cut with the light; two bone clicks 45 ms apart and a lower splash in the dark; one quiet note as it goes home (round 14, r14-d23) |
 
 Measured with `tools/audio/motifs.mjs --plan "19@1,20@13,21@26,22@37,23@48" --seconds 61 --name doors-19-23`.
 The first render put 13.4 dB between the strongest and weakest motifs. After balancing the parts, the
 range was 1.5 dB. The full mix peaked at −3.80 dBFS. No samples clipped in the mix or any of the three
 stems. This is a browser recording rendered offline. Listening on speakers is still outstanding.
+
+Door 23's score was rewritten in round 14 to the seadevil's script (agent r14-d23). Measured with
+`tools/audio/motifs.mjs --plan "22@1,23@14" --seconds 27 --name r14-d23-b`: 11 notes scheduled for door 23
+(vibraphone at 0.19, 1.52 and 2.18 s of the performance, splash at 3.15, vibraphone at 4.45, ticks at 5.07 and
+5.22, two clicks at 6.28 and a splash at 6.36, vibraphone at 8.6), motif level -35.6 dBFS against door 22's
+-36.1, mix peak -3.73 dBFS, no samples clipped in the mix or the stems. An offline render only: nobody has
+listened to it.

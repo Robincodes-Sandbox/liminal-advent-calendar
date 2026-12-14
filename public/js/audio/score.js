@@ -396,19 +396,28 @@ export const SCORES = {
     },
   },
 
-  // The esca sounds until it goes dark. A pressure drop and the two rows of the jaw follow.
+  // The esca sounds alone while it hangs in front of the calendar. The fish comes out on a low pressure, its
+  // teeth stand with dry ticks under a lower, longer note; that note is cut with the light, the two rows of the
+  // jaw shut in the silence, and one thin note comes back with the ember.
   23: {
     gain: -5, names: ['inst-vibes', 'bone-click', 'hull-splash'],
     cue(P, name, s, at, k) {
-      if (name === 'tick' && P.t < 4.3) {
+      if (name === 'tick' && P.t < 3) {
         k.cancel(P, 'light', at);
-        k.note(P, 'inst-vibes', at, { rate: r([5, 6, 5, -1][P.n++ % 4]), len: 1.7, fadeOut: 0.74, level: -2, group: 'light' });
-      } else if (name === 'tick') k.cancel(P, 'light', at);
-      if (name === 'wet' && s > 0.8) k.note(P, 'hull-splash', at, { fx: true, rate: 0.6, lp: 890, len: 1.35, fadeOut: 0.6, level: -6 });
+        k.note(P, 'inst-vibes', at, { rate: r([5, 6, 5][P.n++ % 3]), len: 1.7, fadeOut: 0.74, level: -2, group: 'light' });
+      } else if (name === 'creak' && P.t > 4 && P.t < 5.5) {
+        k.cancel(P, 'light', at);
+        k.note(P, 'inst-vibes', at, { rate: r(-1), len: 2.6, fadeOut: 0.5, level: -3, group: 'light' });
+      } else if (name === 'tick' && P.t < 5.5) {
+        k.note(P, 'bone-click', at, { fx: true, rate: 1.5 + 0.5 * s, level: -15 });
+      } else if (name === 'tick' && P.t < 7) k.cancel(P, 'light', at);
+      else if (name === 'tick') k.note(P, 'inst-vibes', at, { rate: r(5), len: 1.3, fadeOut: 0.7, level: -10, group: 'light' });
+      if (name === 'wet' && s > 0.5) k.note(P, 'hull-splash', at, { fx: true, rate: 0.6, lp: 890, len: 1.35, fadeOut: 0.6, level: -9 });
       if (name === 'snap' && s > 0.8) {
         k.note(P, 'bone-click', at, { fx: true, rate: 0.72, level: -3 });
         k.note(P, 'bone-click', at + 0.045, { fx: true, rate: 1.18, level: -6 });
       }
+      if (name === 'thud' && s > 0.7) k.note(P, 'hull-splash', at, { fx: true, rate: 0.45, lp: 520, len: 1.35, fadeOut: 0.6, level: -6 });
     },
   },
 };
