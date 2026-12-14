@@ -438,6 +438,9 @@ export const DECISIONS = {
   D212: { day: 21, value: 'chosen',
     chosen: 'the rose grows to about three door widths across in front of the calendar, scaled to stay in view',
     alt: 'about two door widths' },
+  D213: { day: 21, value: 'chosen',
+    chosen: 'amber throats behind the jaws',
+    alt: 'dark throats, no glow' },
 };
 
 const override = (() => {
