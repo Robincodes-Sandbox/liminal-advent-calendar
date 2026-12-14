@@ -49,6 +49,7 @@ const LEN = 2.0, PAYMAX = 1.9, USH = 0.44, UHIP = 0.24, TAPER = 0.3, NSP = 18, N
 const UB = 0.25, HEAD = 1.22;                       // where the belly hangs off the spine; the head's size against the body's
 const TIP = 2.2;                                    // how far over its weight pulls the cup, radians
 const JL = 0.85, PSI = 2.45;                        // the beg: how much neck curls up, and how far round
+const NL = 0.95, SBEND = 1.0;                       // the S the limp neck hangs in: over how much of it, and how far it leans (radians)
 // a wing, flat: bone lengths, and each angle in its plane folded and open (degrees; 0 is straight out from
 // the flank, 90 is towards the head)
 const LH = 0.16, LF = 0.2, FL = [0.27, 0.23, 0.18], NF = 3;
@@ -136,15 +137,15 @@ export default {
     const rig = makeRig(kit);
     // radius along the spine: tail, hips, a ribbed chest, and a neck that goes on. The pot belly is its own
     // bag, hung off the front of the hips
-    const RK = [[0, 0.03], [0.05, 0.07], [0.14, 0.12], [0.25, 0.135], [0.34, 0.128], [0.42, 0.105], [0.48, 0.074], [0.56, 0.05], [0.78, 0.037], [0.95, 0.04], [1, 0.05]];
+    const RK = [[0, 0.03], [0.05, 0.07], [0.14, 0.12], [0.25, 0.135], [0.34, 0.128], [0.42, 0.105], [0.48, 0.074], [0.56, 0.058], [0.7, 0.046], [0.86, 0.035], [0.95, 0.029], [1, 0.034]];
     const bodyR = (u) => {
       for (let i = 0; i < RK.length - 1; i++) if (u <= RK[i + 1][0]) return lerp(RK[i][1], RK[i + 1][1], sm((u - RK[i][0]) / (RK[i + 1][0] - RK[i][0])));
       return 0.05;
     };
-    // (the bones of the neck show through the skin, some more than others, and the crop is a soft lump at its root)
+    // (the neck is a plain tapering tube of skin: thin under the skull, widening to the crop. What shows on it is
+    // put on it below: the crop, the folds of loose skin down the throat, the bones along the back of each bend)
     const KNOB = [0.5, 1.2, 0.35, 0.9, 1.35, 0.3, 1.0, 0.6, 1.3, 0.45, 1.1, 0.8];
-    const beadR = (u) => bodyR(u) * (1 + 0.075 * KNOB[Math.round(u * NBODY) % KNOB.length] * sm(clamp01((u - 0.5) / 0.08)) * Math.cos(TAU * u * NBODY)
-      + 0.3 * Math.exp(-(((u - 0.57) / 0.035) ** 2)));
+    const beadR = (u) => bodyR(u) * (1 + 0.1 * Math.exp(-(((u - 0.56) / 0.04) ** 2)));
     const wide = (u) => 1 + 0.22 * sm(clamp01((u - 0.06) / 0.1)) * (1 - sm(clamp01((u - 0.4) / 0.1)));   // hips and chest wider than deep
     const bodyX = V(1, 0, 0);          // the animal's left-to-right, which the spine's bones are turned to: its belly is x cross the spine
     const bodyRod = rig.rod(NBODY, { radius: beadR, rings: 4, cap: 'round', toward: (T, u, out) => out.copy(bodyX),
@@ -158,10 +159,32 @@ export default {
       rig.solid(bodyRod.bones[k], g, o);
     };
     // knobs of the backbone under the skin
-    for (let k = Math.ceil(0.12 * NBODY); k < NBODY; k++) {
-      const u = (k + 0.5) / NBODY, r = bodyR(u), g = new THREE.SphereGeometry(u > 0.5 ? 0.017 : 0.026, 8, 6);
+    for (let k = Math.ceil(0.12 * NBODY); k < 0.5 * NBODY; k++) {
+      const u = (k + 0.5) / NBODY, r = bodyR(u), g = new THREE.SphereGeometry(0.026, 8, 6);
       g.scale(1, 1.25, 0.8); g.translate(0, 0, -0.95 * r);
       onBone(u, g, { under: () => 0.27 });
+    }
+    // the neck's bones show only along the back of its two bends: where it leaves the shoulders, and the first
+    // turn of the S it hangs in. Two to a bone, no two the same size
+    for (let i = 0; i < 9; i++) {
+      const u = 0.505 + 0.0235 * i + 0.004 * (KNOB[i] - 0.8), r = bodyR(u), kn = KNOB[(i * 5 + 2) % KNOB.length];
+      const edge = sm(clamp01(i / 2)) * sm(clamp01((8 - i) / 2));
+      const g = new THREE.SphereGeometry(0.0125 * (0.7 + 0.45 * kn) * (0.6 + 0.4 * edge), 7, 5);
+      g.scale(0.85, 1.5, 1); g.translate(0.004 * (kn - 0.8), 0, -(0.9 + 0.12 * kn * edge) * r);
+      onBone(u, g, { under: () => 0.27 });
+    }
+    // the crop, a soft lump low on the front of the neck, to one side as a crop sits
+    {
+      const g = new THREE.SphereGeometry(1, 12, 9);
+      g.scale(0.05, 0.075, 0.046); g.translate(0.014, 0, 0.52 * bodyR(0.565));
+      onBone(0.565, g);
+    }
+    // loose skin down the throat: slack folds on the inside of the first bend, and a sag under the second
+    for (const [u, len, deep, thick, x] of [[0.615, 0.05, 0.024, 0.014, -0.006], [0.655, 0.04, 0.017, 0.011, 0.007], [0.7, 0.044, 0.014, 0.012, -0.004],
+      [0.835, 0.05, 0.02, 0.013, 0.004], [0.885, 0.058, 0.03, 0.015, -0.003], [0.935, 0.04, 0.02, 0.012, 0.004]]) {
+      const g = new THREE.SphereGeometry(1, 10, 7);
+      g.scale(thick, len, deep); g.translate(x, 0, bodyR(u) * 0.78);
+      onBone(u, g);
     }
     // the ribs, each a ridge under the skin from the back round to the breastbone, slanted to the tail; and
     // the keel of the breastbone between them
@@ -365,7 +388,7 @@ export default {
     const B = { P: V(), q: Qn(), S: S0, hang: 0 }, B2 = { P: V(), q: Qn(), S: S0, hang: 0 };
     let SF = 1.4, K = 1, rep = false, prevT = -1, now = 0, C = C0, hs = C0, born = 1, pe = 0, cupGap = 9, selfGap = 9, sBelly = C0;
     const v1 = V(), v2 = V(), v3 = V(), nAx = V(), rimC = V(), cur = V(), dir = V(), headC = V(), neck = V(), capP = V();
-    const shP = V(), ut = V(), fz = V(), bill = V(), hint = V(), hx = V(), hy = V();
+    const shP = V(), ut = V(), fz = V(), bill = V(), hint = V(), hx = V(), hy = V(), sv = V();
     const mB = new THREE.Matrix4();
     const g0 = (ch, ct) => lerp(script.get(ch, ct), ST[ch], K);
     /** how hard something tugs, d seconds after it starts: up at once, then let go */
@@ -557,6 +580,9 @@ export default {
         const turn = 0.5 + hang * life * (0.45 * wave(lt, 7.9, 0.1) + 0.12 * wave(lt, 3.3, 0.4));
         v1.copy(F).applyAxisAngle(Y, turn);
         bodyX.set(-v1.z, 0, v1.x);
+        // (the S the neck hangs in is the animal's own: out to its right and back, then across and forward)
+        sv.copy(bodyX).multiplyScalar(0.82).addScaledVector(v1, -0.57);
+        const sKeep = hang * (1 - 0.8 * sm(clamp01(lift)));
 
         // ---- the spine: paid out of the mouth of the cup along one curve. Its direction turns from the cup's
         // axis (over the rim while the cup is still upright) to straight down; it swings; the last of it curls up
@@ -568,11 +594,12 @@ export default {
           out.copy(nAx).multiplyScalar(1 - w).addScaledVector(DOWN, w).addScaledVector(LW, 3.6 * w * (1 - w) * over);
           sway(ct, a);
           out.addScaledVector(LW, ws * swx).addScaledVector(AW, ws * swz);
+          const e = pe - a;
+          if (e < NL && sKeep > 0) { const x = Math.max(0, e) / NL; out.addScaledVector(sv, SBEND * Math.sin(Math.PI * x) * Math.cos(TAU * x) * w * sKeep); }
           // (lying in the room, what is out of the shell lies along the floor in a curl)
           if (curl > 0) { v3.copy(nAx); v3.y = 0; v3.normalize().applyAxisAngle(Y, 1.0 * a); v3.y = -0.4 * w; out.lerp(v3, curl); }
           if (wl > 0) out.addScaledVector(Y, 0.75 * wl * w).addScaledVector(SIDE, 0.5 * wl * w * Wk.yaw);
           out.normalize();
-          const e = pe - a;
           if (liftT > 0 && e < JL) {
             const psi = liftT * PSI * sm(clamp01(1 - e / JL));
             v3.copy(F).addScaledVector(out, -F.dot(out)).normalize();
