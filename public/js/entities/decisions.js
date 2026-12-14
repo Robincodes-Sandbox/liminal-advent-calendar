@@ -447,6 +447,9 @@ export const DECISIONS = {
   D224: { day: 22, value: 'chosen',
     chosen: 'white paper with a sea-dark blue reverse, seen under the wings and inside every fold',
     alt: 'the reverse is red' },
+  D225: { day: 22, value: 'chosen',
+    chosen: 'a row of paper teeth crimped along each edge of both jaws',
+    alt: 'plain jaws' },
 };
 
 const override = (() => {
