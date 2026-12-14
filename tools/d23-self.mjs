@@ -128,7 +128,15 @@ const out = await page.evaluate(async ({ dt, wake }) => {
     for (let k = 0; k < 200 && (r.wakeK > 0 || k < 2); k++) { step(dt); check('asleep'); }
   }
   const round = (o) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, +(v * 1000).toFixed(1)]));
-  return { frames, performance, points, bad, through: Object.values(tally).reduce((a, b) => a + b, 0), tally, first: worst, leastPerMille: round(least), sizes };
+  // what it costs: every mesh under the horror's root is one draw; triangles from the index or the positions
+  const budget = { meshes: 0, triangles: 0, lights: 0 };
+  r.horror.root.traverse((o) => {
+    if (o.isLight) budget.lights++;
+    if (!o.isMesh || !o.geometry) return;
+    const g = o.geometry, c = g.index ? g.index.count : g.attributes.position.count, dr = g.drawRange;
+    budget.meshes++; budget.triangles += Math.round(Math.min(c, dr.count === Infinity ? c : dr.count) / 3) * (o.isInstancedMesh ? o.count : 1);
+  });
+  return { budget, frames, performance, points, bad, through: Object.values(tally).reduce((a, b) => a + b, 0), tally, first: worst, leastPerMille: round(least), sizes };
 }, { dt, wake });
 clearTimeout(watchdog);
 await browser.close();

@@ -149,15 +149,21 @@ No run-time light is made. The esca is emissive and, while lit, borrows the one 
 Designed in, then measured. Jaw, gular shells and throat are surfaces about one axis at separate radii.
 A node script (`tools/d23-shape-check.mjs`) tests, over the whole range of gape and tooth fold the script
 uses: every tooth against the opposite jaw's surface and against every tooth of the other row; the body's
-surface against the jaw shell and gular shells. The rays are pushed out of ellipsoids fitted to the body
-and jaw every frame, and their distance to those is sampled over the performance and the wake. The stalk
-and esca are held outside a ball round the head. Figures go in the hand-over.
+surface against the jaw shell and gular shells. As built: every frame the rays, the lure's filaments, the stalk, the lure and the male are pushed out of
+the loft itself (`SH.insideBody`), the lure's parts also out of an ellipsoid that holds the jaw's whole swing
+and every tooth (`SH.MOUTH`), and the rays out of the tail stalk's flattened section. `tools/d23-self.mjs`
+steps the running page through the performance and a wake and tests every such point against the loft, the
+three shells at their gape, every tooth at its fold and the tail. It does not test ray against ray. Figures
+are in the hand-over (`docs/rounds/r14/r14-d23.md`).
 
 ### Sound
 
-Door 23's score reworked to this script with the instruments it has: the vibraphone figure while the lure
-is alone, cut at blackout; nothing in the dark; two bone clicks and a low splash at the snap; a bowed low
-note under the turn away. Checked from an offline render; nobody has listened.
+As built, with the three recordings the door already had: three vibraphone notes while the lure is alone
+(it lights, and each bait twitch); a low splash as she comes out; a lower, longer vibraphone note as the jaw
+starts down, with two dry ticks as the teeth stand; that note cut when the lure goes out; nothing in the
+dark until the two bone clicks 45 ms apart and a lower splash at the snap; one quiet note as the light
+sinks at home. The plan's bowed low note under the turn away was not written. Checked from an offline
+render (`docs/SOUND.md`); nobody has listened.
 
 ### Decision keys
 
@@ -184,6 +190,8 @@ note under the turn away. Checked from an offline render; nobody has listened.
 - 11 Dec, round 13: `day23-angler.js` on the entity system, paused part-built.
 - 14 Dec, Codex: finished that module on `feat/final-six` (`docs/rounds/r13/final-six.md`); its last edits
   (2f5b960) were handed over unchecked.
+- 14 Dec, round 14 (agent r14-d23): `day23-seadevil.js` and `day23-seadevil-shape.js` behind D234, built from
+  this list; the lure hangs up and to the left over the next door (16 on the desk layout) so its light reads on the doors beside it.
 
 ## Open questions for Robin
 
