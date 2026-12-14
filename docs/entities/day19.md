@@ -107,6 +107,60 @@ Kept: the idea and its order (ceiling, pool, sill, seams), the ceiling beads and
 the score's structure, `presentFor` near 8 s. Rebuilt: every form (the film, the sticks along the seams, the
 flat stain), the material, the spread over the face, the drain.
 
+## As built (round 14), where it differs from the plan above
+
+- **Resting form behind the boards.** Door 19 has four boards, each a quarter of the door wide, and they fold
+  across the front of the room while the static form is on show. `clip.mjs` hit the floor pool and the ceiling
+  beads until everything that rests was put behind `sweep(x)` in the module (an ellipse for the second fold's
+  point, an astroid for the last board, plus 0.095).
+- **How far off the face.** The sheet's back is 0.03 off the boards (`ZB`) and the veins lie 0.012 off them
+  (`ZC0`); the plan's 0.127 was not needed for `clip.mjs` to pass, and lower reads as lying on the wood.
+- **Veins.** Four routes: left along the seam under the door, up the seam beside the door, down the frame at the
+  right, and one beside it that forks off the frame's vein (as two separate veins they overlapped at the root).
+  The plan had the settle draw them back the way they came; they crossed each other doing it, so they thin and
+  dry where they lie.
+- **Ropes and stalactites.** A rope takes over from the stalactite it grows out of, and the stalactite regrows
+  only behind the rope's falling end. A stalactite that is nearly gone draws up as it thins (it vanished at full
+  length, which the motion measure saw as a snap).
+- **Cues.** At most 8 in any second, 6 of the minor ones (the plan said 7). `tick` is a drop landing, `wet` a rope
+  landing or the pool taking it, `creak` a surge, `thud` the sill, `snap` a neck breaking or a rope starting or
+  letting go. The score for them is in `docs/SOUND.md`, "Door 19, round 14".
+- **The room.** `kit.interior.touch` is called where a rope lands. Door 19's room is tiles and water with no
+  props (`interiors.js`), so nothing in it answers; the motion measure's S21 counts the calls.
+- **Portrait.** Door 17 is under door 19 there. The routes are cut with `kit.face()` and `kit.neighbours()`;
+  `clip.mjs` with `MOTION_QUERY=portrait` passes. It is small on a phone.
+- **Part against part.** `root.userData.chains()` gives `chains.mjs` every strand; `root.userData.selfCheck()`
+  tests drips and ropes against the sheet. Left out of the chains, by the builder's choice: a rope's coil (it lies
+  on itself by design), a rope's first 0.12 and a drip's first 0.07 to 0.1 (inside the pool they grow from), and
+  a forked vein's first 0.1 or 0.17 (inside the vein it leaves).
+
+### Checks (14 December, on the landed build)
+
+| Check | Result |
+|---|---|
+| `clip.mjs 19` (desk) | 675 frames, 0 hits |
+| `clip.mjs 19 --wake` (desk) | 1108 frames, 0 hits, static pose restored (max difference 0) |
+| `clip.mjs 19 --wake`, `MOTION_QUERY=portrait` | 1108 frames, 0 hits, static pose restored |
+| `chains.mjs 19` at --dt 0.05, 0.0333, 0.0167, 0.00833 | least clearance 15.62, 15.56, 15.56, 15.56 (x1000, vein left against a seam drip), 0 frames inside each other |
+| `selfCheck()` every step of performance and settle | worst -0.029 (a gap; a finger drip against the sheet at 5.85 s) |
+| `gate.mjs` desk (webgpu) | no fails, no errors; frame p50 16.6 ms, p95 25.1, max 50; long frame 262 ms while the door opens. The same gate one commit earlier read p50 8.7 |
+| `gate.mjs` portrait | no fails, no errors; p50 8.4, p95 33.3, max 50; long frame 205 ms while the door opens |
+| `gate.mjs` webgl | no fails, no errors; p50 16.7, p95 33.6, max 50; long frame 255 ms while the door opens |
+| `wake.mjs 19` | no fails, no errors; frame median 8.4 ms, p95 12.7, max 48.4; wake reaches 1, the clock never restarts |
+| Static form after a reload | 7 meshes, 92,398 numbers compared, greatest difference 0 |
+| Alts | D194, D195, D122.19, D193, D199, D190 each load and reach static with no page error |
+| Size | 61,532 triangles in 7 meshes (7 draws) |
+| D122 | no frame of the performance with every probe still; at the sill (2.5 to 3.6 s) the slowest frame still has a probe stepping 0.0136 |
+| Motion (`tools/motion/out/day19/r14-d`) | 15 of 25. Pass: S5, S6, S7, S14, S15, S16, J1, J2, J3, V1, V4, S21 (283 board frames, 361 room), S22 (12 of 13 snaps cued), S23 (8 in the busiest second). Fail: S1 64% held, S2 0%, S4 20%, S8 449 frames, S12, S17 6.4%, S18 18.7%, S19 13 snaps, V2 68%, V3 0.31 |
+
+The motion fails are a liquid's: most of it lies still most of the time (S1, S2, S4, S8), fingers and veins run
+side by side and do the same thing (S17, S18, V2, V3), and every drop that lets go is a snap (S19). They were not
+chased. The one snap with no cue is stalactite 1 drawing up at 1.88 s as rope 1 takes over from it.
+
+Sound: `docs/SOUND.md`, "Door 19, round 14". Checked from an offline render only; nobody has listened.
+
+Frames: `docs/rounds/r14/shots/day19/`.
+
 ## Codex's seep (D193:alt), its own description
 
 14 December. Robin asked for a corruption spreading out of the room. The eye and the plunge are gone.
