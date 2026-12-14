@@ -1,6 +1,8 @@
 # State
 
-Updated 11 Dec 2026.
+Updated 14 Dec 2026.
+
+14 Dec: days 20, 21 and 22 running, one Fable 5.2 agent each (r13-d20, r13-d21, r13-d22; worktrees /tmp/r13-dNN-wt, ports 8720 to 8722; brief extension "14 Dec" in docs/rounds/r13/BRIEF.md). Hard cap 50%, week 19% at start. Day 23 stays paused, 24 is Robin's.
 
 ## Now
 
