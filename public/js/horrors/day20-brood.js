@@ -4,8 +4,9 @@
  * knocked from inside, six chips of the girdle popped out one after another, the cap struck off. What comes
  * out is a naked hatchling that never fitted in the shell. Its head, too heavy for its neck, flops out over
  * the rim and its weight pulls the cup over; then it keeps coming, in creeps and slips: neck and more neck,
- * a chest with two stub wings stuck to its flanks, a pot belly twice as wide as the shell, until the whole
- * animal hangs head down from a shell the size of a fist, swinging. Its eyeballs are dark bulges under
+ * a chest with two stub wings stuck to its flanks, a pot belly twice as wide as the shell, then the hips and
+ * two big folded legs whose feet keep hold of the rim, until the whole animal hangs head down from a shell
+ * the size of a fist, swinging. Its eyeballs are dark bulges under
  * sealed lids. Once it throws its head up at the viewer and gapes (D207), and there is an eye in the back
  * of its throat (D205); it cannot hold the head up, and it falls. Then it is drawn back into the cup.
  * Static: the cup lying on its side in the room, the head lolled out of its mouth on the floor.
@@ -16,8 +17,8 @@
  * flat (humerus, forearm, three fingers in a fixed order of angle) in its own half plane and bent as one
  * sheet, so it cannot pass through itself; the J curls square to that plane.
  *
- * The shell is one skinned rig, the flesh another (spine rod, head, jaw, arm and finger rods, thumb
- * claws); each wing's skin is a surface written every frame. The throat eye is eye.js's. Six draws. No light. */
+ * The shell is one skinned rig, the flesh another (spine rod, head, jaw, leg, arm and finger rods, palms,
+ * thumb claws, the yolk strand); each wing's skin is a surface written every frame. The throat eye is eye.js's. Six draws. No light. */
 
 import { float, vec3, vec2, mix, smoothstep, attribute, positionGeometry, mx_noise_float, uv, sin } from 'three/tsl';
 import { makeEyes } from './eye.js';
