@@ -358,7 +358,7 @@ export const SCORES = {
       k.note(P, 'inst-bassbow', at, { rate: r(-3), rateTo: r(-7), len: 1.65, fadeIn: 0.23, fadeOut: 0.6, level: 0, group: 'pool' });
     },
   } : {
-    // the seep (D193 alt, in force): drops shrink as their pitch rises, each fresh feed into the pool drowns the last
+    // the seep (D193 alt): drops shrink as their pitch rises, each fresh feed into the pool drowns the last
     gain: -5, names: ['drip', 'gurgle', 'inst-bassbow'],
     cue(P, name, s, at, k) {
       if (name === 'wet' && gap(P, 'drop', at, 0.14)) {

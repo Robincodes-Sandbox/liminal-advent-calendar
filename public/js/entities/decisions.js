@@ -407,9 +407,9 @@ export const DECISIONS = {
   D192: { day: 19, value: 'chosen',
     chosen: 'the one thing wrong: when the eye opens a tear necks from under the big drop and falls. The builder\'s addition; no note from Robin',
     alt: 'no tear' },
-  // Day 19, the ooze (round 14, liminal-advent-calendar#62). Robin, 14 Dec, on seeing it: "go back to the version
-  // before this one, it was better, subtler". So the alt, Codex's seep, is in force; ?decide=D193:chosen is the ooze.
-  D193: { day: 19, value: 'alt',
+  // Day 19, the ooze (round 14, liminal-advent-calendar#62). Robin, 14 Dec, given the ooze and Codex's seep side by
+  // side: "the ooze ... that's the one". The seep was in force for a quarter of an hour on a misreading (a3670b1).
+  D193: { day: 19, value: 'chosen',
     chosen: 'round 14 (Robin, 14 Dec: "the ooze should be dripping, pouring out, liike it\'s a corruption that spreads from inside the room"; then "high quality, please, just like 14 to 17"). The ooze (day19-ooze.js): a lobed pool on the ceiling with stalactites that neck and let go, two ropes that pour and coil, a mass that heaps at the sill and rolls over it as one thick sheet, five fat unequal fingers down the face with heads wider and thicker than their trails, veins along the seams and down the frame, a thin matte stain left where it has been. No eye, nothing comes at the viewer. The forms and the reach are the builder\'s reading',
     alt: 'Codex\'s seep as handed over (day19-seep.js)' },
   D194: { day: 19, value: 'chosen',

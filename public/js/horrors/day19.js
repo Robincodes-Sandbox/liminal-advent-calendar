@@ -1,5 +1,5 @@
-/* Day 19. Codex's seep is in force (D193 set to its alt on Robin's word, 14 Dec: the seep "was better, subtler");
- * round 14's ooze is ?decide=D193:chosen, the round 13 tar behind D199 and the first drip behind D190.
+/* Day 19. The ooze (D193; Robin, 14 Dec: "the ooze ... that's the one"); Codex's seep is its alt, the round 13 tar
+ * behind D199 and the first drip behind D190.
  * See docs/entities/day19.md. */
 import ooze from './day19-ooze.js';
 import seep from './day19-seep.js';

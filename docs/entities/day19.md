@@ -1,8 +1,6 @@
 # Day 19, The ooze
 
-**In force since 14 December, 14:10: Codex's seep (`day19-seep.js`).** Robin, shown the round 14 ooze: *"go back to the
-version before this one, it was better, subtler"*. D193 is set to `alt`; the ooze below is `?decide=D193:chosen`. The
-coordinator read "the version before this one" as the seep, the build this one replaced.
+**In force: the ooze.** Robin, 14 December, given the ooze and Codex's seep as two links: *"yeah, the ooze kept behind its key that's the one"*. The seep was put in force from 14:10 to 14:25 that day (a3670b1) on the coordinator's misreading of *"go back to the version before this one, it was better, subtler"*.
 
 Round 14 (14 December 2026): the module is `public/js/horrors/day19-ooze.js` behind D193. Codex's seep
 (`day19-seep.js`) is `?decide=D193:alt`, the round 13 tar `?decide=D199:alt`, the 5 December drip `?decide=D190:alt`.
