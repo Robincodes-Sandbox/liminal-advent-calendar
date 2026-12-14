@@ -466,6 +466,9 @@ export const DECISIONS = {
   D223: { day: 22, value: 'chosen',
     chosen: 'a red cord from the ring in the room to one ankle, coiled by the ring and paid out; it catches the lunge and the ring jumps',
     alt: 'no cord: the lunge runs out on its own and nothing holds it' },
+  D224: { day: 22, value: 'chosen',
+    chosen: 'white paper with a sea-dark blue reverse, seen under the wings and inside every fold',
+    alt: 'the reverse is red' },
 };
 
 const override = (() => {
