@@ -5,6 +5,7 @@ import { makeBeats } from '../entities/beats.js';
 import { makeMaterials } from '../entities/materials.js';
 import { makeRig } from '../entities/rig.js';
 import { makeSurface } from '../entities/surface.js';
+import { makeStrands } from '../entities/strands.js';
 import { makeStage } from '../entities/stage.js';
 import { makeEyes } from './eye.js';
 import { makeShell } from './day20-shell.js';
@@ -18,8 +19,8 @@ const step = (a, b, t) => {
 };
 const square = x => x * x;
 const bump = x => exp(-square(x));
-const span = [0.89, 0.88, 0.80, 0.70, 0.58];
-const angle = [-0.12, -0.48, -0.91, -1.38, -1.91];
+const span = [0.99, 1.02, 0.97, 0.86, 0.68];
+const angle = [0.03, -0.39, -0.87, -1.34, -1.87];
 const N = 10;
 
 export default {
@@ -48,8 +49,8 @@ export default {
         { at: 3.38, dur: 0.82, how: 'smooth', set: { right: 0.62 }, cue: ['creak', { strength: 0.41, bulk: 0.49 }] },
         { at: 3.87, dur: 0.19, how: 'smooth', set: { left: 1 }, cue: ['snap', { strength: 0.55, bulk: 0.44 }], cueAt: 0.14 },
         { at: 4.22, dur: 0.29, how: 'smooth', set: { right: 1 }, cue: ['snap', { strength: 0.62, bulk: 0.48 }], cueAt: 0.24 },
-        { at: 3.3, dur: 0.91, how: 'smooth', set: { scan: -0.68, lean: -0.13 } },
-        { at: 4.57, dur: 0.51, how: 'smooth', set: { scan: 0.58, lean: 0.15 } },
+        { at: 3.3, dur: 0.91, how: 'smooth', set: { scan: -1.13, lean: -0.19 } },
+        { at: 4.27, dur: 0.86, how: 'smooth', set: { scan: 0.91, lean: 0.09 } },
         { at: 5.18, dur: 0.23, how: 'smooth', set: { stare: 1, scan: 0 }, cue: ['wet', { strength: 0.42, bulk: 0.23 }] },
         { at: 5.44, dur: 0.85, how: 'smooth', set: { fold: 1, lean: 0 } },
         { at: 5.8, dur: 0.54, how: 'smooth', set: { bow: 1 }, cue: ['creak', { strength: 0.69, bulk: 0.8 }] },
@@ -66,55 +67,69 @@ export default {
 
     // Breast, skull and finger bones share a skin. The pale parts are exposed horn.
     const rig = makeRig(kit, { radial: 12 });
-    const hide = M.make('wet', '#292236', { under: '#dcc89d', rim: 0.8, rough: 0.36,
+    const hide = M.make('wet', '#151a22', { under: '#cbbb91', rim: 0.8, rough: 0.36,
       paint: base => base.mul(mx_noise_float(vec3(48, 26, 51).mul(uv().xyx)).mul(0.16).add(0.96)) });
-    const breastR = u => 0.052 + 0.095 * bump((u - 0.64) / 0.21) + 0.018 * bump((u - 0.1) / 0.13);
+    const breastR = u => 0.039 + 0.103 * bump((u - 0.54) / 0.175) + 0.009 * square(cos(34 * u)) + 0.018 * bump((u - 0.1) / 0.13);
     const body = rig.rod(12, { rings: 4, side: 24, radius: breastR, cap: 'round',
-      under: (u, d) => 0.18 + 0.28 * square(sin(u * 36)) * bump((u - 0.55) / 0.24) });
+      under: (u, d) => 0.03 + 0.64 * (square(cos(u * 34 + 0.9 * d.z)) ** 3) * bump((u - 0.55) / 0.27) });
     const spine = points(13);
     const skull = rig.bone('mask', null, [0, 0, 0]);
-    const bone = { under: () => 0.94 }, dark = { under: () => 0.02 };
-    // A tapering skull with an overhanging brow and two scooped eye sockets.
-    const hood = new THREE.SphereGeometry(1, 56, 34);
+    const dark = { under: () => 0.02 };
+    // The profile is a single long sheath. The dark seam runs all the way from
+    // the nape to the point. The eyes sit far back, under an overhanging shelf.
+    const hood = new THREE.SphereGeometry(1, 64, 42);
     const p = hood.attributes.position;
     for (let i = 0; i < p.count; i++) {
       const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
-      const orbit = bump((Math.abs(x) - 0.49) / 0.31) * bump((y + 0.05) / 0.35);
-      const ridge = bump((y - 0.18 - 0.28 * Math.abs(x)) / 0.17) + 0.6 * bump(x / 0.16);
-      p.setXYZ(i, x * (0.194 + 0.038 * y), 0.177 * y, 0.174 * z + max(0, z) * (0.042 * ridge - 0.054 * orbit));
+      const snout = step(-0.29, 1, z);
+      const crown = bump((z + 0.23) / 0.51);
+      const socket = bump((z + 0.1) / 0.22) * bump((y - 0.01) / 0.28);
+      const crest = bump(x / 0.16) * max(0, y);
+      p.setXYZ(i, x * (0.154 - 0.116 * snout - 0.039 * socket + 0.01 * cos(22 * z) * crown),
+        y * (0.108 + 0.045 * crown - 0.065 * snout) + 0.044 * crest - 0.136 * snout ** 2,
+        0.285 * z + 0.123 * snout + 0.044);
     }
     hood.computeVertexNormals();
-    rig.solid(skull, hood, { under: a => step(-0.11, 0.02, a.z) * (0.36 + 0.59 * step(-0.04, 0.08, a.y)) });
-    // Swept horns, cheek spurs and the downturned egg tooth are curved sections, hollow at the ear.
-    function horn(path, radius, scale, surface) {
-      const g = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(path.map(a => V(...a))), 15, 1, 14, false);
-      const a = g.attributes.position, n = g.attributes.normal;
-      for (let i = 0; i < a.count; i++) {
-        const u = Math.floor(i / 15) / 15;
-        const r = radius * (1 - u ** 1.45) * (1 + 0.07 * sin(u * 32));
-        a.setXYZ(i, a.getX(i) + n.getX(i) * (r - 1), a.getY(i) + n.getY(i) * (r - 1), a.getZ(i) + n.getZ(i) * (r * scale - 1));
-      }
-      g.computeVertexNormals();
-      rig.solid(skull, g, surface);
-    }
+    rig.solid(skull, hood, { under: a => {
+      const seam = a.y + 0.017 + 0.136 * step(0.05, 0.45, a.z) ** 2;
+      return (0.38 + 0.57 * step(-0.02, 0.014, seam)) * step(0, 0.011, Math.abs(seam));
+    } });
+    // Paired plates behind the orbits turn down like the barbs of a broken feather.
     for (const sd of [-1, 1]) {
-      horn([[sd * 0.104,0.09,-0.012], [sd * 0.187,0.175,-0.052], [sd * 0.217,0.32,-0.16]], 0.066, 0.78, bone);
-      for (let k = 0; k < 3; k++) {
-        horn([[sd * 0.122,0.042 - 0.055 * k,0.01], [sd * 0.193,0.05 - 0.074 * k,0.012],
-          [sd * (0.285 - 0.025 * k),0.072 - 0.116 * k,-0.1]], 0.034, 0.82, k === 1 ? dark : bone);
+      for (let j = 0; j < 7; j++) {
+        const plate = new THREE.SphereGeometry(1, 14, 10);
+        const a = plate.attributes.position;
+        for (let k = 0; k < a.count; k++) {
+          const x = a.getX(k), y = a.getY(k), z = a.getZ(k), u = (1 - y) / 2;
+          a.setXYZ(k, sd * (0.092 + 0.012 * j + 0.041 * u) + x * (0.025 - 0.021 * u),
+            0.104 - 0.017 * j - u * (0.18 + 0.036 * j),
+            -0.15 + 0.028 * j - u * (0.23 - 0.024 * j) + z * (0.057 - 0.049 * u));
+        }
+        plate.computeVertexNormals();
+        rig.solid(skull, plate, j % 3 === 1 ? dark : { under: a => 0.12 + 0.69 * step(-0.26, 0.08, a.y) });
+      }
+      for (let j = 0; j < 4; j++) {
+        const pore = new THREE.SphereGeometry(1, 12, 8);
+        pore.scale(0.013 - 0.001 * j, 0.012, 0.021);
+        const z = 0.2 + 0.145 * j, snout = step(-0.29, 1, z);
+        const radius = Math.sqrt(1 - z * z - 0.36 ** 2);
+        pore.translate(sd * radius * (0.153 - 0.116 * snout), 0.038 - 0.02 * snout - 0.136 * snout ** 2,
+          0.285 * z + 0.123 * snout + 0.044);
+        rig.solid(skull, pore, dark);
       }
     }
-    horn([[0,-0.042,0.116], [0,-0.07,0.212], [0,-0.2,0.224]], 0.058, 0.94, bone);
-    const eyes = makeEyes(kit, 3, { pupil: 'slit', seed: 20, lidOpen: 0.9, palette: {
-      shine: '#ffb537', skin: '#221725', sclera: '#c07731', iris: '#fac358', wet: '#682d38', deep: PALETTE.ink } });
-    const sockets = [[-0.096,-0.005,0.13,0.069], [0.096,-0.005,0.13,0.069], [0,0.096,0.177,0.047]];
-    const web = M.make('wet', '#8f3540', { side: 'double', rough: 0.45, rim: 0.76,
+    const eyes = makeEyes(kit, 2, { pupil: 'slit', seed: 20, lidOpen: 0.82, palette: {
+      shine: '#ffc36b', skin: '#18161c', sclera: '#92622d', iris: '#d8ae54', wet: '#682d38', deep: PALETTE.ink } });
+    const sockets = [[-0.132,0.026,0.062,0.053], [0.132,0.026,0.062,0.053]];
+    const web = M.make('wet', '#77543f', { side: 'double', rough: 0.56, rim: 0.42,
       paint(base) {
         const u = uv().x.mul(5), v = uv().y;
-        const vein = sine(u.mul(19).add(sine(v.mul(13).add(u.mul(4))).mul(0.76))).abs();
-        const threads = smoothstep(0.88, 1, vein).mul(smoothstep(0.25, 1, v));
-        const edge = smoothstep(0.82, 1, v).mul(0.65);
-        return mix(base, color('#e39363'), threads.mul(0.51).add(edge).clamp(0, 1));
+        const grain = mx_noise_float(uv().xyx.mul(vec3(37, 9, 3)));
+        const vein = sine(u.mul(12.56).add(sine(v.mul(7).add(u.mul(4))).mul(0.63)).add(grain.mul(0.81))).abs();
+        const threads = smoothstep(0.956, 1, vein).mul(smoothstep(0.18, 0.74, v));
+        const edge = smoothstep(0.68, 0.99, v.add(grain.mul(0.17)));
+        const parchment = mix(base, color('#bea775'), edge.mul(0.8).add(grain.mul(0.44)));
+        return mix(parchment, color('#241820'), threads.mul(0.73).max(smoothstep(0.944, 1, v)));
       } });
     const wings = [-1, 1].map(sd => {
       const arm = rig.rod(4, { radius: u => 0.034 - u * 0.016 + 0.01 * bump((u - 0.5) / 0.09), under: () => 0.66 });
@@ -127,6 +142,11 @@ export default {
       animal.add(skin.mesh);
       return { sd, arm, hook, fingers, skin, a: points(5), thumb: points(4), size: 0 };
     });
+    // The last filaments of albumen draw out between the forearms and the broken cup.
+    const threads = makeStrands(kit, M.make('wet', '#a08959', { rim: 0.52, rough: 0.23 }),
+      { count: 6, rows: 20, radial: 7 });
+    const strand = points(20), widths = new Float32Array(20);
+    animal.add(threads.mesh);
     const skin = rig.build(hide);
     animal.add(skin, eyes.group);
     root.add(animal);
@@ -189,49 +209,52 @@ export default {
       srig.update();
       const visible = still || replay || t >= CAP;
       animal.visible = visible;
-      const face = 0.43 + 0.57 * step(0.08, 0.71, rise);
+      const face = 0.38 + 0.62 * step(0.08, 0.71, rise);
       const open = visible ? (replay || still ? 1 : step(CAP, CAP + 0.24, t)) : 0;
-      const neckY = 0.03 + 0.12 * open + 0.48 * rise + 0.043 * w;
-      const sweep = 0.061 * rise * sin(3.6 * t);
+      const neckY = 0.03 + 0.15 * open + 0.64 * rise + 0.043 * w;
+      const sweep = rise * (0.17 * g('scan', 0.19) + 0.039 * sin(2.1 * t));
       for (let k = 0; k < spine.length; k++) {
         const u = k / 12, free = step(0.13, 0.51, lerp(-0.15, neckY, u));
-        spine[k].set(free * sweep, lerp(-0.15, neckY, u), free * (0.05 + bow * 0.31) * u);
+        const craning = step(0.63, 1, u) * rise;
+        spine[k].set(free * sweep * u, lerp(-0.15, neckY, u) - craning * (0.09 + 0.22 * bow),
+          free * (0.066 - 0.105 * rise) + craning * (0.22 + 0.35 * bow));
       }
       body.set(spine, { girth: u => (0.78 + 0.22 * rise) * (1 + 0.027 * rise * sin(t * 5 - 3 * u)), across: () => 0.82 });
-      centre.copy(spine[12]); centre.y += 0.073 * face;
+      centre.copy(spine[12]); centre.y += 0.059 * face;
       const yaw = g('scan') + 0.5 * aimX * w + 0.12 * sin(4 * t) * rise;
       skull.position.copy(centre);
-      skull.quaternion.setFromEuler(rot.set(0.16 + 0.34 * bow - w * 0.35 * aimY, yaw, 0.19 * sin(3 * t) * rise, 'YXZ'));
+      skull.quaternion.setFromEuler(rot.set(0.11 + 0.22 * g('stare') + 0.15 * bow - w * 0.35 * aimY, yaw, (0.12 * sin(2 * t) - 0.51 * g('stare')) * rise, 'YXZ'));
       skull.scale.setScalar(face);
       for (let i = 0; i < sockets.length; i++) {
         const a = sockets[i], eye = eyes.at(i);
         point.set(a[0], a[1], a[2]).multiplyScalar(face).applyQuaternion(skull.quaternion).add(centre);
-        qa.setFromAxisAngle(axis.set(0, 0, 1), i < 2 ? (i ? 0.24 : -0.24) : PI / 2).premultiply(skull.quaternion);
+        qa.setFromAxisAngle(axis.set(0, 1, 0), i ? 1.11 : -1.11).premultiply(skull.quaternion);
         eye.place(point, qa, a[3] * face);
-        eye.setLids(i === 2 ? g('stare') + 0.72 * w : 0.31 + 0.6 * rise + 0.54 * w - 0.59 * bump((t - 4.59 - 0.062 * i) / 0.079));
+        eye.setLids(0.27 + 0.74 * rise + 0.54 * w - 0.59 * bump((t - 4.59 - 0.062 * i) / 0.079));
         eye.setShine(0.23 + 0.76 * g('stare') + 0.67 * w);
         eye.setPupil(0.43 - 0.26 * g('stare'));
-        eye.setGaze(-yaw * 0.78 + w * aimX + (s.pointerNow ? s.pointerNow.x * 0.32 * rise : 0),
+        eye.setGaze((i ? -0.33 : 0.33) - yaw * 0.38 + w * aimX + (s.pointerNow ? s.pointerNow.x * 0.32 * rise : 0),
           0.13 * rise + w * aimY + (s.pointerNow ? s.pointerNow.y * 0.28 * rise : 0));
       }
 
       // The humerus and forearm form the steep leading edge. Fingers unfurl from
       // one wrist. Each lags its neighbour, with the loose skin between them bowed by the stroke.
+      threads.begin();
       for (const wing of wings) {
         const { sd, a, thumb, fingers } = wing;
         const hand = sd < 0 ? 'left' : 'right';
         const f = g(hand) * step(0.4, 0.82, rise);
         const delay = sd < 0 ? 0 : 0.13;
         const gather = g('fold', delay);
-        const phase = (min(4.8, t - 3) * step(0, 0.45, rise) - delay) * (sd < 0 ? 4.42 : 4.79);
-        const lift = 0.12 * sin(phase) + 0.06 * cos(phase * 1.47);
+        const phase = (min(4.8, t - 3) * step(0, 0.45, rise) - delay) * (sd < 0 ? 2.11 : 2.68);
+        const lift = 0.15 * sin(phase) + 0.11 * sd + 0.22 * gather;
         const size = wing.size = 0.033 + 0.967 * f;
-        const yaw = 0.18 * sin(phase - 0.4) + 1.03 * gather;
+        const yaw = 0.24 * sin(phase - 0.4) + 1.18 * gather;
         const sx = sd * size * cos(yaw), sz = size * sin(yaw);
         a[0].copy(spine[8]); a[0].x += sd * (0.066 + 0.034 * rise);
         a[2].copy(a[0]).add(point.set(0.18 * sx, (0.08 + 0.5 * lift) * size, (0.1 * sz - 0.105 * size)));
         a[1].lerpVectors(a[0], a[2], 0.5); a[1].y += 0.02 * size;
-        a[4].copy(a[0]).add(point.set(0.46 * sx, (0.4 + lift) * size, 0.46 * sz));
+        a[4].copy(a[0]).add(point.set(0.41 * sx, (0.42 + lift) * size, 0.41 * sz));
         a[3].lerpVectors(a[2], a[4], 0.5); a[3].x -= 0.018 * sx;
         wing.arm.set(a, { girth: () => size });
         for (let k = 0; k <= 3; k++) thumb[k].copy(a[4]).add(point.set(0.013 * sx * k, size * (0.1 * k - 0.022 * k * k), size * 0.015 * k * k));
@@ -248,7 +271,7 @@ export default {
             const open = step(0.14 + 0.028 * j, 0.91 + 0.018 * j, fan);
             const curl = (1 - open) * 1.14 * u;
             const arc = 0.25 - 0.28 * step(0.32, 0.52, u) - 0.24 * step(0.75, 0.9, u);
-            const theta = lerp(-0.98 + (2 - j) * 0.21, angle[j], open) + arc - curl * 0.2;
+            const theta = lerp(-0.98 + (2 - j) * 0.21, angle[j], open) + arc - curl * 0.2 - 0.45 * gather - 0.14 * sin(phase - 1.5 * u);
             const sweep = 0.24 * sin(phase - u * 1.27 - j * 0.12) + 0.96 * g('fold', 0.17 * u + delay) + curl;
             const len = span[j] * (0.033 + 0.967 * fan) / N;
             pts[k].copy(pts[k - 1]).add(point.set(sd * cos(theta) * cos(sweep), sin(theta), cos(theta) * sin(sweep)).multiplyScalar(len));
@@ -260,7 +283,7 @@ export default {
           const idx = min(4, Math.floor(5 * u)), w = 5 * u - idx, belly = sin(PI * w);
           const l = fingers[idx].pts;
           // Pull the trailing edge in between fingertips. Leave the bone edges exactly pinned.
-          const s = v * N * (1 - 0.143 * belly * v ** 3), k = min(N - 1, Math.floor(s));
+          const s = v * N * (1 - 0.078 * belly * v ** 3 + 0.018 * belly * sin(19 * w + idx) * v ** 5), k = min(N - 1, Math.floor(s));
           along.lerpVectors(l[k], l[k + 1], s - k);
           if (idx < 4) {
             const r = fingers[idx + 1].pts;
@@ -276,7 +299,24 @@ export default {
           out.z += depth * cos(yaw); out.x -= sd * depth * sin(yaw);
         });
         wing.skin.done();
+        for (let j = 0; j < 3; j++) {
+          const index = (sd < 0 ? 0 : 3) + j;
+          const r = step(0.09, 0.56, f);
+          along.lerpVectors(a[2], a[4], 0.17 + j * 0.36);
+          across.set(sd * (0.184 - 0.013 * j), 0.037, 0.04 + 0.029 * j);
+          for (let k = 0; k < strand.length; k++) {
+            const u = k / (strand.length - 1);
+            strand[k].lerpVectors(along, across, u);
+            strand[k].x -= sd * sin(PI * u) * (0.029 + j * 0.018 + 0.021 * sin(phase - u * 2));
+            strand[k].y -= 0.093 * sin(PI * u);
+            strand[k].z += (0.056 + 0.021 * sin(t * 3 + j)) * sin(PI * u);
+            widths[k] = r * (0.0031 + 0.014 * (1 - sin(PI * u)) ** 4 + 0.006 * bump((u - 0.56 - 0.29 * sin(phase + j)) / 0.066));
+          }
+          threads.set(index, strand, widths);
+        }
       }
+      threads.done();
+      threads.mesh.visible = rise > 0.4;
       rig.update();
       if (press && pos.z < 0) kit.interior?.touch(pos, 0.5, 0.24);
       if (!still && prev >= 0 && fs < 0.5) script.cues(prev, t, say);

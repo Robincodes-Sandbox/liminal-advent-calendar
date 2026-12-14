@@ -34,15 +34,15 @@ export default {
     const mat = makeMaterials(kit);
     // A thin petrol film. The colour shift follows the normal, including on the neck of a drop.
     const tar = () => {
-      const m = mat.make('wet', '#170f24', { rough: 0.18, rim: 0.5, side: 'double' });
+      const m = mat.make('wet', '#100f19', { rough: 0.18, rim: 0.5, side: 'double' });
       const edge = float(1).sub(dot(normalView, positionView.normalize().negate()).abs().clamp(0, 1));
-      const sheen = mix(color('#563764'), color('#69b7a1'), edge.pow(2.2));
-      m.emissiveNode = sheen.mul(edge.pow(2.5)).mul(0.62).mul(float(1).sub(kit.uniforms.grey));
+      const sheen = mix(color('#824939'), color('#7caa93'), edge.pow(2.2));
+      m.emissiveNode = sheen.mul(edge.pow(2.2)).mul(0.72).mul(float(1).sub(kit.uniforms.grey));
       return m;
     };
     const film = makeSurface(kit, tar(), { cols: COLS, rows: DEPTH });
     const feeds = makeStrands(kit, tar(), { count: FEEDS.length, rows: ROWS, radial: 14 });
-    const drops = kit.instanced(new THREE.SphereGeometry(1, 12, 8), tar(), 176);
+    const drops = kit.instanced(new THREE.SphereGeometry(1, 12, 8), tar(), 224);
     drops.frustumCulled = false;
     root.add(film.mesh, feeds.mesh, drops);
     const mat4 = new THREE.Matrix4();
@@ -61,18 +61,55 @@ export default {
       const curve = new THREE.CatmullRomCurve3(pts);
       paths.push({ start, dur, r, curve, end: V() });
     }
-    run(3.54, 1.98, 0.063, [-0.08,0.074], [-0.58,0.08], [-1.17,0.07], [-1.72,0.08], [-2.65,0.07]);
-    run(4.26, 2.3, 0.046, [-0.58,0.07], [-0.575,-0.25], [-0.58,-1.04], [-0.58,-1.78]);
+    run(3.54, 1.98, 0.062, [-0.08,0.074], [-0.58,0.08], [-1.17,0.07], [-1.72,0.08], [-2.65,0.07]);
+    run(4.26, 2.3, 0.045, [-0.58,0.07], [-0.575,-0.25], [-0.58,-1.04], [-0.58,-1.78]);
     run(4.91, 1.56, 0.031, [-1.72,0.08], [-1.74,0.41], [-1.72,0.97], [-1.73,1.51]);
     run(5.65, 1.3, 0.026, [-0.58,-1.07], [-0.97,-1.08], [-1.28,-1.05], [-1.77,-1.08]);
     run(3.85, 2.01, 0.048, [0.21,0.09], [0.56,0.08], [0.58,0.47], [0.575,1.38], [0.56,2.32]);
     run(4.61, 1.6, 0.032, [0.57,0.08], [0.59,-0.25], [0.56,-0.74], [0.58,-1.27]);
+    // Secondary runs leave the joints. Their children inherit the point where
+    // the parent has already arrived, including while the stain is draining.
     const rnd = kit.rng(1919);
-    for (let k = 0; k < 15; k++) {
-      const x = -0.38 - 0.15 * k, l = rnd.range(0.15, 1.16);
-      run(4.28 + k * 0.108 + rnd.range(0, 0.32), rnd.range(0.65, 1.56), rnd.range(0.012, 0.041),
-        [x,0.08], [x - 0.016,0.08 + l * 0.24], [x + 0.015,0.08 + l * 0.65], [x - 0.014,0.08 + l]);
+    function branch(parent, at, length, angle, width, levels) {
+      const source = paths[parent], start = source.start + source.dur * at + 0.13;
+      const p = source.curve.getPoint(at);
+      const xy = [[p.x, floor - p.y]];
+      let x = p.x, y = floor - p.y;
+      const bend = rnd.range(-0.82, 0.82);
+      for (let j = 1; j < 6; j++) {
+        const theta = angle + bend * (j / 5 - 0.35) + rnd.range(-0.26, 0.26);
+        x += sin(theta) * length / 5;
+        y += cos(theta) * length / 5;
+        xy.push([x, y]);
+      }
+      const index = paths.length;
+      run(start, 0.34 + length * 0.78, width, ...xy);
+      if (levels > 0) for (const sd of [-1, 1]) {
+        branch(index, rnd.range(0.38, 0.78), length * rnd.range(0.38, 0.68),
+          angle + sd * rnd.range(0.51, 1.14), width * 0.52, levels - 1);
+      }
     }
+    branch(0, 0.28, 1.65, -0.47, 0.076, 2);
+    branch(0, 0.57, 0.69, 0.23, 0.051, 1);
+    branch(0, 0.86, 0.92, -0.98, 0.056, 2);
+    branch(1, 0.43, 0.88, -2.09, 0.047, 2);
+    branch(2, 0.48, 1.04, -0.37, 0.041, 1);
+    branch(3, 0.54, 0.65, -2.37, 0.042, 1);
+    branch(4, 0.56, 1.16, -0.32, 0.056, 1);
+    // Islands of oil spread from the veins. Each lip has a broad, slow wave
+    // and finer fingers which advance at different rates as the pressure rises.
+    const lobes = [
+      [0, 0.14, 0.59, 0.58], [0, 0.45, 0.75, 0.46], [0, 0.8, 0.64, 0.43],
+      [1, 0.38, 0.42, 0.68], [2, 0.52, 0.65, 0.74], [3, 0.48, 0.61, 0.38],
+      [4, 0.42, 0.35, 0.54], [6, 0.67, 0.37, 0.63],
+    ].map(([index, at, w, h], i) => {
+      const path = paths[index];
+      return { p: path.curve.getPoint(at), start: path.start + path.dur * at + 0.19,
+        w, h, phase: i * 1.87, dur: 0.85 + 0.67 * h };
+    });
+    const radial = 112, rings = 18;
+    const stain = makeSurface(kit, tar(), { cols: radial, rows: rings * lobes.length });
+    root.add(stain.mesh);
     const seep = makeStrands(kit, tar(), { count: paths.length, rows: ROWS, radial: 9 });
     root.add(seep.mesh);
     const pts = Array.from({ length: ROWS }, V), radii = new Float32Array(ROWS);
@@ -192,24 +229,66 @@ export default {
 
       seep.begin();
       const wick = t * (1 - step(0, 0.77, settle)) * (1 - fs);
+      stain.mesh.visible = wick > lobes[0].start;
+      if (stain.mesh.visible) {
+        // Each island returns to a point before the next begins. Two degenerate
+        // rows separate them, so neighbouring fronts have no connecting faces.
+        stain.write((i, j, u, v, out) => {
+          const idx = min(lobes.length - 1, Math.floor(i / rings));
+          const { p, start, w, h, phase, dur } = lobes[idx];
+          const row = i - rings * idx;
+          const a = 2 * PI * u;
+          const f = step(start, start + dur, wick);
+          const q = min(row, 16) / 16;
+          const cap = row > 16 ? 0 : q;
+          const axis = a + phase;
+          const pulse = 0.52 * time + phase;
+          const run = 0.5 + 0.5 * sin(7 * a + 1.9 * sin(3 * axis) + pulse);
+          const reach = 0.89 + 0.13 * cos(3 * axis) + 0.14 * sin(5 * a - phase)
+            + 0.076 * sin(11 * axis + 0.42 * time) + 0.13 * run;
+          // A lengthening wave under the skin, ahead of the smaller hanging drops.
+          const r = f * cap * reach;
+          const fall = max(0, -sin(a)) * cap * f;
+          const lip = bell((cap - 0.89) * 8);
+          const bulge = 0.07 * (1 - cap * cap) + 0.033 * lip * (1 + run)
+            + 0.024 * cos(13 * r - 3 * time + phase) * cap * (1 - cap);
+          out.set(p.x + cos(a) * r * w, p.y + sin(a) * r * h - fall * (0.05 + 0.26 * run ** 3),
+            0.117 + (row > 16 ? 0 : f * bulge));
+        });
+        stain.done();
+        for (let n = 0; n < lobes.length; n++) {
+          const { start, dur, phase } = lobes[n];
+          const f = step(start, start + dur, wick);
+          for (let j = 0; j < 6; j++) {
+            const col = 66 + j * 6 + Math.round(3 * sin(j + phase));
+            const size = f * (0.024 + 0.014 * sin(7 * j + phase));
+            stain.at(n * rings + 15, col, point);
+            bead(point.x, point.y, point.z, size, size * (1.5 + 0.55 * sin(4 * time + phase + j)), size);
+          }
+        }
+      }
       seep.mesh.visible = wick > 3.54;
       if (seep.mesh.visible) for (let i = 0; i < paths.length; i++) {
         const { start, dur, r, curve, end } = paths[i];
         const f = step(start, start + dur, wick);
-        const size = r * step(0, 0.08, f);
+        const size = r * step(0, 0.06, f);
         for (let k = 0; k < ROWS; k++) {
           const u = k / (ROWS - 1), q = f * u;
           curve.getPoint(q, pts[k]);
           const b = sin(31 * q + i + 0.47 * sin(4 * time)) + 0.6 * cos(18 * q - 4 * time);
+          if (i < 6) {
+            pts[k].y += 0.022 * b * sin(PI * q);
+            pts[k].x += 0.016 * sin(17 * q + i - time) * sin(PI * q);
+          }
           radii[k] = size * (1.03 - u * 0.55 + 0.18 * b + 0.55 * bell((u - 0.96) * 13));
-          if (k % 5 === 2) {
+          if (k % 11 === 3 && i < 30) {
             const p = pts[k];
             bead(p.x - r * b, p.y + 0.8 * r * b, p.z, size * (1 - 0.5 * u));
           }
         }
         seep.set(i, pts, radii);
         end.copy(pts[ROWS - 1]);
-        bead(end.x, end.y, end.z, size * 1.11, size * 1.39, size);
+        bead(end.x, end.y, end.z, size * 1.13, size * 1.51, size);
       }
       seep.done();
       drops.count = count;
