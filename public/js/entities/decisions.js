@@ -447,6 +447,9 @@ export const DECISIONS = {
   D201: { day: 20, value: 'chosen',
     chosen: 'out of its door the egg grows to at most 2.0 times its size in the room, so the opened wings span about three doors',
     alt: 'at most 1.3 times' },
+  D202: { day: 20, value: 'chosen',
+    chosen: 'at 5.9 s all four wings are thrown forward and the head lunges at the viewer with the beak open, one quick move with a snap cue',
+    alt: 'no lunge; it hangs beating and goes home' },
 };
 
 const override = (() => {
