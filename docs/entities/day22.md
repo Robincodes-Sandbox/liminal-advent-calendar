@@ -2,7 +2,10 @@
 
 ## 14 December
 
-Ochre rules and lozenges cross the wing pleats. The printed pattern folds with the paper.
+[Matched frames at 3.7 and 4.4 seconds](../rounds/r13/shots/day22/review.jpg). The earlier fan
+is on top. The pleats now have an inset return, red edges and ochre lozenges. The breast overlaps
+in five sharp folds. The neck opens across the wing plane, turns to look and hangs over the breast.
+When the tied leg catches, the low wing folds in and the tail swings clear of the cord.
 Prepared piano follows the little creases, a dry scratch follows each unfolding and a low harp
 note sounds when the cord goes taut. The tether stays attached through hover and replay.
 
