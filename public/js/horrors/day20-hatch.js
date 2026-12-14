@@ -32,16 +32,17 @@ const INX = 0.14, INZ = -0.62, TILT0 = -0.25;       // where the cup lies, and h
 const RBW = 0.95, BALL_Y = 0.3;                     // the ball the stage keeps in view: the opened wings, centred at the shoulders
 const BASE_Y = -0.2;                                // where the body is rooted in the cup
 const CHIP_AT = [0, 7, 16, 23, 31, 40, 48];         // the girdle's six chips, by column
-const T_OUT = 0.45, T_CAP = 3.35, T_LUNGE = 5.9, T_END = 8.2;
-const T_CHIP = [2.45, 2.72, 2.92, 3.06, 3.16, 3.23];
-const KNOCKS = [[0.1, 0.07], [1.75, -0.1], [2.25, 0.12]];   // time, how far it is rocked
+const T_OUT = 0.1, T_CAP = 2.35, T_LUNGE = 5.9, T_END = 8.2;
+const T_CHIP = [1.55, 1.78, 1.95, 2.07, 2.16, 2.23];
+const KNOCKS = [[0.04, 0.16], [1.0, -0.12], [1.35, 0.14], [1.55, -0.1], [1.78, 0.11], [1.95, -0.1], [2.07, 0.1], [2.16, -0.1], [2.23, 0.11]];   // time, how far it is rocked
 const NA = 6, NR = 4, NB = 5;                       // segments in an arm, a rib, a membrane panel
+// (le, ce: how it opens. Under 1 it runs out to its length first and uncurls late; over 1 it uncurls first)
 // the wings: side, shoulder (along the body), arm elevation and length, ribs [knot on the arm, length], fan step, beat
 const WINGS = [
-  { name: 'wing upper left', sx: -1, at: 0.74, el: 58, len: 0.85, ribs: [[3, 0.74], [2, 0.62], [1, 0.5]], step: 16, per: 1.31, ph: 0.1, amp: 0.3, ch: 'p0' },
-  { name: 'wing upper right', sx: 1, at: 0.74, el: 58, len: 0.85, ribs: [[3, 0.74], [2, 0.62], [1, 0.5]], step: 16, per: 1.57, ph: 0.55, amp: 0.3, ch: 'p1' },
-  { name: 'wing lower left', sx: -1, at: 0.6, el: -8, len: 0.6, ribs: [[3, 0.5], [2, 0.4]], step: 14, per: 1.13, ph: 0.8, amp: 0.25, ch: 'p2' },
-  { name: 'wing lower right', sx: 1, at: 0.6, el: -8, len: 0.6, ribs: [[3, 0.5], [2, 0.4]], step: 14, per: 1.76, ph: 0.3, amp: 0.25, ch: 'p3' },
+  { name: 'wing upper left', sx: -1, at: 0.74, el: 58, len: 0.85, ribs: [[3, 0.74], [2, 0.62], [1, 0.5]], step: 16, per: 1.31, ph: 0.1, amp: 0.36, le: 1.8, ce: 2.4, ch: 'p0' },
+  { name: 'wing upper right', sx: 1, at: 0.74, el: 58, len: 0.85, ribs: [[3, 0.74], [2, 0.62], [1, 0.5]], step: 16, per: 1.57, ph: 0.55, amp: 0.1, sweep: 0.14, le: 0.6, ce: 0.55, ch: 'p1' },
+  { name: 'wing lower left', sx: -1, at: 0.6, el: -14, len: 0.6, ribs: [[3, 0.5], [2, 0.4]], step: 14, per: 1.13, ph: 0.8, amp: 0.08, curlP: 0.9, le: 0.6, ce: 0.55, ch: 'p2' },
+  { name: 'wing lower right', sx: 1, at: 0.6, el: -14, len: 0.6, ribs: [[3, 0.5], [2, 0.4]], step: 14, per: 1.76, ph: 0.3, amp: 0.1, reach: 0.28, le: 1.8, ce: 2.4, ch: 'p3' },
 ];
 // the eyes, in the head's frame: direction from its centre, radius; the last looks somewhere else
 const EYES = [[-0.8, 0.12, 0.58, 0.03], [0.8, 0.12, 0.58, 0.03], [0, 0.8, 0.6, 0.022], [-0.62, 0.72, 0.1, 0.017], [0.6, 0.74, 0.15, 0.02]];
@@ -52,7 +53,7 @@ export default {
   name: 'The egg',
   presentFor: T_END,
   // a replay picks up with the thing already out of its shell
-  replayFrom: 4.3,
+  replayFrom: 3.2,
 
   build(kit) {
     const { THREE, PALETTE, clamp01, lerp, cavity, blend, tint } = kit;
@@ -247,9 +248,9 @@ export default {
 
     /* ---- the script ---- */
     const lungeBeats = D202 ? [
-      { at: T_LUNGE, dur: 0.14, how: 'strike', set: { lunge: 1, gape: 1 }, cue: ['snap', { strength: 0.9, bulk: 0.8 }], cueAt: 0.1 },
-      { at: T_LUNGE + 0.05, cue: ['creak', { strength: 0.6, bulk: 0.7 }] },
-      { at: T_LUNGE + 0.14, dur: 0.62, how: 'smooth', set: { lunge: 0 } },
+      { at: T_LUNGE, dur: 0.12, how: 'strike', set: { lunge: 1, gape: 1 }, cue: ['snap', { strength: 0.9, bulk: 0.8 }], cueAt: 0.1 },
+      
+      { at: T_LUNGE + 0.12, dur: 0.64, how: 'smooth', set: { lunge: 0 } },
       { at: T_LUNGE + 0.3, dur: 0.5, how: 'smooth', set: { gape: 0 } },
     ] : [];
     const script = makeBeats({
@@ -257,33 +258,37 @@ export default {
       beats: [
         { at: KNOCKS[0][0], cue: ['thud', { strength: 0.5, bulk: 0.5 }] },
         // drawn out of the door, then it grows
-        { at: T_OUT, dur: 1.6, how: 'smooth', set: { fly: 1 }, cue: ['creak', { strength: 0.5, bulk: 0.7 }], cueAt: 0.1 },
-        { at: 1.0, cue: ['scrape', { strength: 0.4, bulk: 0.6 }] },
-        { at: 1.3, dur: 1.3, how: 'smooth', set: { grow: 1 } },
-        { at: 1.5, dur: 1.2, how: 'smooth', set: { face: 1 } },
+        { at: T_OUT, dur: 1.45, how: 'smooth', set: { fly: 1 }, cue: ['creak', { strength: 0.5, bulk: 0.7 }], cueAt: 0.1 },
+        { at: 0.7, cue: ['scrape', { strength: 0.4, bulk: 0.6 }] },
+        { at: 0.8, dur: 1.0, how: 'smooth', set: { grow: 1 } },
+        { at: 0.9, dur: 1.0, how: 'smooth', set: { face: 1 } },
         { at: KNOCKS[1][0], cue: ['thud', { strength: 0.6, bulk: 0.6 }] },
         { at: KNOCKS[2][0], cue: ['thud', { strength: 0.7, bulk: 0.7 }] },
         // the girdle goes, chip by chip
         ...T_CHIP.map((at, i) => ({ at, cue: [i ? 'tick' : 'crumble', { strength: 0.4 + 0.06 * i, bulk: 0.3, minor: i > 0 }] })),
         // the cap is struck off and the head comes up
-        { at: T_CAP - 0.03, dur: 0.22, how: 'strike', set: { rise: 0.35 }, cue: ['snap', { strength: 0.9, bulk: 0.7 }], cueAt: 0.12 },
+        { at: T_CAP - 0.03, dur: 0.22, how: 'strike', set: { rise: 0.35 }, cue: ['snap', { strength: 0.9, bulk: 0.7 }], cueAt: 0.2 },
         { at: T_CAP + 0.21, dur: 0.8, how: 'smooth', set: { rise: 1 } },
-        { at: 3.5, dur: 0.3, how: 'smooth', set: { lids: 1 }, cue: ['wet', { strength: 0.4, bulk: 0.4 }], cueAt: 0.1 },
+        { at: T_CAP + 0.28, cue: ['creak', { strength: 0.5, bulk: 0.5 }] },
+        { at: 2.5, dur: 0.3, how: 'smooth', set: { lids: 1 }, cue: ['wet', { strength: 0.4, bulk: 0.4 }], cueAt: 0.1 },
         // the wings are pumped open, each on its own clock
-        { at: 3.9, dur: 1.1, how: 'smooth', set: { p0: 1 }, cue: ['creak', { strength: 0.4, bulk: 0.5, minor: true }], cueAt: 0.3 },
-        { at: 4.05, dur: 1.15, how: 'smooth', set: { p1: 1 } },
-        { at: 4.35, dur: 0.95, how: 'smooth', set: { p3: 1 }, cue: ['creak', { strength: 0.35, bulk: 0.4, minor: true }], cueAt: 0.4 },
-        { at: 4.5, dur: 0.9, how: 'smooth', set: { p2: 1 } },
-        { at: 4.6, dur: 0.8, how: 'smooth', set: { beat: 1 } },
-        { at: 5.1, dur: 0.12, how: 'smooth', set: { tilt: 1 }, cue: ['tick', { strength: 0.4, bulk: 0.3 }], cueAt: 0.04 },
+        { at: 2.9, dur: 1.0, how: 'smooth', set: { p0: 0.8 }, cue: ['creak', { strength: 0.4, bulk: 0.5, minor: true }], cueAt: 0.3 },
+        { at: 3.9, dur: 0.07, how: 'snap', set: { p0: 1 }, cue: ['snap', { strength: 0.5, bulk: 0.4 }], cueAt: 0.04 },
+        { at: 3.05, dur: 1.2, how: 'smooth', set: { p1: 0.8 } },
+        { at: 4.25, dur: 0.07, how: 'snap', set: { p1: 1 }, cue: ['snap', { strength: 0.55, bulk: 0.4 }], cueAt: 0.04 },
+        { at: 3.45, dur: 0.85, how: 'smooth', set: { p3: 1 }, cue: ['creak', { strength: 0.35, bulk: 0.4, minor: true }], cueAt: 0.4 },
+        { at: 3.75, dur: 0.8, how: 'smooth', set: { p2: 1 } },
+        { at: 3.5, dur: 0.8, how: 'smooth', set: { beat: 1 } },
+        { at: 4.7, dur: 0.12, how: 'smooth', set: { tilt: 1 }, cue: ['tick', { strength: 0.4, bulk: 0.3 }], cueAt: 0.04 },
         ...(D122 ? [] : [{ at: 5.5, hold: 0.35 }]),
         ...lungeBeats,
         // it lets its wings down, sinks and goes home
         { at: 6.25, dur: 0.35, how: 'smooth', set: { tilt: 0 } },
         { at: 6.3, dur: 0.6, how: 'smooth', set: { beat: 0 } },
-        { at: 6.4, dur: 0.6, how: 'smooth', set: { p2: 0, p3: 0 }, cue: ['wet', { strength: 0.4, bulk: 0.5 }], cueAt: 0.2 },
-        { at: 6.5, dur: 0.7, how: 'smooth', set: { p0: 0 } },
-        { at: 6.5, dur: 0.75, how: 'smooth', set: { p1: ST.p1 } },
+        { at: 6.3, dur: 0.55, how: 'smooth', set: { p3: 0 }, cue: ['wet', { strength: 0.4, bulk: 0.5 }], cueAt: 0.2 },
+        { at: 6.55, dur: 0.55, how: 'smooth', set: { p2: 0 } },
+        { at: 6.42, dur: 0.7, how: 'smooth', set: { p0: 0 } },
+        { at: 6.7, dur: 0.7, how: 'smooth', set: { p1: ST.p1 } },
         { at: 7.0, dur: 0.7, how: 'smooth', set: { rise: 0, grow: 0 }, cue: ['wet', { strength: 0.35, bulk: 0.4, minor: true }], cueAt: 0.3 },
         { at: 7.0, dur: 0.6, how: 'smooth', set: { lids: ST.lids } },
         { at: 7.0, dur: 0.9, how: 'smooth', set: { face: 0 } },
@@ -307,10 +312,10 @@ export default {
       const fly = g0('fly', ct);
       // the knocks rock it; on the floor it rocks on its own
       let rock = 0;
-      for (const [at, a] of KNOCKS) { const d = ct - at; if (d > 0) rock += a * Math.exp(-5 * d) * Math.sin(21 * d) * (1 - K); }
+      for (const [at, a] of KNOCKS) { const d = ct - at; if (d > 0) rock += a * Math.exp(-3.2 * d) * Math.sin(19 * d) * (1 - K); }
       const pre = 1 - sm(clamp01(ct / T_OUT));
       const inRoom = (1 - sm(clamp01(fly / 0.12)));
-      const lean = TILT0 * inRoom + 0.03 * pre * (1 - K) * Math.sin(TAU * ct / 0.9);
+      const lean = TILT0 * inRoom + 0.05 * (1 - K) * Math.sin(TAU * ct / 0.9);
       const tilt = lean + rock;
       IN.y = floorY - lowY(tilt) * S0 + 0.006;
       stage.route(fly, IN, HOUT, B.P);
@@ -319,13 +324,13 @@ export default {
       B.S = lerp(S0, SF, g0('grow', ct) * hang);
       // over the sill, and by the folded boards close enough to brush them
       B.P.y += 0.09 * sm(clamp01(fly / 0.12)) * (1 - hang);
-      if (fly > 0 && fly < 1) { const dz = (B.P.z - 0.05) / 0.3; B.P.x -= 0.2 * Math.exp(-dz * dz) * Math.sin(Math.PI * fly) ** 0.5; }
+      if (fly > 0 && fly < 1) { const dz = (B.P.z + 0.1) / 0.3; B.P.x -= 0.4 * Math.exp(-dz * dz) * Math.min(1, 14 * fly, 14 * (1 - fly)); }
       // it never hangs dead still (D122.20)
       B.P.x += 0.05 * hang * wave(bt, 5.3, 0.1); B.P.y += 0.06 * hang * wave(bt, 4.1, 0.4); B.P.z += 0.03 * hang * wave(bt, 6.1, 0.2);
       toCam.subVectors(stage.cam.pos, B.P).normalize();
       // the lunge carries the whole thing at the viewer
       const lun = g0('lunge', ct);
-      if (lun > 0) B.P.addScaledVector(toCam, 0.22 * B.S * lun * hang);
+      if (lun > 0) B.P.addScaledVector(toCam, 0.4 * B.S * lun * hang);
       if (B.P.z < 0.6 && fly > 0) kit.keepOut(B.P, 0.21 * B.S, press);
       const yaw = g0('face', ct) * hang * Math.atan2(toCam.x, toCam.z) + 0.12 * hang * wave(bt, 7.3, 0);
       const pitch = 0.6 * rock + 0.04 * hang * wave(bt, 4.7, 0.3) + 0.12 * lun * hang;
@@ -350,12 +355,17 @@ export default {
     const CP = [[0, -0.2, 0], [0.17, -0.05, 0], [-0.17, -0.05, 0]];
     // the collar: the stretch of the arm its ribs leave from, where their skins meet as a branch's does
     const collarOf = (w) => { const a = w.armPts[1], b = w.armPts[4]; return [a.x, a.y, a.z, b.x, b.y, b.z, 0.05 * B.S + 0.08 * a.distanceTo(b) * 2]; };
-    const rodPts = (rod, pts) => pts.map((p, c) => [p.x, p.y, p.z, rod.frameAt(c / (pts.length - 1)).r]);
+    const rodPts = (rod, pts, shown = 1) => pts.map((p, c) => [p.x, p.y, p.z, shown * rod.frameAt(c / (pts.length - 1)).r]);
+    // (for the motion lab: what is still shut inside the shell is not seen, and the wings hang from the body, so
+    // they are measured in its frame)
+    let inShell = 0;
+    const bodyFrame = () => [B.q.x, B.q.y, B.q.z, B.q.w];
     root.userData.parts = [
       { name: 'shell', objects: [shellSkin], probe: () => CP.map((p) => { toDoor(p[0], p[1], p[2], v1); return [v1.x, v1.y, v1.z, 0.02 * B.S]; }) },
-      { name: 'body', group: 'thing', objects: [skin], probe: () => bodyPts.map((p, c) => [p.x, p.y, p.z, bodyR(c / 5) * B.S]) },
-      { name: 'head', group: 'thing', objects: [skin, eyes.group], probe: () => [[headC.x, headC.y, headC.z, 0.08 * B.S]] },
-      ...wings.map((w) => ({ name: w.name, group: w.name, objects: [skin], probe: () => rodPts(w.arm, w.armPts) })),
+      // (the body is a trunk, three probes: the wings leave its side and are not scored for running beside it)
+      { name: 'body', group: 'thing', objects: [skin], probe: () => [0, 3, 5].map((c) => { const p = bodyPts[c]; return [p.x, p.y, p.z, (inShell ? 0 : 1) * bodyR(c / 5) * B.S]; }) },
+      { name: 'head', group: 'thing', objects: [skin, eyes.group], probe: () => [[headC.x, headC.y, headC.z, (inShell ? 0 : 1) * 0.08 * B.S]] },
+      ...wings.map((w) => ({ name: w.name, group: w.name, objects: [skin], frame: bodyFrame, probe: () => rodPts(w.arm, w.armPts, w.pump > 0.03 ? 1 : 0) })),
     ];
     root.userData.chains = () => wings.flatMap((w) => [
       { name: `${w.name} arm`, collar: collarOf(w), pts: rodPts(w.arm, w.armPts) },
@@ -431,18 +441,20 @@ export default {
         }
 
         // ---- the body: rooted in the cup, stretching as it rises; straight up through the mouth, free above it
-        let rise = Math.min(g('rise'), 0.3 + 0.7 * hang);
-        if (Wk) rise += 0.3 * wl;
+        const riseAt = (d) => Math.min(g0('rise', d ? clock(t - d) : ct), 0.3 + 0.7 * hang) + (Wk ? 0.3 * wl : 0);
+        const rise = riseAt(0);
         const lun = g('lunge') * hang;
-        const neckY = rise < 0 ? 0.12 + 0.12 * rise : 0.12 + 0.49 * rise;
+        const neckOf = (r) => (r < 0 ? 0.12 + 0.12 * r : 0.12 + 0.49 * r);
         const life = Math.max(live, wl), lt = Wk ? wt : bt;
-        const swx = 0.035 * life * wave(lt, 3.1, 0.2) + (Wk ? 0.05 * Wk.yaw * wl : 0), swz = 0.025 * life * wave(lt, 3.9, 0.6);
         let len = 0;
         for (let k = 0; k < 6; k++) {
-          const u = k / 5, y = lerp(BASE_Y, neckY, u);
+          // (the rise and the lunge arrive late up the neck)
+          const u = k / 5, y = lerp(BASE_Y, neckOf(riseAt(0.14 * u)), u), lunU = g0('lunge', clock(t - 0.1 * u)) * hang;
           const free = clamp01((y - RIM_Y - 0.03) / 0.35), f2 = free * free;
           const arch = 0.05 * Math.max(0, rise) * Math.sin(Math.PI * u) * clamp01((y - RIM_Y) / 0.2);
-          toDoor(swx * f2, y, swz * f2 - arch + (0.05 * Math.max(0, rise) + 0.2 * lun) * f2 * u, bodyPts[k]);
+          const lu = lt - 0.3 * u;
+          const swx = 0.045 * life * wave(lu, 3.1, 0.2) + (Wk ? 0.05 * Wk.yaw * wl : 0), swz = 0.03 * life * wave(lu, 3.9, 0.6);
+          toDoor(swx * f2, y, swz * f2 - arch + (0.05 * Math.max(0, rise) + 0.3 * lunU) * f2 * u, bodyPts[k]);
           if (k) len += bodyPts[k].distanceTo(bodyPts[k - 1]);
         }
         const stretch = Math.max(0.6, Math.min(2.4, len / (0.45 * S)));
@@ -471,14 +483,15 @@ export default {
           const fr = bodyRod.frameAt(w.at);
           w.ex.copy(X).applyQuaternion(B.q).multiplyScalar(w.sx);
           w.O.copy(fr.p).addScaledVector(w.ex, 0.03 * S);
-          const curl = 2.4 * Math.pow(1 - pu, 1.3), open = sm(clamp01(pu * 1.25));
+          const curl = 3.1 * Math.pow(1 - pu, w.ce), open = sm(clamp01(pu * 1.25));
           const wk = Wk && w.wi === 1 ? 0.07 * wl * wave(wt, 3.4, 0) : 0;
           // the out-of-plane angle at `delay` seconds down the wing: the beat arrives late, the lunge later
           const theta = (delay, uc) => {
             const ctl = clock(t - delay), btl = D122 ? t - delay : ctl;
             const beat = g0('beat', ctl) * pu;
             return 0.1 * open + beat * w.amp * (wave(btl, w.per, w.ph) + 0.35 * wave(btl, w.per * 0.61, w.ph + 0.3) * uc)
-              + (D202 ? 0.85 * g0('lunge', ctl) * pu : 0) + curl * uc * uc + wk * uc;
+              + (w.curlP ? w.curlP * beat * (0.5 + 0.5 * wave(btl, w.per * 1.1, w.ph)) * uc * uc : 0)
+              + (D202 ? 0.85 * g0('lunge', clock(t - delay - 0.03 * w.wi)) * pu : 0) + curl * uc * uc + wk * uc;
           };
           const run = (pts, n, L, el, th) => {
             dirv.copy(w.ex).multiplyScalar(Math.cos(el)).addScaledVector(up, Math.sin(el));
@@ -487,15 +500,18 @@ export default {
               pts[k + 1].copy(pts[k]).addScaledVector(dirv, (Math.cos(a) * L) / n).addScaledVector(fwd, (Math.sin(a) * L) / n);
             }
           };
-          const el = w.el * DEG, La = w.len * (0.08 + 0.92 * pu) * S;
+          const beat0 = g('beat') * pu;
+          const el = w.el * DEG + (w.sweep ? w.sweep * beat0 * wave(bt, w.per * 1.3, w.ph) : 0);
+          const reach = 1 - (w.reach ? w.reach * beat0 * (0.5 + 0.5 * wave(bt, w.per * 0.9, w.ph)) : 0);
+          const La = w.len * (0.08 + 0.92 * Math.pow(pu, w.le)) * S * reach;
           w.armPts[0].copy(w.O);
-          run(w.armPts, NA, La, el, (u) => theta(0.13 * u, u));
+          run(w.armPts, NA, La, el, (u) => theta(0.32 * u, u));
           w.arm.set(w.armPts, { girth: () => S * (0.45 + 0.55 * pu) });
           for (const rb of w.ribs) {
             const uk = rb.knot / NA, own = sm(clamp01(pu * 1.25 - 0.08 * rb.idx));
             const fan = rb.idx * lerp(9, w.step, own) * DEG * (w.upper ? 1 : 1);
             rb.pts[0].copy(w.armPts[rb.knot]);
-            run(rb.pts, NR, rb.len * (0.04 + 0.96 * Math.pow(pu, 1.6)) * S, el - fan, (u) => theta(0.13 * uk + 0.05 * rb.idx + 0.14 * u, uk + (1 - uk) * u));
+            run(rb.pts, NR, rb.len * (0.04 + 0.96 * Math.pow(pu, 1.6 * w.le)) * S * reach, el - fan, (u) => theta(0.32 * uk + 0.05 * rb.idx + 0.3 * u, uk + (1 - uk) * u));
             rb.rod.set(rb.pts, { girth: () => S * (0.45 + 0.55 * pu) });
           }
           for (const p of w.panels) {
@@ -513,6 +529,7 @@ export default {
             p.blade.set(p.st, p.ac, (k) => Math.max(0.002, (k === 0 ? 0.3 * p.half[1] : 0.5 * (p.half[k] + p.half[k + 1])) / 0.1));
           }
         }
+        inShell = loose && ct < T_CAP ? 1 : 0;
         rig.update();
         srig.update();
 
