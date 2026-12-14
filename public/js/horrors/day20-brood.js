@@ -45,11 +45,13 @@ const SLIPS = [[3.25, 0.6], [4.1, 0.75], [4.9, 1]]; // when a length of it slips
 const SWINGS = [[2.5, 0.3, 0.3], [3.3, 0.3, 2.0], [4.17, 0.3, 3.6], [4.98, 0.4, 0.9], [7.4, 0.5, 2.6]];
 // the spine, tail to skull, in the animal's own units: its length, how much of it ever leaves the cup, where
 // the shoulders and hips are along it, how far past the rim it takes to fill out
-const LEN = 2.0, PAYMAX = 1.88, USH = 0.44, UHIP = 0.22, TAPER = 0.3, NSP = 18, NBODY = 22;
+const LEN = 2.0, PAYMAX = 1.9, USH = 0.44, UHIP = 0.24, TAPER = 0.3, NSP = 18, NBODY = 22;
+const UB = 0.25, HEAD = 1.22;                       // where the belly hangs off the spine; the head's size against the body's
+const TIP = 2.2;                                    // how far over its weight pulls the cup, radians
 const JL = 0.85, PSI = 2.45;                        // the beg: how much neck curls up, and how far round
 // a wing, flat: bone lengths, and each angle in its plane folded and open (degrees; 0 is straight out from
 // the flank, 90 is towards the head)
-const LH = 0.16, LF = 0.2, FL = [0.22, 0.19, 0.15], NF = 3;
+const LH = 0.16, LF = 0.2, FL = [0.27, 0.23, 0.18], NF = 3;
 const HUM = [70, 24], FOR = [-58, 10];
 const FIN = [[55, -30], [69, 12], [82, 48]], CURL = [[-24, -8], [-34, -12], [-44, -18]];
 const AMAX = 0.7, NT = 12;                          // the bend table: how far out it runs, and its steps
@@ -59,7 +61,7 @@ const WINGS = [
 ];
 const MC = 12, MR = 8;                              // a wing's skin: columns (four a panel) and rows
 // what every channel is in the static form
-const ST = { fly: 0, grow: 0, swell: 0, pay: 0.11, lie: 1, lift: 0, gape: 0, wl: 0, wr: 0 };
+const ST = { fly: 0, grow: 0, swell: 0, pay: 0.25, lie: 1, lift: 0, gape: 0, wl: 0, wr: 0 };
 
 export default {
   name: 'The hatchling',
@@ -86,68 +88,134 @@ export default {
 
     /* ---- materials ---- */
     const col = (hex) => vec3(...new THREE.Color(hex).toArray());
-    // naked skin: grey bone, blotched darker, veined, dotted with feather tracts down the back. `under` marks
-    // the rest: below zero the dark of an eyeball under its lid; 0.2 the pale belly; 0.4 horn; 0.6 the flanges;
-    // 0.8 the mouth's lining
-    const skinHex = blend(PALETTE.bone, PALETTE.slate, 0.3), bruise = blend(PALETTE.slate, PALETTE.purple, 0.35);
-    const bellyHex = blend(PALETTE.bone, PALETTE.amber, 0.16), gutHex = blend(PALETTE.ink, PALETTE.purple, 0.3);
-    const hornHex = blend(PALETTE.bone, PALETTE.amber, 0.34), flangeHex = blend(PALETTE.bone, PALETTE.amber, 0.55);
-    const liningHex = shade(blend(PALETTE.amber, PALETTE.redDark, 0.3), 0.45), ballHex = blend(PALETTE.ink, PALETTE.blue, 0.3);
+    // naked skin: sallow, blotched with bruise, veined. `under` marks the rest: below zero the dark of an
+    // eyeball under its lid; 0.2 the pale belly with the gut showing through; 0.3 bone close under the skin;
+    // 0.4 horn; 0.6 the flanges; 0.8 the mouth's lining; 1 the dark of the throat
+    const skinHex = blend(blend(PALETTE.bone, PALETTE.amber, 0.5), PALETTE.slate, 0.3), bruise = blend(PALETTE.slate, PALETTE.purple, 0.4);
+    const bellyHex = blend(PALETTE.bone, PALETTE.amber, 0.22), gutHex = blend(PALETTE.ink, PALETTE.purple, 0.35);
+    const hornHex = blend(PALETTE.ink, PALETTE.slate, 0.55), flangeHex = blend(PALETTE.bone, PALETTE.amber, 0.42);
+    const liningHex = shade(blend(PALETTE.amber, PALETTE.redDark, 0.3), 0.62), throatHex = shade(PALETTE.ink, 0.35), ballHex = blend(PALETTE.ink, PALETTE.blue, 0.22);
     const flesh = MAT.make('wet', skinHex, { side: 'double', rough: 0.3,
       paint: (base) => {
         const und = attribute('under', 'float'), p = positionGeometry;
-        const mott = mx_noise_float(p.mul(vec3(30, 11, 30))).mul(0.5).add(0.5);
-        const vein = float(1).sub(smoothstep(0.0, 0.04, mx_noise_float(p.mul(vec3(15, 7, 15)).add(3)).abs()));
-        // (the tracts: two rows of dark dots under the skin either side of the backbone)
-        const back = smoothstep(0.0, 0.03, p.z.negate()).mul(float(1).sub(smoothstep(0.03, 0.09, p.x.abs())));
-        const dots = smoothstep(0.35, 0.8, sin(p.y.mul(190)).mul(sin(p.x.mul(150))));
-        let c = mix(base.mul(mix(float(1.08), float(0.84), smoothstep(0.35, 0.7, mott))), col(bruise), smoothstep(0.55, 0.9, mott).mul(0.3).add(vein.mul(0.3)).clamp(0, 0.55));
-        c = mix(c, col(gutHex), back.mul(dots).mul(0.6));
-        // (the belly: thin pale skin with the dark of the gut showing through it)
-        const belly = smoothstep(0.02, 0.15, und);
-        c = mix(c, col(bellyHex).mul(mix(float(0.9), float(1.05), mott)), belly.mul(0.75).mul(float(1).sub(vein.mul(0.5))));
-        c = mix(c, col(gutHex), belly.mul(smoothstep(0.45, 0.8, mx_noise_float(p.mul(vec3(7, 5, 7)).add(11)).mul(0.5).add(0.5))).mul(0.5));
-        c = mix(c, col(hornHex), smoothstep(0.26, 0.38, und));
+        const mott = mx_noise_float(p.mul(11)).mul(0.5).add(0.5);
+        const vein = float(1).sub(smoothstep(0.0, 0.035, mx_noise_float(p.mul(vec3(13, 6, 13)).add(3)).abs()));
+        let c = mix(base.mul(mix(float(1.06), float(0.86), smoothstep(0.3, 0.7, mott))), col(bruise), smoothstep(0.5, 0.85, mott).mul(0.42).add(vein.mul(0.22)).clamp(0, 0.6));
+        // (the belly: thin pale skin, veined, with the dark of the gut showing through it)
+        const belly = smoothstep(0.06, 0.18, und);
+        c = mix(c, col(bellyHex).mul(mix(float(0.9), float(1.04), mott)), belly.mul(0.85));
+        c = mix(c, col(gutHex), belly.mul(float(1).sub(smoothstep(0.22, 0.27, und))).mul(smoothstep(0.42, 0.75, mx_noise_float(p.mul(vec3(5, 4, 5)).add(11)).mul(0.5).add(0.5)).mul(0.55).add(vein.mul(0.35))));
+        c = mix(c, col(PALETTE.bone), smoothstep(0.24, 0.3, und).mul(0.8));
+        c = mix(c, col(hornHex), smoothstep(0.34, 0.4, und));
         c = mix(c, col(flangeHex), smoothstep(0.5, 0.58, und));
         c = mix(c, col(liningHex), smoothstep(0.7, 0.78, und));
-        return mix(c, col(ballHex), und.negate().clamp(0, 1).mul(0.86));
+        c = mix(c, col(throatHex), smoothstep(0.86, 0.98, und));
+        return mix(c, col(ballHex), und.negate().clamp(0, 1).mul(0.92));
       } });
     // the wings' skin: thin, darker than the body, darker again along the fingers, veined, pale at its free edge.
     // uv: x across the three panels (the first finger to the flank), y from the wrist out
-    const webHex = blend(blend(PALETTE.slate, PALETTE.purple, 0.3), PALETTE.bone, 0.3);
+    const webHex = blend(blend(PALETTE.slate, PALETTE.purple, 0.35), PALETTE.bone, 0.14);
     const web = MAT.make('petal', webHex, { side: 'double', rough: 0.5,
       paint: (base) => {
         const U = uv().x.mul(3), ul = U.fract(), v = uv().y;
         const nearBone = float(1).sub(smoothstep(0.0, 0.2, ul.min(float(1).sub(ul))));
         const vein = float(1).sub(smoothstep(0.0, 0.05, mx_noise_float(vec2(U.mul(2.6), v.mul(7))).abs()));
         let c = base.mul(mix(float(0.84), float(1.1), mx_noise_float(vec2(U.mul(1.3), v.mul(3)).add(5)).mul(0.5).add(0.5)));
-        c = mix(c, col(bruise), nearBone.mul(0.55));
+        c = mix(c, col(skinHex), nearBone.mul(0.35));
         c = mix(c, col(gutHex), vein.mul(0.45));
-        return mix(c, col(bellyHex), smoothstep(0.88, 0.99, v).mul(0.6));
+        return mix(c, col(skinHex), smoothstep(0.9, 0.99, v).mul(0.5));
       } });
 
     /* ---- the flesh: spine, head, jaw, wings ---- */
     const rig = makeRig(kit);
-    // radius along the spine: tail, pot belly, chest, and a neck that goes on
-    const RK = [[0, 0.03], [0.05, 0.075], [0.2, 0.2], [0.33, 0.15], [0.42, 0.115], [0.5, 0.07], [0.57, 0.052], [0.94, 0.046], [1, 0.056]];
+    // radius along the spine: tail, hips, a ribbed chest, and a neck that goes on. The pot belly is its own
+    // bag, hung off the front of the hips
+    const RK = [[0, 0.03], [0.05, 0.07], [0.14, 0.12], [0.25, 0.135], [0.34, 0.128], [0.42, 0.105], [0.48, 0.074], [0.56, 0.05], [0.78, 0.037], [0.95, 0.04], [1, 0.05]];
     const bodyR = (u) => {
       for (let i = 0; i < RK.length - 1; i++) if (u <= RK[i + 1][0]) return lerp(RK[i][1], RK[i + 1][1], sm((u - RK[i][0]) / (RK[i + 1][0] - RK[i][0])));
-      return 0.056;
+      return 0.05;
     };
+    // (the bones of the neck show as a bead to each)
+    const beadR = (u) => bodyR(u) * (1 + 0.09 * sm(clamp01((u - 0.5) / 0.08)) * Math.cos(TAU * u * NBODY));
+    const wide = (u) => 1 + 0.22 * sm(clamp01((u - 0.06) / 0.1)) * (1 - sm(clamp01((u - 0.4) / 0.1)));   // hips and chest wider than deep
     const bodyX = V(1, 0, 0);          // the animal's left-to-right, which the spine's bones are turned to: its belly is x cross the spine
-    const bodyRod = rig.rod(NBODY, { radius: bodyR, rings: 3, cap: 'round', toward: (T, u, out) => out.copy(bodyX),
-      under: (u, d) => 0.2 * clamp01(d.z * 1.5 - 0.05) * sm(clamp01((u - 0.05) / 0.1)) * (1 - sm(clamp01((u - 0.42) / 0.1))) });
-    // knobs of the backbone under the skin, and the two shoulders the wings leave from
-    for (let k = Math.ceil(0.3 * NBODY); k < NBODY; k++) {
-      const u = (k + 0.5) / NBODY, r = bodyR(u), g = new THREE.SphereGeometry(u > 0.52 ? 0.019 : 0.027, 8, 6);
-      g.scale(1, 1.3, 0.8); g.translate(0, 0.5 / NBODY, -0.93 * r);
-      rig.solid(bodyRod.bones[k], g);
+    const bodyRod = rig.rod(NBODY, { radius: beadR, rings: 4, cap: 'round', toward: (T, u, out) => out.copy(bodyX),
+      under: (u, d) => 0.2 * clamp01(d.z * 1.6 + 0.1) * sm(clamp01((u - 0.05) / 0.1)) * (1 - 0.6 * sm(clamp01((u - 0.44) / 0.1))) });
+    // (a solid on one of the rod's bones: its y is in lengths of the whole spine, so it is squashed by 1 / LEN
+    // to keep its shape)
+    const onBone = (u, g, o) => {
+      const k = Math.min(NBODY - 1, Math.floor(u * NBODY));
+      g.scale(1, 1 / LEN, 1); g.translate(0, u - k / NBODY, 0);
+      rig.solid(bodyRod.bones[k], g, o);
+    };
+    // knobs of the backbone under the skin
+    for (let k = Math.ceil(0.12 * NBODY); k < NBODY; k++) {
+      const u = (k + 0.5) / NBODY, r = bodyR(u), g = new THREE.SphereGeometry(u > 0.5 ? 0.017 : 0.026, 8, 6);
+      g.scale(1, 1.25, 0.8); g.translate(0, 0, -0.95 * r);
+      onBone(u, g, { under: () => 0.27 });
     }
+    // the ribs, each a ridge under the skin from the back round to the breastbone, slanted to the tail; and
+    // the keel of the breastbone between them
+    for (let i = 0; i < 6; i++) {
+      const u = 0.285 + 0.027 * i, r = bodyR(u) * (1 - 0.02 * i);
+      for (const sx of [-1, 1]) {
+        const g = new THREE.TorusGeometry(r * 0.955, 0.012, 5, 12, 1.95);
+        g.rotateZ(sx > 0 ? -0.7 : Math.PI - 1.25); g.rotateX(Math.PI / 2);
+        onBone(u, g, { under: () => 0.1 });
+      }
+    }
+    {
+      const g = new THREE.SphereGeometry(1, 10, 8);
+      g.scale(0.016, 0.085, 0.02); g.translate(0, 0, 0.128 * 0.99);
+      onBone(0.36, g, { under: () => 0.27 });
+    }
+    // the two shoulders the wings leave from
     for (const sx of [-1, 1]) {
-      const g = new THREE.SphereGeometry(0.046, 10, 8);
-      g.translate(sx * 0.8 * bodyR(USH), (USH * NBODY - Math.floor(USH * NBODY)) / NBODY, 0);
-      rig.solid(bodyRod.bones[Math.floor(USH * NBODY)], g);
+      const g = new THREE.SphereGeometry(0.044, 10, 8);
+      g.translate(sx * 0.8 * bodyR(USH), 0, 0);
+      onBone(USH, g);
     }
+    // the pot belly: a bag of gut in thin skin, with the navel's scar on it
+    const bBelly = rig.bone('belly', null, [0, 0, 0]);
+    {
+      // (a pear, heavy at the end that hangs lowest, which is towards the head; lobes of gut push it out)
+      const g = new THREE.SphereGeometry(1, 22, 16), P = g.attributes.position;
+      for (let i = 0; i < P.count; i++) {
+        const y = P.getY(i), k = 1 + 0.26 * y - 0.1 * y * y;
+        P.setXYZ(i, 0.175 * k * P.getX(i), 0.255 * y, 0.17 * k * P.getZ(i) * (P.getZ(i) < 0 ? 0.6 : 1));
+      }
+      g.computeVertexNormals();
+      const und = (p, n) => 0.2 * clamp01(0.8 + 1.3 * n.z);
+      rig.solid(bBelly, g, { under: und });
+      for (const [x, y, z, r] of [[-0.075, 0.11, 0.085, 0.105], [0.085, 0.02, 0.09, 0.095], [-0.03, -0.11, 0.07, 0.09]]) {
+        const l = new THREE.SphereGeometry(r, 12, 10);
+        l.scale(1, 1.2, 0.9); l.translate(x, y, z);
+        rig.solid(bBelly, l, { under: und });
+      }
+      // (the navel: a puckered slit)
+      const nv = new THREE.SphereGeometry(1, 8, 6);
+      nv.scale(0.008, 0.035, 0.01); nv.translate(0.012, -0.16, 0.128);
+      rig.solid(bBelly, nv, { under: () => -0.6 });
+    }
+    // its feet: three toes of each hooked over the rim of the cup, which is all that holds it (egg units)
+    const RIM_R = 0.192;
+    const feet = [-0.62, 0.5].map((off, fi) => {
+      const b = rig.bone(`foot${fi}`, null, [0, 0, 0]);
+      const phi0 = Math.atan2(-0.84, -0.55) + off;
+      for (let k = -1; k <= 1; k++) {
+        const phi = phi0 + 0.2 * k, rr = 0.03 + (k === 0 ? 0.006 : 0) + 0.002 * fi, tube = 0.0105;
+        const g = new THREE.TorusGeometry(rr, tube, 6, 12, 3.7);
+        g.rotateZ(-0.45);
+        // (a claw on the end of it, down the outside of the shell)
+        const c = new THREE.ConeGeometry(tube * 0.95, 0.04, 6);
+        c.rotateZ(Math.PI); c.translate(0, -0.02, 0); c.rotateZ(-0.45 + 0.25); c.translate(rr * Math.cos(-0.45), rr * Math.sin(-0.45), 0);
+        for (const [q, und] of [[g, 0.1], [c, 0.4]]) {
+          q.translate(RIM_R - 0.004, RIM_Y - rr * 0.55, 0); q.rotateY(-phi);
+          rig.solid(b, q, { under: () => und });
+        }
+      }
+      return b;
+    });
     const bodyPts = Array.from({ length: NSP + 1 }, () => V());
     const bodyP = new Float32Array(NSP + 1);   // how far each is out of the cup, along the body
 
@@ -168,33 +236,42 @@ export default {
       g.computeVertexNormals();
       return g;
     }
-    // the head: a bulbous cranium and a short, wide, soft bill, flattened and a little hooked at its tip
+    // the head: a small cranium between two great eyeballs, and a short, wide, soft bill, flattened and a
+    // little hooked at its tip
     const bHead = rig.bone('head', null, [0, 0, 0]);
-    const billSy = (z) => lerp(1, 0.44, sm(clamp01((z - 0.06) / 0.08)));
-    const billHook = (z) => 0.018 * sm(clamp01((z - 0.07) / 0.06)) - (z > 0.18 ? 2.0 * (z - 0.18) ** 2 : 0);
-    rig.solid(bHead, latheZ([[-0.165, 0], [-0.156, 0.055], [-0.125, 0.11], [-0.07, 0.15], [-0.005, 0.165], [0.05, 0.15], [0.09, 0.12], [0.12, 0.098], [0.16, 0.082], [0.2, 0.066], [0.24, 0.047], [0.27, 0.026], [0.29, 0]], 24, billSy, billHook),
-      { under: (p, n) => (p.z > 0.075 ? (n.y < -0.25 ? 0.8 : 0.4 * clamp01((p.z - 0.075) / 0.03)) : (n.y < -0.55 && p.z > -0.02 ? 0.8 : 0)) });
+    const billSy = (z) => lerp(1, 0.4, sm(clamp01((z - 0.05) / 0.08)));
+    const billHook = (z) => 0.02 * sm(clamp01((z - 0.06) / 0.06)) - (z > 0.17 ? 2.2 * (z - 0.17) ** 2 : 0);
+    rig.solid(bHead, latheZ([[-0.15, 0], [-0.142, 0.05], [-0.115, 0.098], [-0.065, 0.13], [-0.005, 0.14], [0.045, 0.132], [0.085, 0.118], [0.12, 0.102], [0.16, 0.084], [0.2, 0.064], [0.235, 0.044], [0.262, 0.024], [0.28, 0]], 24, billSy, billHook),
+      { under: (p, n) => (p.z > 0.07
+        ? (n.y < -0.25 ? 0.8 + 0.2 * clamp01((0.13 - p.z) / 0.05) : 0.4 * clamp01((p.z - 0.07) / 0.035))
+        : (n.y < -0.5 && p.z > -0.03 ? 1 : 0)) });
     {
-      // the egg tooth on top of the bill near its tip; the flanges, swollen at the corners of the mouth; the
-      // eyeballs, dark under their sealed lids, and the seam of each lid
-      const g = new THREE.ConeGeometry(0.012, 0.03, 5);
-      g.translate(0, billHook(0.24) + 0.047 * 0.44 + 0.012, 0.24);
-      rig.solid(bHead, g, { under: () => 0.2 });
+      // the egg tooth, white on top of the bill near its tip; the flanges, swollen along the corners of the
+      // mouth; the eyeballs, dark under their sealed lids, and the seam of each lid
+      const g = new THREE.ConeGeometry(0.013, 0.032, 5);
+      g.translate(0, billHook(0.232) + 0.046 * 0.4 + 0.012, 0.232);
+      rig.solid(bHead, g, { under: () => 0.3 });
       for (const sx of [-1, 1]) {
-        const f = new THREE.SphereGeometry(0.042, 12, 9);
-        f.scale(0.85, 0.66, 1.55); f.translate(sx * 0.084, -0.028, 0.112);
+        const f = new THREE.SphereGeometry(1, 12, 9);
+        f.scale(0.026, 0.024, 0.07); f.rotateY(-sx * 0.42); f.translate(sx * 0.097, -0.012, 0.118);
         rig.solid(bHead, f, { under: () => 0.6 });
-        const e = new THREE.SphereGeometry(0.084, 16, 12);
-        e.scale(0.78, 1, 1.05); e.translate(sx * 0.112, 0.034, 0.03);
-        rig.solid(bHead, e, { under: (p) => -sm(clamp01((Math.abs(p.x) - 0.128) / 0.04)) });
+        const e = new THREE.SphereGeometry(0.097, 18, 14);
+        e.scale(0.8, 1, 1.06); e.translate(sx * 0.098, 0.03, 0.012);
+        rig.solid(bHead, e, { under: (p) => -sm(clamp01((Math.abs(p.x) - 0.112) / 0.03)) });
         const l = new THREE.SphereGeometry(1, 8, 6);
-        l.scale(0.008, 0.009, 0.07); l.rotateX(-0.22); l.translate(sx * 0.177, 0.03, 0.03);
-        rig.solid(bHead, l);
+        l.scale(0.009, 0.008, 0.078); l.rotateX(-0.2); l.translate(sx * 0.1735, 0.022, 0.012);
+        rig.solid(bHead, l, { under: () => 0.12 });
       }
     }
-    const JAW = V(0, -0.05, 0.065);
+    const JAW = V(0, -0.052, 0.05);
     const bJaw = rig.bone('jaw', null, [0, 0, 0]);
-    rig.solid(bJaw, latheZ([[-0.02, 0], [0, 0.055], [0.04, 0.082], [0.1, 0.076], [0.16, 0.052], [0.2, 0.025], [0.215, 0]], 16, () => 0.35, () => 0), { under: (p, n) => (n.y > 0.15 ? 0.8 : 0.4) });
+    rig.solid(bJaw, latheZ([[-0.02, 0], [0, 0.06], [0.04, 0.09], [0.1, 0.082], [0.16, 0.056], [0.2, 0.028], [0.218, 0]], 16, () => 0.42, () => 0),
+      { under: (p, n) => (n.y > 0.15 ? 0.8 + 0.2 * clamp01((0.1 - p.z) / 0.06) : 0.4 * clamp01((p.z - 0.05) / 0.07)) });
+    for (const sx of [-1, 1]) {
+      const f = new THREE.SphereGeometry(1, 10, 8);
+      f.scale(0.02, 0.018, 0.06); f.rotateY(-sx * 0.36); f.translate(sx * 0.078, 0.014, 0.075);
+      rig.solid(bJaw, f, { under: () => 0.6 });
+    }
 
     const wings = WINGS.map((w, wi) => {
       const arm = rig.rod(2, { radius: (u) => lerp(0.03, 0.018, u), rings: 2, side: 7, jointed: true, cap: 'round' });
@@ -212,7 +289,7 @@ export default {
     // the one open eye, in its throat: between the jaws, looking out along the open mouth
     const eyes = makeEyes(kit, 1, { pupil: 'round', seed: 20, palette: { skin: liningHex } });
     root.add(eyes.group);
-    const THROAT = V(0, -0.046, 0.08);
+    const THROAT = V(0, -0.075, 0.062);
     const throatQ = (() => { const d = V(0, -0.45, 0.89).normalize(), ex = V(1, 0, 0), ey = V().crossVectors(d, ex); return Qn().setFromRotationMatrix(new THREE.Matrix4().makeBasis(ex, ey, d)); })();
 
     /* ---- the script ---- */
@@ -269,12 +346,12 @@ export default {
     });
 
     /* ---- state ---- */
-    const IN = V(-0.06, 0, -0.6), OUT = V(0, 0, 2), HOUT = V(0, 0, 2), toCam = V();
-    const LW = V(0.88, 0, 0.47).normalize(), AW = V().crossVectors(Y, LW).normalize();   // the way the cup tips, and the axis it tips about
+    const IN = V(-0.2, 0, -0.78), OUT = V(0, 0, 2), HOUT = V(0, 0, 2), toCam = V();
+    const LW = V(0.55, 0, 0.84).normalize(), AW = V().crossVectors(Y, LW).normalize();   // the way the cup tips, and the axis it tips about
     const F = V(0, 0, 1), SIDE = V(1, 0, 0);          // towards the viewer, level and a little off the line; and across that
     const qa = Qn(), qb = Qn(), qHead = Qn(), qS = Qn(), qi = Qn();
     const B = { P: V(), q: Qn(), S: S0, hang: 0 }, B2 = { P: V(), q: Qn(), S: S0, hang: 0 };
-    let SF = 1.4, K = 1, rep = false, prevT = -1, now = 0, C = C0, hs = C0, born = 1, pe = 0, cupGap = 9;
+    let SF = 1.4, K = 1, rep = false, prevT = -1, now = 0, C = C0, hs = C0, born = 1, pe = 0, cupGap = 9, sBelly = C0;
     const v1 = V(), v2 = V(), v3 = V(), nAx = V(), rimC = V(), cur = V(), dir = V(), headC = V(), neck = V(), capP = V();
     const shP = V(), ut = V(), fz = V(), bill = V(), hint = V(), hx = V(), hy = V();
     const mB = new THREE.Matrix4();
@@ -291,7 +368,7 @@ export default {
       for (const [at, a] of SLIPS) { const d = ct - at; if (d > 0) rock += 0.12 * a * Math.exp(-2.6 * d) * Math.sin(11 * d) * live; }
       const air = sm(clamp01(fly / 0.3));
       // (it is tipped by what hangs out of it: over by the time the belly comes)
-      const tipped = 0.12 + 2.45 * sm(clamp01((pay - 0.04) / 0.5));
+      const tipped = 0.12 + (TIP - 0.12) * sm(clamp01((pay - 0.04) / 0.5));
       const tilt = lerp(lerp(TILT_PRE, TILT_ST, g0('lie', ct)), tipped, air) + rock + 0.04 * live * air * wave(ct, 3.1, 0.2);
       IN.y = floorY - lowY(tilt) * S0 + 0.006;
       stage.route(fly, IN, HOUT, o.P);
@@ -338,6 +415,7 @@ export default {
     root.userData.parts = [
       { name: 'shell', objects: [shellSkin], probe: () => CP.map((p) => { toDoor(B, p[0], p[1], p[2], v1); return [v1.x, v1.y, v1.z, 0.02 * B.S]; }) },
       { name: 'body', group: 'thing', objects: [skin], probe: () => spinePts(2, NECK0 - 1).filter((_, i) => i % 2 === 0) },
+      { name: 'belly', group: 'thing', objects: [skin], probe: () => [[bBelly.position.x, bBelly.position.y, bBelly.position.z, 0.2 * sBelly]] },
       { name: 'neck', group: 'neck', objects: [skin], probe: () => spinePts(NECK0) },
       { name: 'head', group: 'thing', objects: [skin, eyes.group], probe: () => [[headC.x, headC.y, headC.z, 0.16 * hs]] },
       ...wings.map((w) => ({ name: w.name, group: w.name, objects: [skin, w.skin.mesh], frame: bodyFrame,
@@ -462,13 +540,13 @@ export default {
         // axis (over the rim while the cup is still upright) to straight down; it swings; the last of it curls up
         // towards the viewer when it begs, and lifts off the floor when it is woken
         const bend = Math.min(0.45, 0.6 * pe + 0.05);
-        const over = clamp01(nAx.y + 0.3);
+        const over = clamp01(nAx.y + 0.3), curl = 1 - hang;
         const dirAt = (a, out) => {
           const w = sm(clamp01(a / bend)), ws = sm(clamp01(a / 0.6)) * live * hang;
           out.copy(nAx).multiplyScalar(1 - w).addScaledVector(DOWN, w).addScaledVector(LW, 3.6 * w * (1 - w) * over);
-          let sx = 0.07 * wave(ct - 0.3 * a, 3.7, 0.1), sz = 0.05 * wave(ct - 0.3 * a, 4.9, 0.6);
-          for (const [at, amp, ph] of SWINGS) { const d = ct - at - 0.2 * a; if (d > 0) { const e = amp * Math.exp(-1.3 * d) * Math.sin(4.2 * d); sx += e * Math.cos(ph); sz += e * Math.sin(ph); } }
-          out.addScaledVector(LW, ws * sx).addScaledVector(AW, ws * sz);
+          sway(ct, a);
+          out.addScaledVector(LW, ws * swx).addScaledVector(AW, ws * swz);
+          if (curl > 0) out.applyAxisAngle(Y, 2.6 * curl * a * C);
           if (wl > 0) out.addScaledVector(Y, 0.75 * wl * w).addScaledVector(SIDE, 0.5 * wl * w * Wk.yaw);
           out.normalize();
           const e = pe - a;
@@ -479,6 +557,12 @@ export default {
           }
           return out;
         };
+        let swx = 0, swz = 0;
+        /** how far the hanging length is swung at `a` along it: a slow drift, and a pendulum after each slip that reaches the far end later */
+        function sway(tt, a) {
+          swx = 0.07 * wave(tt - 0.3 * a, 3.7, 0.1); swz = 0.05 * wave(tt - 0.3 * a, 4.9, 0.6);
+          for (let i = 0; i < SWINGS.length; i++) { const d = tt - SWINGS[i][0] - 0.2 * a; if (d > 0) { const e = SWINGS[i][1] * Math.exp(-1.3 * d) * Math.sin(4.2 * d); swx += e * Math.cos(SWINGS[i][2]); swz += e * Math.sin(SWINGS[i][2]); } }
+        }
         let done = 0; cur.copy(rimC);
         for (let k = 0; k <= NSP; k++) {
           const p = pe - (1 - k / NSP) * LEN;
@@ -500,14 +584,36 @@ export default {
         for (let k = 0; k <= NSP; k++) if (bodyP[k] > 0) onFloor(bodyPts[k], bodyR(k / NSP) * girthAt(k / NSP));
         const breath = 1 + 0.04 * life * wave(lt, 2.7, 0);
         bodyRod.set(bodyPts, { girth: (u) => {
-          const p = pe - (1 - u) * LEN, inside = Math.min(C, (MOUTH * S) / bodyR(u));
+          const p = pe - (1 - u) * LEN, inside = Math.min(C, (MOUTH * S) / (bodyR(u) * wide(u)));
           return born * lerp(inside, C * (u > 0.08 && u < 0.46 ? breath : 1), sm(clamp01(p / TAPER)));
-        } });
+        }, across: wide });
+
+        // ---- the belly: hung off the front of the hips. Squeezed small in the cup, it drops out and fills; it
+        // slumps towards the ground, and swings later than the spine it hangs from
+        {
+          const fr = bodyRod.frameAt(UB), pB = pe - (1 - UB) * LEN, outK = sm(clamp01((pB - 0.02) / 0.3));
+          sBelly = born * lerp(0.42 * Math.min(C, S), C, outK);
+          v3.crossVectors(fr.x, fr.t).normalize();
+          sway(ct, Math.max(0, pB)); const x0 = swx, z0 = swz; sway(ct - 0.17, Math.max(0, pB));
+          const lag = 0.9 * sBelly * live * hang * outK;
+          bBelly.position.copy(fr.p).addScaledVector(v3, 0.1 * sBelly).addScaledVector(DOWN, 0.08 * sBelly * outK * hang)
+            .addScaledVector(LW, lag * (swx - x0)).addScaledVector(AW, lag * (swz - z0));
+          bBelly.quaternion.setFromRotationMatrix(mB.makeBasis(fr.x, fr.t, v3));
+          const br = 1 + 0.05 * life * wave(lt, 2.7, 0.08);
+          bBelly.scale.set(sBelly * br, sBelly * (1 + 0.1 * outK * hang), sBelly * br);
+        }
+        // ---- its feet: the toes come over the rim as each slip takes its weight
+        for (let i = 0; i < 2; i++) {
+          const b = feet[i], gF = born * sm(clamp01((pay - (i ? 0.57 : 0.26)) / 0.08));
+          let grip = 1;
+          for (const [at, a] of SLIPS) grip += 0.07 * a * tug(ct - at - 0.03 * i) * live;
+          b.position.copy(B.P); b.quaternion.copy(B.q); b.scale.setScalar(Math.max(1e-4, S * gF * grip));
+        }
         neck.copy(bodyPts[NSP]);
 
         // ---- the head: limp, it hangs off the end of the neck, lolled over and rolling; begging, the bill is up
         // and at the viewer; woken, it turns its blind face to the pointer
-        hs = C * born;
+        hs = HEAD * C * born;
         const beg = sm(clamp01(lift));
         bill.copy(dir).addScaledVector(SIDE, 0.4 * Math.cos(0.8 * lt + 1) * (1 - beg)).addScaledVector(F, 0.3 * Math.sin(0.8 * lt + 1) * (1 - beg) + 0.18);
         hint.copy(F).multiplyScalar(0.45).addScaledVector(SIDE, 0.9 + 0.4 * life * wave(lt, 5.1, 0.3)).addScaledVector(Y, 0.2);
@@ -608,7 +714,7 @@ export default {
 
         // ---- the eye in its throat: seen only while the jaw is open; on the viewer, or the pointer
         {
-          const e = eyes.at(0), r = D205 ? 0.05 * hs * sm(clamp01((gape - 0.12) / 0.25)) : 0;
+          const e = eyes.at(0), r = D205 ? 0.066 * hs * sm(clamp01((gape - 0.12) / 0.25)) : 0;
           if (r < 1e-4) e.hide();
           else {
             v1.copy(THROAT).multiplyScalar(hs).applyQuaternion(qHead).add(headC);
@@ -634,6 +740,7 @@ export default {
         cupGap = 9;
         for (let k = 0; k <= NSP; k++) if (bodyP[k] > 0.05) cupGap = Math.min(cupGap, offCup(bodyPts[k], bodyR(k / NSP) * girthAt(k / NSP)));
         cupGap = Math.min(cupGap, offCup(headC, 0.16 * hs));
+        if (pe - (1 - UB) * LEN > 0.3) cupGap = Math.min(cupGap, offCup(bBelly.position, 0.2 * sBelly));
         probe = { ct, SF, S, C, hs, K, pay, pe, lift, hang, cupGap, p: [B.P.x, B.P.y, B.P.z], out: [OUT.x, OUT.y, OUT.z], head: [headC.x, headC.y, headC.z],
           wings: wings.map((w) => w.f), cap: [capP.x, capP.y, capP.z], cav: [cavity.w, cavity.h, cavity.d] };
       },
