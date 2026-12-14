@@ -248,23 +248,38 @@ export default {
     // its feet: three toes of each hooked over the rim of the cup, which is all that holds it (egg units)
     const RIM_R = 0.192;
     const PHI0 = Math.atan2(-0.84, -0.55), PHI_S = PHI0 - 0.06;   // round the rim: the side the belly leaves by; where the yolk strand is rooted
-    const feet = [-0.62, 0.5].map((off, fi) => {
+    const FOOT_OFF = [-1.0, 0.9], ANK_R = 0.151, ANK_Y = RIM_Y - 0.027;   // where round the rim each foot holds; its ankle, just inside the mouth
+    const feet = FOOT_OFF.map((off, fi) => {
       const b = rig.bone(`foot${fi}`, null, [0, 0, 0]);
       const phi0 = PHI0 + off;
       for (let k = -1; k <= 1; k++) {
-        const phi = phi0 + 0.2 * k, rr = 0.03 + (k === 0 ? 0.006 : 0) + 0.002 * fi, tube = 0.0105;
-        const g = new THREE.TorusGeometry(rr, tube, 6, 12, 3.7);
+        const phi = phi0 + 0.25 * k, rr = 0.037 + (k === 0 ? 0.007 : 0) + 0.002 * fi, tube = 0.0135;
+        const g = new THREE.TorusGeometry(rr, tube, 6, 14, 3.7);
         g.rotateZ(-0.45);
         // (a claw on the end of it, down the outside of the shell)
-        const c = new THREE.ConeGeometry(tube * 0.95, 0.04, 6);
-        c.rotateZ(Math.PI); c.translate(0, -0.02, 0); c.rotateZ(-0.45 + 0.25); c.translate(rr * Math.cos(-0.45), rr * Math.sin(-0.45), 0);
+        const c = new THREE.ConeGeometry(tube * 0.95, 0.056, 6);
+        c.rotateZ(Math.PI); c.translate(0, -0.028, 0); c.rotateZ(-0.45 + 0.25); c.translate(rr * Math.cos(-0.45), rr * Math.sin(-0.45), 0);
         for (const [q, und] of [[g, -0.5], [c, 0.4]]) {
-          q.translate(RIM_R - 0.004, RIM_Y - rr * 0.55, 0); q.rotateY(-phi);
+          q.translate(RIM_R - 0.034 + rr, RIM_Y - rr * 0.55, 0); q.rotateY(-phi);
           rig.solid(b, q, { under: () => und });
         }
       }
+      // (the pad the three toes and the leg meet in)
+      const pad = new THREE.SphereGeometry(0.024, 9, 7);
+      pad.translate(ANK_R, ANK_Y, 0); pad.rotateY(-phi0);
+      rig.solid(b, pad, { under: () => -0.5 });
       return b;
     });
+    // its legs: large, as a hatchling's are. A fat thigh off each hip, a shank, and a long bare tarsus down to
+    // the foot on the rim; the knees stand out to either side of the rump and the hocks are swollen
+    const LT = 0.16, LS = 0.21, LA = 0.15, UHP = 0.22;   // thigh, shank and tarsus (animal units); where along the spine the hips are
+    const bumpAt = (u, c, w) => Math.exp(-(((u - c) / w) ** 2));
+    const legR = (u) => (u < 1 / 3 ? lerp(0.066, 0.042, u * 3) : u < 2 / 3 ? lerp(0.04, 0.021, sm((u - 1 / 3) * 3)) : 0.0165)
+      + 0.006 * bumpAt(u, 1 / 3, 0.035) + 0.013 * bumpAt(u, 2 / 3, 0.04);
+    const LEG_R = [0.066, 0.048, 0.034, 0.0165];
+    const legs = FOOT_OFF.map((off, i) => ({ i, off, g: 0, ext: 0, pts: [V(), V(), V(), V()],
+      rod: rig.rod(3, { radius: legR, rings: 4, side: 8, jointed: true, cap: 'round', under: (u) => -0.6 * sm(clamp01((u - 0.3) / 0.4)) }) }));
+    const hipP = V(), hipX = V(), hipZ = V(), lv1 = V(), lv2 = V(), lv3 = V(), lv4 = V();
     const bodyPts = Array.from({ length: NSP + 1 }, () => V());
     const bodyP = new Float32Array(NSP + 1);   // how far each is out of the cup, along the body
 
@@ -491,12 +506,14 @@ export default {
       { name: 'belly', group: 'thing', objects: [skin], probe: () => [[bBelly.position.x, bBelly.position.y, bBelly.position.z, 0.2 * sBelly]] },
       { name: 'neck', group: 'neck', objects: [skin], probe: () => spinePts(NECK0) },
       { name: 'head', group: 'thing', objects: [skin, eyes.group], probe: () => [[headC.x, headC.y, headC.z, 0.16 * hs]] },
+      { name: 'legs', group: 'thing', objects: [skin], probe: () => legs.flatMap((lg) => [1, 2].map((c) => { const q = lg.pts[c]; return [q.x, q.y, q.z, LEG_R[c] * C * (lg.g > 0.5 ? 1 : 0)]; })) },
       ...wings.map((w) => ({ name: w.name, group: w.name, objects: [skin, w.skin.mesh], frame: bodyFrame,
         probe: () => { const s = w.sc > 0.1 * C ? 1 : 0; return [...armPts(w), ...[1, 2, 3].map((c) => { const p = w.fingers[1].pts[c]; return [p.x, p.y, p.z, 0.008 * w.sc]; })].map((p) => (p[3] *= s, p)); } })),
     ];
     root.userData.chains = () => [
       // (the neck from below the shoulders, with the head as a ball at its end)
       { name: 'neck', pts: spinePts(NECK0), head: [headC.x, headC.y, headC.z, 0.16 * hs] },
+      ...legs.filter((lg) => lg.g > 0.5).map((lg) => ({ name: `leg ${lg.i}`, pts: lg.pts.map((q, c) => [q.x, q.y, q.z, LEG_R[c] * C]) })),
       // (a wing is a speck inside the chest until its shoulder is out of the shell)
       ...wings.filter((w) => w.sc > 0.1 * C).flatMap((w) => [
         { name: `${w.name} arm`, collar: collarOf(w), pts: armPts(w) },
@@ -711,6 +728,34 @@ export default {
           for (const [at, a] of SLIPS) grip += 0.07 * a * tug(ct - at - 0.03 * i) * live;
           b.position.copy(B.P); b.quaternion.copy(B.q); b.scale.setScalar(Math.max(1e-4, S * gF * grip));
         }
+        // ---- its legs: from each foot on the rim the tarsus stands out of the mouth to the hock; the shank and
+        // the thigh fold between there and the hip, the knee out to that side. They show once the hips are out
+        {
+          const fr = bodyRod.frameAt(UHP), hr0 = fr.r, hw = hr0 * wide(UHP);
+          hipP.copy(fr.p); hipX.copy(fr.x); hipZ.crossVectors(fr.x, fr.t).normalize();
+          const pHip = pe - (1 - UHP) * LEN, gL = born * hang * sm(clamp01((pHip - 0.06) / 0.14));
+          lv1.set(-Math.sin(PHI0), 0, Math.cos(PHI0)).applyQuaternion(B.q);
+          const sgn = lv1.dot(hipX) < 0 ? -1 : 1;
+          for (const lg of legs) {
+            const side = sgn * (lg.off > 0 ? 1 : -1), phi = PHI0 + lg.off, [Hp, Kn, Hk, A] = lg.pts;
+            let kick = 0;
+            for (const [at, a] of SLIPS) kick += a * tug(ct - at - 0.03 * lg.i) * live;
+            toDoor(B, ANK_R * Math.cos(phi), ANK_Y, ANK_R * Math.sin(phi), A);
+            Hp.copy(hipP).addScaledVector(hipX, side * 0.78 * hw).addScaledVector(hipZ, -0.1 * hr0);
+            lv1.set(Math.cos(phi), 0, Math.sin(phi)).applyQuaternion(B.q);
+            lv2.copy(nAx).addScaledVector(lv1, 0.13).addScaledVector(hipX, side * (0.36 + 0.2 * kick + 0.03 * life * wave(lt, 1.3, 0.4 * lg.i))).normalize();
+            Hk.copy(A).addScaledVector(lv2, LA * C);
+            lv3.copy(Hp).sub(Hk);
+            const d = Math.max(1e-4, lv3.length()), reach = 0.985 * (LT + LS) * C, k = d > reach ? d / reach : 1, a1 = LT * C * k, a2 = LS * C * k;
+            lv3.divideScalar(d);
+            const x = (a1 * a1 - a2 * a2 + d * d) / (2 * d), h = Math.sqrt(Math.max(0, a1 * a1 - x * x));
+            lv4.copy(hipX).multiplyScalar(side).addScaledVector(hipZ, -0.3);
+            lv4.addScaledVector(lv3, -lv4.dot(lv3)).normalize();
+            Kn.copy(Hp).addScaledVector(lv3, -Math.min(x, a1)).addScaledVector(lv4, h);
+            lg.g = gL; lg.ext = d / ((LT + LS) * C);
+            lg.rod.set(lg.pts, { girth: () => Math.max(1e-4, C * gL) });
+          }
+        }
         neck.copy(bodyPts[NSP]);
 
         // ---- the head: limp, it hangs off the end of the neck, lolled over and rolling; begging, the bill is up
@@ -852,7 +897,7 @@ export default {
         cupGap = 9;
         // (part against part, where tools/chains.mjs does not reach: the head and the neck against the trunk and
         // the belly, and the wings' hands against the neck and the head. Balls; what is still in the shell is left out)
-        selfGap = 9;
+        selfGap = 9; let legGap = 9, legCup = 9;
         {
           const hr = 0.19 * hs, br = 0.23 * sBelly, bellyOut = pe - (1 - UB) * LEN > 0.3, N0 = NECK0 + 2;
           const ball = (a, ra, b, rb) => { selfGap = Math.min(selfGap, a.distanceTo(b) - ra - rb); };
@@ -866,6 +911,28 @@ export default {
             ball(headC, hr, bBelly.position, br);
             for (let j = N0; j <= NSP; j++) ball(bodyPts[j], rAt(j), bBelly.position, br);
           }
+          // (the legs: knee, shank and hock against the trunk, the belly and the head)
+          for (const lg of legs) {
+            if (lg.g < 0.5) continue;
+            const [, Kn, Hk] = lg.pts;
+            lv1.copy(Kn).lerp(Hk, 0.5);
+            for (const [q, rq] of [[Kn, LEG_R[1] * C], [lv1, 0.028 * C], [Hk, LEG_R[2] * C]]) {
+              const g0 = selfGap; selfGap = 9;
+              for (let k = 0; k <= NSP; k++) if (bodyP[k] > 0.05) ball(q, rq, bodyPts[k], rAt(k));
+              ball(q, rq, headC, hr);
+              if (bellyOut) {
+                lv2.copy(q).sub(bBelly.position).applyQuaternion(qi.copy(bBelly.quaternion).invert()).divide(bBelly.scale);
+                const yy = Math.max(-1, Math.min(1, lv2.y / 0.255)), kk = 1 + 0.26 * yy - 0.1 * yy * yy;
+                const e = Math.hypot(lv2.x / (0.175 * kk), lv2.y / 0.255, lv2.z / ((lv2.z < 0 ? 0.102 : 0.17) * kk));
+                selfGap = Math.min(selfGap, (e - 1) * 0.1 * sBelly - rq);
+              }
+              legGap = Math.min(legGap, selfGap); selfGap = Math.min(g0, selfGap);
+              legCup = Math.min(legCup, offCup(q, rq));
+            }
+            // (the tarsus where it passes the rim, inside the mouth)
+            lv1.copy(lg.pts[3]).lerp(Hk, 0.92 * 0.027 * S / (LA * C));
+            legCup = Math.min(legCup, offCup(lv1, 0.0165 * C));
+          }
           for (const w of wings) {
             if (w.sc <= 0.1 * C) continue;
             for (const fg of w.fingers) for (let c = 1; c <= NF; c++) {
@@ -878,7 +945,7 @@ export default {
         cupGap = Math.min(cupGap, offCup(headC, 0.16 * hs));
         if (pe - (1 - UB) * LEN > 0.3) cupGap = Math.min(cupGap, offCup(bBelly.position, 0.2 * sBelly));
         let lowS = 9; for (let k = 0; k <= NSP; k++) if (bodyP[k] > 0) lowS = Math.min(lowS, bodyPts[k].y - bodyR(k / NSP) * girthAt(k / NSP) - floorY);
-        probe = { low: [lowS, headC.y - 0.185 * hs - floorY, bBelly.position.y - 0.2 * sBelly - floorY, bill.y, B.P.y - floorY], ct, SF, S, C, hs, K, pay, pe, lift, hang, cupGap, selfGap, p: [B.P.x, B.P.y, B.P.z], out: [OUT.x, OUT.y, OUT.z], head: [headC.x, headC.y, headC.z],
+        probe = { low: [lowS, headC.y - 0.185 * hs - floorY, bBelly.position.y - 0.2 * sBelly - floorY, bill.y, B.P.y - floorY], ct, SF, S, C, hs, K, pay, pe, lift, hang, cupGap, selfGap, legGap, legCup, p: [B.P.x, B.P.y, B.P.z], out: [OUT.x, OUT.y, OUT.z], head: [headC.x, headC.y, headC.z],
           wings: wings.map((w) => w.f), cap: [capP.x, capP.y, capP.z], cav: [cavity.w, cavity.h, cavity.d] };
       },
       look(s) {
