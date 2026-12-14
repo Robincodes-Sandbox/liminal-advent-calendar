@@ -441,6 +441,9 @@ export const DECISIONS = {
   D213: { day: 21, value: 'chosen',
     chosen: 'amber throats behind the jaws',
     alt: 'dark throats, no glow' },
+  D210: { day: 21, value: 'chosen',
+    chosen: 'three stone wheels of hooded figures on a hub, carried out of the door edge-on to grow in front of the calendar (day21-choir.js, round 13)',
+    alt: 'the 5 December rose (day21-kit.js, not edited)' },
 };
 
 const override = (() => {
