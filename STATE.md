@@ -6,9 +6,9 @@ Updated 14 Dec 2026, 15:45.
 
 - Master is 7e060c7 plus this file: round 14 merged (`feat/final-six` into master), pushed. Local at
   https://liminal-advent-calendar.projects.localhost/?all&reset. No agents running, no preview servers.
-- Live is commit 3f723e8 on https://solarise.dev/apps/eldritch-advent-calendar/ (since 14 Dec 21:58, release
-  20261214-215750, calendar only; rollback `deploy/deploy.sh --rollback 20261211-222629` in ~/Work/sol-sep-26).
-  Doors 14 to 24 are still locked on public hosts (`LAST_READY` 13, D128); only Robin unlocks.
+- Live is commit db39164 on https://solarise.dev/apps/eldritch-advent-calendar/ (since 14 Dec 22:02, release
+  20261214-220158, calendar only; rollback `deploy/deploy.sh --rollback 20261211-222629` in ~/Work/sol-sep-26).
+  Doors open on the visitor's own date up to 23 (`LAST_READY` 23); door 24 stays shut until Robin says.
 - Days 1 to 13: entity system, live. Days 14 to 18: round 13, on master. Days 19 to 23: round 14, below. Day 24 is
   Robin's and untouched.
 - Usage cap this week: 50 (Robin, 14 Dec). 46% at the merge.
