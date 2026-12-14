@@ -39,116 +39,154 @@ Readings that are mine (r13-d21), not Robin's:
 
 ## Status
 
-Round 13 full rebuild on the entity system (agent r13-d21, 14 December 2026). The 5 December module scored
-25 of 25 on motion and is kept untouched as the alt of D210. Figures for the rebuild are in
-`docs/rounds/r13/r13-d21.md`.
+Round 14 rebuild (agent r14-d21, 14 December 2026): a new module, `public/js/horrors/day21-wheels.js`, behind
+D214. The round 13 module with Codex's edits (`day21-choir.js`) is its alt and is not edited; the 5 December
+module stays the alt of D210. Robin, 14 December, of the Codex builds of 19 to 23: *"hmm they're not great ...
+they need to be much higher quality and match the unnerving, liminal aesthetic of the others"*; then *"Make
+them high quality, please, just like 14 to 17"*. The round 14 brief on this door: it "reads as a rose window
+ornament or a dreamcatcher: flat, front-on, symmetrical, and the figures are beads". Everything below this
+line is the round 14 plan; the round 13 plan it replaces is in git (3017c1c and before). Figures are in
+`docs/rounds/r14/r14-d21.md`.
+
+Readings that are mine (r14-d21), not Robin's:
+
+- "Just like 14 to 17" for this door: one built thing with real parts and one thing wrong with it, hung weight,
+  two to three doors of size, seen at three-quarter and never front-on, dull colour. Robin has said nothing
+  about door 21 itself.
+- The one thing wrong: where a wheel of this kind carries its lamps or bells, this one carries hung singers.
+- "The iris closing the mouths" (round 14 brief): the conductor's own eye. Its pupil shuts to a slit and its
+  lids close, and the mouths shut wheel by wheel. The round 13 six-leaf shutter at the hub is not rebuilt.
+- "Found by the viewer slowly": the conductor hangs with its back to the viewer and turns on its rope.
+- The singing is still seen and not heard in the sense of the banned list (choirs, voices, breathing): see
+  "Light and sound" for what the score does with Codex's choir notes.
 
 ## Anatomy, with sources
 
-Sources are named from memory of the pages; they were not fetched again for this round.
-
-- **The rose is a wheel window.** A rose or wheel window is a round opening filled with stone tracery: mullions
-  run like spokes from a central eye (oculus) to a moulded rim, and each bay between two spokes ends in a
-  cusped arch (Wikipedia, "Rose window"). So each of the three rings here is a stone wheel in its own right: a
-  moulded rim, short mullions, and a niche with a pointed arch for each figure. Pale stone, not bronze, so it
-  does not repeat day 13.
-- **The wheels turn as a lock's wheel pack does.** In a rotary combination lock the spindle turns a drive cam;
-  a pin on the cam meets a tab (the fly) on the first wheel and carries it round, that wheel's pin picks up the
-  next, and so on; each wheel has a notch in its edge (the gate) (Wikipedia, "Combination lock"). So the
-  wheels sit one behind another on a common hub at their own depths, the innermost in front; the inner one
-  turns first and picks the next up with a knock, never all three starting together; each rim carries one
-  gate notch and one drive lug, and when the three gates come into line the hub opens and the conductor comes
-  out through it. The depths are what keeps the wheels out of each other.
-- **The figures wear a pointed hood and a shoulder cape.** A cowl is a hood with a short cape over the
-  shoulders (Wikipedia, "Cowl"); the capirote of Spanish penitents is the tall pointed hood (Wikipedia,
-  "Capirote"). Each figure is a bust: a cape with folds, a deep hood with a drooping point and a rolled edge
-  round the face opening, a dark face set back in it, and a pale jaw that drops. The throat behind the jaw is
-  amber (D213).
-- **The conductor's neck is a bird's.** A bird's neck has 13 to 25 cervical vertebrae with saddle-shaped
-  (heterocoelous) joints, which is what lets a swan or heron hold an S and strike out of it (Wikipedia, "Bird
-  anatomy"). The neck is 18 vertebrae on one tapering cord, folded in an S inside the hub at rest, and it
-  strikes by straightening the S, the head arriving last. The head is a larger hood with one slit eye in the
-  dark where a face would be (D211).
+- **The frame.** A wheel chandelier is "a lighting installment, in the form of a chandelier ... hanging from
+  the ceiling in the form of a spoked wheel"; the surviving Romanesque ones are "fire-gilt copper and not from
+  pure gold" (Hezilo's at Hildesheim is 6 metres across, Hartwig's at Comburg 5 metres)
+  ([Wikipedia, Wheel chandelier](https://en.wikipedia.org/wiki/Wheel_chandelier), read 14 December). So: a
+  hoop with a moulded section, spokes to a hub, and a hook for each thing it carries. Here three such wheels
+  stand on edge on one shaft and turn, as a wheel of altar bells does. That such bell wheels exist in churches
+  is from memory: the two pages I read for it today (Wikipedia, Altar bell and Sanctus bell) do not mention one.
+- **Section and age.** As day 13's bands (`day13-armillary.js`, `band`): a hoop is a solid of revolution with
+  flat faces, two raised lands and a sunk channel, and each vertex carries its wear (uv.y: 0 a recess, 0.5 a
+  face, 1 an edge rubbed bright). The copper is day 17's method (`day17-squid.js`): verdigris in the recesses
+  and in runs, an environment as a function of the reflected ray, no light.
+- **A hung robe.** A cowl is a hood sewn to a cape over the shoulders; a monk's habit under it has wide sleeves
+  that hang past the hands. Hung by the point of the hood, the cape and the two sleeves hang from the
+  shoulders and the gown from the neck, and wet cloth hangs straight and swings as a pendulum: the hem arrives
+  after the shoulders (from general knowledge; nothing read for it).
+- **A hung body turns.** Something heavy on one rope turns slowly as the rope's twist lets go, and turns back
+  (general knowledge). That is how the conductor is found.
+- **The eye.** `eye.js`, slit pupil, as day 13 and 17 use it: lids, pupil and aim.
 
 ## What must exist
 
-| Piece | Made with | Notes |
-|---|---|---|
-| Three stone wheels (rim, mullions, niches, gate notch, drive lug) | one merged, indexed geometry each, `materials.js` bone | rim radii 0.97, 0.66, 0.40 of the rose; depths 0, +0.08, +0.16; 12, 8 and 5 bays |
-| Hub with an iris of six leaves | instanced leaves, bone | opens when the gates line up |
-| 25 figures: cape, hood, face, jaw, throat | six instanced meshes, indexed: cape and hood in `materials.js` petal, a bone mask with two dark pits, a bone jaw, an emissive amber mouth (D213) | each figure reads the one script late by its own seeded amount (0 to 0.11 s), so nothing is carried from frame to frame and the static form stays a pure function |
-| Conductor's neck | `strands.js`, one strand of 24 rows; 18 instanced vertebra collars | paid out of a flat coil behind the hub; the head goes straight up the axis through the hub and only then sideways, so it clears the inner wheel's figures |
-| Conductor's head | the hood geometry, 1.9 times its folded size once clear of the hub; `eye.js` slit eye | lids and pupil scripted; aims at the viewer, the wheels, the pointer |
-| Script | `beats.js`, one script for every move and cue | |
-| Route and size | `stage.js` (`view`, `fitView`), `kit.calendar()` | |
+One list, each line a thing built. Units are the frame's own (the large wheel's radius is 1).
 
-Nothing passes through itself by construction: the wheels are on their own depths and radii with gaps wider
-than a figure; figures bow forwards (away from the wheel behind); the neck leaves through the hub and stays in
-front of the front wheel; the head is held further forward than the tallest figure. `root.userData.chains`
-exposes the neck, and three figure chains per wheel (cape to hood tip), for `tools/chains.mjs`.
+1. **A shaft** with collars, a finial at the back and a crook at the front end. The frame hangs in the air as
+   the other doors' creatures do. Rigid, one bone. (`rig.solid`)
+2. **Three wheels** on the shaft, radii 1.0, 0.7 and 0.44, 0.47 and 0.36 apart along it, the largest at the
+   back: each a moulded hoop, turned spokes (5, 6 and 4), a hub, and an arm with a hook standing forward off
+   the rim at each station. Each wheel is loose on the shaft and sits a few degrees crooked on it (4, 7 and
+   10 degrees), so it wobbles as it turns and no two are in one plane. One bone each. (`rig.solid`, flat
+   faces, wear in uv.y)
+3. **Nine singers**, hung by the point of the hood from the hooks: four on the large wheel's five stations
+   (the fifth hook carries a torn scrap), three on the middle wheel at unequal angles, two on the small one,
+   not opposite. Heights 0.5 to 0.72 on the large wheel down to 0.3 on the small one, no two the same. Each is
+   - a **hood and cape**, one rigid piece: a pointed cowl drawn up taut to the hook, a deep dark recess for the
+     face, a cape flaring over the shoulders, wider than deep; (`rig.solid`)
+   - a **gown**, a flattened tube that widens to its hem, on five free particles hung from the neck;
+     (`rig.rod` on `xpbd.js`)
+   - **two sleeves**, widening to an empty cuff, on four free particles each hung from the shoulders;
+     (`rig.rod` on `xpbd.js`)
+   - a **mouth** at the bottom of the recess: a pale lip ring and an amber throat behind it, a slit when shut
+     and a tall O when open. (two instanced meshes; D213 alt: dark throats)
+   The hood hangs plumb whichever way the wheel has carried its hook, leans against the hook's motion a moment
+   late, and turns about the plumb line to face out of the calendar. So the singers at the top of a wheel hang
+   down across it and those at the bottom dangle below it.
+4. **The conductor**, 1.6 times the largest singer, not on a wheel: hung on a rope from the crook at the front
+   of the shaft, below and in front of the small wheel. Hood and cape, gown and sleeves as the singers; no
+   mouth; one slit eye deep in the hood (`eye.js`, D211; alt: an empty hood). It hangs with its back to the
+   viewer and turns on the rope.
+5. **Nothing passes through anything.** By construction: each wheel's singers hang in a slab of their own in
+   front of that wheel (the hook arm is longer than the wheel's wobble plus the gown), the next wheel's wobble
+   stays out of that slab, no gown is long enough to reach the shaft or the singer below it, and the sleeves
+   are held outside the gown in the solver. Measured, not assumed: `root.userData.chains()` gives the frame
+   (hoops, spokes, arms, shaft) and every gown, sleeve and hood as capsules, so `tools/chains.mjs` measures
+   every hung piece against the frame and against every other.
+6. **Materials.** Copper gone dull brown with verdigris, edges rubbed (metal); cloth in a dull red-brown
+   (`redDark` into ink), darker and wetter to the hem, the recess of each hood ink (petal, double-sided);
+   bone lips; amber throats that fade with the grey. No light of its own.
+7. **Parts for the checks**: frame, three wheels, nine singers and the scrap grouped by wheel, the conductor.
 
 ## Static form
 
-Inside the cavity, pure function of settle = 1: the rose at 0.36 radius, standing upright facing the door at
-z about -0.7, its lower third under the black water; the wheels turned so their gates are out of line; every
-figure bowed with its jaw shut; the hub's iris shut with the conductor's neck folded behind it and its eye
-shut. Grey, as every resting form.
+In the room at about 0.3 of its size out of the door, the shaft turned 50 degrees from the viewer's line, the
+large wheel at the back right, the conductor hanging nearest the opening with its back to the viewer, its hem
+just above the water. Gowns and sleeves hang at the rest the solver runs to once at build. Mouths shut, the
+eye shut. Inside the cavity, clear of the folded boards. A pure function of settle = 1.
 
 ## The route out and the size
 
-The rose is wider than the gap beside the folded boards, so it is carried through the door as a wheel is
-carried through a doorway: turned edge-on, slid past the stack (the rim scrapes the front board and presses
-it, `kit.keepOut` with press), then swung to face the viewer once clear of the face and grown in three surges
-to about three doors across (D212; alt two doors), drifting towards the middle of the calendar. `stage.fitView`
-holds it inside the view on desk and portrait. It goes back the same way: shrinks, turns edge-on, slides in,
-turns to face the door and sinks into the water (`kit.interior.touch`, wet cue).
+Edge-on: the shaft swings across the opening so the wheels come through the door as three upright edges,
+gowns dragging behind, and it shoulders the folded boards as it passes (`kit.keepOut` with press). In front of
+the calendar it grows (`stage`: `toward`, `safe`, `maxScale`, `fitView`, `route`) until the large wheel is
+about 2.1 doors across and the whole, with the singers dangling under it and the conductor, about three doors
+tall (D212; alt about two), then swings round to three-quarter: never square to the viewer. It goes home the
+way it came.
 
-## Beat script (present 6.2 s)
+## Beat script (present 7.6 s)
 
-| t | What | Cue |
+| at (s) | what | cue |
 |---|---|---|
-| 0.0 | the rose lifts out of the water, figures still bowed | wet |
-| 0.35 | turns edge-on, slides out past the boards; rim presses the stack | scrape, creak |
-| 1.2 | clear of the face: swings round to face you, first surge of growth | thud |
-| 1.5 to 2.6 | inner wheel starts; picks up the middle at 1.9 (knock), the outer at 2.3 (knock); second and third surges; heads lift round each wheel in a wave and the jaws drop, wave after wave, each wheel its own speed and direction | tick on each pick-up, creak |
-| 2.9 | the three gates line up: wheels slow to a crawl (not a stop), the iris opens | snap |
-| 3.1 | the neck strikes out of the hub, head last; the eye opens on you | snap, then tick |
-| 3.6 to 4.9 | the conductor looks round the wheels: where it looks the figures clap shut and bow, and open again behind its gaze; the wheels are let go one by one and turn the other way | tick per sector, creak |
-| 4.9 | it looks back at you; every jaw drops at once; the rose leans in | thud |
-| 5.4 | neck folds back, iris shuts, figures bow in a wave from the outside in | snap, tick |
-| 5.35 to 6.2 | the figures bow, the wheels creep | tick |
-| the settle | shrinks, turns edge-on, slides back in, turns to face the door and sinks | creak, scrape, wet |
+| 0.0 | in the room, the large wheel slips a notch; gowns stir; the water is touched | tick, wet |
+| 0.45 to 1.9 | the shaft swings edge-on and it comes out through the door, brushing the boards, growing | scrape, creak |
+| 2.0 | it stops short and drops a hand's width onto nothing; every gown swings on | thud |
+| 2.1 to 3.1 | it swings round to three-quarter; the wheels begin to turn, each its own way and rate | creak |
+| 3.0 to 4.1 | the conductor turns on its rope to face the viewer; its lids part; the pupil opens | (minor creak) |
+| 4.25 | first nod: the large wheel's mouths open one after another round the wheel, hoods turning to the viewer | snap, ticks |
+| 4.85 | second nod: the middle wheel | snap, ticks |
+| 5.35 | third nod: the small wheel; all nine sing, the wheels at their fastest | snap, ticks |
+| 6.35 | the cut-off: the pupil shuts to a slit, the lids close, the mouths shut wheel by wheel, the wheels catch | snap, thud |
+| 6.4 to 7.6 | the wheels creep back a notch; gowns and sleeves swing on and die down; the conductor turns away | creak |
 
-Snaps (3 to 10, each cued): the two pick-ups, the gates lining up, the strike, the eye, the all-at-once jaw
-drop, the iris shutting. Nothing holds dead still while it is out: the wheels always creep and the figures
-breathe on a micro layer (D122.21; alt: the old dead stop, 0.45 s after the strike).
+Nothing holds dead still (D122.21): the wheels creep through every hold and the gowns never stop swinging
+while it is out.
 
 ## Mouse-over and click
 
-Woken: the iris opens part way, the conductor's head comes a short way out and its eye opens a slit on the
-pointer; the figures nearest the pointer lift their heads towards it and the inner wheel creeps. Click replays
-from 0.3 s.
+Woken, from the static form: the conductor turns on its rope toward the pointer and its eye opens and follows
+it; the wheels ease a few degrees with the pointer's side; the nearest mouths part a little; gowns sway.
+All offsets scale with the wake level, so it returns to the static form exactly. A click replays from 0.3 s,
+blended from the clicked form (`fromStatic`).
 
 ## Light and sound
 
-No run-time light. The throats are emissive amber; the room's own dim is asked for through
-`root.userData.dim` while the rose is out. Sounds: wet, scrape, creak, tick, thud, snap only; at most seven a
-second. No choir, voice or breath sound of any kind.
+No run-time light. The amber throats are emissive and are the only light it makes; they fade with the grey.
+
+The score for door 21 (`public/js/audio/score.js`) is Codex's, keyed to cue names: three detuned choir entries
+on thud and strong tick, cut by a snap, and a crotale. The new script fires thud, tick, snap, creak, scrape and
+wet at other times, so the score is reworked to the new beats with the same instruments on the same bus, and
+checked from an offline render. Nobody has listened to it. The choir recording is kept because it is the
+door's instrument as it landed; whether a sung note belongs behind this door at all is Robin's call (the sound
+rules ban choirs and voices as ambience).
 
 ## Decisions
 
 | Key | In force | Alt |
 |---|---|---|
-| D210 | this rebuild (`day21-choir.js`) | the 5 December module (`day21-kit.js`, not edited) |
-| D211 | the conductor has one slit eye (`eye.js`) | no eye: its hood is empty dark |
-| D212 | grows to about three doors across in front of the calendar | about two doors |
-| D213 | amber throats | dark throats, no glow |
-| D122.21 | no dead stop | the 0.45 s dead stop after the strike |
+| D214 | the round 14 build, `day21-wheels.js`: three copper wheels on a shaft, nine hung singers, a conductor on a rope | the round 13 build with Codex's edits, `day21-choir.js` |
+| D210 | a round 13 or 14 rebuild (which one is D214) | the 5 December rose, `day21-kit.js` |
+| D211 | the conductor has one slit eye | an empty dark hood |
+| D212 | about three doors tall out of the door | about two |
+| D213 | amber throats | dark throats |
+| D122.21 | nothing holds dead still | (round 13 module only) the clock stops for 0.45 s |
 
 ## Kept and rebuilt
 
-- **Kept:** the idea, the room, three wheels of hoods round a conductor, the lock-like turning, mouths
-  opening in waves, the strike of the neck, the single slit eye, the resting form shrunk into the cavity.
-- **Rebuilt:** everything else. The wheels are now built stone wheels on a hub with lugs and gates; the
-  figures are busts with capes, hoods, faces and jaws; the neck is a vertebral strand; the rose leaves the
-  room and grows; the sound rings (six emissive tori) are gone; the dead stop is gone.
+Kept: the idea (wheels of hooded singers and a conductor, voices in succession, the eye closing the mouths),
+the room, the keys D210 to D213 and what they mean, the amber mouths, the cue vocabulary. Rebuilt: everything
+drawn. Not carried over: the stone rose, the 25 small figures, the six-leaf shutter, the neck, the vestment
+with its fringe and bells.
