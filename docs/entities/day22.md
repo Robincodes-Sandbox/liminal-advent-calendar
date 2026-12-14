@@ -1,5 +1,7 @@
 # Day 22: The fold beast
 
+> As built (14 December 2026): the module is ahead of this plan. Settle is 1.6 s (calendar/doors.js:46), not 1.8; the static layout, the route out of the door and the beat times changed while it was made to clear the room. The module `public/js/horrors/day22-pleat.js` and `docs/rounds/r14/r14-d22.md` are the record.
+
 **The idea (kept):** a folded paper packet in a maroon office unfolds into a paper beast, flies, and is caught
 short on a cord tied from one leg to the iron ring on the floor.
 
