@@ -404,6 +404,9 @@ export const DECISIONS = {
   D192: { day: 19, value: 'chosen',
     chosen: 'the one thing wrong: when the eye opens a tear necks from under the big drop and falls. The builder\'s addition; no note from Robin',
     alt: 'no tear' },
+  D193: { day: 19, value: 'chosen',
+    chosen: 'Robin, 14 Dec, of the tar: "19 isn\'t good. I like the idea but the execution is terrible. I don\'t think it should lunge out, but the ooze should be dripping, pouring out, liike it\'s a corruption that spreads from inside the room". The ooze (day19-ooze.js): a pool on the ceiling and a film down the back wall drip, the film crosses the floor, pours over the sill, runs down the face of the calendar in fingers and creeps along the seams between the doors and the frame, then is drawn back. Nothing comes at the viewer. How far it goes, the four runs, the eye kept in the wall and the way home are the r13-d19b agent\'s reading',
+    alt: 'the tar of round 13 (day19-tar.js, keys D190 to D192): a curtain out under the lintel with a big eyed drop that plunges in front of the calendar' },
   // Day 14, the neck, rebuilt on the entity system (round 12, liminal-advent-calendar#161)
   D140: { day: 14, value: 'chosen',
     chosen: 'Robin, 2026-12-10: "ok let\'s work on the entities for 14, 15, 16, bring them up to the high standard of all the others plz". The neck rebuilt on the entity system (day14-neck.js): one beat script, a rod of 18 bones paid out of the shaft through the back wall, the head, the path\'s middle points and each frill ray on their own springs, five eye.js eyes',

@@ -4,8 +4,8 @@
 wells out under the lintel and hangs down the face of the calendar in a heavy curtain; an eye opens in the
 biggest drop, it looks at you, and it plunges; then the tar draws back up the way it came.
 
-Door: 1x2, tall. Room: white tiles (unchanged). Code: `public/js/horrors/day19-tar.js` (round 13, entity system), entry
-`day19.js`; the 5 Dec kit.js module is `day19-drip.js`, moved and not edited, behind D190:alt.
+Door: 1x2, tall. Room: white tiles (unchanged). Code: `public/js/horrors/day19-ooze.js` (14 Dec, D193; see the extension below), entry `day19.js`; the tar this
+file was written for is `day19-tar.js`, now D193:alt; the 5 Dec kit.js module is `day19-drip.js`, moved and not edited, behind D190:alt.
 
 ## Robin's words
 
@@ -17,6 +17,37 @@ Door: 1x2, tall. Room: white tiles (unchanged). Code: `public/js/horrors/day19-t
 - 11 Dec, relayed: converge (one considered build, one pass on form, fix faults, check, land); nothing passes
   through itself.
 - 2026-12-05-153145: *"complete them all to the same quality as number one"*.
+
+## Round 13 extension, 14 Dec 2026: the ooze (`horrors/day19-ooze.js`, decision D193)
+
+Robin, 14 Dec, of the tar below: *"19 isn't good. I like the idea but the execution is terrible. I don't think it
+should lunge out, but the ooze should be dripping, pouring out, liike it's a corruption that spreads from inside the
+room"*. The tar module is kept, untouched, as `?decide=D193:alt`. Everything in this section that is not that quote
+is the r13-d19b agent's reading of it and of the coordinator's brief (BRIEF.md, "Extension, 14 Dec, later: day 19 again").
+
+**What went:** the curtain hung in front of the door, the big eyed drop and its plunge at the viewer. **What
+stayed:** tar from the ceiling of the tall white-tiled room, the material, one eye.
+
+| piece | what it is | built with |
+|---|---|---|
+| Pool | a low lumpy dome on the ceiling at the back of the room | one half sphere, scaled; tar material |
+| Sheet | one skin from under the pool down the back wall (a stream that widens as it comes down, white tiles either side), through a fillet in the corner, across the floor, over the sill in a roll, and down the face of the calendar, where it is six blunt fingers of unequal length and width with the face showing between them. Thick at its rim, thicker at a finger's end | `entities/surface.js`, 96 wrapped columns by 93 rows along a fixed path; the front is a length along the path per column |
+| Blister and eye | a dome on the wall film with one `eye.js` eye (slit pupil, tar lids) set looking out and down. Shut in the static form; opens at 4.55 s, follows the pointer | half sphere + `makeEye` |
+| Drips (10) | three stalactites from the pool (two neck and let go in the first 1.3 s, their threads snapping back in a hook), one from each of two fingers (they let go at 5.0 and 5.45 s), five that grow from the level stretches of the runs once the front has passed | `entities/strands.js`, 36 rows |
+| Falling drops (4) | what has let go, under gravity, drawn out along its fall | one instanced sphere |
+| Runs (4) | fronts that creep from the seam under the door along the seams and the frame: left under doors 5 and 8's column and down; up the seam beside the door and along the seam between the doors to its left; right and down the frame; right and up the frame. A thin trail (thinner the further it has gone), beads moving down it about nine radii apart, a rounded front | `entities/strands.js`, 72 rows, laid on z = 0.108 (the face's boards, lips and rivets stand 0.096 proud) |
+
+**Rules it keeps.** A run stops 0.1 short of any door's opening (from `kit.neighbours()`) and of the panel's edge
+(`kit.face()`), so nothing enters another room and the performance does not depend on which doors are open. The static
+form is the script at t = 0: pool, the film part way down the wall with its fingers, three short stalactites, the eye
+shut; all inside the room. The way home is in the script (runs back, fingers back, the sheet back over the sill,
+across the floor and up the wall), `presentFor` 8.5 s. No spring and no stop: the gather at the sill is a slowing
+(`?decide=D122.19:alt` puts a 0.3 s stop there).
+
+**Beats.** 0 to 1.3 s the pool swells, two stalactites neck and fall, the film comes down the wall in two surges;
+1.45 to 2.4 the corner and the floor; 2.4 to 2.95 it gathers at the sill; 2.95 to 3.4 it pours over (the one big
+move, `jhk`, wet then thud); 3.3 to 5.3 the fingers run down the face each on its own clock of runs and stalls;
+3.45 to 6.15 the four runs, each run-stall-run; 4.55 the eye opens; 5.0 and 5.45 two fingers drop; 6.1 to 8.4 home.
 
 ## Status
 
