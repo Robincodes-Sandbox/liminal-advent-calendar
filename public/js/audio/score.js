@@ -333,6 +333,83 @@ export const SCORES = {
       if (name === 'thud' && s >= 0.6 && gap(P, 'end', at, 1)) choir(P, at, k, -5, -9, 0.15);
     },
   },
+  // Drops shrink as their pitch rises. Each fresh feed into the pool drowns the last.
+  19: {
+    gain: -5, names: ['drip', 'gurgle', 'inst-bassbow'],
+    cue(P, name, s, at, k) {
+      if (name === 'wet' && gap(P, 'drop', at, 0.14)) {
+        const rate = r([1, -6, -2, -9, 3][P.n++ % 5]);
+        k.note(P, 'drip', at, { fx: true, rate, from: 0.045, len: 0.51, fadeOut: 0.2, level: -8 + 5 * s });
+      }
+      if (name !== 'thud' || !gap(P, 'pool', at, 0.52)) return;
+      k.cancel(P, 'pool', at);
+      k.note(P, 'gurgle', at, { fx: true, rate: 0.76, rateTo: 0.45, lp: 1250, len: 1.4, fadeOut: 0.45, level: -8, group: 'pool' });
+      k.note(P, 'inst-bassbow', at, { rate: r(-3), rateTo: r(-7), len: 1.65, fadeIn: 0.23, fadeOut: 0.6, level: 0, group: 'pool' });
+    },
+  },
+
+  // The shell rings at a different pitch as it loses each chip. Leather comes away wet.
+  20: {
+    gain: -7, names: ['inst-marimba', 'sucker', 'flesh-slap', 'inst-violinhold'],
+    cue(P, name, s, at, k) {
+      if (P.t < 2.35 && (name === 'tick' || name === 'thud' || name === 'crumble')) {
+        k.note(P, 'inst-marimba', at, { pick: 0, rate: r(-9 + P.n++ * 1.4), len: 0.33, level: -6 });
+      } else if (name === 'snap') {
+        k.note(P, 'flesh-slap', at, { fx: true, rate: 1.3 - 0.75 * s, level: -7, lp: 2300 });
+        if (s > 0.75) k.note(P, 'inst-violinhold', at, { rate: 0.65, rateTo: 0.51, len: 1.6, fadeIn: 0.19, fadeOut: 0.65, level: -11 });
+      } else if (name === 'creak' && P.t > 2.35) {
+        k.note(P, 'sucker', at, { fx: true, rate: r(-5 - P.c++ % 4), level: -8, len: 0.55 });
+      }
+    },
+  },
+
+  // One voice for each wheel as it engages, cut off by the conductor. All three answer the bow.
+  21: {
+    gain: -5, names: ['inst-choir', 'inst-crotale'],
+    cue(P, name, s, at, k) {
+      const voice = (n, length, attack) => k.note(P, 'inst-choir', at, { rate: r(n), rateTo: r(n - 0.65),
+        len: length, fadeIn: attack, fadeOut: 0.25, lp: 1400, level: -7, group: 'voices' });
+      if (name === 'thud' && P.t > 4) {
+        for (const n of [-10, -3.2, 1.4]) voice(n, 0.74, 0.08);
+      } else if (name === 'thud' || (name === 'tick' && s >= 0.6 && P.t < 3)) {
+        voice([-10, -3.2, 1.4][P.n++ % 3], 2.1, 0.24);
+      } else if (name === 'snap') {
+        k.cancel(P, 'voices', at);
+        k.note(P, 'inst-crotale', at, { rate: 0.38, len: 0.72, fadeOut: 0.45, level: -9 });
+      }
+    },
+  },
+
+  // Paper chatters up a scale. The tether rings much lower than the paper.
+  22: {
+    gain: -3, names: ['scratch', 'inst-piano', 'inst-harp'],
+    cue(P, name, s, at, k) {
+      if (name === 'tick' && gap(P, 'crease', at, 0.07)) {
+        const n = [-7, 0, 1, 5, 8, 9, 12][P.n++ % 7];
+        k.note(P, 'inst-piano', at, { rate: r(n), len: one(n), fadeOut: 0.02, level: -6 });
+      } else if (name === 'creak' || name === 'snap') {
+        k.note(P, 'scratch', at, { fx: true, hp: 740, rate: r(7 - 9 * s), len: 0.19, fadeOut: 0.11, level: -7 });
+      } else if (name === 'thud' && s > 0.7) {
+        k.note(P, 'inst-harp', at, { rate: 0.58, rateTo: 0.44, len: 1.35, fadeOut: 0.6, level: -2 });
+      }
+    },
+  },
+
+  // The esca sounds until it goes dark. A pressure drop and the two rows of the jaw follow.
+  23: {
+    gain: -5, names: ['inst-vibes', 'bone-click', 'hull-splash'],
+    cue(P, name, s, at, k) {
+      if (name === 'tick' && P.t < 4.3) {
+        k.cancel(P, 'light', at);
+        k.note(P, 'inst-vibes', at, { rate: r([5, 6, 5, -1][P.n++ % 4]), len: 1.7, fadeOut: 0.74, level: -2, group: 'light' });
+      } else if (name === 'tick') k.cancel(P, 'light', at);
+      if (name === 'wet' && s > 0.8) k.note(P, 'hull-splash', at, { fx: true, rate: 0.6, lp: 890, len: 1.35, fadeOut: 0.6, level: -6 });
+      if (name === 'snap' && s > 0.8) {
+        k.note(P, 'bone-click', at, { fx: true, rate: 0.72, level: -3 });
+        k.note(P, 'bone-click', at + 0.045, { fx: true, rate: 1.18, level: -6 });
+      }
+    },
+  },
 };
 
 // two trombones a quarter-tone apart, swelling, sliding from a to b

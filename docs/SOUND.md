@@ -357,3 +357,21 @@ Renders (made by the checks, not kept in the repo):
 - Output latency on real hardware has not been measured (headless reports 32 ms). If the knock feels late,
   the fix is a short visual delay, not an earlier sound.
 - Safari: the MP3 fallback path is written but has only run in Chrome.
+
+## Doors 19 through 23, 14 December
+
+The five scores in `public/js/audio/score.js` follow the entity cues. D90 and the existing per-door
+fade apply. All the recordings come from the current bank.
+
+| Door | Movement | Sound |
+|---|---|---|
+| 19 | Neck breaks, drops hit, pool surges | Pitched drips, gurgle and bowed bass sliding down |
+| 20 | Shell chips away, wrists turn out, skin tightens | Rising marimba, suction, slap and a bowed string |
+| 21 | Wheels engage, conductor cuts off, ensemble answers | Three detuned choir entries and a low crotale |
+| 22 | Pleats open, tether arrests the flight | Short prepared piano notes and scratches, then a falling harp note |
+| 23 | Lure flickers out before the strike | Vibraphone cut at blackout, splash and two bone clicks 45 ms apart |
+
+Measured with `tools/audio/motifs.mjs --plan "19@1,20@13,21@26,22@37,23@48" --seconds 61 --name doors-19-23`.
+The first render put 13.4 dB between the strongest and weakest motifs. After balancing the parts, the
+range was 1.5 dB. The full mix peaked at −3.80 dBFS. No samples clipped in the mix or any of the three
+stems. This is a browser recording rendered offline. Listening on speakers is still outstanding.
