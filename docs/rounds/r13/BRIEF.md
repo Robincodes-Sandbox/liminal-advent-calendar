@@ -260,3 +260,25 @@ stays Robin's.
 - Branches were brought up to origin/master by the coordinator before you started (day 20 by a merge, 21 and 22 by
   fast-forward). Land with `git fetch -q origin && git rebase origin/master` as above; if your branch carries a merge
   commit, `git rebase origin/master` flattens it, which is fine, and push with `git push -q origin HEAD:master`.
+
+## Extension, 14 Dec, later: day 19 again
+
+Robin, 14 Dec, typed, of the landed day 19 (`day19-tar.js`): *"19 isn't good. I like the idea but the execution is
+terrible. I don't think it should lunge out, but the ooze should be dripping, pouring out, liike it's a corruption
+that spreads from inside the room"*.
+
+- What goes: the plunge at the viewer, and the stiff dark flap that hangs in front of the door with one big eyed drop
+  (frames in `docs/rounds/r13/shots/day19/desk-sheet-1.jpg`). What stays: the idea, tar or ooze from the ceiling of
+  the tall white-tiled room. Keep the eye only if it serves the spread; it no longer comes at you.
+- The performance is a spread. The corruption starts inside the room and comes out: it drips, then pours over the
+  lip, runs down the face of the calendar, finds the seams between doors and the frame and creeps along them, so it
+  reads as something leaking out of the room and taking over, not a creature presenting itself. It is liquid that
+  behaves (REFERENCE.md section 5 has viscous fronts, fingering, threads), heavy and slow with sudden runs, glossy
+  where it is thick. How far it gets and how it goes home are yours to design within the contract (Neighbours: a
+  part enters another door's opening only when that door is open; the static form does not depend on neighbours).
+- Rebuild, don't patch: start a new module (`day19-ooze.js`), keep the current one as the alt of a new key (D193 or
+  the next free), so `day19.js` chooses between ooze, tar and the 5 Dec drip. One considered build, one form pass,
+  nothing passes through itself, no freezes (D122). Branch `r13-d19b` (the old `r13-d19` on origin holds pre-rebase
+  commits; leave it), worktree `/tmp/r13-d19-wt`, server http://127.0.0.1:8719/. Ticket: liminal-advent-calendar#62
+  reopened, or a new one.
+- Usage hard cap 30% (25% when this began). Keep the hand-over `docs/rounds/r13/r13-d19.md` current after every commit.
