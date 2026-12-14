@@ -379,7 +379,9 @@ export default {
       kS = tt <= PFc ? 0 : clamp01((tt - PFc) / SETTLE); tS = Math.min(tt, PFc);
       const k = kS, ts = tS;
       o.k = k; o.ts = ts;
-      const wl = Wk ? sm(clamp01(Wk.wake / 0.7)) : 0, wt = Wk ? Wk.t || 0 : 0;
+      // hovered, the wake comes as look()'s own slow clock (below), eased once here
+      const wk = Wk ? clamp01(Wk.wake) : 0;
+      const wl = !Wk ? 0 : Wk.hover ? sm(wk) : sm(clamp01(wk / 0.7)), wt = Wk ? Wk.t || 0 : 0;
       o.wl = wl;
       const yaw = g('yaw', 0.64, 0.98) + 0.05 * wl * Math.sin(wt * 0.7), pitch = g('pitch', 0.05, 0.55), roll = g('roll', 0.55, 1);
       o.q.setFromEuler(eul.set(-pitch, yaw, -roll, 'YXZ'));
@@ -734,7 +736,10 @@ export default {
         else { root.worldToLocal(camL.copy(stage.cam.pos)); aim.subVectors(camL, PH).normalize(); }
         v1.crossVectors(v2.set(0, 1, 0), aim).normalize();                       // the aim's own right
         aim.multiplyScalar(Math.cos(1.05)).addScaledVector(v1, -Math.sin(1.05));   // turned so the right cheek faces the aim
-        hF.lerp(aim, K.look).normalize();
+        // woken, the aim can be nearly opposite the neck's end, where a straight mix swings the whole turn in two frames: turn at an even rate
+        const th = Wk ? Math.acos(Math.max(-1, Math.min(1, hF.dot(aim)))) : 0, s0 = Math.sin(th);
+        if (s0 > 1e-3) hF.multiplyScalar(Math.sin((1 - K.look) * th) / s0).addScaledVector(aim, Math.sin(K.look * th) / s0).normalize();
+        else hF.lerp(aim, K.look).normalize();
         hU.lerp(v2.set(0, 1, 0), K.look * 0.8);
         const c = Math.max(-1, Math.min(1, hF.dot(neck.tEnd))), ang = Math.acos(c);
         const mt = MAXTURN + 0.5 * K.wl;
@@ -1009,12 +1014,19 @@ export default {
         ['hull', 'leg tied', pt(legs[0].hip, 0.07 * K.S)], ['hull', 'leg free', pt(legs[1].hip, 0.07 * K.S)]],
       eyes: eyes ? [0, 1].map((n) => pt(v1.copy(EYE_AT[n]).multiplyScalar(K.S * HS).applyQuaternion(qH).add(PH), EYE_R * K.S * HS)) : [] });
 
+    const TURN_IN = 1.1;
+    let hov = 0;
     const self = {
       root,
       update,
       look(s) {
         const a = follow.update(Math.max(-1, Math.min(1, s.pointer.x)), Math.max(-0.8, Math.min(0.8, s.pointer.y)), s);
-        woke = { wake: s.wake, yaw: a.yaw, pitch: a.pitch, t: s.t };
+        // The head comes right round to the pointer, further than the door's 0.35 s wake can carry it without the eyes
+        // jumping (wake.mjs: 0.2 in one frame). So the turn keeps its own clock: the door's wake with its in-out cubic
+        // undone, rising no faster than TURN_IN allows and falling with the door.
+        const w = clamp01(s.wake), lin = w < 0.5 ? Math.cbrt(w / 4) : 1 - Math.cbrt((1 - w) / 4);
+        hov = Math.min(lin, hov + (s.dt || 0) / TURN_IN);
+        woke = { wake: hov, yaw: a.yaw, pitch: a.pitch, t: s.t, hover: true };
         try { update({ phase: 'static', settle: 1, t: s.t, dt: s.dt }); } finally { lastWoke = { ...woke }; woke = null; }
       },
     };
