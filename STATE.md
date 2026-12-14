@@ -1,10 +1,18 @@
 # State
 
-Updated 14 Dec 2026, 12:45.
+Updated 14 Dec 2026, 14:30.
 
 14 Dec: days 20, 21 and 22 landed on master (396e03d), local only; live is still f9082a6 and doors 14 on stay locked. Each keeps its 5 Dec module behind its first key (D200, D210, D220). Day 21 (choir wheels, 22/25 motion) and day 22 (paper dragon on a cord, 22/25) are new forms. Day 20 (egg, 20/25) is the old egg's design rebuilt almost beat for beat; Robin: "20 still looks like old egg". Proposed: keep the hatch, replace what comes out with something far larger than the shell; waiting on his yes. Not rerun after the last change: day 21 wake and webgl gate, day 20 everything but clip and desk gate after the rebase. Nobody has listened to 14 on. Remote branches r13-d20/21/22 hold pre-rebase commits (no force-push); master is the record. Week 25% of a 30% hard cap. Day 23 paused, 24 Robin's.
 
 14 Dec, later: Robin stopped the coordinator's redos of 19 and 20 ("I've got another LLM working on it"). Unfinished, unchecked work saved on branches r13-d19b (9863a97, day19-ooze.js) and r13-d20b (a75b8e3, day20-brood.js); not on master. Briefs for both are in docs/rounds/r13/BRIEF.md.
+
+14 Dec, 14:30: round 14 part landed, on `origin feat/final-six` (not master). Integration worktree `/tmp/liminal-final-six`, served at http://127.0.0.1:8730/.
+- 19, the ooze (`day19-ooze.js`, D193 chosen): landed, Robin picked it over Codex's seep from two links. Clip 0 and desk gate clean on the integrated tree. Its score block is now a two-way choice with the seep's; not re-rendered offline. Unanswered: which state he called "better, subtler"; `?decide=D195:alt` is a shorter reach.
+- 23, the seadevil (`day23-seadevil.js`, D234): landed, Robin: "yeah 23 looks good". Clip 0 and desk gate clean on the integrated tree. Open: 2 ray pops at 30 fps, 1 under D231:alt, motion not re-run after the ray fix, ray against ray untested.
+- 20, the hatchling (`day20-brood.js`, D204): first build landed (3017c1c). Six form passes (neck, darks, wings, legs, belly, throat eye) are committed on branch r14-d20 in `/tmp/r13-d20-wt`; checks and second landing were still to run. Not judged by Robin or the coordinator since the pass.
+- 22, the fold beast (`day22-pleat.js`, D226): work in progress on branch r14-d22, `/tmp/r13-d22-wt`. Hand-over `docs/rounds/r14/r14-d22.md` there.
+- 21, the choir: plan only on branch r14-d21, `/tmp/r13-d21-wt` (three copper wheels on a shaft, nine hung singers, a conductor on a rope). Hand-over `docs/rounds/r14/r14-d21.md` there.
+- To carry on: a fresh Fable agent per unfinished door with `docs/rounds/r14/BRIEF.md`, its branch and its hand-over. Then clip and the three gates per door on the integrated tree, merge `feat/final-six` into master, push. Nobody has listened to any round 14 sound. Doors 14 to 24 stay locked on public hosts; day 24 is Robin's.
 
 14 Dec, 12:45: round 14. Robin: "pick up all the entities that Codex was working on earlier today and improve upon them. Make them high quality, please, just like 14 to 17." Codex's work is doors 19 to 23 on feat/final-six (snapshot 2f5b960; Robin on it: "not great"). Brief docs/rounds/r14/BRIEF.md, ticket #178, before frames docs/rounds/r14/look/before-codex.jpg. One Fable agent per door on branch r14-dNN in /tmp/r13-dNN-wt, server 127.0.0.1:87NN, hand-over /tmp/liminal-r14/r14-dNN.md and docs/rounds/r14/ on each branch. Running: 19, 20, 22, 23. Waiting for a slot: 21. Agents land on origin feat/final-six, not master; the coordinator looks at frames, pulls /tmp/liminal-final-six (served on 8730), runs the gates on the integrated tree and merges to master. Hard cap 45%, 29% at the start. Restart a stopped agent from its branch and hand-over with the prompt pattern in the brief's table.
 
