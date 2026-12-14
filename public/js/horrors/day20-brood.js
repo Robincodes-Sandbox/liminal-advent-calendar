@@ -285,7 +285,7 @@ export default {
     const LEG_R = [0.066, 0.048, 0.034, 0.0165];
     const legs = FOOT_OFF.map((off, i) => ({ i, off, g: 0, ext: 0, pts: [V(), V(), V(), V()],
       rod: rig.rod(3, { radius: legR, rings: 4, side: 8, jointed: true, cap: 'round', under: (u) => -0.6 * sm(clamp01((u - 0.3) / 0.4)) }) }));
-    const hipP = V(), hipX = V(), hipZ = V(), lv1 = V(), lv2 = V(), lv3 = V(), lv4 = V();
+    const hipP = V(), hipX = V(), hipZ = V(), lv1 = V(), lv2 = V(), lv3 = V(), lv4 = V(), lv5 = V();
     const bodyPts = Array.from({ length: NSP + 1 }, () => V());
     const bodyP = new Float32Array(NSP + 1);   // how far each is out of the cup, along the body
 
@@ -750,6 +750,8 @@ export default {
           const pHip = pe - (1 - UHP) * LEN, gL = born * hang * sm(clamp01((pHip - 0.06) / 0.14));
           lv1.set(-Math.sin(PHI0), 0, Math.cos(PHI0)).applyQuaternion(B.q);
           const sgn = lv1.dot(hipX) < 0 ? -1 : 1;
+          // (the hocks stand wider while the rump and the belly pass between them)
+          const splay = 1 - sm(clamp01((pHip - 0.2) / 0.14));
           for (const lg of legs) {
             const side = sgn * (lg.off > 0 ? 1 : -1), phi = PHI0 + lg.off, [Hp, Kn, Hk, A] = lg.pts;
             let kick = 0;
@@ -757,7 +759,7 @@ export default {
             toDoor(B, ANK_R * Math.cos(phi), ANK_Y, ANK_R * Math.sin(phi), A);
             Hp.copy(hipP).addScaledVector(hipX, side * 0.78 * hw).addScaledVector(hipZ, -0.1 * hr0);
             lv1.set(Math.cos(phi), 0, Math.sin(phi)).applyQuaternion(B.q);
-            lv2.copy(nAx).addScaledVector(lv1, 0.13).addScaledVector(hipX, side * (0.36 + 0.2 * kick + 0.03 * life * wave(lt, 1.3, 0.4 * lg.i))).normalize();
+            lv2.copy(nAx).addScaledVector(lv1, 0.13).addScaledVector(hipX, side * (0.36 + 0.3 * splay + 0.2 * kick + 0.03 * life * wave(lt, 1.3, 0.4 * lg.i))).normalize();
             Hk.copy(A).addScaledVector(lv2, LA * C);
             lv3.copy(Hp).sub(Hk);
             const d = Math.max(1e-4, lv3.length()), reach = 0.985 * (LT + LS) * C, k = d > reach ? d / reach : 1, a1 = LT * C * k, a2 = LS * C * k;
@@ -766,6 +768,17 @@ export default {
             lv4.copy(hipX).multiplyScalar(side).addScaledVector(hipZ, -0.3);
             lv4.addScaledVector(lv3, -lv4.dot(lv3)).normalize();
             Kn.copy(Hp).addScaledVector(lv3, -Math.min(x, a1)).addScaledVector(lv4, h);
+            // (the knee gives way to the belly: as the bag swings near, the knee turns about the hip and the hock away from it)
+            for (let pass = 0; pass < 2; pass++) {
+              lv5.copy(Kn).sub(bBelly.position).applyQuaternion(qi.copy(bBelly.quaternion).invert()).divide(bBelly.scale);
+              const yy = Math.max(-1, Math.min(1, lv5.y / 0.255)), kk = 1 + 0.26 * yy - 0.1 * yy * yy;
+              const e = Math.hypot(lv5.x / (0.175 * kk), lv5.y / 0.255, lv5.z / ((lv5.z < 0 ? 0.102 : 0.17) * kk));
+              const wB = clamp01((0.09 - ((e - 1) * 0.1 * sBelly - LEG_R[1] * C)) / 0.09);
+              if (wB <= 0) break;
+              lv5.copy(Kn).sub(bBelly.position); lv5.addScaledVector(lv3, -lv5.dot(lv3)).normalize();
+              lv4.addScaledVector(lv5, 1.5 * wB); lv4.addScaledVector(lv3, -lv4.dot(lv3)).normalize();
+              Kn.copy(Hp).addScaledVector(lv3, -Math.min(x, a1)).addScaledVector(lv4, h);
+            }
             lg.g = gL; lg.ext = d / ((LT + LS) * C);
             lg.rod.set(lg.pts, { girth: () => Math.max(1e-4, C * gL) });
           }
