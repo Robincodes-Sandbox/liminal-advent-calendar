@@ -10,11 +10,74 @@ presentFor 5.0, replayFrom 3.0.
 
 - No note on day 20 itself. 2026-12-05-153145: *"complete them all to the same quality as number one"*.
 
+- 14 Dec, of the round 13 hatchling (`day20-hatch.js`): *"20 still looks like old egg"*, then *"yeah that egg is super weak. refer to 14-17 they're very high quality"*.
+
 ## Status
 
 fdff464 scores 20/25. The coordinator accepted it as stiff-winged in #72.
 
 ## What must exist
+
+### The brood (agent r13-d20b, 14 Dec; Decision D204)
+
+Robin, 14 Dec, of the hatchling below: *"20 still looks like old egg"*, then *"yeah that egg is super weak. refer to
+14-17 they're very high quality"*. The coordinator's brief from those words: keep the hatching, replace what comes
+out with something that plainly did not fit in the egg, folded and wet, with real membrane wings and a head with
+presence at calendar framing. The animal itself is the agent's.
+
+Module `public/js/horrors/day20-brood.js`; `day20.js` chooses the brood (D204), the hatchling (`day20-hatch.js`, D204's
+alternative) or the 5 Dec egg (`day20-kit.js`, D200's alternative). The egg, knocks, chips and cap are the
+hatchling's code, copied. Units are the thing's own (CS, its size) unless they say the shell's (S).
+
+Sources: none read at source (the weekly cap was at 25 to 26% of 30% when the build began). From general knowledge,
+labelled so, nothing quoted: an altricial bird hatches naked, blind and pot-bellied, with a head and gape large for its
+body, swollen pale flanges at the corners of the bill, and an egg tooth; a bat's wing is skin stretched between long
+finger bones and from the last finger to the flank, with a strip in front of the elbow from shoulder to wrist and a
+clawed thumb free at the wrist; a pterosaur's was skin from one long finger to the body. To check at source if a later
+run has budget.
+
+Anatomy
+- Spine: one rod, 1.1 long, 14 bones, paid out of the mouth of the cup along a fixed curve (back from the rim, then
+  forward so the head hangs over it); 0.92 of it ever leaves, the tail stays in the cup. Radius: tail 0.03, pot belly
+  0.15, chest 0.112, neck 0.044. Where it is still inside it is bunched and no wider than 0.13 S; it fills over the
+  first 0.14 past the rim. Knobs of backbone down the back, a ball at each shoulder, a pale belly.
+- Head: cranium 0.155 radius lathed with a short wide bill (to 0.285), flattened and hooked, an egg tooth, a swollen
+  flange at each corner of the mouth, a jaw on a hinge that drops 60 degrees. Half size inside the shell; out of it,
+  1.3 times the body's scale. Two `eye.js` eyes 0.066 radius at the sides, heavy lids, the right lid late. An eye in the
+  back of the throat (D205), shown only while the mouth is open.
+- Wings, two: humerus 0.2, forearm 0.26 (one jointed rod), fingers III, IV, V 0.5, 0.45, 0.38 from the wrist, a thumb
+  claw. Folded: humerus -75 degrees (down the flank), forearm +80, fingers -40, -55, -70, hooked, at 0.45 size. Open:
+  +22, +48, fingers +8, -28, -62. Skin: one written surface a wing (18 by 10), three panels (III to IV, IV to V, V to
+  the flank from shoulder to hip), scalloped along the free edge, bellied back off the bones, wrinkled while slack;
+  dark violet, redder along the bones, veined, pale at the edge.
+- Nothing passes through itself by construction: the wing is laid out flat with a fixed order of angles and curls,
+  then the flat sheet is bent about the body's long axis (the table `tx, tz`), each wing on its own side. `chains()`:
+  the neck above the shoulders with the head as a ball, each arm, each finger; the collar is the wrist.
+
+Static: the cup lying tilted in the room, the head sitting in its mouth like a stopper, lids half shut, wings and body
+inside (rise 0.07).
+
+Route and size: as the hatchling's (drawn out by `stage.route`, held by the stage's safe zone). Out of the door the
+thing swells to at most 2.6 times its room size and the shell to 0.62 of that (D206).
+
+Presentation (8.95 s; replayFrom 3.6, chips and cap hidden on a replay)
+- 0.04 to 2.23: knocks, drawn out, grows, six chips (the hatchling's script).
+- 2.32: the cap is struck off (snap); the head squeezes out. 2.56 to 3.56: the body is paid out; 2.6 to 3.9 it swells.
+  2.75: a first gasp (wet). 3.0: the lids peel.
+- 3.3: left wing pumped open; 3.9 snaps to full spread (snap); 4.0 to 4.75 shaken dry; then it beats in its plane.
+- 3.5: right wing sticks at 0.3 and gropes with its elbow; 5.0 tears free (snap) and whips; then sweeps and curls.
+- 4.5: the head tips over (tick); 5.4 tips the other way.
+- 5.9: it begs at the viewer (D207): neck thrown forward, gape whole, wings cupped forward (snap); 6.32 the bill claps
+  shut (tick).
+- 6.9: wings fold; 7.5 it sinks into the cup; 7.9 home; 8.8 thud.
+No freeze anywhere (D122); nothing holds still while it hangs.
+
+Mouse-over: the head lifts out on its neck (rise +0.3) and turns to the pointer; the eyes follow.
+
+Keys: D204 the brood (alt: the hatchling). D205 the throat eye (alt: none). D206 size 2.6 (alt 1.4). D207 the begging
+lunge (alt: none).
+
+### The hatchling (agent r13-d20, 14 Dec; now D204's alternative)
 
 Round 13 plan (agent r13-d20, 14 Dec). New module `public/js/horrors/day20-hatch.js` on the entity system,
 `day20.js` the entry; the 5 Dec module kept untouched as `day20-kit.js` behind D200. Pattern: `day17-squid.js`.

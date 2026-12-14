@@ -461,7 +461,7 @@ export const DECISIONS = {
     chosen: 'the brood has an eye.js eye in the back of its throat, seen only when it gapes; with its two heavy-lidded eyes that makes three',
     alt: 'no eye in the throat: two eyes' },
   D206: { day: 20, value: 'chosen',
-    chosen: 'out of its door the brood swells to at most 2.2 times its room size while the shell grows to 0.62 of that, so the thing is plainly larger than what it came out of',
+    chosen: 'out of its door the brood swells to at most 2.6 times its room size while the shell grows to 0.62 of that, so the thing is plainly larger than what it came out of',
     alt: 'at most 1.4 times' },
   D207: { day: 20, value: 'chosen',
     chosen: 'at 5.9 s the brood begs at the viewer: the neck is thrown forward, the whole gape opens and both wings are cupped forward, one quick move with a snap cue, and the bill claps shut after it',
