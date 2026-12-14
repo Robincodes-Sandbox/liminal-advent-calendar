@@ -454,6 +454,9 @@ export const DECISIONS = {
   D203: { day: 20, value: 'chosen',
     chosen: 'five eye.js eyes on the head: two large at the sides of the face and three smaller up the crown, one of which looks somewhere else',
     alt: 'the two large eyes only' },
+  D220: { day: 22, value: 'chosen',
+    chosen: 'the round 13 fold beast: rigid paper panels hinged at their creases, pleated wings, tied by one leg to the ring (day22-fold.js)',
+    alt: 'the 5 December module (day22-kit.js)' },
 };
 
 const override = (() => {
