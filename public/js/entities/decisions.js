@@ -432,6 +432,7 @@ export const DECISIONS = {
   D183: { day: 18, value: 'chosen',
     chosen: 'velvet on whatever is still growing (the eyed tips keep theirs)',
     alt: 'clean bone to the tips' },
+  D200: { day: 20, value: 'chosen', chosen: 'the hatchling on the entity system (day20-hatch.js): a speckled egg that is chipped open from inside, and a long green thing with a hooked beak, five eyes and four wings that are pumped open', alt: 'the 5 December module (day20-kit.js)' },
   D201: { day: 20, value: 'chosen',
     chosen: 'out of its door the egg grows to at most 2.0 times its size in the room, so the opened wings span about three doors',
     alt: 'at most 1.3 times' },
