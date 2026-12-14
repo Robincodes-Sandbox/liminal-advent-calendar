@@ -4,7 +4,7 @@
 like the wheels of a lock and singing in waves, round a conductor whose too-long neck lurches out to stare.
 
 Door: 1x1. Room: drowned cathedral (unchanged). Code: `public/js/horrors/day21-choir.js` (round 13), entry
-`day21.js`; the 5 December module is `day21-kit.js`, not edited, behind `?decide=D210:alt`. presentFor 6.4,
+`day21.js`; the 5 December module is `day21-kit.js`, not edited, behind `?decide=D210:alt`. presentFor 6.2,
 replayFrom 0.3.
 
 ## Robin's words
@@ -67,11 +67,11 @@ Sources are named from memory of the pages; they were not fetched again for this
 
 | Piece | Made with | Notes |
 |---|---|---|
-| Three stone wheels (rim, mullions, niches, gate notch, drive lug) | one merged, indexed geometry each, `materials.js` bone | radii 1.00, 0.68, 0.38 of the rose; depths 0, +0.07, +0.14; 12, 8 and 5 niches |
+| Three stone wheels (rim, mullions, niches, gate notch, drive lug) | one merged, indexed geometry each, `materials.js` bone | rim radii 0.97, 0.66, 0.40 of the rose; depths 0, +0.08, +0.16; 12, 8 and 5 bays |
 | Hub with an iris of six leaves | instanced leaves, bone | opens when the gates line up |
-| 25 figures: cape, hood, face, jaw, throat | five instanced meshes, indexed; `materials.js` petal for cloth, chitin for the face, bone for the jaw, emissive amber throat | each figure's head pitch, turn and jaw on `spring.js` |
-| Conductor's neck | `strands.js`, one strand of 24 rows; 18 instanced vertebra collars | always in front of the innermost wheel's plane once out of the hub |
-| Conductor's head | hood geometry at 1.9x; `eye.js` slit eye | lids and pupil scripted; aims at the viewer, the wheels, the pointer |
+| 25 figures: cape, hood, face, jaw, throat | six instanced meshes, indexed: cape and hood in `materials.js` petal, a bone mask with two dark pits, a bone jaw, an emissive amber mouth (D213) | each figure reads the one script late by its own seeded amount (0 to 0.11 s), so nothing is carried from frame to frame and the static form stays a pure function |
+| Conductor's neck | `strands.js`, one strand of 24 rows; 18 instanced vertebra collars | paid out of a flat coil behind the hub; the head goes straight up the axis through the hub and only then sideways, so it clears the inner wheel's figures |
+| Conductor's head | the hood geometry, 1.9 times its folded size once clear of the hub; `eye.js` slit eye | lids and pupil scripted; aims at the viewer, the wheels, the pointer |
 | Script | `beats.js`, one script for every move and cue | |
 | Route and size | `stage.js` (`view`, `fitView`), `kit.calendar()` | |
 
@@ -96,7 +96,7 @@ to about three doors across (D212; alt two doors), drifting towards the middle o
 holds it inside the view on desk and portrait. It goes back the same way: shrinks, turns edge-on, slides in,
 turns to face the door and sinks into the water (`kit.interior.touch`, wet cue).
 
-## Beat script (present 6.4 s)
+## Beat script (present 6.2 s)
 
 | t | What | Cue |
 |---|---|---|
@@ -109,7 +109,8 @@ turns to face the door and sinks into the water (`kit.interior.touch`, wet cue).
 | 3.6 to 4.9 | the conductor looks round the wheels: where it looks the figures clap shut and bow, and open again behind its gaze; the wheels are let go one by one and turn the other way | tick per sector, creak |
 | 4.9 | it looks back at you; every jaw drops at once; the rose leans in | thud |
 | 5.4 | neck folds back, iris shuts, figures bow in a wave from the outside in | snap, tick |
-| 5.8 to 6.4 and the settle | shrinks, turns edge-on, slides back in, sinks | scrape, wet |
+| 5.35 to 6.2 | the figures bow, the wheels creep | tick |
+| the settle | shrinks, turns edge-on, slides back in, turns to face the door and sinks | creak, scrape, wet |
 
 Snaps (3 to 10, each cued): the two pick-ups, the gates lining up, the strike, the eye, the all-at-once jaw
 drop, the iris shutting. Nothing holds dead still while it is out: the wheels always creep and the figures
