@@ -153,8 +153,10 @@ surface against the jaw shell and gular shells. As built: every frame the rays, 
 the loft itself (`SH.insideBody`), the lure's parts also out of an ellipsoid that holds the jaw's whole swing
 and every tooth (`SH.MOUTH`), and the rays out of the tail stalk's flattened section. `tools/d23-self.mjs`
 steps the running page through the performance and a wake and tests every such point against the loft, the
-three shells at their gape, every tooth at its fold and the tail. It does not test ray against ray. Figures
-are in the hand-over (`docs/rounds/r14/r14-d23.md`).
+three shells at their gape, every tooth at its fold and the tail, and counts pops (a single-frame step of a
+point in the body's frame that stands alone among the steps either side). It does not test ray against ray.
+Out in front, a ray whose place is behind the calendar's face lies on the face; over the opening it dips in
+only as far as it is from the lip. Figures are in the hand-over (`docs/rounds/r14/r14-d23.md`).
 
 ### Sound
 
