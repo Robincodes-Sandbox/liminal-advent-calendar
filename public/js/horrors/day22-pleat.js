@@ -412,7 +412,7 @@ export default {
         o.nlen[j] = s; L += s;
       }
       o.nL = L;
-      o.nYaw = g('nYaw', 0.08, 0.55) + (Wk ? 0.9 * wl + Wk.yaw * wl * 0.4 : 0);
+      o.nYaw = g('nYaw', 0.08, 0.55) + (Wk ? 0.54 * wl + Wk.yaw * wl * 0.22 : 0);
       o.nPitch = g('nPitch', 0.28, 0.7) * (1 - 0.14 * wl) + (Wk ? Wk.pitch * wl * 0.3 : 0);
       o.nS = g('nS', 0.1, 0.6) + wl;
       o.look = Math.max(g('look', 0, 0.3), 0.85 * wl); o.slat = Math.max(g('slat', 0.1, 0.5), 0.8 * wl); o.jaw = g('jaw', 0, 0.25);
