@@ -63,6 +63,7 @@ export default {
     const M = kit.motion, sm = M.ease.smooth;
     const ss = (a, b, x) => sm((x - a) / (b - a));
     const rnd = kit.rng(2121);
+    const TH = [0, 0, 0], WCH = ['w0', 'w1', 'w2'], UCH = ['up0', 'up1', 'up2'];
     const root = new THREE.Group();
     const w2 = cavity.w / 2;
     const D122 = chosen('D122.21'), D211 = chosen('D211'), D212 = chosen('D212'), D213 = chosen('D213');
@@ -75,7 +76,7 @@ export default {
     // ---- the script
     const script = makeBeats({
       init: { lift: 0, yaw: 0, out: 0, big: 0, w0: WHEELS[0].w0, w1: WHEELS[1].w0, w2: WHEELS[2].w0, up0: 0, up1: 0, up2: 0,
-        sing: 0, iris: 0, neck: 0, lid: 0, sw: 0, ga: 0.25, all: 0, lean: 0 },
+        sing: 0, iris: 0, neck: 0, lid: 0, sw: 0, ga: 0.25, all: 0, lean: 0, kn: 0 },
       beats: [
         // out of the water, edge-on, through the door
         { at: 0.02, dur: 0.33, how: 'smooth', set: { lift: 1 }, cue: ['wet', { at: 'low', strength: 0.5, bulk: 0.8 }] },
@@ -85,7 +86,8 @@ export default {
         { at: 1.08, dur: 0.36, how: 'smooth', set: { yaw: 0 } },
         { at: 1.15, dur: 0.3, how: 'lunge', set: { big: 0.4 }, cue: ['thud', { at: 'rose', strength: 0.55, bulk: 1 }] },
         { at: 1.75, dur: 0.3, how: 'lunge', set: { big: 0.72 }, cue: ['creak', { at: 'rim', strength: 0.35, bulk: 0.9, minor: true }] },
-        { at: 2.25, dur: 0.32, how: 'lunge', set: { big: 1 } },
+        { at: 2.25, dur: 0.32, how: 'lunge', set: { big: 1 }, cue: ['creak', { at: 'rim', strength: 0.4, bulk: 1 }] },
+        { at: 4.3, dur: 0.1, how: 'smooth', set: { kn: 1 }, cue: ['tick', { at: 'w1', strength: 0.45, bulk: 0.5 }] },
         // the wheel pack: the inner wheel first, each picking the next up with a knock
         { at: 1.3, dur: 0.6, how: 'smooth', set: { w2: 1.0 }, cue: ['creak', { at: 'hub', strength: 0.3, bulk: 0.4, minor: true }] },
         { at: 1.9, dur: 1.0, how: 'smooth', set: { w2: 2.0 } },
@@ -340,7 +342,7 @@ export default {
       tgt.copy(cam.pos).addScaledVector(cam.fwd, kz);
       C.set(Math.max(-1, Math.min(1, tgt.x)) * 0.75, Math.max(-1, Math.min(1, tgt.y)) * 0.55, 0);
       C.z = 0.5 + 0.35 * BIG;
-      let S = BIG * stage.fitView(C, BIG * 1.06);
+      let S = BIG * stage.fitView(C, BIG * 1.1);
       S = Math.max(0.55, S);
       C.z = 0.5 + 0.35 * S;
       Sr = lerp(R0, S, big);
@@ -368,7 +370,7 @@ export default {
         }
       }
       Pc.lerp(C, big);
-      Pc.y += big * 0.03 * Math.sin(live * 1.1);
+      Pc.y += big * 0.06 * Math.sin(live * 1.3); Pc.x += big * liveK * 0.05 * Math.sin(live * 0.9 + 2);
       RM.compose(Pc, Qr, sc.set(Sr, Sr, Sr));
       RMi.copy(RM).invert();
       camL.copy(cam.pos); root.worldToLocal(camL); camL.applyMatrix4(RMi);
@@ -377,7 +379,7 @@ export default {
       if (perform && kit.interior && ((lift > 0.03 && lift < 0.97) || (settle > 0.86 && settle < 0.99))) kit.interior.touch(cueAt.low, 0.6, 0.3);
 
       // ---- the wheels
-      const TH = [0, 1, 2].map((k) => TAU * lerp(g(`w${k}`, ct), WHEELS[k].w0, Kall));
+      for (let k = 0; k < 3; k++) TH[k] = TAU * lerp(g(WCH[k], ct), WHEELS[k].w0, Kall);
       for (let k = 0; k < 3; k++) {
         mW.makeRotationZ(TH[k]); mW.setPosition(0, 0, WHEELS[k].z);
         wheels[k].matrix.multiplyMatrices(RM, mW);
@@ -386,7 +388,7 @@ export default {
 
       // ---- the conductor: where it looks (a moment late), how far out
       const th = ct - 0.07;
-      const neckK = Math.max(g('neck', ct) * (1 - Kfig), 0.22 * ss(0.3, 1, wl));
+      const neckK = Math.max(g('neck', ct) * (1 - Kfig), 0.34 * ss(0.3, 1, wl));
       const irisK = Math.max(g('iris', ct) * (1 - Kfig), ss(0, 0.5, wl));
       const sw = g('sw', th) * liveK, ga = TAU * g('ga', th);
       // full reach: at you, or over the wheel it is looking at
@@ -400,8 +402,10 @@ export default {
       gzT.set(0.86 * Math.cos(ga - 0.12), 0.86 * Math.sin(ga - 0.12), 0.12).sub(v).normalize();
       // half at the wheel, half still at you, so the eye is never turned away
       gz.lerp(gzT, 0.28 * sw).normalize();
-      if (T.z < 0.78) T.z = 0.78;
-      Hn.copy(b0).lerp(T, neckK);
+      if (T.z < 0.86) T.z = 0.86;
+      // straight up the axis through the hub first, sideways only once it is clear of the inner wheel
+      const latK = ss(0.5, 1, neckK);
+      Hn.set(lerp(b0.x, T.x, latK), lerp(b0.y, T.y, latK), lerp(b0.z, T.z, neckK));
       b1.set(0, 0, NECK_A[2] + 0.5 * neckK);
       // the neck's middle reads the script later still: the head leads, the S follows
       const sw2 = g('sw', ct - 0.16) * liveK, ga2 = TAU * g('ga', ct - 0.16);
@@ -430,7 +434,7 @@ export default {
       // the head: the hood's back sits over the neck's end, its face along the gaze
       mA.lookAt(gz, O, up); q.setFromRotationMatrix(mA);
       headR.copy(Hn).addScaledVector(gz, 0.1);
-      const hs = HC * Sr * (1 + 0.9 * sm(neckK));
+      const hs = HC * Sr * (1 + 0.9 * latK);
       q2.copy(Qr).multiply(q);
       headC.copy(headR).applyMatrix4(RM);
       cHood.matrix.compose(headC, q2, sc.set(hs, hs, hs));
@@ -453,7 +457,7 @@ export default {
         const a = j * TAU / LEAVES;
         const late = Math.max(g('iris', ct - 0.012 * j) * (1 - Kfig), ss(0, 0.5, wl));
         mA.makeRotationZ(a); mA.setPosition(0, 0, WHEELS[2].z);
-        mB.makeRotationX((Math.PI / 2) * late); mB.setPosition(0, -HUB, 0);
+        mB.makeRotationX((Math.PI / 2) * late * (1 + 0.07 * liveK * Math.sin(live * 4.3 + j * 1.7))); mB.setPosition(0, -HUB, 0);
         mF.multiplyMatrices(RM, mA).multiply(mB);
         leaves.setMatrixAt(j, mF);
       }
@@ -465,7 +469,7 @@ export default {
       for (const fg of FIG) {
         const W = fg.W, k = fg.k, tau = ct - fg.lag, frac = fg.j / W.n;
         const phi = TH[k] + fg.a;
-        let upK = ss(0, 0.3, g(`up${k}`, tau) * 1.3 - frac);
+        let upK = ss(0, 0.3, g(UCH[k], tau) * 1.3 - frac);
         let jaw = upK * g('sing', tau) * Math.pow(0.5 + 0.5 * Math.sin(TAU * (SING[k].f * (D122 ? t : tau) - SING[k].m * frac)), 1.6);
         // under the conductor's eye they shut and bow
         const swf = g('sw', tau - 0.05), gaf = TAU * g('ga', tau - 0.05);
