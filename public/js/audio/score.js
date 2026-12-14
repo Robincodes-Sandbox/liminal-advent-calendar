@@ -335,7 +335,7 @@ export const SCORES = {
   },
   // Each drop that lands is one pitched drip. A bowed bass sinks a quarter-tone with each surge. The gurgle is
   // for where it pours and for where it goes over the sill.
-  19: {
+  19: chosen('D193') ? {
     gain: -5, names: ['drip', 'gurgle', 'inst-bassbow'],
     cue(P, name, s, at, k) {
       // round 14's ooze: 'tick' is a drop landing, 'wet' a rope landing or the pool taking it, 'creak' a surge down
@@ -354,6 +354,19 @@ export const SCORES = {
       }
       if (name !== 'thud' || !gap(P, 'pool', at, 0.52)) return;
       k.cancel(P, 'pool', at); k.cancel(P, 'creep', at);
+      k.note(P, 'gurgle', at, { fx: true, rate: 0.76, rateTo: 0.45, lp: 1250, len: 1.4, fadeOut: 0.45, level: -8, group: 'pool' });
+      k.note(P, 'inst-bassbow', at, { rate: r(-3), rateTo: r(-7), len: 1.65, fadeIn: 0.23, fadeOut: 0.6, level: 0, group: 'pool' });
+    },
+  } : {
+    // the seep (D193 alt, in force): drops shrink as their pitch rises, each fresh feed into the pool drowns the last
+    gain: -5, names: ['drip', 'gurgle', 'inst-bassbow'],
+    cue(P, name, s, at, k) {
+      if (name === 'wet' && gap(P, 'drop', at, 0.14)) {
+        const rate = r([1, -6, -2, -9, 3][P.n++ % 5]);
+        k.note(P, 'drip', at, { fx: true, rate, from: 0.045, len: 0.51, fadeOut: 0.2, level: -8 + 5 * s });
+      }
+      if (name !== 'thud' || !gap(P, 'pool', at, 0.52)) return;
+      k.cancel(P, 'pool', at);
       k.note(P, 'gurgle', at, { fx: true, rate: 0.76, rateTo: 0.45, lp: 1250, len: 1.4, fadeOut: 0.45, level: -8, group: 'pool' });
       k.note(P, 'inst-bassbow', at, { rate: r(-3), rateTo: r(-7), len: 1.65, fadeIn: 0.23, fadeOut: 0.6, level: 0, group: 'pool' });
     },
