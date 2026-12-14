@@ -24,7 +24,7 @@
  * behind every wheel and its free length stays in front of the tallest bowed figure. root.userData.chains
  * is the measure.
  * No dead stop (D122.21; its alt stops the clock for 0.45 s after the strike). No light at run time.
- * Sound: wet, scrape, creak, tick, thud, snap only; the singing is seen, not heard.
+ * The wheel pickups bring in three voices. The iris cuts them off.
  * Static form: the rose at 0.36 radius upright in the cavity, gates out of line, every figure bowed and
  * shut, the iris shut on the conductor. Woken: the iris opens, the conductor's head comes a little way out
  * with its eye a slit on the pointer, the figures nearest the pointer lift their heads.
@@ -198,8 +198,8 @@ export default {
     const pits = kit.instanced(pitG, MAT.make('chitin', PALETTE.ink, { rim: 0.1 }), NFIG);
     const jawG = new THREE.SphereGeometry(1, 12, 5, 0, TAU, Math.PI * 0.56, Math.PI * 0.44); jawG.scale(0.135, 0.17, 0.08); jawG.translate(0, -0.04, 0.085);
     const jaws = kit.instanced(jawG, MAT.make('bone', blend(PALETTE.bone, PALETTE.grey, 0.15), { rim: 0.3, side: 'double' }), NFIG);
-    const glowG = new THREE.SphereGeometry(1, 10, 7); glowG.scale(0.085, 0.062, 0.03);
-    const glows = kit.instanced(glowG, D213 ? kit.mat(PALETTE.amber, { emissive: 1.6, glow: PALETTE.amber }) : kit.mat(PALETTE.ink), NFIG);
+    const glowG = new THREE.SphereGeometry(1, 10, 7); glowG.scale(0.093, 0.078, 0.036);
+    const glows = kit.instanced(glowG, D213 ? kit.mat(PALETTE.amber, { emissive: 2.6, glow: PALETTE.amber }) : kit.mat(PALETTE.ink), NFIG);
     // an iris leaf: hinged along x at the origin, lying towards the hub's middle (+y), ribbed
     function leafGeo() {
       const s = new THREE.Shape();
@@ -318,7 +318,7 @@ export default {
       const settle = staticPose ? 1 : (s.settle || 0);
       if (staticPose && !woke) lastWoke = null;
       const Wk = woke || (fs > 0 && lastWoke && s.fromWake > 0 ? { wake: s.fromWake * fs, yaw: lastWoke.yaw * fs, pitch: lastWoke.pitch * fs, t: lastWoke.t } : null);
-      const wl = Wk ? sm(clamp01(Wk.wake / 0.7)) : 0;
+      const wl = Wk ? Wk.wake : 0;
       const t = staticPose ? 0 : s.t;
       const ct = frozen ? frozen(t) : t;
       const live = D122 ? t : ct;
@@ -373,7 +373,7 @@ export default {
       Pc.y += big * 0.06 * Math.sin(live * 1.3); Pc.x += big * liveK * 0.05 * Math.sin(live * 0.9 + 2);
       RM.compose(Pc, Qr, sc.set(Sr, Sr, Sr));
       RMi.copy(RM).invert();
-      camL.copy(cam.pos); root.worldToLocal(camL); camL.applyMatrix4(RMi);
+      camL.copy(cam.pos).applyMatrix4(RMi);
       cueAt.rose.copy(Pc); cueAt.low.set(Pc.x, Pc.y - Sr * 0.8, Pc.z);
       cueAt.hub.set(0, 0, WHEELS[2].z).applyMatrix4(RM);
       if (perform && kit.interior && ((lift > 0.03 && lift < 0.97) || (settle > 0.86 && settle < 0.99))) kit.interior.touch(cueAt.low, 0.6, 0.3);
@@ -388,7 +388,7 @@ export default {
 
       // ---- the conductor: where it looks (a moment late), how far out
       const th = ct - 0.07;
-      const neckK = Math.max(g('neck', ct) * (1 - Kfig), 0.34 * ss(0.3, 1, wl));
+      const neckK = Math.max(g('neck', ct) * (1 - Kfig), 0.31 * wl);
       const irisK = Math.max(g('iris', ct) * (1 - Kfig), ss(0, 0.5, wl));
       const sw = g('sw', th) * liveK, ga = TAU * g('ga', th);
       // full reach: at you, or over the wheel it is looking at
@@ -500,7 +500,7 @@ export default {
         mB.multiplyMatrices(mH, mA);
         jaws.setMatrixAt(n, mB);
         // the mouth: a slit when shut, a hole as the jaw drops
-        mA.makeScale(0.7 + 0.3 * jaw, 0.12 + 0.88 * jaw, 1); mA.setPosition(0, -0.07 - 0.035 * jaw, 0.133 - 0.012 * jaw);
+        mA.makeScale(0.7 + 0.3 * jaw, 0.035 + 0.965 * jaw, 1); mA.setPosition(0, -0.07 - 0.035 * jaw, 0.133 - 0.012 * jaw);
         mB.multiplyMatrices(mH, mA);
         glows.setMatrixAt(n, mB);
         n++;
