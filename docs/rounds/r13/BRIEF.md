@@ -282,3 +282,24 @@ that spreads from inside the room"*.
   commits; leave it), worktree `/tmp/r13-d19-wt`, server http://127.0.0.1:8719/. Ticket: liminal-advent-calendar#62
   reopened, or a new one.
 - Usage hard cap 30% (25% when this began). Keep the hand-over `docs/rounds/r13/r13-d19.md` current after every commit.
+
+## Extension, 14 Dec, later: day 20 again
+
+Robin, 14 Dec, of the landed day 20 (`day20-hatch.js`): *"20 still looks like old egg"*, then *"yeah that egg is
+super weak. refer to 14-17 they're very high quality"*.
+
+- The landed build rebuilt the 5 Dec egg nearly beat for beat: the same green thing, five eyes, two pairs of flat
+  straight-edged fans (they read as card, not skin), a head too small to carry at calendar distance, wings that do
+  the same thing most of the time (V1 to V3 fail). Frames: `docs/rounds/r13/shots/day20/`.
+- Keep the hatch (the knocks from inside, the chips, the cap thrown off): it reads. Replace what comes out. It
+  should plainly not have fitted in the egg: it keeps coming, folded and wet, far bigger than the shell, real
+  membrane wings with skin between fingers, a head with presence at calendar framing. Design it fresh from the
+  biology (hatchlings, bats and pterosaur wing membranes, embryonic folding); the 5 Dec spec is not binding.
+- The bar is days 14 to 17 (`day14-neck.js`, `day15-sac.js`, `day16-fan.js`, `day17-squid.js`), which Robin calls
+  "very high quality", and day 13 (`docs/rounds/r13/look/sheet-13.jpg`). Read at least two of them before planning.
+- New module `day20-brood.js` (or a name that fits), `day20-hatch.js` kept as the alt of a new key (D204 or the
+  next free), so `day20.js` chooses between the new build, the hatch and the 5 Dec egg. One considered build, one
+  form pass, nothing passes through itself, no freezes. Branch `r13-d20b` (the old `r13-d20` on origin holds
+  pre-rebase commits; leave it), worktree `/tmp/r13-d20-wt`, server http://127.0.0.1:8720/. Ticket
+  liminal-advent-calendar#63 reopened, or a new one.
+- Usage hard cap 30%. Keep the hand-over `docs/rounds/r13/r13-d20.md` current after every commit.
