@@ -432,6 +432,9 @@ export const DECISIONS = {
   D183: { day: 18, value: 'chosen',
     chosen: 'velvet on whatever is still growing (the eyed tips keep theirs)',
     alt: 'clean bone to the tips' },
+  D220: { day: 22, value: 'chosen',
+    chosen: 'the round 13 fold beast: rigid paper panels hinged at their creases, pleated wings, tied by one leg to the ring (day22-fold.js)',
+    alt: 'the 5 December module (day22-kit.js)' },
 };
 
 const override = (() => {
