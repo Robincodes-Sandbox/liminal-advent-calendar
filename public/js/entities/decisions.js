@@ -450,6 +450,9 @@ export const DECISIONS = {
   D202: { day: 20, value: 'chosen',
     chosen: 'at 5.9 s all four wings are thrown forward and the head lunges at the viewer with the beak open, one quick move with a snap cue',
     alt: 'no lunge; it hangs beating and goes home' },
+  D203: { day: 20, value: 'chosen',
+    chosen: 'five eye.js eyes on the head: two large at the sides of the face and three smaller up the crown, one of which looks somewhere else',
+    alt: 'the two large eyes only' },
 };
 
 const override = (() => {
