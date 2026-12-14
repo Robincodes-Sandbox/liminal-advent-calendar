@@ -39,6 +39,12 @@ Readings that are mine (r13-d21), not Robin's:
 
 ## Status
 
+**Not built.** The round 14 rebuild was stopped on 14 December 2026 at the plan, before any code: there is no
+`day21-wheels.js` and no D214. The door in force is still `day21-choir.js` (round 13 with Codex's edits), and
+everything from here down describes a build that does not exist; the round 13 plan for the module in force is
+in git at 3017c1c. Where it stopped, the design as it was worked out after this plan, and the faults read in
+the module in force: `docs/rounds/r14/r14-d21.md`.
+
 Round 14 rebuild (agent r14-d21, 14 December 2026): a new module, `public/js/horrors/day21-wheels.js`, behind
 D214. The round 13 module with Codex's edits (`day21-choir.js`) is its alt and is not edited; the 5 December
 module stays the alt of D210. Robin, 14 December, of the Codex builds of 19 to 23: *"hmm they're not great ...
