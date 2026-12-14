@@ -37,7 +37,7 @@ const MOUTH = 0.165;                                // what passes the cup's mou
 const BASE_Y = -0.2;                                // where the tail is rooted in the cup
 const TILT_PRE = 0.25, TILT_ST = 1.36;              // how the whole egg leans before it hatches; how the cup lies afterwards
 const RB = 1.35, TOP = 1.0;                         // the ball the stage keeps in view, and how far above its centre the egg hangs
-const T_CAP = 2.35, T_END = 9.5;
+const T_CAP = 2.35, T_END = 9.56;
 const T_CHIP = [1.55, 1.78, 1.95, 2.07, 2.16, 2.23];
 const KNOCKS = [[0.06, 0.16], [0.83, -0.12], [1.29, 0.14], [1.55, -0.1], [1.78, 0.11], [1.95, -0.1], [2.07, 0.1], [2.16, -0.1], [2.23, 0.11]];   // time, how far it is rocked
 const SLIPS = [[3.25, 0.6], [4.1, 0.75], [4.9, 1]]; // when a length of it slips out at once, and how hard the shell is pulled
@@ -302,12 +302,12 @@ export default {
     /* ---- the script ---- */
     const beg = D207 ? [
       { at: 5.8, dur: 0.5, how: 'creep', set: { lift: 0.3 } },
-      { at: 6.3, dur: 0.12, how: 'strike', set: { lift: 1, gape: 1 }, cue: ['snap', { strength: 0.9, bulk: 0.8 }], cueAt: 0.1 },
+      { at: 6.3, dur: 0.12, how: 'strike', set: { lift: 1, gape: 1 }, cue: ['snap', { strength: 0.9, bulk: 0.8 }], cueAt: 0.06 },
       { at: 6.33, dur: 0.12, how: 'lunge', set: { wl: 1 } },
       { at: 6.38, dur: 0.2, how: 'lunge', set: { wr: 0.5 } },
       { at: 6.45, dur: 0.63, how: 'creep', set: { lift: 0.8 }, cue: ['creak', { strength: 0.45, bulk: 0.5 }], cueAt: 0.2 },
       { at: 7.08, dur: 0.06, how: 'snap', set: { gape: 0 }, cue: ['tick', { strength: 0.55, bulk: 0.4 }], cueAt: 0.04 },
-      { at: 7.14, dur: 0.3, how: 'strike', set: { lift: 0 }, cue: ['wet', { strength: 0.6, bulk: 0.7 }], cueAt: 0.28 },
+      { at: 7.14, dur: 0.3, how: 'strike', set: { lift: 0 }, cue: ['wet', { strength: 0.6, bulk: 0.7 }], cueAt: 0.24 },
       { at: 7.16, dur: 0.4, how: 'smooth', set: { wl: 0.2 } },
       { at: 7.2, dur: 0.45, how: 'smooth', set: { wr: 0.06 } },
     ] : [];
@@ -343,10 +343,13 @@ export default {
         // drawn back into the cup, and home
         { at: 7.62, dur: 0.28, how: 'smooth', set: { wl: 0 } },
         { at: 7.7, dur: 0.3, how: 'smooth', set: { wr: 0 } },
-        { at: 7.7, dur: 1.0, how: 'creep', set: { pay: ST.pay }, cue: ['wet', { strength: 0.45, bulk: 0.6 }], cueAt: 0.15 },
+        { at: 7.7, dur: 1.0, how: 'creep', set: { pay: ST.pay }, cue: ['wet', { strength: 0.45, bulk: 0.6 }], cueAt: 0.08 },
         { at: 7.7, dur: 1.0, how: 'smooth', set: { swell: 0 } },
         { at: 8.35, dur: 0.95, how: 'smooth', set: { fly: 0 }, cue: ['scrape', { strength: 0.4, bulk: 0.6 }], cueAt: 0.5 },
         { at: 8.35, dur: 0.7, how: 'smooth', set: { grow: 0 } },
+        { at: 8.45, cue: ['creak', { strength: 0.4, bulk: 0.6, minor: true }] },
+        // (the shell knocks the folded boards on its way in)
+        { at: 9.08, cue: ['tick', { strength: 0.5, bulk: 0.5 }] },
         { at: 8.85, dur: 0.45, how: 'smooth', set: { lie: 1 } },
         { at: 9.32, cue: ['thud', { strength: 0.45, bulk: 0.6 }] },
       ],
@@ -370,8 +373,10 @@ export default {
     function place(ct, press, o) {
       const fly = g0('fly', ct), pay = g0('pay', ct), live = 1 - K;
       // the knocks rock it; each slip jerks it
-      let rock = 0;
+      let rock = 0, jolt = 0;
       for (const [at, a] of KNOCKS) { const d = ct - at; if (d > 0) rock += a * Math.exp(-3.2 * d) * Math.sin(19 * d) * live; }
+      const jEnv = 0.2 * sm(clamp01((ct - KNOCKS[2][0]) / 0.3)) * (1 - sm(clamp01((ct - 2.6) / 0.8))) * live;
+      jolt = jEnv * Math.sin(5.2 * (ct - KNOCKS[2][0])); const jolt2 = jEnv * Math.cos(5.2 * (ct - KNOCKS[2][0]));
       for (const [at, a] of SLIPS) { const d = ct - at; if (d > 0) rock += 0.12 * a * Math.exp(-2.6 * d) * Math.sin(11 * d) * live; }
       const air = sm(clamp01(fly / 0.3));
       // (it is tipped by what hangs out of it: over by the time the belly comes)
@@ -382,15 +387,16 @@ export default {
       const hang = sm(clamp01((o.P.z - 0.3) / 0.8));
       o.hang = hang;
       o.S = lerp(S0, S0 + (SHELL - S0) * clamp01((SF - 1) / 1.2), g0('grow', ct) * hang);
-      // over the sill, and by the folded boards close enough to brush them
+      // over the sill (its own line out is close enough to the folded boards to brush them)
       o.P.y += 0.12 * sm(clamp01(fly / 0.12)) * (1 - hang);
-      if (fly > 0 && fly < 1) { const dz = (o.P.z + 0.1) / 0.3; o.P.x -= 0.4 * Math.exp(-dz * dz) * Math.min(1, 14 * fly, 14 * (1 - fly)); }
       // its weight: the shell sinks as more hangs from it, drops with each slip, and is tugged by the beg
       let drop = 0.1 * sm(clamp01(pay)) + 0.03 * wave(ct, 4.1, 0.4) * live;
       for (const [at, a] of SLIPS) drop += 0.09 * a * tug(ct - at) * live;
       drop -= 0.07 * tug(ct - 6.36) * live * (D207 ? 1 : 0);
       o.P.y -= drop * SF * hang;
       o.P.x += 0.04 * SF * hang * live * wave(ct, 5.3, 0.1); o.P.z += 0.03 * SF * hang * live * wave(ct, 6.1, 0.2);
+      // (what is inside it kicks: from the third knock the whole shell swings, slowly, as a weight does, until the head is out)
+      o.P.addScaledVector(LW, 0.55 * jolt * SF * hang).addScaledVector(AW, 0.3 * jolt2 * SF * hang);
       if (o.P.z < 0.6 && fly > 0) kit.keepOut(o.P, 0.275 * o.S, press);
       o.q.setFromAxisAngle(AW, tilt).multiply(qa.setFromAxisAngle(LW, 0.5 * rock + 0.03 * hang * live * wave(ct, 4.7, 0.3)));
       return o;
