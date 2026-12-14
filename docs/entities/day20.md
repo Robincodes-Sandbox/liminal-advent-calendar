@@ -1,4 +1,20 @@
-# Day 20: The egg
+# Day 20, The hatchling
+
+14 December. Robin wanted the creature inside the egg rebuilt to the standard of days 14 to 17.
+The egg now opens onto a hooked bone mask, a long breast and one pair of membranous wings.
+`day20-mask.js` plays for 8.5 s. `day20-shell.js` supplies both hatchlings with the same shell.
+
+Three knocks start the egg rocking. Six chips spin out before the cap lifts off at 2.35 s. Each loss
+raises the pitch. The left wrist comes up first, the right follows. Each has a thumb hook and five
+jointed rays. A fold travels from wrist to tip in 0.17 s. Skin pinned to the rays bows between them
+and runs back along the arm to the shoulder. The wrinkles slacken as the fingers open, informed by
+[Cheney and colleagues on membrane architecture](https://pmc.ncbi.nlm.nih.gov/articles/PMC4424667/).
+The third eye opens before the hands cup forwards. The second spread cracks like wet leather.
+
+The mask sinks into the broken cup. Hover raises it and opens the eyes. Replay from 2.48 s leaves
+the cap and chips off. `D209:alt` selects the green hatchling, `D200:alt` the 5 December egg.
+
+## Earlier design, The egg
 
 **The idea:** a speckled egg is drawn out of the box, cracks round its waist with a glowing line and bursts,
 and a green thing with five amber eyes rises out of the cup and opens two pairs of ribbed fans.

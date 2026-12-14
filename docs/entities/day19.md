@@ -1,4 +1,20 @@
-# Day 19: The drip
+# Day 19, The seep
+
+14 December. Robin asked for a corruption spreading out of the room. The eye and the plunge are gone.
+The script in `day19-seep.js` runs for 7.8 s, then drains away. Replay starts at zero.
+
+Six threads neck at different times. The pinch travels down a thread before the bulb breaks away.
+The falling bulb accelerates for 0.42 s. Two threads turn into streams, while the others continue to drip.
+A single grid runs from the back tiles round the sill. Its leading edge divides under load into five
+unequal fingers with round tips. Fine runs take the joints in the other direction, up the frame and
+sideways. See [the liquid references](../REFERENCE.md) section 5. The runs follow the accessible face
+even if a neighbour opens. The sleeping threads incline towards the pointer.
+
+The larger necks make a small wet sound as they break. The floor takes the impact, then the pool
+answers with a slowing gurgle and bowed bass. `D199:alt` returns to the eyed tar below. `D190:alt`
+selects the 5 December drip.
+
+## Earlier design, The drip
 
 **The idea:** tar hangs from the ceiling of a tall white-tiled box and drips in long stretching strands; it
 wells out under the lintel and hangs down the face of the calendar in a heavy curtain; an eye opens in the
