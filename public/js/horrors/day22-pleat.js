@@ -505,7 +505,6 @@ export default {
       // in front, and it keeps off the tied leg
       const r = (neckP ? 0.05 : 0.03 + Math.max(0, tailW((i - NN) / (TN - 1)) * 0.9 - 0.01) * KS.tail) * S;
       if (!neckP) {
-        if (KS.stern.z > r + 0.1 && v.z < r) v.z = r;
         const lg = legs[0], ax = lg.ankle.x - lg.hip.x, ay = lg.ankle.y - lg.hip.y, az = lg.ankle.z - lg.hip.z, ll = ax * ax + ay * ay + az * az;
         if (i > NN + 1 && ll > 1e-8) {
           const u = clamp01(((v.x - lg.hip.x) * ax + (v.y - lg.hip.y) * ay + (v.z - lg.hip.z) * az) / ll);
@@ -516,6 +515,8 @@ export default {
       kit.keepOut(v, r, 0);
     };
     const tailR = (i) => (0.03 + Math.max(0, tailW(i / (TN - 1)) * 0.9 - 0.01) * K.tail) * K.S;
+    const tA = V(), tB = V(), tE = V(), CJ = Math.cos(0.32), SJ = Math.sin(0.32), CR = Math.cos(0.75), SR = Math.sin(0.75), CL = Math.cos(0.95), SL = Math.sin(0.95), tX = V(), TK = new Float64Array(TN).fill(1), TB = new Float64Array(TN).fill(1);
+    const tailWd = (u) => { const f = clamp01(u) * (TN - 1), i = Math.min(TN - 2, Math.floor(f)); return tailW(u) * lerp(TK[i], TK[i + 1], f - i); };
     const XK = new Float64Array(NP * 3);
     const DN = Array.from({ length: NN }, () => V()), DT = Array.from({ length: TN }, () => V());
 
@@ -801,13 +802,40 @@ export default {
         if (kinK < 1) p.lerp(v1.set(sim.x[i * 3], sim.x[i * 3 + 1], sim.x[i * 3 + 2]), 1 - kinK);
       }
 
+      // the tail cannot double back on itself: it is paper, so no joint bends far and its root stays astern, the rest of it carried round
+      for (let i = 1; i < TN; i++) {
+        let cr = CR, sr = SR;
+        if (i > 1) tA.subVectors(DT[i - 1], DT[i - 2]);
+        else {
+          // astern, and turned off the tied leg's line where the leg is drawn across it
+          tA.copy(K.fwd).negate();
+          const lg = legs[0]; tE.subVectors(lg.ankle, lg.hip);
+          if (K.pull > 0 && tE.lengthSq() > 1e-8) {
+            tE.normalize(); const c0 = tA.dot(tE);
+            if (c0 > CL) {
+              tB.copy(tA).addScaledVector(tE, -c0); if (tB.lengthSq() < 1e-8) tB.copy(K.up).addScaledVector(tE, -K.up.dot(tE)); tB.normalize();
+              tX.copy(tE).multiplyScalar(CL).addScaledVector(tB, SL); tA.lerp(tX, K.pull).normalize();
+            }
+            const cone = Math.min(0.75, Math.max(0.3, Math.acos(Math.max(-1, Math.min(1, tA.dot(tE)))) - 0.5));
+            cr = Math.cos(cone); sr = Math.sin(cone);
+          }
+        }
+        tB.subVectors(DT[i], DT[i - 1]);
+        const l1 = tA.length(), l2 = tB.length();
+        if (l1 < 1e-6 || l2 < 1e-6) continue;
+        tA.multiplyScalar(1 / l1); tB.multiplyScalar(1 / l2);
+        const c = tA.dot(tB), C40 = i > 1 ? CJ : cr, S40 = i > 1 ? SJ : sr;
+        if (c >= C40) continue;
+        tE.copy(tB).addScaledVector(tA, -c); if (tE.lengthSq() < 1e-8) tE.crossVectors(tA, K.up); tE.normalize();
+        tB.copy(DT[i - 1]).addScaledVector(tA, C40 * l2).addScaledVector(tE, S40 * l2).sub(DT[i]);
+        for (let j = i; j < TN; j++) DT[j].add(tB);
+      }
       if (K.stern.z > 0.4) for (let i = 1; i < TN; i++) DT[i].z = Math.max(DT[i].z, tailR(i));
       kit.keepOutChain(DT, tailR, TN, { from: 1 });
 
       // ---- hull, strips, wings
       hull.place(K.P, K.q, S);
       drawTube(neck, DN, NN, PER, K.up, S, neckW, neckH);
-      drawStrip(tail, DT, TN, TS / (TN - 1), K.up, S, tailW, tailH);
       drawFan(wings[0], K, K.wopen, flapAt, ct);
       drawFan(wings[1], K, K.bopen, flapAt, ct - 0.05);
 
@@ -860,6 +888,30 @@ export default {
         for (let k = 0; k < 3; k++) { hullOut(PX[ix.toe[k][0]], 0.012); hullOut(PX[ix.toe[k][1]], 0.012); }
         lg.knee.copy(PX[ix.K]); lg.ankle.copy(PX[ix.A]);
       }
+
+      // ---- the tail, drawn once the legs are placed: its pleats shut where there is no room for them, against the
+      // panel and the door's frame and beside the tied leg
+      for (let i = 0; i < TN; i++) {
+        const p = DT[i], full = tailW(i / (TN - 1)) * S, lg = legs[0]; let a = full;
+        if (i > 0) for (let h = 0; h < 2; h++) {
+          const a0 = h ? lg.ankle : lg.hip;
+          tA.subVectors(lg.knee, a0); const ll = tA.lengthSq(); if (ll < 1e-8) continue;
+          tB.subVectors(p, a0); const u = clamp01(tB.dot(tA) / ll);
+          a = Math.min(a, tB.addScaledVector(tA, -u).length() - 0.045 * S);
+        }
+        if (p.z > -0.05 && p.z < full + 0.03 && (Math.abs(p.x) > w2 - full - 0.02 || Math.abs(p.y) > h2 - full - 0.02)) a = Math.min(a, p.z - 0.03);
+        TK[i] = Math.max(0.1, Math.min(1, a / full));
+      }
+      // and on the inside of a bend: a pleated strip cannot turn in its own plane at full width
+      for (let i = 0; i < TN; i++) {
+        TB[i] = 1;
+        if (i === 0 || i === TN - 1) continue;
+        tA.subVectors(DT[i], DT[i - 1]); tB.subVectors(DT[i + 1], DT[i]);
+        const l = tA.length() * tB.length(); if (l < 1e-10) continue;
+        TB[i] = 1 - 0.85 * ss(0.1, 0.3, Math.acos(Math.max(-1, Math.min(1, tA.dot(tB) / l))));
+      }
+      for (let i = 0; i < TN; i++) TK[i] = Math.max(0.1, TK[i] * Math.min(TB[i], lerp(1, TB[Math.max(0, i - 1)], 0.6), lerp(1, TB[Math.min(TN - 1, i + 1)], 0.6)));
+      drawStrip(tail, DT, TN, TS / (TN - 1), K.up, S, tailWd, tailH);
 
       // ---- keep the paper out of the room's solids, write the mesh
       flush(staticPose || !kit.clear(K.P, 1.5 * S + K.nL));
