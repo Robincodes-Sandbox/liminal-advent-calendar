@@ -435,6 +435,9 @@ export const DECISIONS = {
   D211: { day: 21, value: 'chosen',
     chosen: 'the conductor has one slit eye (eye.js)',
     alt: 'no eye: the conductor is an empty dark hood' },
+  D212: { day: 21, value: 'chosen',
+    chosen: 'the rose grows to about three door widths across in front of the calendar, scaled to stay in view',
+    alt: 'about two door widths' },
 };
 
 const override = (() => {
