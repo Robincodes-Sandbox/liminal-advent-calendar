@@ -356,7 +356,7 @@ export default {
     const IN = V(-0.2, 0, -0.78), OUT = V(0, 0, 2), HOUT = V(0, 0, 2), toCam = V();
     const LW = V(0.55, 0, 0.84).normalize(), AW = V().crossVectors(Y, LW).normalize();   // the way the cup tips, and the axis it tips about
     const F = V(0, 0, 1), SIDE = V(1, 0, 0);          // towards the viewer, level and a little off the line; and across that
-    const qa = Qn(), qb = Qn(), qHead = Qn(), qS = Qn(), qi = Qn();
+    const qa = Qn(), qb = Qn(), qHead = Qn(), qWake = Qn(), qS = Qn(), qi = Qn();
     const B = { P: V(), q: Qn(), S: S0, hang: 0 }, B2 = { P: V(), q: Qn(), S: S0, hang: 0 };
     let SF = 1.4, K = 1, rep = false, prevT = -1, now = 0, C = C0, hs = C0, born = 1, pe = 0, cupGap = 9, selfGap = 9, sBelly = C0;
     const v1 = V(), v2 = V(), v3 = V(), nAx = V(), rimC = V(), cur = V(), dir = V(), headC = V(), neck = V(), capP = V();
@@ -409,6 +409,7 @@ export default {
     }
 
     const follow = kit.follow({ hold: 0.4, cut: 0.8, rate: 1.1 });
+    let riseFrom = 0;
     let woke = null, lastWoke = null;
     const CP = [[0, -0.2, 0], [0.17, -0.05, 0], [-0.17, -0.05, 0]];
     const bodyFrame = () => [B.q.x, B.q.y, B.q.z, B.q.w];
@@ -479,8 +480,8 @@ export default {
         K = staticPose ? 1 : Math.max(sm(clamp01(s.settle || 0)), fs);
         const live = 1 - K;
         if (staticPose && !woke) lastWoke = null;
-        const Wk = woke || (fs > 0 && lastWoke && s.fromWake > 0 ? { wake: s.fromWake * fs, yaw: lastWoke.yaw * fs, pitch: lastWoke.pitch * fs } : null);
-        const wl = Wk ? sm(clamp01(Wk.wake / 0.35)) : 0;
+        const Wk = woke || (fs > 0 && lastWoke && s.fromWake > 0 ? { wake: s.fromWake * fs, yaw: lastWoke.yaw * fs, pitch: lastWoke.pitch * fs, rise: lastWoke.rise } : null);
+        const wl = Wk ? sm(clamp01(Wk.wake / 0.35)) * Wk.rise : 0;
         const t = staticPose ? 0 : s.t, wt = s.t || 0;
         const sounding = !staticPose && !woke && fs < 0.5 && (s.settle || 0) < 1;
         const presenting = s.phase === 'present' && !woke && fs === 0;
@@ -636,11 +637,18 @@ export default {
         bill.copy(dir).addScaledVector(SIDE, 0.4 * Math.cos(0.8 * lt + 1) * (1 - beg)).addScaledVector(F, 0.3 * Math.sin(0.8 * lt + 1) * (1 - beg) + 0.18);
         hint.copy(F).multiplyScalar(0.45).addScaledVector(SIDE, 0.9 + 0.4 * life * wave(lt, 5.1, 0.3)).addScaledVector(Y, 0.2);
         if (beg > 0) { bill.lerp(v1.copy(F).multiplyScalar(0.82).addScaledVector(Y, 0.5).addScaledVector(SIDE, 0.12 + 0.03 * wave(ct, 0.19, 0)), beg); hint.lerp(Y, beg); }
-        if (wl > 0) { bill.lerp(v1.copy(F).addScaledVector(SIDE, 0.9 * Wk.yaw).addScaledVector(Y, 0.3 + 0.5 * Wk.pitch), wl); hint.lerp(Y, wl); }
-        if (curl > 0 && wl < 1) bill.y = Math.max(bill.y, lerp(bill.y, 0.05, curl * (1 - wl)));
+        if (curl > 0) bill.y = Math.max(bill.y, lerp(bill.y, 0.05, curl));
         bill.normalize();
         hx.crossVectors(hint, bill).normalize(); hy.crossVectors(bill, hx);
         qHead.setFromRotationMatrix(mB.makeBasis(hx, hy, bill));
+        if (wl > 0) {
+          // (woken, the head is turned from where it lay to the pointer at an even rate, not through a lerp of
+          // two directions that whips as they pass)
+          v1.copy(F).addScaledVector(SIDE, 0.9 * Wk.yaw).addScaledVector(Y, 0.3 + 0.5 * Wk.pitch).normalize();
+          v2.crossVectors(Y, v1).normalize(); v3.crossVectors(v1, v2);
+          qHead.slerp(qWake.setFromRotationMatrix(mB.makeBasis(v2, v3, v1)), wl);
+          hx.set(1, 0, 0).applyQuaternion(qHead); hy.set(0, 1, 0).applyQuaternion(qHead); bill.set(0, 0, 1).applyQuaternion(qHead);
+        }
         // (in the mouth of the shell the head sits on the spine's line; clear of it, it hangs off the end)
         headC.copy(neck).addScaledVector(bill, 0.1 * hs * sm(clamp01(pe / 0.3))).addScaledVector(hy, 0.02 * hs);
         onFloor(headC, (0.19 + 0.035 * clamp01(40 * g('fly'))) * hs);
@@ -791,7 +799,10 @@ export default {
       },
       look(s) {
         const a = follow.update(Math.max(-1, Math.min(1, s.pointer.x)), Math.max(-0.8, Math.min(0.8, s.pointer.y)), s);
-        woke = { wake: s.wake, yaw: a.yaw, pitch: a.pitch };
+        // (the head comes up over 0.7 s however fast the wake level rises; woken again on its way down it carries on
+        // from where it was)
+        if ((s.t || 0) <= (s.dt || 0) + 1e-6) riseFrom = lastWoke && s.wake > 0.05 ? lastWoke.rise : 0;
+        woke = { wake: s.wake, yaw: a.yaw, pitch: a.pitch, rise: Math.max(riseFrom, sm(clamp01((s.t || 0) / 0.7))) };
         try { self.update({ phase: 'static', settle: 1, t: s.t, dt: s.dt }); } finally { lastWoke = { ...woke }; woke = null; }
       },
     };
