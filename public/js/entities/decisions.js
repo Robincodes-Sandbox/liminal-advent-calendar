@@ -432,6 +432,9 @@ export const DECISIONS = {
   D183: { day: 18, value: 'chosen',
     chosen: 'velvet on whatever is still growing (the eyed tips keep theirs)',
     alt: 'clean bone to the tips' },
+  D201: { day: 20, value: 'chosen',
+    chosen: 'out of its door the egg grows to at most 2.0 times its size in the room, so the opened wings span about three doors',
+    alt: 'at most 1.3 times' },
 };
 
 const override = (() => {
