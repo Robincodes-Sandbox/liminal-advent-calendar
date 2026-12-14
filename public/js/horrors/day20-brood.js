@@ -391,7 +391,7 @@ export default {
       drop -= 0.07 * tug(ct - 6.36) * live * (D207 ? 1 : 0);
       o.P.y -= drop * SF * hang;
       o.P.x += 0.04 * SF * hang * live * wave(ct, 5.3, 0.1); o.P.z += 0.03 * SF * hang * live * wave(ct, 6.1, 0.2);
-      if (o.P.z < 0.6 && fly > 0) kit.keepOut(o.P, 0.21 * o.S, press);
+      if (o.P.z < 0.6 && fly > 0) kit.keepOut(o.P, 0.24 * o.S, press);
       o.q.setFromAxisAngle(AW, tilt).multiply(qa.setFromAxisAngle(LW, 0.5 * rock + 0.03 * hang * live * wave(ct, 4.7, 0.3)));
       return o;
     }
@@ -412,7 +412,12 @@ export default {
     let woke = null, lastWoke = null;
     const CP = [[0, -0.2, 0], [0.17, -0.05, 0], [-0.17, -0.05, 0]];
     const bodyFrame = () => [B.q.x, B.q.y, B.q.z, B.q.w];
-    const girthAt = (u) => { const p = bodyP[Math.min(NSP, Math.round(u * NSP))]; return born * (p > 0 ? lerp(Math.min(C, (MOUTH * B.S) / bodyR(u)), C, sm(clamp01(p / TAPER))) : 0.5 * Math.min(C, (MOUTH * B.S) / bodyR(u))); };
+    /** how far down the cup the part of the spine still `-p` short of the rim is folded (a fraction of the cup's
+     * depth: it is all packed in the wide half), and the girth it is squeezed to there, inside the shell */
+    const packed = (p) => Math.min(0.55, (-0.6 * p) / LEN);
+    const squeezed = (u, p) => { const f = packed(Math.min(0, p)) / 0.95; return Math.min(C, (MOUTH * B.S * Math.sqrt(1 - f * f)) / (bodyR(u) * wide(u))); };
+    const girthOf = (u, p) => born * lerp(squeezed(u, p), C, sm(clamp01(p / TAPER)));
+    const girthAt = (u) => girthOf(u, bodyP[Math.min(NSP, Math.round(u * NSP))]);
     const rodPts = (pts, r0, r1, sc) => pts.map((p, c) => [p.x, p.y, p.z, sc * lerp(r0, r1, c / (pts.length - 1))]);
     const armPts = (w) => rodPts(w.armPts, 0.03, 0.018, w.sc);
     const spinePts = (from, to = NSP) => bodyPts.slice(from, to + 1).map((p, c) => [p.x, p.y, p.z, bodyR((from + c) / NSP) * girthAt((from + c) / NSP)]);
@@ -553,7 +558,8 @@ export default {
           out.copy(nAx).multiplyScalar(1 - w).addScaledVector(DOWN, w).addScaledVector(LW, 3.6 * w * (1 - w) * over);
           sway(ct, a);
           out.addScaledVector(LW, ws * swx).addScaledVector(AW, ws * swz);
-          if (curl > 0) out.applyAxisAngle(Y, 2.6 * curl * a * C);
+          // (lying in the room, what is out of the shell lies along the floor in a curl)
+          if (curl > 0) { v3.copy(nAx); v3.y = 0; v3.normalize().applyAxisAngle(Y, 1.0 * a); v3.y = -0.4 * w; out.lerp(v3, curl); }
           if (wl > 0) out.addScaledVector(Y, 0.75 * wl * w).addScaledVector(SIDE, 0.5 * wl * w * Wk.yaw);
           out.normalize();
           const e = pe - a;
@@ -574,7 +580,7 @@ export default {
         for (let k = 0; k <= NSP; k++) {
           const p = pe - (1 - k / NSP) * LEN;
           bodyP[k] = p;
-          if (p <= 0) { bodyPts[k].copy(rimC).addScaledVector(nAx, Math.max(-1, p / LEN) * DEPTH); continue; }
+          if (p <= 0) { bodyPts[k].copy(rimC).addScaledVector(nAx, -packed(p) * DEPTH); continue; }
           while (done < p - 1e-6) {
             const h = Math.min(0.04, p - done);
             cur.addScaledVector(dirAt(done + h / 2, dir), h * C);
@@ -587,12 +593,16 @@ export default {
         const onFloor = (p, r) => {
           const wf = 1 - sm(clamp01((p.z - 0.25) / 0.3)), yMin = floorY + r + 0.004;
           if (wf > 0 && p.y < yMin) p.y = lerp(p.y, yMin, wf);
+          const xMax = cavity.w / 2 - r - 0.006;
+          if (wf > 0 && Math.abs(p.x) > xMax) p.x = lerp(p.x, Math.sign(p.x) * xMax, wf);
         };
         for (let k = 0; k <= NSP; k++) if (bodyP[k] > 0) onFloor(bodyPts[k], bodyR(k / NSP) * girthAt(k / NSP));
+        // (lying, the end of the neck points the way it lies, not down)
+        if (curl > 0) { v3.copy(bodyPts[NSP]).sub(bodyPts[NSP - 1]); v3.y = Math.max(v3.y, 0); if (v3.lengthSq() > 1e-8) dir.lerp(v3.normalize(), curl).normalize(); }
         const breath = 1 + 0.04 * life * wave(lt, 2.7, 0);
         bodyRod.set(bodyPts, { girth: (u) => {
-          const p = pe - (1 - u) * LEN, inside = Math.min(C, (MOUTH * S) / (bodyR(u) * wide(u)));
-          return born * lerp(inside, C * (u > 0.08 && u < 0.46 ? breath : 1), sm(clamp01(p / TAPER)));
+          const p = pe - (1 - u) * LEN;
+          return girthOf(u, p) * lerp(1, u > 0.08 && u < 0.46 ? breath : 1, sm(clamp01(p / TAPER)));
         }, across: wide });
 
         // ---- the belly: hung off the front of the hips. Squeezed small in the cup, it drops out and fills; it
@@ -626,12 +636,13 @@ export default {
         hint.copy(F).multiplyScalar(0.45).addScaledVector(SIDE, 0.9 + 0.4 * life * wave(lt, 5.1, 0.3)).addScaledVector(Y, 0.2);
         if (beg > 0) { bill.lerp(v1.copy(F).multiplyScalar(0.82).addScaledVector(Y, 0.5).addScaledVector(SIDE, 0.12 + 0.03 * wave(ct, 0.19, 0)), beg); hint.lerp(Y, beg); }
         if (wl > 0) { bill.lerp(v1.copy(F).addScaledVector(SIDE, 0.9 * Wk.yaw).addScaledVector(Y, 0.3 + 0.5 * Wk.pitch), wl); hint.lerp(Y, wl); }
+        if (curl > 0 && wl < 1) bill.y = Math.max(bill.y, lerp(bill.y, 0.05, curl * (1 - wl)));
         bill.normalize();
         hx.crossVectors(hint, bill).normalize(); hy.crossVectors(bill, hx);
         qHead.setFromRotationMatrix(mB.makeBasis(hx, hy, bill));
         headC.copy(neck).addScaledVector(bill, 0.1 * hs).addScaledVector(hy, 0.02 * hs);
-        onFloor(headC, 0.15 * hs);
-        if (headC.z < 0.5 && hang < 1 && g('fly') > 0) kit.keepOut(headC, 0.16 * hs, 0);
+        onFloor(headC, (0.19 + 0.035 * clamp01(40 * g('fly'))) * hs);
+        if (headC.z < 0.5 && hang < 1 && g('fly') > 0) kit.keepOut(headC, 0.2 * hs, 0);
         bHead.position.copy(headC); bHead.quaternion.copy(qHead); bHead.scale.setScalar(hs);
         const gape = g('gape') + 0.04 * life * Math.max(0, wave(lt, 2.7, 0.3)) + 0.3 * wl;
         bJaw.position.copy(JAW).multiplyScalar(hs).applyQuaternion(qHead).add(headC);
@@ -748,7 +759,8 @@ export default {
         for (let k = 0; k <= NSP; k++) if (bodyP[k] > 0.05) cupGap = Math.min(cupGap, offCup(bodyPts[k], bodyR(k / NSP) * girthAt(k / NSP)));
         cupGap = Math.min(cupGap, offCup(headC, 0.16 * hs));
         if (pe - (1 - UB) * LEN > 0.3) cupGap = Math.min(cupGap, offCup(bBelly.position, 0.2 * sBelly));
-        probe = { ct, SF, S, C, hs, K, pay, pe, lift, hang, cupGap, p: [B.P.x, B.P.y, B.P.z], out: [OUT.x, OUT.y, OUT.z], head: [headC.x, headC.y, headC.z],
+        let lowS = 9; for (let k = 0; k <= NSP; k++) if (bodyP[k] > 0) lowS = Math.min(lowS, bodyPts[k].y - bodyR(k / NSP) * girthAt(k / NSP) - floorY);
+        probe = { low: [lowS, headC.y - 0.185 * hs - floorY, bBelly.position.y - 0.2 * sBelly - floorY, bill.y, B.P.y - floorY], ct, SF, S, C, hs, K, pay, pe, lift, hang, cupGap, p: [B.P.x, B.P.y, B.P.z], out: [OUT.x, OUT.y, OUT.z], head: [headC.x, headC.y, headC.z],
           wings: wings.map((w) => w.f), cap: [capP.x, capP.y, capP.z], cav: [cavity.w, cavity.h, cavity.d] };
       },
       look(s) {
