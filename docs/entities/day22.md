@@ -76,7 +76,7 @@ lit face and a shaded face and shows its reverse from below.
 | Neck | three ridge sections, a reverse fold at the base and one behind the head | 6 | a spring a joint, each a few frames behind the last |
 | Head | upper jaw a long ridge; lower jaw hinged; two swept horns (rabbit ears); teeth crimped along both jaws | about 40 | jaw channel, gaze |
 | Eyes | two `eye.js` eyes (`makeEyes`), one in each face of the head, paper lids | 2 draws | lids channel, pointer |
-| Wings | two pleated fans of seven sectors, 17 degrees each, creases alternating; flat-folded they are one blade | 14 | a spring a pleat, delayed outward along the fan; flap |
+| Wings | two pleated fans of seven sectors, 15 degrees each (105 degrees a fan, rays 1.3 down to 0.68 of a body length), creases alternating; flat-folded they are one blade | 14 | each pleat reads the script 0.03 s after the one before it, so the fan opens and shuts as a wave from the leading edge (no springs: the build is a pure function of the clock); flap |
 | Tail | five ridge sections tapering to a spade, crimped | 12 | a chain of springs, late |
 | Legs | thigh, shank, three-clawed foot, crimped at knee and ankle | 2 x 9 | hang; the tied leg is pulled straight down the cord |
 | Cord | a red cord from the ring: a coil on the floor by the ring that pays out, over the door's lip, to the ankle | `rig.rod`, second rig, 1 draw | arc length; sag from the slack; `kit.keepOut` |
@@ -86,16 +86,16 @@ Budget: under 1,500 triangles of paper, the eyes, about 600 for the cord; four d
 ## Static form
 
 Folded in the room on the floor right of the folded boards: wings shut to two blades along the flanks, neck
-reverse-folded back so the head lies along the back, tail and legs folded under, the cord coiled by the ring
+pleated in front of the chest with the head on top of it, the tail a ladder of crimps over the rump, legs folded under, the cord coiled by the ring
 with one turn of slack to the ankle. Eyes shut to a slit. A pure function of settle = 1 (the cord is a curve
-worked out from the two ends and the slack, not a simulation). Hover wakes it: the head lifts off the back,
+worked out from the two ends and the slack, not a simulation). Hover wakes it: the head lifts off the pleat,
 both eyes open and follow the pointer, the upper wing blade parts a few degrees and closes.
 
 ## The route out and the size
 
 Out through the mouth of the door along `stage.route`, small and still folded (`stage.fitScale`), leaning on
 the folded boards as it passes (`kit.keepOut` with press); then up and toward the middle of the calendar to a
-hover point about one door up and 0.9 in front of the face, where it grows. Spread, the wings span about 3.4
+hover point about one door up and 1.55 in front of the face (0.9 in the plan; moved out so a raised wing clears the face without being pushed), where it grows. Spread, the wings span about 3.4
 door openings and it stands about 2.4 tall (D221), scaled by `stage.fitView` to stay in view on a phone. The
 cord leaves through the mouth and bends over the lip where a straight line would cut the face. Home is the same
 route backwards, wings first.
@@ -105,17 +105,17 @@ route backwards, wings first.
 | At | What | Cue |
 |---|---|---|
 | 0.00 | the packet jumps on the floor: the first crease lets go (the body's ridge opens, legs drop) | snap |
-| 0.25 to 1.25 | out through the mouth, the cord paying off the coil behind it; the boards give | scrape |
-| 0.9 to 1.8 | grows; the tail lets go section by section | tick each |
+| 0.2 to 1.25 | out through the mouth, the cord paying off the coil behind it; the left blade leans on the folded boards and they give | scrape |
+| 0.95 to 1.85 | grows and rears to 49 degrees; the tail lets go section by section; from 1.12 the two folded blades are drawn out to the sides | tick each |
 | 1.25, 1.6 | the neck's reverse fold opens, then the head's; eyes open after the second | snap, tick |
 | 1.9 to 2.4 | the wing pleats part one at a time from the leading edge | tick each (limited) |
-| 2.55 | **the big move**: both fans snap to full spread across the face, overshoot and ring | snap, strength 1 |
-| 2.8 to 3.8 | two slow beats of the wings, climbing; the head finds you | creak on each downstroke |
-| 3.9 | it throws itself at the viewer | |
-| 4.08 | the cord comes taut: the tied leg is pulled straight, the body swings back under it, the pleats half shut, the ring jumps on its plate (`kit.interior.touch`) | thud, creak at the ring |
-| 4.2 to 5.4 | strains on the cord: hard short wingbeats each ending in a paper snap, jaw open, the cord quivering | snap per beat, creak |
-| 5.4 to 6.0 | slackens, drifts back toward the door | |
-| settle | wings shut pleat by pleat, the two reverse folds close, drawn in along the cord, folded | tick, creak, thud |
+| 2.55 | **the big move**: both fans snap to full spread across the face, overshoot (scripted, 12%) and close back to rest | snap, strength 1 |
+| 2.7 to 3.86 | two slow beats of the wings; the head finds you | creak on each downstroke |
+| 3.88 | it throws itself at the viewer, jaw open | snap |
+| 4.06 | the cord comes taut: the tied leg is pulled straight along it, the foot square to it, the pleats part shut, the ring jumps on its plate (`kit.interior.touch`) | thud, creak |
+| 4.2 to 5.4 | strains on the cord: three hard wingbeats (4.46, 4.84, 5.22) each ending in a paper snap, jaw open, the cord quivering | snap per beat |
+| 5.6 to 6.0 | slackens, drifts back toward the door | |
+| settle | fans shut from the trailing pleat, it shrinks, legs, tail and blades fold, the two reverse folds close, and only then it goes back in through the mouth | creak, tick, scrape, thud |
 
 Each limb has its own job at each time (the wings beat, the neck aims, the tail counters, the free leg paddles,
 the tied leg is the cord's) to keep neighbouring limbs from doing the same thing at once (V2, the old module's

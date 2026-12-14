@@ -204,12 +204,12 @@ export default {
     // ------------------------------------------------------------------ the beat script
     const INIT = { hop: 0, out: 0, grow: 0, rear: 0, dive: 0, legs: 0, tail: 0, n1: 0, n2: 0, lid: 0.14, wopen: 0, pleat: 0, flap: 0, lunge: 0, taut: 0, jaw: 0, turn: 0 };
     const beatFlap = [];
-    const fl = (at, dur, v, how, cue) => beatFlap.push({ at, dur, how, set: { flap: v }, ...(cue ? { cue } : {}) });
+    const fl = (at, dur, v, how, cue, cueAt = dur - 0.02) => beatFlap.push({ at, dur, how, set: { flap: v }, ...(cue ? { cue, cueAt } : {}) });
     fl(2.38, 0.16, 0.6, 'smooth'); fl(2.55, 0.13, -0.35, 'strike'); fl(2.72, 0.36, 1, 'smooth');
-    fl(3.1, 0.17, -1, 'strike', ['creak', { at: 'wingL', strength: 0.4, bulk: 0.5 }]); fl(3.28, 0.38, 1, 'smooth');
-    fl(3.68, 0.17, -1, 'strike', ['creak', { at: 'wingR', strength: 0.4, bulk: 0.5 }]); fl(3.86, 0.16, 0.55, 'smooth');
-    fl(4.04, 0.12, -0.6, 'strike'); fl(4.2, 0.24, 1, 'smooth');
-    for (const a of [4.46, 4.84, 5.22]) { fl(a, 0.14, -1, 'strike', ['snap', { at: a === 4.84 ? 'wingR' : 'wingL', strength: 0.7, bulk: 0.45 }]); fl(a + 0.15, 0.22, 1, 'smooth'); }
+    fl(3.08, 0.26, -1, 'smooth', ['creak', { at: 'wingL', strength: 0.4, bulk: 0.5 }], 0.12); fl(3.35, 0.31, 1, 'smooth');
+    fl(3.66, 0.2, -1, 'smooth', ['creak', { at: 'wingR', strength: 0.4, bulk: 0.5 }], 0.1); fl(3.86, 0.16, 0.55, 'smooth');
+    fl(4.04, 0.12, -0.6, 'strike', ['creak', { at: 'wingL', strength: 0.5, bulk: 0.4 }]); fl(4.2, 0.24, 1, 'smooth');
+    for (const a of [4.46, 4.84, 5.22]) { fl(a, 0.14, -1, 'strike', ['snap', { at: a === 4.84 ? 'wingR' : 'wingL', strength: 0.7, bulk: 0.45 }], 0.12); fl(a + 0.15, 0.22, 1, 'smooth'); }
     fl(5.62, 0.2, -0.7, 'strike'); fl(5.83, 0.3, 0.3, 'smooth');
     const pulse = (ch, lo) => [4.46, 4.84, 5.22].flatMap((a) => [{ at: a, dur: 0.14, how: 'strike', set: { [ch]: 1 } }, { at: a + 0.15, dur: 0.2, how: 'smooth', set: { [ch]: lo } }]);
     const script = makeBeats({
@@ -221,14 +221,14 @@ export default {
         { at: 0.6, dur: 0.6, how: 'smooth', set: { legs: 1 } },
         { at: 0.95, dur: 0.9, how: 'smooth', set: { grow: 1 } },
         { at: 1.0, dur: 0.75, how: 'smooth', set: { rear: 1 } },
-        ...[0, 1, 2, 3].map((k) => ({ at: 0.98 + 0.2 * k, dur: 0.13, how: 'strike', set: { tail: 0.22 * (k + 1) }, cue: ['tick', { at: 'tail', strength: 0.35, bulk: 0.2, minor: true }], cueAt: 0.11 })),
-        { at: 1.25, dur: 0.15, how: 'strike', set: { n1: 0.86 }, cue: ['snap', { at: 'head', strength: 0.7, bulk: 0.35 }], cueAt: 0.13 },
-        { at: 1.6, dur: 0.13, how: 'strike', set: { n2: 0.86 }, cue: ['tick', { at: 'head', strength: 0.6, bulk: 0.25 }], cueAt: 0.11 },
-        { at: 1.74, dur: 0.16, how: 'smooth', set: { lid: 1 } },
+        ...[0, 1, 2, 3].map((k) => ({ at: 0.96 + 0.2 * k, dur: 0.18, how: 'smooth', set: { tail: 0.22 * (k + 1) }, cue: ['tick', { at: 'tail', strength: 0.35, bulk: 0.2, minor: true }], cueAt: 0.16 })),
+        { at: 1.25, dur: 0.15, how: 'strike', set: { n1: 0.86 }, cue: ['snap', { at: 'head', strength: 0.7, bulk: 0.35 }], cueAt: 0.17 },
+        { at: 1.6, dur: 0.13, how: 'strike', set: { n2: 0.86 }, cue: ['tick', { at: 'head', strength: 0.6, bulk: 0.25 }], cueAt: 0.15 },
+        { at: 1.76, dur: 0.16, how: 'smooth', set: { lid: 1 } },
         { at: 1.12, dur: 0.6, how: 'smooth', set: { wopen: 1 } },
         { at: 1.9, dur: 0.6, how: 'creep', set: { pleat: 0.3 } },
         ...[0, 1, 2, 3].map((k) => ({ at: 1.95 + 0.14 * k, cue: ['tick', { at: k % 2 ? 'wingR' : 'wingL', strength: 0.3 + 0.05 * k, bulk: 0.15, minor: true }] })),
-        { at: 2.55, dur: 0.13, how: 'strike', set: { pleat: 1.12 }, cue: ['snap', { at: 'body', strength: 1, bulk: 0.6 }], cueAt: 0.11 },
+        { at: 2.55, dur: 0.13, how: 'strike', set: { pleat: 1.12 }, cue: ['snap', { at: 'body', strength: 1, bulk: 0.6 }], cueAt: 0.1 },
         { at: 2.69, dur: 0.3, how: 'smooth', set: { pleat: 1 } },
         { at: 2.9, dur: 0.5, how: 'smooth', set: { turn: 1 } },
         ...beatFlap,
@@ -237,11 +237,10 @@ export default {
         ...pulse('lunge', 0.82),
         { at: 5.6, dur: 0.4, how: 'smooth', set: { lunge: 0.25, dive: 0 } },
         { at: 4.0, dur: 0.06, how: 'strike', set: { taut: 1 }, cue: ['thud', { at: 'ring', strength: 0.9, bulk: 0.6 }], cueAt: 0.05 },
-        { at: 4.07, cue: ['creak', { at: 'ring', strength: 0.6, bulk: 0.3 }] },
-        { at: 4.1, dur: 0.28, how: 'smooth', set: { taut: 0.45 } },
+                { at: 4.1, dur: 0.28, how: 'smooth', set: { taut: 0.45 } },
         ...pulse('taut', 0.45),
         { at: 5.6, dur: 0.3, how: 'smooth', set: { taut: 0 } },
-        { at: 3.92, dur: 0.12, how: 'strike', set: { jaw: 1 } },
+        { at: 3.92, dur: 0.12, how: 'strike', set: { jaw: 1 }, cue: ['snap', { at: 'head', strength: 0.6, bulk: 0.4 }], cueAt: 0.06 },
         { at: 5.6, dur: 0.4, how: 'smooth', set: { jaw: 0.3 } },
       ],
     });
@@ -261,7 +260,7 @@ export default {
 
     // ------------------------------------------------------------------ state
     const follow = kit.follow({ hold: 0.45, cut: 0.75, rate: 1.1 });
-    let woke = null, lastWoke = null, prevT = -1, prevSettle = -1, probe = {};
+    let woke = null, lastWoke = null, prevT = -1, prevSettle = -1, probe = {}, pushHeld = 0;
     const q = Q(), q2 = Q(), qB = Q(), qBi = Q(), qLng = Q();
     const v = V(), w = V(), P = V(), P0 = V(), M1 = V(), C1 = V(), H = V(), cam = V(), dirL = V(), tgt = V(), tb = V();
     const ringP = V(), coilC = V(), E = V(), Mp = V(), A = V(), hipW = V(), dL = V();
@@ -306,7 +305,7 @@ export default {
       const ct = frozen ? frozen(t) : t;
       const perform = !staticPose && !woke;
       now = t;
-      if (t < prevT) { prevT = -1; prevSettle = -1; }
+      if (t < prevT) { prevT = -1; prevSettle = -1; pushHeld = 0; }
       // going home: the creases close in the reverse of the order they opened
       const kS = (a, b) => (staticPose ? 1 : ss(a, b, settle));
       const kJ = kS(0, 0.2), kW = kS(0, 0.3), kG = kS(0.04, 0.42), kL = kS(0.12, 0.42), kT = kS(0.16, 0.46), kWo = kS(0.22, 0.52), kN = kS(0.26, 0.56), kOut = kS(0.42, 0.96);
@@ -317,7 +316,7 @@ export default {
       cam.copy(stage.cam.pos);
       const cal = kit.calendar ? kit.calendar() : null;
       const hx = cal ? Math.max(-0.55, Math.min(0.55, (cal.x0 + cal.x1) / 4)) : 0.3;
-      H.set(hx, 1.05, 1.25);
+      H.set(hx, 1.05, 1.55);
       const S = Math.max(0.35, SIZE * stage.fitView(H, 1.45 * SIZE));
       P0.set(-0.06, -h2 + 0.3 * S0 + 0.022, -0.64);
       M1.set(-0.02, -0.1, 0.78);
@@ -325,7 +324,7 @@ export default {
       const yawPath = Math.atan2(C1.x, C1.z), pitchPath = Math.asin(C1.y);
       C1.multiplyScalar(0.45).add(M1);
       dirL.subVectors(cam, H).normalize(); dirL.y -= 0.12; dirL.normalize();
-      const yawOut = Math.atan2(cam.x - H.x, cam.z - H.z) + (hx >= 0 ? -0.3 : 0.3);
+      const yawOut = Math.atan2(cam.x - H.x, cam.z - H.z) + (hx >= 0 ? -0.15 : 0.15);
 
       // ---- the cord's length: what reaches the ankle at the far end of the throw with the leg straight
       const rp = kit.interior && kit.interior.prop && kit.interior.prop('ring');
@@ -345,8 +344,10 @@ export default {
       if (o < 0.45) P.lerpVectors(P0, M1, o / 0.45);
       else { const k = (o - 0.45) / 0.55, k1 = 1 - k; P.set(0, 0, 0).addScaledVector(M1, k1 * k1).addScaledVector(C1, 2 * k1 * k).addScaledVector(H, k * k); }
       const air = ss(0.5, 1, o);
+      const brush = staticPose ? 0 : ss(-0.52, -0.34, P.z) * (1 - ss(-0.06, 0.12, P.z));
+      P.x -= 0.15 * brush;
       { const lu = ch('legs', ct, kL); P.y += 0.14 * S0 * 4 * lu * (1 - lu) * (1 - air); }
-      P.y += 0.05 * hop + air * Sg * (-0.055 * ch('flap', ct - 0.05, kW) + 0.02 * Math.sin(1.7 * ct));
+      P.y += 0.05 * hop + air * Sg * (-0.035 * ch('flap', ct - 0.05, kW) + 0.02 * Math.sin(1.7 * ct));
       P.x += air * Sg * 0.03 * Math.sin(1.1 * ct + 1);
       P.addScaledVector(dirL, LUNGE * S * lunge * (D223 ? 1 : 1.25));
       const yaw = lerp(lerp(0.3, yawPath, ss(0, 0.14, o)), yawOut, air) + 0.05 * air * Math.sin(0.9 * ct);
@@ -370,9 +371,9 @@ export default {
         const lg = (d) => ch('lunge', ct - d, kJ);
         const sway = air * (1 - 0.6 * lunge);
         const a0 = lerp(lerp(100, 38, NA(0)), 72, lg(0)) + 5 * sway * Math.sin(1.9 * ct);
-        const a1 = lerp(lerp(-118, 10, NA(0.04)), 8, lg(0.03)) + 6 * sway * Math.sin(1.9 * ct - 0.9);
-        const a2 = lerp(lerp(118, 26, NB(0.03)), -4, lg(0.06)) - 34 * wl + 5 * sway * Math.sin(1.9 * ct - 1.8);
-        const ah = lerp(lerp(-40, 58, NB(0.07)), 18, lg(0.09)) - 20 * wl - aimPitch * 40 + 4 * sway * Math.sin(2.3 * ct - 2.6);
+        const a1 = lerp(lerp(-118, 10, NA(0.07)), 8, lg(0.05)) + 6 * sway * Math.sin(1.9 * ct - 0.9);
+        const a2 = lerp(lerp(118, 26, NB(0.03)), -4, lg(0.1)) - 34 * wl + 5 * sway * Math.sin(1.9 * ct - 1.8);
+        const ah = lerp(lerp(-40, 58, NB(0.06)), 18, lg(0.15)) - 20 * wl - aimPitch * 40 + 4 * sway * Math.sin(2.3 * ct - 2.6);
         q2.setFromAxisAngle(AX, a0 * D2R); neck[0].quaternion.copy(q2).multiply(qNeck0);
         bend(neck[1], a1 * D2R, aimYaw * 0.25);
         bend(neck[2], a2 * D2R, aimYaw * 0.3);
@@ -388,7 +389,7 @@ export default {
           const un = clamp01((ch('tail', ct - d, kT) * 5.2 - k * 0.8)) * (1 - kT) + 0;
           const u = Math.min(1.12, un + 0.12 * creep(ct - d, 1.8) * (1 - kT) * (un > 0 ? 1 : 0));
           const folded = k === 0 ? -5 : (k % 2 ? -118 : 118);
-          const open = (k === 0 ? 30 : 11) - 14 * ch('lunge', ct - 0.05 - d, kJ) + 9 * ch('flap', ct - 0.12 - d, kW) * sway;
+          const open = (k === 0 ? 30 : 11) - 14 * ch('lunge', ct - 0.05 - d, kJ) + 5 * ch('flap', ct - 0.12 - d, kW) * sway;
           const yw = sway * 0.16 * Math.sin(1.5 * ct - 0.7 * k) * u;
           bend(tail[k], lerp(folded, open, u) * D2R, yw, k === 0 ? qTail0 : null);
         }
@@ -396,12 +397,12 @@ export default {
       // ---- the wings
       for (const wg of wings) {
         const wi = wg.sx > 0 ? 0 : 1;
-        const fd = wi ? 0.025 : 0;            // the left wing a frame and a half behind the right
+        const fd = wi ? 0.03 : 0;             // the left wing two frames behind the right
         const fv = ch('flap', ct - fd, kW);
         const wo = wi ? wopen : ch('wopen', ct - 0.06, kWo);
         const wakeEl = wi ? 0.16 * wl * (0.7 + 0.3 * Math.sin(1.4 * wt)) : 0.05 * wl;
-        const el = lerp(0.32 + wakeEl, 0.1 + fv * 0.52 - 0.2 * dive, wo);
-        const sw = lerp(78 * D2R, (-30 + 26 * ch('lunge', ct - fd, kJ) * (fv > 0 ? 1 : 0.6)) * D2R, wo);
+        const el = lerp(0.32 + wakeEl, 0.02 + fv * 0.44 - 0.2 * dive, wo);
+        const sw = lerp(78 * D2R, (-30 + 26 * ch('lunge', ct - fd, kJ) * (0.8 + 0.2 * fv)) * D2R, wo);
         const tw = lerp(72 * D2R, 0, wo);
         const p0 = ch('pleat', ct - fd, kW);
         // the mean plane of a zigzag leans by half its fold; turn the root back by that once it is open
@@ -414,7 +415,7 @@ export default {
           // going home the trailing pleats shut first
           const kPl = staticPose ? 1 : ss(0.04 * (NP - 1 - i), 0.2 + 0.04 * (NP - 1 - i), settle / 0.34);
           let pl = lerp(script.get('pleat', ct - d), 0, kPl);
-          pl -= 0.3 * Math.max(0, ch('flap', ct - d, kW)) * clamp01(pl) * (1 - 0.4 * i / NP);
+          { const f1 = 0.5 + 0.5 * ch('flap', ct - d, kW); pl -= 0.3 * f1 * f1 * clamp01(pl) * (1 - 0.4 * i / NP); }
           pl -= 0.25 * taut * clamp01(pl) * (i / NP);
           pl += (wi ? 0.05 * wl * (0.6 + 0.4 * Math.sin(1.4 * wt + i)) : 0);
           pl += 0.03 * creep(ct, 2.7) * clamp01(pl);
@@ -430,9 +431,10 @@ export default {
         const lg = legs[li], d = li ? 0.05 : 0;
         const u = ch('legs', ct - d, kL);
         const pad = air * (li ? 1 : 1 - taut);
-        const a0 = lerp(78, -34 + 12 * pad * Math.sin(3.1 * ct + li * 2) + 30 * ch('lunge', ct - 0.04 - d, kJ), u);
-        const a1 = lerp(-150, 78 + 14 * pad * Math.sin(3.1 * ct + 1 + li * 2), u);
-        const a2 = lerp(150, -62 + 10 * pad * Math.sin(3.1 * ct + 2.2 + li), u);
+        const f = li ? 1.7 : 3.4, u1 = ch('legs', ct - d - 0.07, kL), u2 = ch('legs', ct - d - 0.14, kL);
+        const a0 = lerp(78, -34 + 16 * pad * Math.sin(f * ct + li * 2) + 30 * ch('lunge', ct - 0.04 - d, kJ), u);
+        const a1 = lerp(-150, 78 + 24 * pad * Math.sin(f * ct - 0.9 + li * 2) - 30 * ch('lunge', ct - 0.1 - d, kJ), u1);
+        const a2 = lerp(150, -62 + 22 * pad * Math.sin(f * ct - 1.8 + li * 2) + 20 * ch('lunge', ct - 0.16 - d, kJ), u2);
         bend(lg.th, a0 * D2R, 0, qLeg0);
         if (!li && taut > 0) {
           dL.subVectors(Mp, hipW).normalize().applyQuaternion(qBi);
@@ -468,9 +470,10 @@ export default {
         const ex = Math.max(Math.abs(p.x) - (w2 - 0.1), Math.abs(p.y) - (h2 - 0.1));
         if (ex > 0 && (air > 0 || p.z > -0.2)) push = Math.max(push, (0.1 - p.z) * clamp01(ex / 0.08) * lerp(clamp01((p.z + 0.2) / 0.1), 1, air));
       }
+      if (staticPose) pushHeld = 0; else { pushHeld = Math.max(push, pushHeld - 0.5 * Math.min(0.05, s.dt || 0)); push = pushHeld; }
       if (push > 0) { body.position.z += push; P.z += push; for (const p of guard) p.z += push; }
       // leaving, the folded blades brush the boards
-      if (perform && o > 0.02 && o < 0.6) { v.copy(wings[1].tips[3]); kit.keepOut(v, 0.16, 0.5); v.copy(P); kit.keepOut(v, 0.2 * Sg / S0, 0.4); }
+      if (perform && brush > 0.3) { v.copy(wings[1].tips[3]); kit.keepOut(v, 0.17, 0.6); }
       rig.update(0);
 
       // ---- the eyes
@@ -484,7 +487,7 @@ export default {
         e.setLids(lid);
         e.setPupil(perform ? lerp(0.5, 0.2, lunge) : 0.4 - 0.1 * wl);
         if (staticPose && !Wk) e.setGaze(0, 0);
-        else e.aim(root.localToWorld(w.copy(tgt)), staticPose ? wt : ct, { micro: staticPose ? wl : live });
+        else e.aim(root.localToWorld(w.copy(tgt)), staticPose ? wt : ct, { micro: staticPose ? wl : 0.5 * live });
       }
 
       // ---- the cord: ring, coil, the door's lip, the ankle
@@ -497,7 +500,7 @@ export default {
         E.y = -h2 + CORD_R + turns * 2.3 * CORD_R;
         const droop = Math.sqrt(3 * span * allow / 8) * 0.8;
         const total = coil + span;
-        const quiver = 0.012 * S * taut * Math.sin(44 * ct) * Math.exp(-3 * Math.max(0, ct - T_TAUT) % 0.38);
+        const quiver = 0.012 * S * taut * Math.sin(24 * ct);
         for (let k = 0; k <= CORD_N; k++) {
           const sA = (k / CORD_N) * total, p = cordPts[k];
           if (k === 0) { p.copy(ringP); continue; }
@@ -535,7 +538,8 @@ export default {
     }
 
     const pt = (p, r) => [p.x, p.y, p.z, r];
-    const part = (name, pts, r, objects = []) => ({ name, group: 'beast', objects, probe: () => pts.map((p, i) => pt(p, (typeof r === 'function' ? r(i) : r) * body.scale.x)) });
+    const qFrame = () => qB.toArray();   // limbs are measured in the body's frame
+    const part = (name, pts, r, objects = []) => ({ name, group: 'beast', objects, ...(name === 'body' ? {} : { frame: qFrame }), probe: () => pts.map((p, i) => pt(p, (typeof r === 'function' ? r(i) : r) * body.scale.x)) });
     root.userData.parts = [
       part('body', bodyPts, 0.12, [paper]),
       part('neck', neckPts, 0.06), part('tail', tailPts, (i) => 0.06 - 0.006 * i),
