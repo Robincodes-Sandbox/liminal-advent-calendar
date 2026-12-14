@@ -460,6 +460,9 @@ export const DECISIONS = {
   D221: { day: 22, value: 'chosen',
     chosen: 'out in front the wings span about 3.4 door openings and it stands about 2.4 tall, scaled to stay in view',
     alt: '60% of that size' },
+  D222: { day: 22, value: 'chosen',
+    chosen: 'two eye.js eyes, one in each face of the head, with paper lids',
+    alt: 'a blank paper head with no eyes' },
 };
 
 const override = (() => {
