@@ -348,17 +348,23 @@ export const SCORES = {
     },
   },
 
-  // The shell rings at a different pitch as it loses each chip. Leather comes away wet.
+  // The shell rings higher at each knock and chip until the cap goes. What comes out of it is wet: each slip of
+  // the neck and each drag lets go a step lower, one bowed string is held and bent flat under the gape, and the
+  // emptied shell rings once more, low, as it is drawn back in.
   20: {
     gain: -7, names: ['inst-marimba', 'sucker', 'flesh-slap', 'inst-violinhold'],
     cue(P, name, s, at, k) {
-      if (P.t < 2.35 && (name === 'tick' || name === 'thud' || name === 'crumble')) {
+      const out = P.t > 2.3;      // the cap is thrown off at 2.35 s
+      if (!out && (name === 'tick' || name === 'thud' || name === 'crumble')) {
         k.note(P, 'inst-marimba', at, { pick: 0, rate: r(-9 + P.n++ * 1.4), len: 0.33, level: -6 });
       } else if (name === 'snap') {
         k.note(P, 'flesh-slap', at, { fx: true, rate: 1.3 - 0.75 * s, level: -7, lp: 2300 });
-        if (s > 0.75) k.note(P, 'inst-violinhold', at, { rate: 0.65, rateTo: 0.51, len: 1.6, fadeIn: 0.19, fadeOut: 0.65, level: -11 });
-      } else if (name === 'creak' && P.t > 2.35) {
-        k.note(P, 'sucker', at, { fx: true, rate: r(-5 - P.c++ % 4), level: -8, len: 0.55 });
+        if (s > 0.75 && P.t > 5) k.note(P, 'inst-violinhold', at, { rate: 0.65, rateTo: 0.51, len: 0.95, fadeIn: 0.19, fadeOut: 0.4, level: -11 });
+      } else if (out && (name === 'creak' || name === 'wet') && gap(P, 'slip', at, 0.3)) {
+        k.note(P, 'sucker', at, { fx: true, rate: r(-3 - P.c++ * 1.5), level: -8, len: 0.55 });
+      } else if (out && name === 'thud') {
+        if (P.t > 8) k.note(P, 'inst-marimba', at, { pick: 0, rate: r(-12), len: 0.6, fadeOut: 0.3, level: -8 });
+        else k.note(P, 'flesh-slap', at, { fx: true, rate: 0.62, level: -8, lp: 1300 });
       }
     },
   },

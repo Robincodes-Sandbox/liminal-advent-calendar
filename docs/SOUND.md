@@ -366,7 +366,7 @@ fade apply. All the recordings come from the current bank.
 | Door | Movement | Sound |
 |---|---|---|
 | 19 | Neck breaks, drops hit, pool surges | Pitched drips, gurgle and bowed bass sliding down |
-| 20 | Shell chips away, wrists turn out, skin tightens | Rising marimba, suction, slap and a bowed string |
+| 20 | Shell is knocked and chipped from inside, the cap goes, the neck slips out in stages, one gape, drawn back | Marimba rising to the cap, a slap, suction a step lower at each slip, one bowed string bent flat under the gape, a low marimba note as the shell is drawn back (round 14) |
 | 21 | Wheels engage, conductor cuts off, ensemble answers | Three detuned choir entries and a low crotale |
 | 22 | Pleats open, tether arrests the flight | Short prepared piano notes and scratches, then a falling harp note |
 | 23 | Lure flickers out before the strike | Vibraphone cut at blackout, splash and two bone clicks 45 ms apart |

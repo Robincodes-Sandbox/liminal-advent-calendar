@@ -6,9 +6,9 @@ build is `public/js/horrors/day20-brood.js`, with the shell from `day20-shell.js
 **The idea (kept):** a speckled egg is knocked from inside, chipped round its girdle and loses its cap.
 **What comes out (new, round 14):** a naked hatchling that plainly never fitted in the shell. Its head flops out
 over the rim, too heavy for its neck, and its weight pulls the cup over; then it keeps coming, neck and more neck,
-a chest with two stub wings stuck to it, a pot belly twice as wide as the shell, until three doors of wet animal
-hang head down from a shell the size of a fist. Once it throws its head up at the viewer and gapes: there is an eye
-in its throat.
+a ribbed chest with two stub wings stuck to it, a pot belly of gut in thin skin, until three doors of wet animal
+hang head down from a shell the size of a fist, held only by its toes hooked over the rim. Once it throws its head
+up at the viewer and gapes: there is an eye in its throat.
 
 ## Robin's words
 
@@ -24,7 +24,10 @@ in its throat.
 ## What must exist (round 14, agent r14-d20, 14 Dec)
 
 Readings that are mine, not Robin's: that the animal hangs from the shell instead of standing out of it; that its
-eyes are sealed and the only open eye is the one in its throat; the colours; every figure below.
+eyes are sealed and the only open eye is the one in its throat; the colours ("no pink" read as a dark liver-brown
+mouth); the toes hooked over the rim, the organs showing through the belly, the crop, the slow swing of the egg
+through the knocks; every figure below. This section was brought into line with what is built on 14 Dec, after the
+build; where the first plan differed, the build is what is written here.
 
 ### Sources (read 14 Dec)
 
@@ -47,32 +50,39 @@ eyes are sealed and the only open eye is the one in its throat; the colours; eve
 | Piece | System part | Notes |
 |---|---|---|
 | Shell: cup, cap, six chips | `makeShell` (`day20-shell.js`), unchanged | Egg R 0.2, H 0.56. Stays small: S 0.9 in the room, at most 1.4 out front |
-| Spine: tail, pot belly, chest, neck | one `rig.rod`, 22 bones, `wet` skin | 2.0 long. Radius: tail 0.03, belly 0.2 (twice the cup's mouth at full size), chest 0.115, neck 0.05 for the last 1.1. Paid out of the cup's mouth by arc length; inside the cup it is bunched and no wider than the mouth, and it fills over the first 0.3 past the rim, so the belly is seen squeezing through. The tail never leaves |
-| Backbone | small `rig.solid` knobs on the rod's bones, dorsal side | chest and neck |
-| Head | `rig.solid` lathes on a head bone and a jaw bone | Cranium 0.165, short wide soft bill to 0.29 with an egg tooth, a swollen flange at each corner of the mouth, a lower jaw hinged to drop 65 degrees. Two eyeballs as dark bulges under sealed lids, each with a lid seam; they never open |
-| Throat eye (D205) | `makeEyes(kit, 1)` (eye.js) | At the back of the mouth, shown only while the jaw is open; it looks at the viewer, and at the pointer when woken |
-| Stub wings, two | per wing: a jointed arm rod (humerus 0.16, forearm 0.2), three finger rods (0.22, 0.19, 0.15), a thumb claw, one written surface (`makeSurface`, 12 by 8) for the skin between the fingers and from the last finger to the flank | Folded in a Z against the flank and stuck. The left peels off and hangs; the right sticks. Opened once, in the beg, the left wide and the right about half |
+| Spine: tail, hips, chest, neck | one `rig.rod`, 22 bones, `wet` skin | 2.0 long, 1.9 of it ever out of the cup. Radius: tail 0.03, hips 0.135, chest 0.128 to 0.105, neck 0.05 down to 0.037. Hips and chest 22% wider than deep. Paid out of the cup's mouth by arc length; inside the cup it is bunched and no wider than the mouth, and it fills over the first 0.3 past the rim. The tail never leaves |
+| Neck bones and crop | the rod's own radius | From 0.5 of the way along, each vertebra shows as a swelling, by a different amount each (0.3 to 1.35 times 7.5% of the radius); the crop is a lump of 30% at 0.57 |
+| Backbone, ribs, breastbone | `rig.solid` on the rod's bones | A knob per vertebra on the back; six ribs a side as ridges under the skin, slanted to the tail; a keel between them; a ball at each shoulder |
+| Pot belly | `rig.solid` on a belly bone | A pear 0.175 by 0.255 hung off the front of the hips, heavy at the end that hangs lowest, three lobes of gut pushing it out, a navel slit. Liver and yolk show dark through the skin |
+| Feet | `rig.solid` on two foot bones | Three toes of each hooked over the cup's rim with a claw down the outside: all that holds it |
+| Head | `rig.solid` lathes on a head bone and a jaw bone, 1.22 times the body's scale | Cranium 0.14, short wide soft bill to 0.28 with an egg tooth, a swollen flange at each corner of the mouth on both jaws, a hinged lower jaw. Two eyeballs (0.097) as dark bulges under sealed lids, each with a lid seam; they never open |
+| Throat eye (D205) | `makeEyes(kit, 1)` (eye.js), round pupil | At the back of the mouth, shown only while the jaw is open (from a gape of 0.12); it looks at the viewer, and at the pointer when woken |
+| Stub wings, two | per wing: a jointed arm rod (humerus 0.16, forearm 0.2), three finger rods (0.27, 0.23, 0.18), a thumb claw, one written surface (`makeSurface`, 12 by 8) for the skin between the fingers and from the last finger to the flank | Folded against the flank and stuck (fingers at 46, 68 and 90 degrees so they do not cross). The left peels off and hangs; the right sticks. Opened once, in the beg, the left whole and the right 0.43 |
 
-Colour: grey bone skin (bone with slate), mottled darker along the back with dotted feather tracts; a pale belly
-with the dark of the gut showing through; ink-blue eyeballs under the lids; dull amber for the flanges and the mouth,
-the one palette colour. No pink or red. The resting grey is the kit's and is untouched.
+Colour, all blends of the palette: sallow skin (bone and amber with slate), blotched with a slate-purple bruise and
+veined; rows of dark pins down the back for the feather tracts; a paler belly with the dark of the gut, a liver and
+the yolk showing through; ink-blue eyeballs under the lids; horn-dark bill; bone-amber flanges; the mouth's lining a
+dark liver brown (amber and dark red with ink, shaded to 0.6) and the throat near black; the wings' skin slate-purple,
+veined. No pink. The resting grey is the kit's and is untouched.
 
 Nothing passes through itself, by construction and then measured:
 - the spine is one curve whose direction turns smoothly from the cup's axis to straight down, with a swing that
   grows from nothing at the shoulders; when it begs the neck curls up in the vertical plane towards the viewer, which
   is square to the plane the wings lie in;
-- the cup is tipped to within 30 degrees of upside down before the belly comes, and the belly's widest ring is 0.3 C
-  past the rim, so the pear clears the rim's outside;
+- the cup is tipped 2.2 radians over by the time 0.16 of the spine is out, before the hips come, so the belly
+  clears the rim's outside (`cupGap` in the probe);
 - each wing is laid out flat in its own half plane (left and right of the chest) with a fixed order of angles, then
   bent as one sheet; the folded fingers stay outside the neck's radius plus its sway at that distance;
 - `root.userData.chains()`: the neck from the shoulders with the head as a ball, each arm, each finger (collar: the
-  wrist). `tools/chains.mjs` at four step sizes, and the belly against the cup by a probe figure.
+  wrist, 0.075). A wing is left out until it is a tenth of its size (my decision: before that it is inside the
+  body's skin). `tools/chains.mjs` at four step sizes; the belly against the cup (`cupGap`) and the head against
+  the body and belly (`selfGap`) by probe figures.
 
 ### Static state
 
 The cup lying on its side on the room's floor (resting on its lowest point, `lowY`), mouth to the right and a little
-forward, away from the folded boards. The head lies out of the mouth on the floor on a hand's length of neck, lids
-sealed, jaw shut. Everything else is inside the cup. Pure function of settle 1.
+forward, away from the folded boards. The head lies out of the mouth on the floor on a length of neck (`pay` 0.25),
+lids sealed, jaw shut. Everything else is inside the cup. Pure function of settle 1.
 
 ### Route out and size
 
@@ -82,27 +92,28 @@ its top in the upper part of the safe zone. The ball the stage keeps in view cov
 lowered by `stage.maxScale` and `stage.fitView`; the shell to at most 1.4. Replays blend every channel and the route
 parameter by K = max(settle, fromStatic), never position.
 
-### Presentation (9.5 s; replayFrom 2.6, chips and cap hidden on a replay)
+### Presentation (9.56 s; replayFrom 2.6, chips and cap hidden on a replay)
 
 | t | What | Cue |
 |---|---|---|
-| 0.06, 0.83, 1.29 | knocks from inside; the egg rocks; it is drawn out past the folded boards (0.1 to 1.55) and up | thud; creak; scrape; room touched |
+| 0.06, 0.83, 1.29 | knocks from inside; the egg rocks; it is drawn out past the folded boards (0.1 to 1.55) and up, and from the third knock it swings slowly round on its line until the cap goes | thud; creak; scrape; room touched |
 | 1.55 to 2.23 | six chips of the girdle, faster each time | crumble, ticks |
 | 2.35 | the cap is struck off and thrown clear; the head squeezes out and flops over the rim | snap, wet |
-| 2.6 to 5.1 | it keeps coming, in creeps and three slips (3.25, 4.1, 4.9): neck, the chest squeezing through, the belly dropping out. Each slip swings the head as a pendulum, bobs the shell and pulls the cup further over (to 150 degrees). The left wing peels off the flank at 3.7; the right sticks and gropes | wet, creak, snap at each slip, tick |
+| 2.6 to 5.1 | it keeps coming, in creeps and three slips (3.25, 4.1, 4.9): neck, the chest squeezing through, the belly dropping out. Each slip swings the head as a pendulum and bobs the shell; the cup is pulled over 2.2 radians as soon as the head is out. The left wing peels off the flank at 3.7; the right sticks and gropes | wet, creak, snap at each slip, tick |
 | 5.1 to 5.8 | hangs, turning slowly; the head rolls on its neck; a small blind gape | wet |
 | 5.8 to 6.4 | the beg (D207), the one big move: the neck gathers into a J and the head is thrown up at the viewer (6.3, 0.12 s), the gape whole, the throat eye on the viewer, the left wing thrown wide and the right half open | snap |
 | 6.4 to 7.1 | it cannot hold it: the head wobbles and sags | creak |
 | 7.1 | the jaw claps shut; the neck gives and the head falls and swings | tick, wet |
 | 7.6 to 8.7 | drawn back into the cup, belly first, the cup righting as the weight leaves | wet |
-| 8.4 to 9.3 | home along the route, the head dragged over the sill; down on the floor at 9.35 | scrape, thud; room touched |
+| 8.4 to 9.3 | home along the route, the head dragged over the sill; down on the floor at 9.32, then still to 9.56 | creak, scrape, tick, thud; room touched |
 
 No freeze or dead stop (D122.20): the slow turn, the swing and the breathing run on real time.
 
 ### Mouse-over and click
 
 Hover: the head lifts off the floor and turns its blind face to the pointer, the jaw opens a crack and the throat
-eye (D205) follows the pointer. Click: replays from 2.6 s.
+eye (D205) follows the pointer. The head turns between its resting and woken directions on an arc (a slerp) and rises
+over 0.7 s, so it never jumps; woken again while falling, it carries on from where it was. Click: replays from 2.6 s.
 
 ### Light
 
@@ -110,8 +121,12 @@ None at run time. The throat eye has eye.js's own shine only.
 
 ### Sound
 
-Door 20's entry in `public/js/audio/score.js` is reworked to these cues (same instruments and bus), checked from an
-offline render.
+Door 20's entry in `public/js/audio/score.js` is reworked to these cues with the same four recordings and bus: the
+marimba rises at each knock and chip until the cap goes (2.35 s); a slap on each snap; suction a step and a half
+lower at each wet and creak once it is out; one bowed string bent flat under the gape (6.36 s); a slow slap as the
+belly drops (4.95 s); one low marimba note as the shell lands (9.32 s). Checked from an offline render
+(`tools/audio/motifs.mjs --plan "20@1" --seconds 14`): 22 notes, none clipped, motif level -36.7 dBFS against -36.9
+with the score as it was. Nobody has listened to it.
 
 ### Decision keys
 
