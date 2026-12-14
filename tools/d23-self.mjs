@@ -94,9 +94,18 @@ const out = await page.evaluate(async ({ dt, wake }) => {
       if (kind === 'ray' || kind === 'male' || kind === 'filament') {
         for (let k = 0; k + 1 < d.tail.length; k++) {
           const sp = segPoint([x, y, z], d.tail[k], d.tail[k + 1]), u = (k + sp.u) / (d.tail.length - 1), R = 0.044 + (0.026 - 0.044) * u;
-          const e = Math.hypot((x - sp.c[0]) / (0.5 * R), (y - sp.c[1]) / R);
-          least.tail = Math.min(least.tail, (e - 1) * 0.5 * R);
-          if (e < 0.8 && sp.u > 0 && sp.u < 1) hit(kind, 'the tail', { ...where, at: [x, y, z].map((v) => +v.toFixed(3)) });
+          if (sp.u <= 0 || sp.u >= 1) continue;                    // past an end of this length: the next one's, or rooted on its end
+          // the rod's own section: its flat side is the body's x made square to the chord
+          const A = d.tail[k], Bq = d.tail[k + 1], ch = [Bq[0] - A[0], Bq[1] - A[1], Bq[2] - A[2]], cl = Math.hypot(...ch) || 1;
+          ch[0] /= cl; ch[1] /= cl; ch[2] /= cl;
+          let sx = [1 - ch[0] * ch[0], -ch[0] * ch[1], -ch[0] * ch[2]]; const sl = Math.hypot(...sx);
+          if (sl < 1e-4) continue;
+          sx = sx.map((v) => v / sl);
+          const sy = [ch[1] * sx[2] - ch[2] * sx[1], ch[2] * sx[0] - ch[0] * sx[2], ch[0] * sx[1] - ch[1] * sx[0]];
+          const off = [x - sp.c[0], y - sp.c[1], z - sp.c[2]];
+          const ax = (0.62 - 0.2 * u) * R, e = Math.hypot((off[0] * sx[0] + off[1] * sx[1] + off[2] * sx[2]) / ax, (off[0] * sy[0] + off[1] * sy[1] + off[2] * sy[2]) / R);
+          least.tail = Math.min(least.tail, (e - 1) * ax);
+          if (e < 1) hit(kind, 'the tail', { ...where, at: [x, y, z].map((v) => +v.toFixed(3)) });
         }
       }
     }

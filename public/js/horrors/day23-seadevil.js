@@ -290,7 +290,7 @@ export default {
     const LAG = Array.from({ length: NLAG }, () => ({ P: V(), C: V(), q: Qn(), S: S0 }));
     const TP = Array.from({ length: NT + 1 }, () => V()), SP = Array.from({ length: 5 }, () => V()), MP = Array.from({ length: 5 }, () => V());
     const st4 = Array.from({ length: 4 }, () => V()), ac3 = Array.from({ length: 3 }, () => V());
-    const B = V(), E = V(), Eh = V(), Ef = V(), nB = V(), mid = V(), v1 = V(), v2 = V(), v3 = V(), rest = V(), dir = V(), upW = V(), fwd = V(), jawTip = V(), c0 = V();
+    const B = V(), E = V(), Eh = V(), Ef = V(), nB = V(), mid = V(), v1 = V(), v2 = V(), v3 = V(), rest = V(), dir = V(), upW = V(), fwd = V(), jawTip = V(), c0 = V(), tx = V(), ty = V();
     const pecTip = [V(), V()], tailTip = V();
     const springs = makeSprings(6 + NFIL * 3, { omega: [13, 13, 13, 10, 10, 10, ...Array(NFIL * 3).fill(9)] });
     const goal = new Float64Array(6 + NFIL * 3);
@@ -363,16 +363,19 @@ export default {
     }
     /** Out of the tail stalk, which is flattened from side to side: an ellipse about its line. */
     function offTail(p) {
-      for (let k = 0; k < 2 * NT; k++) {                               // twice along it: a push off one length can land in the next
+      for (let k = 0; k < 3 * NT; k++) {                               // three times along it: a push off one length can land in the next
         const a = TP[k % NT], b = TP[k % NT + 1];
         v2.subVectors(b, a); const l2 = v2.lengthSq(); if (l2 < 1e-10) continue;
         const uu = clamp(v3.subVectors(p, a).dot(v2) / l2, 0, 1);
         if ((k % NT === 0 && uu <= 0) || (k % NT === NT - 1 && uu >= 1)) continue;        // past either end of it
         v3.copy(a).addScaledVector(v2, uu).sub(p).negate();          // from the tail's line to the point
-        const f = (k % NT + uu) / NT, R = lerp(0.044, 0.026, f) * S * 1.2, ax = R * (0.62 - 0.2 * f);
-        const dx = v3.dot(sideW), dy = v3.dot(upW), e = Math.hypot(dx / ax, dy / R);
+        const f = (k % NT + uu) / NT, R = lerp(0.044, 0.026, f) * S * 1.25, ax = R * (0.62 - 0.2 * f);
+        tx.copy(sideW).addScaledVector(v2, -sideW.dot(v2) / l2);        // the rod's own section: its flat side made square to the chord
+        if (tx.lengthSq() < 1e-8) continue;
+        tx.normalize(); ty.crossVectors(v2, tx).normalize();
+        const dx = v3.dot(tx), dy = v3.dot(ty), e = Math.hypot(dx / ax, dy / R);
         if (e >= 1 || v3.lengthSq() > R * R) continue;
-        if (e < 1e-3) p.addScaledVector(upW, R); else p.addScaledVector(sideW, dx * (1 / e - 1)).addScaledVector(upW, dy * (1 / e - 1));
+        if (e < 1e-3) p.addScaledVector(ty, R); else p.addScaledVector(tx, dx * (1 / e - 1)).addScaledVector(ty, dy * (1 / e - 1));
       }
     }
     let Sr = S0;
@@ -496,7 +499,7 @@ export default {
           }
           if (near) {
             v1.copy(pts[0]).add(pts[NROW - 1]).multiplyScalar(0.5);
-            if (!kit.clear(v1, 0.5 * r.len * S + 0.02)) kit.keepOutChain(pts, 0.008 * S, NROW, { from: 1, passes: 2, press: presenting && j % 6 === 0 ? 0.25 : 0 });
+            if (!kit.clear(v1, 0.5 * r.len * S + 0.02)) kit.keepOutChain(pts, 0.016 * S, NROW, { from: 1, passes: 3, press: presenting && j % 6 === 0 ? 0.25 : 0 });
           }
           strands.set(j, pts, rayR);
         }
