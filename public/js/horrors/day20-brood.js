@@ -141,8 +141,10 @@ export default {
       for (let i = 0; i < RK.length - 1; i++) if (u <= RK[i + 1][0]) return lerp(RK[i][1], RK[i + 1][1], sm((u - RK[i][0]) / (RK[i + 1][0] - RK[i][0])));
       return 0.05;
     };
-    // (the bones of the neck show as a bead to each)
-    const beadR = (u) => bodyR(u) * (1 + 0.09 * sm(clamp01((u - 0.5) / 0.08)) * Math.cos(TAU * u * NBODY));
+    // (the bones of the neck show through the skin, some more than others, and the crop is a soft lump at its root)
+    const KNOB = [0.5, 1.2, 0.35, 0.9, 1.35, 0.3, 1.0, 0.6, 1.3, 0.45, 1.1, 0.8];
+    const beadR = (u) => bodyR(u) * (1 + 0.075 * KNOB[Math.round(u * NBODY) % KNOB.length] * sm(clamp01((u - 0.5) / 0.08)) * Math.cos(TAU * u * NBODY)
+      + 0.3 * Math.exp(-(((u - 0.57) / 0.035) ** 2)));
     const wide = (u) => 1 + 0.22 * sm(clamp01((u - 0.06) / 0.1)) * (1 - sm(clamp01((u - 0.4) / 0.1)));   // hips and chest wider than deep
     const bodyX = V(1, 0, 0);          // the animal's left-to-right, which the spine's bones are turned to: its belly is x cross the spine
     const bodyRod = rig.rod(NBODY, { radius: beadR, rings: 4, cap: 'round', toward: (T, u, out) => out.copy(bodyX),
