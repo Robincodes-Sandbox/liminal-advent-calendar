@@ -440,7 +440,7 @@ export default {
           lg.th.quaternion.slerp(q, taut);
         }
         const tk = li ? 0 : taut;
-        bend(lg.sh, a1 * (1 - tk) * D2R); bend(lg.ft, lerp(a2, 20, tk) * D2R);
+        bend(lg.sh, a1 * (1 - tk) * D2R); bend(lg.ft, lerp(a2, -95, tk) * D2R);   // the foot turned square to the cord, the toes spread off it
       }
 
       // ---- measure: every joint in the root's space; keep all of it in front of the face
@@ -557,7 +557,7 @@ export default {
         { name: 'wing right, trailing edge', pts: [wings[0].tips[0], wings[0].tips[NP + 1]].map((p) => pt(p, 0.012 * k)) },
         { name: 'wing left, trailing edge', pts: [wings[1].tips[0], wings[1].tips[NP + 1]].map((p) => pt(p, 0.012 * k)) },
       ].map((c) => ({ ...c, collar })).concat([
-        ...(cord ? [{ name: 'cord', from: 0, pts: [34, 40, 46, 52, 58, 64].map((i) => pt(cordPts[i], CORD_R)) }] : []),
+        ...(cord ? [{ name: 'cord', from: 0, pts: [34, 40, 46, 52, 57, 61].map((i) => pt(cordPts[i], CORD_R)) }] : []),
       ]);
     };
     root.userData.probe = () => probe;
