@@ -435,6 +435,9 @@ export const DECISIONS = {
   D220: { day: 22, value: 'chosen',
     chosen: 'the round 13 fold beast: rigid paper panels hinged at their creases, pleated wings, tied by one leg to the ring (day22-fold.js)',
     alt: 'the 5 December module (day22-kit.js)' },
+  D221: { day: 22, value: 'chosen',
+    chosen: 'out in front the wings span about 3.4 door openings and it stands about 2.4 tall, scaled to stay in view',
+    alt: '60% of that size' },
 };
 
 const override = (() => {
