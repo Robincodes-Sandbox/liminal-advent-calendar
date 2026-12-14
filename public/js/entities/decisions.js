@@ -441,6 +441,9 @@ export const DECISIONS = {
   D222: { day: 22, value: 'chosen',
     chosen: 'two eye.js eyes, one in each face of the head, with paper lids',
     alt: 'a blank paper head with no eyes' },
+  D223: { day: 22, value: 'chosen',
+    chosen: 'a red cord from the ring in the room to one ankle, coiled by the ring and paid out; it catches the lunge and the ring jumps',
+    alt: 'no cord: the lunge runs out on its own and nothing holds it' },
 };
 
 const override = (() => {
