@@ -444,6 +444,9 @@ export const DECISIONS = {
   D210: { day: 21, value: 'chosen',
     chosen: 'three stone wheels of hooded figures on a hub, carried out of the door edge-on to grow in front of the calendar (day21-choir.js, round 13)',
     alt: 'the 5 December rose (day21-kit.js, not edited)' },
+  D201: { day: 20, value: 'chosen',
+    chosen: 'out of its door the egg grows to at most 2.0 times its size in the room, so the opened wings span about three doors',
+    alt: 'at most 1.3 times' },
 };
 
 const override = (() => {
