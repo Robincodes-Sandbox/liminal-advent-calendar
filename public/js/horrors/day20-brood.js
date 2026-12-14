@@ -52,10 +52,12 @@ const JL = 0.85, PSI = 2.45;                        // the beg: how much neck cu
 const NL = 0.95, SBEND = 1.0;                       // the S the limp neck hangs in: over how much of it, and how far it leans (radians)
 // a wing, flat: bone lengths, and each angle in its plane folded and open (degrees; 0 is straight out from
 // the flank, 90 is towards the head)
-const LH = 0.16, LF = 0.2, FL = [0.27, 0.23, 0.18], NF = 3;
+const LH = 0.17, LF = 0.23, FL = [0.44, 0.38, 0.3], NF = 3;
+const FR0 = 0.017, FR1 = 0.006, PALM = 0.046, WRIST = 0.08;   // a finger's radius at its root and tip; how far apart the three are rooted across the palm; the wrist they share
 const HUM = [70, 24], FOR = [-58, 10];
-const FIN = [[46, -30], [68, 12], [90, 48]], CURL = [[-24, -8], [-34, -12], [-44, -18]];
-const AMAX = 0.7, NT = 12;                          // the bend table: how far out it runs, and its steps
+// (folded, the fingers lie side by side from the palm, the outer one hooked most; open, they fan)
+const FIN = [[68, -40], [77, 6], [86, 52]], CURL = [[-32, -8], [-25, -12], [-18, -18]];
+const AMAX = 0.9, NT = 12;                          // the bend table: how far out it runs, and its steps
 const WINGS = [
   { name: 'wing left', sx: -1, ch: 'wl', per: 1.31, ph: 0.1 },
   { name: 'wing right', sx: 1, ch: 'wr', per: 1.9, ph: 0.55 },
@@ -129,18 +131,18 @@ export default {
         const neg = und.negate().clamp(0, 1);
         return mix(c, mix(col(darkHex), col(ballHex), smoothstep(0.62, 0.95, neg)), neg.mul(0.92));
       } });
-    // the wings' skin: thin, darker than the body, darker again along the fingers, veined, pale at its free edge.
+    // the wings' skin: thin, much darker than the body, darker again along the fingers, veined, a little paler at its free edge.
     // uv: x across the three panels (the first finger to the flank), y from the wrist out
-    const webHex = blend(blend(PALETTE.slate, PALETTE.purple, 0.35), PALETTE.bone, 0.14);
+    const webHex = blend(blend(PALETTE.slate, PALETTE.purple, 0.35), PALETTE.ink, 0.42);
     const web = MAT.make('petal', webHex, { side: 'double', rough: 0.5,
       paint: (base) => {
         const U = uv().x.mul(3), ul = U.fract(), v = uv().y;
         const nearBone = float(1).sub(smoothstep(0.0, 0.2, ul.min(float(1).sub(ul))));
         const vein = float(1).sub(smoothstep(0.0, 0.05, mx_noise_float(vec2(U.mul(2.6), v.mul(7))).abs()));
         let c = base.mul(mix(float(0.84), float(1.1), mx_noise_float(vec2(U.mul(1.3), v.mul(3)).add(5)).mul(0.5).add(0.5)));
-        c = mix(c, col(skinHex), nearBone.mul(0.35));
-        c = mix(c, col(gutHex), vein.mul(0.45));
-        return mix(c, col(skinHex), smoothstep(0.9, 0.99, v).mul(0.5));
+        c = mix(c, col(darkHex), nearBone.mul(0.4));
+        c = mix(c, col(gutHex), vein.mul(0.5));
+        return mix(c, col(skinHex), smoothstep(0.92, 0.99, v).mul(0.35));
       } });
 
     /* ---- the flesh: spine, head, jaw, wings ---- */
@@ -322,10 +324,14 @@ export default {
 
     const wings = WINGS.map((w, wi) => {
       const arm = rig.rod(2, { radius: (u) => lerp(0.03, 0.018, u), rings: 2, side: 7, jointed: true, cap: 'round', under: (u) => -(0.2 + 0.35 * u) });
-      const fingers = FL.map((len, i) => ({ len, i, rod: rig.rod(NF, { radius: (u) => lerp(0.014, 0.006, u), rings: 2, side: 5, under: () => -0.55 }), pts: Array.from({ length: NF + 1 }, () => V()) }));
+      const fingers = FL.map((len, i) => ({ len, i, rod: rig.rod(NF, { radius: (u) => lerp(FR0, FR1, u) * (1 + 0.22 * Math.exp(-(((u - 1 / NF) / 0.05) ** 2)) + 0.2 * Math.exp(-(((u - 2 / NF) / 0.05) ** 2))), rings: 3, side: 5, under: () => -0.55 }), pts: Array.from({ length: NF + 1 }, () => V()) }));
       const bThumb = rig.bone(`thumb${wi}`, null, [0, 0, 0]);
       const cg = new THREE.ConeGeometry(0.012, 0.07, 6); cg.translate(0, 0.035, 0);
       rig.solid(bThumb, cg, { under: () => 0.4 });
+      // (the wrist: a swollen pad the hand's bones leave from)
+      const pg = new THREE.SphereGeometry(0.05, 10, 8);
+      pg.scale(1, 1, 0.62);
+      rig.solid(bThumb, pg, { under: () => -0.5 });
       return { ...w, wi, arm, armPts: [V(), V(), V()], fingers, bThumb, flank: Array.from({ length: 5 }, () => V()),
         O: V(), ex: V(), tx: new Float32Array(NT + 1), tz: new Float32Array(NT + 1), sc: 0, f: 0, skin: makeSurface(kit, web, { cols: MC, rows: MR }) };
     });
@@ -478,7 +484,7 @@ export default {
     const spinePts = (from, to = NSP) => bodyPts.slice(from, to + 1).map((p, c) => [p.x, p.y, p.z, bodyR((from + c) / NSP) * girthAt((from + c) / NSP)]);
     const NECK0 = Math.round(0.52 * NSP);
     // the collar: the wrist, where the three fingers leave the arm together
-    const collarOf = (w) => { const p = w.armPts[2]; return [p.x, p.y, p.z, Math.max(0.01, 0.075 * w.sc)]; };
+    const collarOf = (w) => { const p = w.armPts[2]; return [p.x, p.y, p.z, Math.max(0.01, WRIST * w.sc)]; };
     root.userData.parts = [
       { name: 'shell', objects: [shellSkin], probe: () => CP.map((p) => { toDoor(B, p[0], p[1], p[2], v1); return [v1.x, v1.y, v1.z, 0.02 * B.S]; }) },
       { name: 'body', group: 'thing', objects: [skin], probe: () => spinePts(2, NECK0 - 1).filter((_, i) => i % 2 === 0) },
@@ -494,7 +500,7 @@ export default {
       // (a wing is a speck inside the chest until its shoulder is out of the shell)
       ...wings.filter((w) => w.sc > 0.1 * C).flatMap((w) => [
         { name: `${w.name} arm`, collar: collarOf(w), pts: armPts(w) },
-        ...w.fingers.map((fg) => ({ name: `${w.name} finger ${fg.i + 2}`, collar: collarOf(w), pts: rodPts(fg.pts, 0.014, 0.006, w.sc) })),
+        ...w.fingers.map((fg) => ({ name: `${w.name} finger ${fg.i + 2}`, collar: collarOf(w), pts: rodPts(fg.pts, FR0, FR1, w.sc) })),
       ]),
     ];
     let probe = {};
@@ -775,11 +781,12 @@ export default {
           w.arm.set(w.armPts, { girth: () => w.sc });
           // the fingers: fanned in a fixed order, each hooked more than the one before it
           const curlW = left ? 0.3 * loose1 * (0.5 + 0.5 * wave(ct, w.per * 0.8, w.ph + 0.3)) : 0.4 * grope;
+          const across = lerp(FIN[1][0], FIN[1][1], eg) * DEG - 0.6 * dangle + 0.25 * grope - Math.PI / 2;
           for (const fg of w.fingers) {
             const i = fg.i, a0 = lerp(FIN[i][0], FIN[i][1], eg) * DEG - 0.6 * dangle + 0.25 * grope;
             const cu = lerp(CURL[i][0], CURL[i][1], eg) * DEG - curlW * (0.7 + 0.06 * i);
-            let px = wx, py = wy;
-            fg.pts[0].copy(w.armPts[2]);
+            let px = wx + (1 - i) * PALM * Math.cos(across), py = wy + (1 - i) * PALM * Math.sin(across);
+            onWing(w, px, py, fg.pts[0]);
             for (let k = 0; k < NF; k++) {
               const a = a0 + cu * Math.pow((k + 0.5) / NF, 1.4);
               px += (fg.len / NF) * Math.cos(a); py += (fg.len / NF) * Math.sin(a);
@@ -862,8 +869,8 @@ export default {
           for (const w of wings) {
             if (w.sc <= 0.1 * C) continue;
             for (const fg of w.fingers) for (let c = 1; c <= NF; c++) {
-              ball(fg.pts[c], 0.012 * w.sc, headC, hr);
-              for (let j = N0; j <= NSP; j++) ball(fg.pts[c], 0.012 * w.sc, bodyPts[j], rAt(j));
+              ball(fg.pts[c], 0.014 * w.sc, headC, hr);
+              for (let j = N0; j <= NSP; j++) ball(fg.pts[c], 0.014 * w.sc, bodyPts[j], rAt(j));
             }
           }
         }
