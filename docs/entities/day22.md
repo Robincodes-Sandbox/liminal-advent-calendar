@@ -14,7 +14,7 @@ Round 14's build is `day22-pleat.js` (D226). The round 13 build as Codex left it
   front of the calendar so they're not limited by size"*. 5 Dec: *"still retaining our shading style overall but
   increasing realism of form and structure"*.
 - 14 Dec, as quoted in `docs/rounds/r14/BRIEF.md` (read there, not heard): of Codex's doors 19 to 23, *"hmm
-  they're not great. Do some adversarial review phases please. they need to be much higher quality and match the
+  they're not great. Do some adversarial review phases please. they need to be much higher qwuality and match the
   unnerving, liminal aesthetic of the others"*; then, handing them over, *"Make them high quality, please, just
   like 14 to 17."*
 - 14 Dec, of day 19 (CLAUDE.md): *"I don't think it should lunge out"*; the note there: not every day has to
