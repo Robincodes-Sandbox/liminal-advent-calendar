@@ -63,20 +63,20 @@ the shoulders; OUT from `stage.toward` and `stage.safe`. Brushes the folded boar
 Every channel is blended to its static value by K = max(settle, fromStatic), and position only through the route's
 parameter, so a replay never takes a straight line through the face.
 
-### Presentation (8.2 s; replayFrom 4.3, chips and cap hidden on a replay)
+### Presentation (8.2 s; replayFrom 3.2, chips and cap hidden on a replay)
 
 | t | What | Cue |
 |---|---|---|
-| 0.10 | knock from inside, the egg rocks on the floor | thud; room touched |
-| 0.45 to 2.05 | drawn out along the route, rocking; grows 1.3 to 2.6 | creak; scrape at the boards |
-| 1.75, 2.25 | two knocks, the egg jolts in the air | thud |
-| 2.45 to 3.23 | six chips of the girdle pop out one after another, faster each time, and fall | crumble, then ticks |
-| 3.35 | the cap is struck off and tumbles away under gravity; the head comes up (rise -1 to 0.35 in 0.22 s, then to 1 by 4.3) | snap |
-| 3.5 | eyes open | wet |
-| 3.9 to 5.4 | wings pumped open, each on its own clock (upper left 3.9, upper right 4.05, lower right 4.35, lower left 4.5), uncurling from hooks | creak each |
-| 5.2 to 6.5 | hangs beating out of time, each wing its own period, ribs lagging the arm, head on the viewer | |
-| 5.9 | the one big move (D202): all four wings thrown forward, the head lunges at the viewer with the beak open | snap, creak |
-| 6.5 to 7.6 | wings let down to stubs, body sinks to the static level | wet |
+| 0.04 | knock from inside, the egg rocks on the floor | thud; room touched |
+| 0.1 to 1.55 | drawn out along the route past the folded boards, rocking; grows 0.8 to 1.8 | creak; scrape at the boards |
+| 1.0, 1.35 | two knocks, the egg jolts in the air | thud |
+| 1.55 to 2.23 | six chips of the girdle pop out one after another, faster each time, and fall; each one jolts the egg | crumble, then ticks |
+| 2.35 | the cap is struck off and thrown clear to the left under gravity; the head comes up (rise -1 to 0.35 in 0.22 s, then to 1 by 3.4), the rise arriving late up the neck | snap |
+| 2.5 | eyes open | wet |
+| 2.9 to 4.55 | wings pumped open, each on its own clock (upper left 2.9, upper right 3.05, lower right 3.45, lower left 3.75), uncurling from hooks; the two upper wings lock out with a snap (3.9, 4.25) | creak, snap |
+| 3.5 to 6.3 | hangs with each wing doing its own thing: upper left flaps, upper right sweeps in its plane, lower left curls and uncurls, lower right reaches and draws in; ribs lag the arm; head on the viewer, tipping over at 4.7 | tick |
+| 5.9 | the one big move (D202): the whole thing lunges at the viewer, wings thrown forward one after another, beak open | snap |
+| 6.3 to 7.4 | wings let down to stubs one after another, body sinks to the static level | wet |
 | 7.0 to 8.1 | shrinks and goes home along the route | scrape; thud and room touch at 8.05 |
 
 No freeze, hold or dead stop (D122.20): bob, breathing and beating run on real time; shards fall out of view and
