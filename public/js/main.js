@@ -177,7 +177,7 @@ fit();
 
 const today = new Date();
 const allowAll = params.has('all') || today.getMonth() !== 11 || /(^|\.)localhost$/.test(location.hostname);
-const LAST_READY = chosen('D128') ? 17 : 24; // (D128) the last door good enough to open on a public host (17: Robin, 14 Dec, of 14 to 17 "these are really good")
+const LAST_READY = 24; // (D128 retired) every door opens on its date: Robin, 14 Dec 2026, "they should automatically open on the right day"
 const allowed = (day) => allowAll || (day <= today.getDate() && day <= LAST_READY);
 
 let precompile = null;
