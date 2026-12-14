@@ -432,6 +432,9 @@ export const DECISIONS = {
   D183: { day: 18, value: 'chosen',
     chosen: 'velvet on whatever is still growing (the eyed tips keep theirs)',
     alt: 'clean bone to the tips' },
+  D211: { day: 21, value: 'chosen',
+    chosen: 'the conductor has one slit eye (eye.js)',
+    alt: 'no eye: the conductor is an empty dark hood' },
 };
 
 const override = (() => {
