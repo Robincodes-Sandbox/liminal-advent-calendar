@@ -231,7 +231,7 @@ export default {
         const xs = [];
         for (let k = rb.knot; k <= (prev ? prev.knot : NA); k++) xs.push(armPts[k]);
         if (prev) for (let k = 1; k <= NR; k++) xs.push(prev.pts[k]);
-        return { blade: rig.blade(NB, { length: 1, width: () => 0.1, rows: 10, across: 3, under: (u) => 0.3 + 0.35 * u }), xs, ys: rb.pts,
+        return { blade: rig.blade(NB, { length: 1, width: () => 0.1, rows: 10, across: 3, under: (u, v) => 0.1 + 0.22 * u * u + 0.1 * Math.abs(2 * v - 1) }), xs, ys: rb.pts,
           st: Array.from({ length: NB + 1 }, () => V()), ac: Array.from({ length: NB + 1 }, () => V()), half: new Float32Array(NB + 1) };
       });
       return { ...w, wi, upper: w.el > 0, arm, armPts, ribs, panels, O: V(), ex: V(), pump: 0 };
@@ -483,7 +483,8 @@ export default {
           const fr = bodyRod.frameAt(w.at);
           w.ex.copy(X).applyQuaternion(B.q).multiplyScalar(w.sx);
           w.O.copy(fr.p).addScaledVector(w.ex, 0.03 * S);
-          const curl = 3.1 * Math.pow(1 - pu, w.ce), open = sm(clamp01(pu * 1.25));
+          // (a wing that runs out long before it uncurls is hooked by less than a quarter turn, so its tip never comes back on its ribs)
+          const curl = (w.le < 1 ? 1.5 : 3.1) * Math.pow(1 - pu, w.ce), open = sm(clamp01(pu * 1.25));
           const wk = Wk && w.wi === 1 ? 0.07 * wl * wave(wt, 3.4, 0) : 0;
           // the out-of-plane angle at `delay` seconds down the wing: the beat arrives late, the lunge later
           const theta = (delay, uc) => {
