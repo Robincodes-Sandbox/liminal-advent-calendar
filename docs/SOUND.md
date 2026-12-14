@@ -365,7 +365,7 @@ fade apply. All the recordings come from the current bank.
 
 | Door | Movement | Sound |
 |---|---|---|
-| 19 | Neck breaks, drops hit, pool surges | Pitched drips, gurgle and bowed bass sliding down |
+| 19 | Drops land, ropes land, it surges down the door and along the seams, it goes over the sill | A pitched drip for each drop, a short low gurgle for each pour, a bowed bass a quarter-tone lower at each surge, and at the sill the gurgle and the bowed bass sliding down |
 | 20 | Shell chips away, wrists turn out, skin tightens | Rising marimba, suction, slap and a bowed string |
 | 21 | Wheels engage, conductor cuts off, ensemble answers | Three detuned choir entries and a low crotale |
 | 22 | Pleats open, tether arrests the flight | Short prepared piano notes and scratches, then a falling harp note |
@@ -375,3 +375,20 @@ Measured with `tools/audio/motifs.mjs --plan "19@1,20@13,21@26,22@37,23@48" --se
 The first render put 13.4 dB between the strongest and weakest motifs. After balancing the parts, the
 range was 1.5 dB. The full mix peaked at −3.80 dBFS. No samples clipped in the mix or any of the three
 stems. This is a browser recording rendered offline. Listening on speakers is still outstanding.
+
+### Door 19, round 14 (14 December)
+
+The ooze was rebuilt (`horrors/day19-ooze.js`) and its cues mean different things, so the score was reworked
+with the same three recordings and the same bus. `tick` is a drop landing on the floor: one pitched drip, the run
+of intervals Codex wrote (it was on `wet`). `wet` is a rope landing or the pool taking it: a short gurgle,
+low-passed at 900 Hz, falling. `creak` is a surge down the door or along a seam: a bowed bass note of 0.9 s that
+starts a quarter-tone under the last one and slides a quarter-tone further, no closer than 0.4 s apart. `thud` is
+the one time it goes over the sill: Codex's gurgle and bowed bass sliding down, unchanged, and it cuts a surge
+note still sounding. `snap` (a neck breaking, a rope starting or letting go) is left to the ooze's own squelch.
+
+Measured with `tools/audio/motifs.mjs --plan "19@1" --seconds 13 --name r14-d19-c`: 16 notes scheduled, none
+stopped, no sample clipped in the mix or any stem, mix peak -3.46 dBFS, motif level (L90) -39.0 dBFS. In one run
+with doors 20 and 23 as they stood on this branch (`--plan "19@1,20@13,23@26"`, before the surge notes were raised
+4 dB) door 19 read -39.1 against -35.3 and -36.2. The note at the sill alone reads -37.0 over its own 1.85 s; the
+surge notes sit about 7 dB under it (-43.9 to -44.3) and pull the door's 90th percentile down. They were left
+under the sill note on purpose. Nobody has listened to it.

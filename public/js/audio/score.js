@@ -333,16 +333,27 @@ export const SCORES = {
       if (name === 'thud' && s >= 0.6 && gap(P, 'end', at, 1)) choir(P, at, k, -5, -9, 0.15);
     },
   },
-  // Drops shrink as their pitch rises. Each fresh feed into the pool drowns the last.
+  // Each drop that lands is one pitched drip. A bowed bass sinks a quarter-tone with each surge. The gurgle is
+  // for where it pours and for where it goes over the sill.
   19: {
     gain: -5, names: ['drip', 'gurgle', 'inst-bassbow'],
     cue(P, name, s, at, k) {
-      if (name === 'wet' && gap(P, 'drop', at, 0.14)) {
+      // round 14's ooze: 'tick' is a drop landing, 'wet' a rope landing or the pool taking it, 'creak' a surge down
+      // the door or along a seam, 'thud' the one time it goes over the sill; a neck breaking ('snap') is left to
+      // the ooze's own squelch
+      if (name === 'tick' && gap(P, 'drop', at, 0.14)) {
         const rate = r([1, -6, -2, -9, 3][P.n++ % 5]);
         k.note(P, 'drip', at, { fx: true, rate, from: 0.045, len: 0.51, fadeOut: 0.2, level: -8 + 5 * s });
       }
+      if (name === 'wet' && gap(P, 'pour', at, 0.3)) k.note(P, 'gurgle', at, { fx: true, rate: 0.9, rateTo: 0.68, lp: 900, len: 0.55, fadeOut: 0.3, level: -15 + 6 * s, group: 'pour' });
+      if (name === 'creak' && gap(P, 'creep', at, 0.4)) {
+        // each surge a quarter-tone under the last, sliding a quarter-tone further as it goes
+        const n = -3 - 0.5 * P.c++;
+        k.cancel(P, 'creep', at);
+        k.note(P, 'inst-bassbow', at, { rate: r(n), rateTo: r(n - 0.5), len: 0.9, fadeIn: 0.18, fadeOut: 0.45, level: -6 + 6 * s, group: 'creep' });
+      }
       if (name !== 'thud' || !gap(P, 'pool', at, 0.52)) return;
-      k.cancel(P, 'pool', at);
+      k.cancel(P, 'pool', at); k.cancel(P, 'creep', at);
       k.note(P, 'gurgle', at, { fx: true, rate: 0.76, rateTo: 0.45, lp: 1250, len: 1.4, fadeOut: 0.45, level: -8, group: 'pool' });
       k.note(P, 'inst-bassbow', at, { rate: r(-3), rateTo: r(-7), len: 1.65, fadeIn: 0.23, fadeOut: 0.6, level: 0, group: 'pool' });
     },

@@ -280,32 +280,32 @@ export default {
         { at: 0.4, dur: T0 - 0.4, how: 'strike', set: { a0: 1 } },
         { at: 0.65, dur: T0 - 0.65, how: 'strike', set: { n0: 1 } },
         ...letGo(T0, 'a0', 'n0', 'h0', 'd0', -0.4, ['snap', { strength: 0.45, bulk: 0.2 }]),
-        { at: T0 + land(0), cue: ['tick', { strength: 0.4, bulk: 0.2, minor: true }] },
+        { at: T0 + land(0), cue: ['tick', { strength: 0.4, bulk: 0.2 }] },
         { at: 0.9, dur: T3 - 0.9, how: 'strike', set: { a3: 1 } },
         { at: 1.2, dur: T3 - 1.2, how: 'strike', set: { n3: 1 } },
         ...letGo(T3, 'a3', 'n3', 'h3', 'd3', -0.4, ['snap', { strength: 0.35, bulk: 0.2, minor: true }]),
         { at: T3 + 0.25, dur: 2.2, how: 'creep', set: { a3: 0.3, d3: 0.75 } },
-        { at: T3 + land(3), cue: ['tick', { strength: 0.35, bulk: 0.2, minor: true }] },
+        { at: T3 + land(3), cue: ['tick', { strength: 0.35, bulk: 0.2 }] },
         { at: 1.0, dur: 3.0, how: 'creep', set: { a4: 0.6 } },
         { at: 0.1, dur: 0.4, how: 'lunge', set: { tr: 0.25 } },
         { at: 0.5, dur: 0.4, how: 'creep', set: { tr: 0.3 } },
-        { at: 0.9, dur: 0.5, how: 'lunge', set: { tr: 0.6 }, cue: ['creak', { strength: 0.25, bulk: 0.5, minor: true }] },
+        { at: 0.9, dur: 0.5, how: 'lunge', set: { tr: 0.6 } },
         { at: 1.4, dur: 0.6, how: 'creep', set: { tr: 0.66 } },
         { at: 2.0, dur: 0.6, how: 'lunge', set: { tr: 0.9 } },
         { at: 2.6, dur: 1.6, how: 'creep', set: { tr: 1 } },
         // ---- it pours: a rope comes down where the first drop fell and coils where it lands; then a thicker one
         { at: 1.2, dur: 0.1, how: 'smooth', set: { d0: 0 } },
-        { at: 1.25, dur: 0.38, how: 'strike', set: { pA: 1 } },
+        { at: 1.25, dur: 0.38, how: 'strike', set: { pA: 1 }, cue: ['snap', { strength: 0.3, bulk: 0.3, minor: true }], cueAt: 0.2 },
         { at: 1.63, dur: 0.45, how: 'smooth', set: { wA: 1 }, cue: ['wet', { strength: 0.5, bulk: 0.45 }] },
-        { at: 1.8, dur: 0.1, how: 'smooth', set: { d1: 0 } },
-        { at: 1.85, dur: 0.34, how: 'strike', set: { pB: 1 } },
+        { at: 1.72, dur: 0.2, how: 'smooth', set: { d1: 0 } },
+        { at: 1.85, dur: 0.34, how: 'strike', set: { pB: 1 }, cue: ['snap', { strength: 0.35, bulk: 0.4 }], cueAt: 0.18 },
         { at: 2.19, dur: 0.5, how: 'smooth', set: { wB: 1 }, cue: ['wet', { strength: 0.62, bulk: 0.6 }] },
         // ---- the pool on the floor rises, creeps to the sill and heaps there, slower and slower
         { at: 1.65, dur: 0.6, how: 'smooth', set: { lvl: 0.35 } },
         { at: 2.25, dur: 0.65, how: 'smooth', set: { lvl: 0.8 } },
         { at: 2.95, dur: 0.5, how: 'smooth', set: { lvl: 1 } },
         { at: 1.7, dur: 0.5, how: 'smooth', set: { adv: 0.3 } },
-        { at: 2.2, dur: 0.72, how: 'creep', set: { adv: 0.4 }, cue: ['creak', { strength: 0.5, bulk: 0.85 }] },
+        { at: 2.2, dur: 0.72, how: 'creep', set: { adv: 0.4 }, cue: ['creak', { strength: 0.5, bulk: 0.85 }], cueAt: 0.25 },
         { at: 2.1, dur: 0.8, how: 'creep', set: { heap: 1 } },
         // ---- it goes over: the one big move, ending at once
         { at: 2.95, dur: 0.45, how: 'jhk', set: { adv: 0.93 }, cue: ['wet', { strength: 0.55, bulk: 0.8 }], cueAt: 0.12 },
@@ -358,9 +358,9 @@ export default {
         { at: 5.3, dur: 0.6, how: 'smooth', set: { c1: 0.95 } },
         { at: 5.9, dur: 0.4, how: 'creep', set: { c1: 1 } },
         { at: 3.55, dur: 0.5, how: 'lunge', set: { c2: 0.2 } },
-        { at: 4.05, dur: 0.35, how: 'creep', set: { c2: 0.23 } },
-        { at: 4.4, dur: 0.55, how: 'lunge', set: { c2: 0.48 } },
-        { at: 4.95, dur: 0.35, how: 'creep', set: { c2: 0.51 } },
+        { at: 4.05, dur: 0.45, how: 'creep', set: { c2: 0.23 } },
+        { at: 4.5, dur: 0.5, how: 'lunge', set: { c2: 0.48 } },   // with the vein up the seam: one pulse through both
+        { at: 5.0, dur: 0.3, how: 'creep', set: { c2: 0.51 } },
         { at: 5.3, dur: 0.6, how: 'smooth', set: { c2: 0.78 }, cue: ['creak', { strength: 0.3, bulk: 0.5, minor: true }] },
         { at: 5.9, dur: 0.4, how: 'creep', set: { c2: 0.81 } },
         { at: 6.3, dur: 0.7, how: 'smooth', set: { c2: 1 } },
@@ -373,13 +373,13 @@ export default {
         ...(BULGE ? [{ at: 6.25, dur: 1.55, how: 'smooth', set: { bg: 1 } }] : []),
         // ---- it drains: the ropes neck at the top and fall in, the heads empty, the face keeps a film
         { at: 6.2, dur: 0.5, how: 'strike', set: { nA: 1 } },
-        { at: 6.7, dur: 0.42, how: 'strike', set: { eA: 1 }, cue: ['snap', { strength: 0.4, bulk: 0.3 }], cueAt: 0.02 },
+        { at: 6.7, dur: 0.42, how: 'strike', set: { eA: 1 }, cue: ['snap', { strength: 0.4, bulk: 0.3 }], cueAt: 0.25 },
         { at: 7.12, dur: 0.7, how: 'smooth', set: { wA: 0 }, cue: ['wet', { strength: 0.35, bulk: 0.4, minor: true }] },
         { at: 6.75, dur: 0.1, how: 'lunge', set: { h0: 1 } },
         { at: 6.9, dur: 1.0, how: 'smooth', set: { h0: 0 } },
         { at: 6.75, dur: 0.9, how: 'smooth', set: { d0: 0.8, a0: -0.15 } },
         { at: 6.8, dur: 0.5, how: 'strike', set: { nB: 1 } },
-        { at: 7.3, dur: 0.4, how: 'strike', set: { eB: 1 }, cue: ['snap', { strength: 0.5, bulk: 0.4 }], cueAt: 0.02 },
+        { at: 7.3, dur: 0.4, how: 'strike', set: { eB: 1 }, cue: ['snap', { strength: 0.5, bulk: 0.4 }], cueAt: 0.24 },
         { at: 7.7, dur: 0.65, how: 'smooth', set: { wB: 0 }, cue: ['wet', { strength: 0.4, bulk: 0.5, minor: true }] },
         { at: 7.35, dur: 0.9, how: 'smooth', set: { d1: 0.8 } },
         { at: 7.0, dur: 1.3, how: 'smooth', set: { drain: 1 }, cue: ['creak', { strength: 0.35, bulk: 0.8 }], cueAt: 0.3 },
@@ -389,13 +389,13 @@ export default {
     // D122.19 alt: a dead stop at the sill, before it goes over
     const clock = D122 ? (t) => t : M.freeze([[2.86, 0.3, 0]]);
 
-    /* ---- sound: at most 7 cues in any second, 5 for the minor ones ---- */
+    /* ---- sound: at most 8 cues in any second, 6 for the minor ones ---- */
     const heard = [];
     let now = 0, prevT = -1;
     const NOSE = V();
     function say(name, o) {
       while (heard.length && (heard[0] > now || now - heard[0] >= 1)) heard.shift();
-      if (heard.length >= (o.minor ? 5 : 7)) return;
+      if (heard.length >= (o.minor ? 6 : 8)) return;
       heard.push(now);
       const { minor, ...rest } = o;
       kit.cue(name, { ...rest, p: name === 'tick' || name === 'snap' ? POOL : NOSE });
@@ -620,6 +620,8 @@ export default {
         rope(0, g('pA'), wA, g('eA'), g('nA'));
         rope(1, g('pB'), wB, g('eB'), g('nB'));
         ropes.done();
+        // where a rope is landing, the room is touched (this room has nothing that answers; the call is the contract's)
+        if (presenting && kit.interior) for (let k = 0; k < 2; k++) if (ropeOn[k] && (k ? wB : wA) > 0.02) kit.interior.touch(LANDP[k], 0.4, 0.05);
 
         /* ---- the sheet ---- */
         const adv = g('adv');
@@ -705,10 +707,12 @@ export default {
             let R = D.rd * (k === 4 ? 1 : g(`d${k}`)) * (1 + 0.03 * life * Math.sin(TAU * (bt / 2.2 + k * 0.31)));
             // under a rope that has let go, it is what the rope's end leaves behind: no bigger than the gap
             if (ropeGone[k] >= 0) R *= sm(clamp01((ropeGone[k] - L - 0.05) / 0.2));
+            // and what is nearly gone is short as well as thin: it draws up, it does not vanish at full length
+            const Ls = L * sm(clamp01(R / (0.2 * D.rd)));
             P0[k].copy(ROOT[k]);
-            drip(k, P0[k], P0[k].y - L + R, R, Math.max(0.01, D.thr * Math.sqrt(D.l0 / Math.max(D.l0, L))),
+            drip(k, P0[k], P0[k].y - Ls + R, R, Math.max(0.01, D.thr * Math.sqrt(D.l0 / Math.max(D.l0, L))),
               k === 1 || k === 4 ? 0 : g(`n${k}`), k === 1 || k === 4 ? 0 : (k % 2 ? -1 : 1) * g(`h${k}`), 0.8,
-              lean * L * 0.5 * Math.sin(lyaw), lean * L * (0.16 + 0.3 * Math.max(0, lpit)));
+              lean * Ls * 0.5 * Math.sin(lyaw), lean * Ls * (0.16 + 0.3 * Math.max(0, lpit)));
           } else if (k < 7) {
             // from a finger's head, once it is out on the face
             const q = g(`q${k}`) * out, tip = TIP[D.f];
