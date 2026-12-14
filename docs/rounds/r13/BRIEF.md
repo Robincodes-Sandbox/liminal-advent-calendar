@@ -254,7 +254,7 @@ stays Robin's.
 
 - Day 20 has a hand-over on its branch (`docs/rounds/r13/r13-d20.md`): what was read, the order of work and a
   candidate build. Nothing was built. Day 21 and day 22 start from master.
-- The usage hard cap is now **50%** (19% when this extension began). Keep the hand-over current after every commit.
+- The usage hard cap is now **30%** (19% when this extension began). Keep the hand-over current after every commit.
 - Since the extension, day 19 has landed and Robin has said it is "not a favourite as it stands" (the drippy ceiling).
   Read the day 17 and day 18 builds (`day17-squid.js`, `day18-*.js`) as the latest examples of the bar.
 - Branches were brought up to origin/master by the coordinator before you started (day 20 by a merge, 21 and 22 by
