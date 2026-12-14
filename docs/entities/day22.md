@@ -1,5 +1,13 @@
 # Day 22: The fold beast
 
+## 14 December
+
+Ochre rules and lozenges cross the wing pleats. The printed pattern folds with the paper.
+Prepared piano follows the little creases, a dry scratch follows each unfolding and a low harp
+note sounds when the cord goes taut. The tether stays attached through hover and replay.
+
+## Original round 13 brief
+
 **The idea:** a folded paper packet is pulled out of a maroon office and unfolds, joint by joint, into a paper
 beast that rears at you and is caught short on a cord, straining.
 

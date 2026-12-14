@@ -18,6 +18,7 @@
  * little later than the joint before it, and the static form is the script at 0. The cord is a curve worked
  * out from its two ends and its length (a coil by the ring that pays out, over the door's lip, to the ankle).
  * Decisions D220 to D225 and D122.22. */
+import { uv, mix, vec3, smoothstep, float } from 'three/tsl';
 import { makeRig } from '../entities/rig.js';
 import { makeBeats } from '../entities/beats.js';
 import { makeMaterials } from '../entities/materials.js';
@@ -60,7 +61,7 @@ export default {
 
     // ------------------------------------------------------------------ the paper: panels on bones
     const rig = makeRig(kit);
-    const store = new Map();
+    const store = new Map(), prints = new Map();
     const pa = V(), pb = V(), pc = V(), nn = V();
     /** A flat panel on a bone: a fan of triangles through pts, white on the side `hint` points to, the
      *  paper's reverse on the other. */
@@ -144,6 +145,13 @@ export default {
       for (let i = 0; i < NP; i++) {
         const b = rig.bone(`pleat${wi}.${i}`, parent, [0, 0, 0], { quat: i ? Q().setFromAxisAngle(AZ, ALPHA) : null });
         panel(b, [[0.03, 0.004, 0], [RAY[i], 0, 0], [RAY[i + 1] * Math.cos(ALPHA), RAY[i + 1] * Math.sin(ALPHA), 0]], [0, 0, -up]);   // white underneath, where it is seen from
+        // Fold the same engraving with the sheet. u runs along the edge, v from root to hem.
+        const tex = [];
+        for (let j = 0; j < 18; j += 3) {
+          const a = Math.atan2(store.get(b).p[j + 1], store.get(b).p[j]);
+          tex.push(i + a / ALPHA, j % 9 === 0 ? 0 : 1);
+        }
+        prints.set(b, tex);
         pl.push(b); parent = b;
       }
       return { root: rootB, pl, sx, up, tips: Array.from({ length: NP + 2 }, () => V()) };
@@ -183,10 +191,20 @@ export default {
       g.setAttribute('position', new THREE.Float32BufferAttribute(st.p, 3));
       g.setAttribute('normal', new THREE.Float32BufferAttribute(st.n, 3));
       let i = 0;
+      if (prints.has(bone)) g.setAttribute('uv', new THREE.Float32BufferAttribute(prints.get(bone), 2));
       rig.solid(bone, g, { under: () => st.u[i++] });
     }
     const reverse = D224 ? blend(PALETTE.blue, PALETTE.ink, 0.38) : PALETTE.redDark;
-    const paperMat = MAT.make('skin', PALETTE.paper, { rough: 0.92, rim: 0.1, under: reverse });
+    // A double rule and a chain of hollow lozenges cross the pleats.
+    const paperMat = MAT.make('skin', PALETTE.paper, { rough: 0.92, rim: 0.1, under: reverse,
+      paint(base) {
+        const u = uv().x.fract().sub(0.5).abs(), v = uv().y;
+        const line = (a, w) => float(1).sub(smoothstep(w, w + 0.006, a.abs()));
+        const diamond = u.mul(0.18).add(v.sub(0.842).abs());
+        const band = line(v.sub(0.954), 0.014).max(line(v.sub(0.73), 0.006)).max(line(diamond.sub(0.06), 0.009));
+        const gold = vec3(...new THREE.Color(PALETTE.amber).toArray());
+        return mix(base, gold, band.mul(0.84).max(line(diamond, 0.018)));
+      } });
     const paper = rig.build(paperMat);
     root.add(paper);
 
@@ -307,7 +325,7 @@ export default {
       now = t;
       if (t < prevT) { prevT = -1; prevSettle = -1; pushHeld = 0; }
       // going home: the creases close in the reverse of the order they opened
-      const kS = (a, b) => (staticPose ? 1 : ss(a, b, settle));
+      const kS = (a, b) => (staticPose ? 1 : Math.max(fs, ss(a, b, settle)));
       const kJ = kS(0, 0.2), kW = kS(0, 0.3), kG = kS(0.04, 0.42), kL = kS(0.12, 0.42), kT = kS(0.16, 0.46), kWo = kS(0.22, 0.52), kN = kS(0.26, 0.56), kOut = kS(0.42, 0.96);
       const live = 1 - kOut;
 
@@ -344,7 +362,7 @@ export default {
 
       // ---- the body
       const o = ch('out', ct, kOut), grow = ch('grow', ct, kG), rear = ch('rear', ct, kG), dive = ch('dive', ct, kJ);
-      const lunge = ch('lunge', ct, kJ), taut = D223 ? ch('taut', ct, kJ) : 0, hop = ch('hop', ct, 0);
+      const lunge = ch('lunge', ct, kJ), taut = D223 ? ch('taut', ct, kJ) : 0, hop = ch('hop', ct, kJ);
       const flap = ch('flap', ct, kW), wopen = ch('wopen', ct, kWo);
       const Sg = lerp(S0, S, grow);
       if (o < 0.45) P.lerpVectors(P0, M1, o / 0.45);
@@ -420,7 +438,7 @@ export default {
           const d = fd + 0.03 * i;
           // going home the trailing pleats shut first
           const kPl = staticPose ? 1 : ss(0.04 * (NP - 1 - i), 0.2 + 0.04 * (NP - 1 - i), settle / 0.34);
-          let pl = lerp(script.get('pleat', ct - d), 0, kPl);
+          let pl = lerp(script.get('pleat', ct - d), 0, Math.max(fs, kPl));
           { const f1 = 0.5 + 0.5 * ch('flap', ct - d, kW); pl -= 0.3 * f1 * f1 * clamp01(pl) * (1 - 0.4 * i / NP); }
           pl -= 0.25 * taut * clamp01(pl) * (i / NP);
           pl += (wi ? 0.05 * wl * (0.6 + 0.4 * Math.sin(1.4 * wt + i)) : 0);
@@ -491,11 +509,14 @@ export default {
         e.place(v, q, EYE_R * Sg);
         const lid = lerp(ch('lid', ct - 0.04 * n, kJ), 1, wl) * (1 - 0.25 * dive);
         e.setLids(lid);
-        e.setPupil(perform ? lerp(0.5, 0.2, lunge) : 0.4 - 0.1 * wl);
-        if (staticPose) {
+        e.setPupil(lerp(0.5 - 0.3 * lunge, 0.4 - 0.1 * wl, kOut));
+        if (staticPose || kOut === 1) {
           // woken, the eyes lead the head by the same angles; nothing at rest, and no wrap when the socket faces away
           e.setGaze(Math.max(-0.5, Math.min(0.5, wkYaw * 0.9)) + 0.012 * wl * M.fixate(wt, 22 + n), Math.max(-0.4, Math.min(0.4, wkPitch * 0.9)) + 0.009 * wl * M.fixate(wt, 25 + n));
-        } else e.aim(root.localToWorld(w.copy(tgt)), ct, { micro: 0.5 * live });
+        } else {
+          const gaze = e.aim(root.localToWorld(w.copy(tgt)), ct, { micro: 0.5 * live });
+          e.setGaze(lerp(gaze.yaw, wkYaw * 0.9, kOut), lerp(gaze.pitch, wkPitch * 0.9, kOut));
+        }
       }
 
       // ---- the cord: ring, coil, the door's lip, the ankle
