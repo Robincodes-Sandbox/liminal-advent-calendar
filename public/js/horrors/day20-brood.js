@@ -94,8 +94,8 @@ export default {
     const skinHex = blend(blend(PALETTE.bone, PALETTE.amber, 0.5), PALETTE.slate, 0.3), bruise = blend(PALETTE.slate, PALETTE.purple, 0.4);
     const bellyHex = blend(PALETTE.bone, PALETTE.amber, 0.22), gutHex = blend(PALETTE.ink, PALETTE.purple, 0.35);
     const hornHex = blend(PALETTE.ink, PALETTE.slate, 0.55), flangeHex = blend(PALETTE.bone, PALETTE.amber, 0.42);
-    const liningHex = shade(blend(PALETTE.amber, PALETTE.redDark, 0.3), 0.62), throatHex = shade(PALETTE.ink, 0.35), ballHex = blend(PALETTE.ink, PALETTE.blue, 0.22);
-    const flesh = MAT.make('wet', skinHex, { side: 'double', rough: 0.3,
+    const liningHex = shade(blend(blend(PALETTE.amber, PALETTE.redDark, 0.6), PALETTE.ink, 0.3), 0.6), liverHex = shade(blend(PALETTE.redDark, PALETTE.slate, 0.5), 0.5), yolkHex = shade(blend(PALETTE.amber, PALETTE.bone, 0.2), 0.3), throatHex = shade(PALETTE.ink, 0.35), ballHex = blend(PALETTE.ink, PALETTE.blue, 0.22);
+    const flesh = MAT.make('wet', skinHex, { side: 'double', rough: 0.4,
       paint: (base) => {
         const und = attribute('under', 'float'), p = positionGeometry;
         const mott = mx_noise_float(p.mul(11)).mul(0.5).add(0.5);
@@ -105,6 +105,12 @@ export default {
         const belly = smoothstep(0.06, 0.18, und);
         c = mix(c, col(bellyHex).mul(mix(float(0.9), float(1.04), mott)), belly.mul(0.85));
         c = mix(c, col(gutHex), belly.mul(float(1).sub(smoothstep(0.22, 0.27, und))).mul(smoothstep(0.42, 0.75, mx_noise_float(p.mul(vec3(5, 4, 5)).add(11)).mul(0.5).add(0.5)).mul(0.55).add(vein.mul(0.35))));
+        // (the organs that push the belly out, dark through the skin: liver, and what is left of the yolk)
+        const organ = smoothstep(0.204, 0.234, und).mul(float(1).sub(smoothstep(0.238, 0.25, und)));
+        c = mix(c, mix(col(liverHex), col(yolkHex), smoothstep(0.4, 0.6, mx_noise_float(p.mul(2.6).add(7)).mul(0.5).add(0.5))), organ.mul(0.66));
+        // (the feather tracts down the back: rows of dark pins under the skin)
+        const tract = smoothstep(0.012, 0.03, und).mul(float(1).sub(smoothstep(0.045, 0.06, und)));
+        c = mix(c, col(hornHex), tract.mul(smoothstep(0.1, 0.45, mx_noise_float(p.mul(vec3(70, 26, 70))))).mul(0.7));
         c = mix(c, col(PALETTE.bone), smoothstep(0.24, 0.3, und).mul(0.8));
         c = mix(c, col(hornHex), smoothstep(0.34, 0.4, und));
         c = mix(c, col(flangeHex), smoothstep(0.5, 0.58, und));
@@ -140,7 +146,8 @@ export default {
     const wide = (u) => 1 + 0.22 * sm(clamp01((u - 0.06) / 0.1)) * (1 - sm(clamp01((u - 0.4) / 0.1)));   // hips and chest wider than deep
     const bodyX = V(1, 0, 0);          // the animal's left-to-right, which the spine's bones are turned to: its belly is x cross the spine
     const bodyRod = rig.rod(NBODY, { radius: beadR, rings: 4, cap: 'round', toward: (T, u, out) => out.copy(bodyX),
-      under: (u, d) => 0.2 * clamp01(d.z * 1.6 + 0.1) * sm(clamp01((u - 0.05) / 0.1)) * (1 - 0.6 * sm(clamp01((u - 0.44) / 0.1))) });
+      under: (u, d) => (d.z > -0.2 ? 0.2 * clamp01(d.z * 1.6 + 0.1) * sm(clamp01((u - 0.05) / 0.1)) * (1 - 0.6 * sm(clamp01((u - 0.44) / 0.1)))
+        : 0.04 * sm(clamp01((-d.z - 0.45) / 0.3)) * sm(clamp01((u - 0.04) / 0.08))) });
     // (a solid on one of the rod's bones: its y is in lengths of the whole spine, so it is squashed by 1 / LEN
     // to keep its shape)
     const onBone = (u, g, o) => {
@@ -190,7 +197,7 @@ export default {
       for (const [x, y, z, r] of [[-0.075, 0.11, 0.085, 0.105], [0.085, 0.02, 0.09, 0.095], [-0.03, -0.11, 0.07, 0.09]]) {
         const l = new THREE.SphereGeometry(r, 12, 10);
         l.scale(1, 1.2, 0.9); l.translate(x, y, z);
-        rig.solid(bBelly, l, { under: und });
+        rig.solid(bBelly, l, { under: (q, n) => 0.2 * clamp01(0.8 + 1.3 * n.z) + 0.036 * sm(clamp01((n.z - 0.1) / 0.6)) });
       }
       // (the navel: a puckered slit)
       const nv = new THREE.SphereGeometry(1, 8, 6);
@@ -714,7 +721,7 @@ export default {
 
         // ---- the eye in its throat: seen only while the jaw is open; on the viewer, or the pointer
         {
-          const e = eyes.at(0), r = D205 ? 0.066 * hs * sm(clamp01((gape - 0.12) / 0.25)) : 0;
+          const e = eyes.at(0), r = D205 ? 0.058 * hs * sm(clamp01((gape - 0.12) / 0.25)) : 0;
           if (r < 1e-4) e.hide();
           else {
             v1.copy(THROAT).multiplyScalar(hs).applyQuaternion(qHead).add(headC);
