@@ -490,6 +490,9 @@ export const DECISIONS = {
   D233: { day: 23, value: 'chosen',
     chosen: 'while the lure is lit it borrows the one lamp made at startup (root.userData.glow), at the lure, in its blue-green, so its light falls on the fish and on the calendar round it and goes out with it before the strike; no light is made at run time',
     alt: 'the lure is emissive only: it glows but lights nothing, and the fish out front is lit by the scene alone' },
+  D234: { day: 23, value: 'chosen',
+    chosen: 'round 14, the agent r14-d23: the fish rebuilt as a composite seadevil (horrors/day23-seadevil.js, shape in day23-seadevil-shape.js): a humpback body that is mostly head and jaw, the jaw and two shells of throat skin turning inside one another, 34 needle teeth each on its own hinge, thread fin rays as strands, skull spines, bead eyes, a dwarf male fused to the belly; it comes out under its lure, passes side-on across the calendar with the jaw dropping slowly, the lure goes out and the jaw shuts in the dark; it never strikes at the viewer',
+    alt: 'the round 13 anglerfish as Codex left it (horrors/day23-angler.js): it hangs near the camera and strikes at the viewer' },
 };
 
 const override = (() => {
