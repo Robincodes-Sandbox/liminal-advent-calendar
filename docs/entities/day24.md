@@ -3,7 +3,8 @@
 **The idea:** inside the box is a small plank door in a wall, on a chain. Cthulhu is behind it. It tries to force
 its way out through that door, can't, and creeps round the outside of the calendar instead: one tentacle round the
 top left corner, then another, then another, then its head, huge and slowly pulsing, peering round the corner
-while the whole calendar jolts. Then it is gone as fast as it came.
+while the whole calendar jolts. The head is a heavy folded mantle, dark olive bruised to purple, with seven small
+sunk eyes and a beard of thirteen tentacles. Then it is gone as fast as it came.
 
 Door: 2x2. Room: void (the vestibule, the wall with its doorway and iron frame, and the black beyond are room,
 interiors.js; unchanged from master). Code: `public/js/horrors/day24.js`, branch r15-d24. Material: one matte hide
@@ -22,6 +23,8 @@ The build notes, measurements and open questions are in `docs/rounds/r15/r15-d24
   round outside."*
 - 22 Dec 2026, on the second build: *"24 - better, buut the big cthulu reveal looks ridiculous haha. do a better
   cthulu, maybe just its bulbous pulsating head peeking round"*
+- 22 Dec 2026, on the third build: *"haha. 24 better. looks like squidward. make it look less like squidward (just
+  the head needs work)"*
 - 2026-12-05-153426: *"Oh, put a lot of effort into 24 as well and cover the old bridge tentacle."* The frame
   (153430) shows door 24 open with the old placeholder ball. Ticket #47 read the second clause as a
   transcription slip.
@@ -51,9 +54,11 @@ The camera is right in on the small door for beats 1 to 3 (`pull` 2), then draws
 4. 3.2, 3.8, 4.4: three tentacles round the top left corner, one at a time: down the corner post, along the top
    rail, over the corner itself with its end hanging into the opening. Each takes half a second to slide round,
    slaps down and jolts the calendar.
-5. 5.1, 5.55, 6.0: three pulls on them, each one a jolt, and the head rises from behind the corner a third at a
-   time. Only the head: the calendar hides the rest. Two more tentacles drop over the top and the left side.
-6. 6.3 to 8.1: it holds, still but for the slow swell of the skull, the throbs under the skin and its eyes.
+5. 5.1, 5.55, 6.0: three pulls on them, each one a jolt. The first brings the head low round the left edge,
+   face along the edge, so its eyes show first; the next two lift it over the corner and turn it to us. Only the
+   head: the calendar hides the rest. Two more tentacles drop over the top and the left side.
+6. 6.3 to 8.1: it holds: the mantle swells and throbs, the beard writhes, it leans in a little, the small eyes
+   jump about and the two big ones stay on us.
 7. 8.1: gone in 0.3 s, head first, the tentacles sliding back round the corner tip last.
 
 A tentacle never changes length: each slides along a fixed path from a hidden root. No springs, overshoot or

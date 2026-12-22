@@ -8,10 +8,17 @@
  * 2. It gives up. The tentacles go back in, the last one pulls the door to, and it slides away into the black.
  * 3. Three tentacles come round the calendar's top left corner, one at a time: down the corner post, along
  *    the top rail, and over the corner itself. Each takes half a second to come round and lands with a jolt.
- * 4. It hauls itself up by them in three pulls and the head comes round the corner from behind the calendar:
- *    only the head, bulbous and slowly pulsing, the calendar hiding the rest of it. Two more tentacles hang
- *    over the top and the left side. Each pull jolts the calendar (root.userData.quake, read by main.js:
- *    door 24's exception). It holds there, still but for the pulse and its eyes, looking at us.
+ * 4. It hauls itself up by them in three pulls and the head comes round from behind the calendar: only the
+ *    head, the calendar hiding the rest of it. The first pull brings it low round the left edge, face along
+ *    the edge, so the eyes are the first of it to show; the next two lift it over the corner and turn it to
+ *    us. The head is a heavy folded mantle, dark olive bruised to purple, sagging to one side, with seven
+ *    small eyes sunk in it (bar pupils, no blink) and a beard of thirteen tentacles hanging below them that
+ *    writhe each on its own clock and drag behind the head when it moves. Two more tentacles hang over the
+ *    top and the left side. Each pull jolts the calendar (root.userData.quake, read by main.js: door 24's
+ *    exception). It holds there looking at us: the mantle swells and throbs, the beard works, it leans in a
+ *    little, the small eyes jump about and the two big ones stay on us.
+ *    From the small door's clack to the end the room's lamp is borrowed low (root.userData.glow), with its
+ *    reach stopping at the calendar's top, so nothing outside the box is lit from below.
  * 5. It is gone as fast as it came. At rest it is back behind the small door, eye at the crack, five
  *    tentacles out round the door's edge.
  *
@@ -26,7 +33,7 @@
  * linear slides that stop dead, pulls that start at speed (motion.js ease.lunge), a snatch away
  * (ease.strike). No springs, no overshoot, no drawing back first. */
 import * as THREE from 'three';
-import { uv, float, vec3, mix, smoothstep, cos, sin, positionGeometry, mx_noise_float } from 'three/tsl';
+import { uv, float, vec3, mix, smoothstep, cos, sin, color, attribute, positionGeometry, mx_noise_float } from 'three/tsl';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { makeEye } from './eye.js';
 import { makeMaterials } from '../entities/materials.js';
@@ -59,18 +66,27 @@ export default {
 
     /* ---- surfaces: one matte hide for all of it ---- */
     const MAT = makeMaterials(kit);
-    const hide = kit.blend(PALETTE.green, PALETTE.slate, 0.6), hideHex = kit.shade(hide, 0.3);
-    // slow clouds of lighter and darker, and small dark blotches, from noise; no printed dots
-    const blotch = (P) => (base) => {
-      const dark = smoothstep(0.08, 0.5, mx_noise_float(P.mul(vec3(7, 11, 7))));
-      const cloud = mx_noise_float(P.mul(2.3)).mul(0.5).add(0.5);
-      return base.mul(mix(float(1.12), float(0.6), dark)).mul(mix(float(0.78), float(1.16), cloud));
+    // A bruise: deep olive that goes to purple-grey in slow clouds, fine mottling all over it and a few dark veins.
+    // `tone` (0 to 1) takes it paler and fleshier, for what is underneath; `crease` darkens the folds and sockets
+    const hide = '#4f5742', hideHex = kit.shade(hide, 0.36);
+    const BRUISE = kit.shade(kit.blend(kit.blend(PALETTE.purple, PALETTE.slate, 0.6), PALETTE.red, 0.14), 0.42);
+    const FLESH = kit.shade(kit.blend(kit.blend(PALETTE.red, PALETTE.bone, 0.55), BRUISE, 0.45), 0.12);
+    const bruise = (P, tone = null, crease = null) => (base) => {
+      const cloud = smoothstep(-0.35, 0.45, mx_noise_float(P.mul(1.7).add(vec3(3.1, 0, 7.7))));
+      const fine = mx_noise_float(P.mul(19)).mul(0.6).add(mx_noise_float(P.mul(43)).mul(0.4));
+      const vein = smoothstep(0, 0.05, mx_noise_float(P.mul(2.9).add(mx_noise_float(P.mul(6.1)).mul(0.5))).abs());
+      let c = mix(base, color(BRUISE), cloud.mul(0.8));
+      if (tone) c = mix(c, color(FLESH), tone);
+      c = c.mul(mix(float(0.8), float(1.16), fine.mul(0.5).add(0.5))).mul(mix(float(0.66), float(1), vein));
+      return crease ? c.mul(mix(float(1), float(0.4), crease)) : c;
     };
     // along a tube the pattern has to ride the surface, so it is built from the tube's own coordinates
     const along = (len, girth) => { const a = uv().y.mul(Math.PI * 2); return vec3(cos(a).mul(girth), sin(a).mul(girth), uv().x.mul(len)); };
     const WET = { rough: 0.86, rim: 0.26, rimPow: 2.4 };
-    const skin = MAT.make('skin', hideHex, { ...WET, paint: blotch(positionGeometry) });
-    const armMat = MAT.make('skin', hideHex, { ...WET, under: kit.blend(kit.tint(hide, 0.25), PALETTE.bone, 0.4), paint: blotch(along(3.2, 0.16)) });
+    // the head and its beard carry where each point of skin was built (rest), so the pattern rides the skin
+    const skin = MAT.make('skin', hideHex, { ...WET, paint: bruise(attribute('rest', 'vec3'), attribute('tone', 'float'), attribute('crease', 'float')) });
+    const patchMat = MAT.make('skin', hideHex, { ...WET, paint: bruise(positionGeometry) });
+    const armMat = MAT.make('skin', hideHex, { ...WET, under: kit.shade(FLESH, 0.2), paint: bruise(along(3.2, 0.16)) });
     /** kit.tube winds its triangles so that the wall facing the eye is culled and the far wall shows, lit from the
      * wrong side (dark where it should be lit, the underside's colour on top). These tubes are wound the other way */
     const tubeOf = (m, o) => {
@@ -150,59 +166,98 @@ export default {
     }
 
     /* ---- the head ---- */
-    const EYE_A = V(0.44, -0.04, 0.9).normalize(), EYE_B = V(-0.5, 0.02, 0.86).normalize();
     const rnd = kit.rng(24);
-    const LUMPS = Array.from({ length: 10 }, () => ({ d: V(rnd.range(-1, 1), rnd.range(-0.5, 1), rnd.range(-0.7, 1)).normalize(), a: rnd.range(0.025, 0.065), w: rnd.range(0.02, 0.05) }));
-    /** a direction to the point of the skull that way: a tall mantle swept back, a heavy brow over two deep
-     * sockets, and under them the mass the tentacles grow out of */
-    function skullAt(d, out) {
-      const { x, y, z } = d;
-      const up = smooth(0, 0.9, y), front = smooth(-0.1, 0.5, z), back = 1 - smooth(-0.5, 0.2, z);
-      let r = 1;
-      r += Math.exp(-(((y - 0.13) / 0.1) ** 2)) * front * (0.15 + 0.1 * Math.abs(x)) * (1 - 0.4 * Math.exp(-((x / 0.14) ** 2)));
-      r -= 0.07 * Math.exp(-(((y - 0.36) / 0.11) ** 2)) * front;
-      r -= 0.16 * Math.exp(-(1 - d.dot(EYE_A)) / 0.03) + 0.15 * Math.exp(-(1 - d.dot(EYE_B)) / 0.025);
-      r += 0.2 * Math.exp(-(((y + 0.5) / 0.3) ** 2)) * front;
-      // folds down the back of the mantle, and a few low swellings
-      r += 0.022 * Math.sin(Math.atan2(x, -z) * 7 + 2.5 * y) * smooth(0.1, 0.6, y) * back;
-      for (const l of LUMPS) r += 0.45 * l.a * Math.exp(-(1 - d.dot(l.d)) / (l.w * 2));
-      const wide = 0.8 + 0.3 * up + (x > 0 ? 0.05 * x : 0);
-      return out.set(x * wide * r, y * (0.92 + 0.42 * up) * r, z * (0.76 + 0.34 * up) * r - 0.36 * up * up);
+    // Its eyes: small and sunk in the folds, no two the same size, most of them on one side of it.
+    // [the way out of the head to each (x, y, z), its size, how its lids lie]
+    const EYES = [[-0.36, 0.1, 0.93, 0.15, 0.12], [0.3, 0.18, 0.94, 0.115, -0.3], [-0.64, 0.32, 0.72, 0.09, 0.5], [-0.12, 0.38, 0.93, 0.072, -0.15],
+      [0.56, 0, 0.84, 0.075, -0.55], [-0.78, -0.02, 0.64, 0.065, 0.75], [0.13, 0.5, 0.87, 0.055, 0.25]]
+      .map(([x, y, z, R, tilt], i) => ({ d: V(x, y, z).normalize(), R, tilt, rate: 0.9 + 0.37 * i, c: V(), lid: V(), qs: new THREE.Quaternion(), ql: new THREE.Quaternion(), w: 0, ph: 0, T: null }));
+    // big uneven swellings of the mantle; each also fills and empties on a slow clock of its own (THROB)
+    const LOBES = Array.from({ length: 6 }, () => ({ d: V(rnd.range(-0.9, 0.9), rnd.range(0.3, 1), rnd.range(-0.8, 0.6)).normalize(), a: rnd.range(0.08, 0.17), w: rnd.range(0.05, 0.14), ph: rnd.range(0, 1), per: rnd.range(2.1, 3.1) }));
+    const wob = (x, y, z, k) => Math.sin(2.1 * x + 3.3 * y + k) + Math.sin(3.7 * y - 2.9 * z + 2.7 * k) + Math.sin(4.3 * z + 1.7 * x + 5.1 * k);
+    const fo = { h: 0, crest: 1, crease: 0 };
+    /** the folds of the mantle that way: how far they stand out (h), where on a fold that is (crest: 1 on top of
+     * one, 0 in the crease between two) and how dark the crease is */
+    function folds(x, y, z) {
+      const az = Math.atan2(x, z), mant = smooth(0.08, 0.45, y) * (1 - 0.8 * smooth(0.85, 0.99, y));
+      // heavy folds that run up over it and wander, some deep and some hardly there, and small wrinkles between
+      const a = Math.abs(Math.sin(4.5 * az + 0.7 * wob(x, y, z, 1.3) + 1.9 * y));
+      const deep = 0.5 + 0.5 * (0.5 + wob(x, y, z, 4.4) / 6);
+      const c = Math.abs(Math.sin(11.5 * az + 5 * y + 1.1 * wob(x, y, z, 3.1)));
+      // short creases across the front of it, over the eyes
+      const b = Math.abs(Math.sin(12 * y + 1.4 * Math.sin(2.3 * az + 0.7) + 0.4 * wob(x, y, z, 2.2)));
+      const over = smooth(0.24, 0.36, y) * (1 - smooth(0.52, 0.7, y)) * smooth(0, 0.5, z);
+      fo.h = 0.17 * mant * deep * (Math.pow(a, 0.55) - 0.6) + 0.03 * mant * (Math.pow(c, 0.7) - 0.6) + 0.028 * over * (Math.pow(b, 0.6) - 0.6);
+      fo.crest = 1 - mant + mant * a;
+      fo.crease = Math.max(mant * deep * Math.pow(1 - a, 2.5), 0.5 * mant * Math.pow(1 - c, 4), 0.7 * over * Math.pow(1 - b, 3));
+      return fo;
     }
-    const tv = V(), tv2 = V();
-    const sg = new THREE.SphereGeometry(1, 56, 40);
+    /** a direction to the point of the head that way: a heavy mantle in folds that sags to one side, the face under
+     * it sunk at each eye (pits), and under those the mass the beard grows out of. There is no brow */
+    function skullAt(d, out, pits = true) {
+      const { x, y, z } = d;
+      const up = smooth(-0.05, 0.85, y), front = smooth(-0.1, 0.5, z);
+      let r = 1 + 0.16 * Math.exp(-(((y + 0.42) / 0.34) ** 2)) * front - 0.04 * Math.exp(-(((y - 0.16) / 0.22) ** 2)) * front;
+      if (pits) for (const e of EYES) r -= 1.5 * e.R * Math.exp(-(1 - d.dot(e.d)) / (0.85 * e.R * e.R));
+      for (const l of LOBES) r += l.a * Math.exp(-(1 - d.dot(l.d)) / l.w);
+      r += folds(x, y, z).h;
+      const wide = 0.84 + 0.3 * up + 0.08 * x * up;
+      out.set(x * wide * r, y * (0.9 + 0.2 * up) * r, z * (0.8 + 0.3 * up) * r - 0.4 * up * up);
+      out.x += 0.18 * up * up; out.y -= 0.1 * up * Math.max(0, x);
+      return out.multiplyScalar(1 + 0.16 * smooth(0.16, 0.75, y));
+    }
+    const tv = V(), tv2 = V(), tv3 = V();
+    const sg = new THREE.SphereGeometry(1, 128, 88);
     sg.rotateY(-Math.PI / 2);                       // the seam to the back
-    // The mantle is swollen well past the skull under it, and it is the part that pulses: a slow swell that
-    // climbs from the brow to the crown, and a few places (THROB) where something under the skin beats twice as fast
-    const THROB = Array.from({ length: 7 }, () => ({ d: V(rnd.range(-0.8, 0.8), rnd.range(0.3, 1), rnd.range(-0.5, 0.9)).normalize(), a: rnd.range(0.03, 0.055), w: rnd.range(0.03, 0.07), ph: rnd.range(0, 1) }));
-    const sp = sg.attributes.position, NV = sp.count, NT = THROB.length;
+    // The mantle is the part that pulses: a slow swell that climbs it, more on the crests of the folds than in
+    // the creases, so the folds open and close; the lobes fill one after another; and a few places where
+    // something under the skin beats twice as fast
+    const THROB = [
+      ...Array.from({ length: 7 }, () => ({ d: V(rnd.range(-0.8, 0.8), rnd.range(0.3, 1), rnd.range(-0.5, 0.9)).normalize(), a: rnd.range(0.025, 0.05), w: rnd.range(0.02, 0.05), ph: rnd.range(0, 1), per: 0.85 })),
+      ...LOBES.map((l) => ({ d: l.d, a: 0.4 * l.a, w: l.w, ph: l.ph, per: l.per })),
+    ];
+    const NT = THROB.length;
+    /** how much a place on the head takes part in the pulse: its share of the slow swell, how late it is, and
+     * its share of each throb (written into T from o) */
+    function pulseOf(d, T, o) {
+      for (let j = 0; j < NT; j++) T[o + j] = THROB[j].a * Math.exp(-(1 - d.dot(THROB[j].d)) / THROB[j].w);
+      return { w: smooth(0.25, 0.8, d.y) * (0.45 + 0.55 * folds(d.x, d.y, d.z).crest), ph: 0.2 * (1 - d.y) - 0.05 * d.z };
+    }
+    const beat = (ph) => Math.pow(0.5 - 0.5 * Math.cos(2 * Math.PI * (ph - Math.floor(ph))), 1.4);
+    const swell = (w, ph, T, o, t) => {
+      let m = 0.085 * w * beat(t / 1.7 - ph);
+      for (let j = 0; j < NT; j++) { const a = T[o + j]; if (a > 1e-4) m += a * beat(t / THROB[j].per - THROB[j].ph - ph); }
+      return m;
+    };
+    const sp = sg.attributes.position, NV = sp.count;
     const skBase = new Float32Array(NV * 3), skW = new Float32Array(NV), skPh = new Float32Array(NV), skT = new Float32Array(NV * NT);
+    const skTone = new Float32Array(NV), skCrease = new Float32Array(NV);
     for (let i = 0; i < NV; i++) {
       tv2.fromBufferAttribute(sp, i).normalize();
-      const up = smooth(0.16, 0.75, tv2.y);
-      skW[i] = up; skPh[i] = 0.2 * (1 - tv2.y) - 0.05 * tv2.z;
-      for (let j = 0; j < NT; j++) skT[i * NT + j] = THROB[j].a * Math.exp(-(1 - tv2.dot(THROB[j].d)) / THROB[j].w);
-      skullAt(tv2, tv).multiplyScalar(1 + 0.2 * up);
+      const p = pulseOf(tv2, skT, i * NT);
+      skW[i] = p.w; skPh[i] = p.ph;
+      let pit = 0;
+      for (const e of EYES) pit += Math.exp(-(1 - tv2.dot(e.d)) / (2.4 * e.R * e.R));
+      // darker on top and in every crease and socket, paler and fleshier underneath
+      skTone[i] = 0.75 * (1 - smooth(-0.75, 0.05, tv2.y));
+      skCrease[i] = clamp01(0.9 * folds(tv2.x, tv2.y, tv2.z).crease + 1.1 * pit + 0.45 * smooth(0.3, 1, tv2.y));
+      skullAt(tv2, tv);
       sp.setXYZ(i, tv.x, tv.y, tv.z);
       skBase[i * 3] = sp.getX(i); skBase[i * 3 + 1] = sp.getY(i); skBase[i * 3 + 2] = sp.getZ(i);
     }
+    // the pattern is painted where the skin was built, so it rides the skin as that swells
+    sg.setAttribute('rest', new THREE.BufferAttribute(skBase.slice(), 3));
+    sg.setAttribute('tone', new THREE.BufferAttribute(skTone, 1));
+    sg.setAttribute('crease', new THREE.BufferAttribute(skCrease, 1));
     sg.computeVertexNormals();
-    const beat = (ph) => Math.pow(0.5 - 0.5 * Math.cos(2 * Math.PI * (ph - Math.floor(ph))), 1.4);
-    let pulsed = false;
     /** the skin swelling and going down again at t; k 0 puts the skull back exactly as it was built */
     function pulseHead(t, k) {
       for (let i = 0; i < NV; i++) {
-        let m = 0;
-        if (k > 0) {
-          m = 0.07 * skW[i] * beat(t / 1.7 - skPh[i]);
-          for (let j = 0; j < NT; j++) { const w = skT[i * NT + j]; if (w > 1e-4) m += w * beat(t / 0.85 - THROB[j].ph - skPh[i]); }
-        }
-        m = 1 + m * k;
+        const m = 1 + (k > 0 ? k * swell(skW[i], skPh[i], skT, i * NT, t) : 0);
         sp.setXYZ(i, skBase[i * 3] * m, skBase[i * 3 + 1] * m, skBase[i * 3 + 2] * m);
       }
       sp.needsUpdate = true;
       sg.computeVertexNormals();
-      pulsed = k > 0;
     }
     const H = new THREE.Group();
     H.matrixAutoUpdate = false;
@@ -211,15 +266,135 @@ export default {
     H.add(skull);
     root.add(H);
     const eyeSkin = kit.shade(hide, 0.3);
-    // two eyes, one the larger
-    const eyes = [[EYE_A, 0.235, 3], [EYE_B, 0.195, 11]].map(([d, R, seed], i) => {
-      const e = makeEye(kit, { radius: R, pupil: 'keyhole', seed, inner: i ? 1 : -1, palette: { skin: eyeSkin } });
-      skullAt(d, tv);
-      e.group.position.copy(tv).addScaledVector(d, -R * 0.42);
-      e.group.quaternion.setFromUnitVectors(V(0, 0, 1), d);
-      H.add(e.group);
-      return e;
-    });
+
+    // The eyes are two meshes for all seven: a dark wet ball with a pale iris and a bar of a pupil lying across
+    // it, and a heavy ring of lid that leaves a slot to see it through. Nothing in them blinks
+    const IRIS = kit.shade(kit.blend(PALETTE.bone, PALETTE.green, 0.32), 0.1), IRIS_RIM = kit.shade(kit.blend(PALETTE.green, PALETTE.slate, 0.5), 0.35);
+    const eyeMat = MAT.make('wet', '#14111a', { rim: 0, paint: (base) => {
+      const p = positionGeometry, fr = smoothstep(0, 0.2, p.z), rr = p.xy.length();
+      const iris = smoothstep(0.6, 0.66, rr).oneMinus().mul(fr), rim = smoothstep(0.36, 0.62, rr);
+      const bar = smoothstep(0.11, 0.16, p.y.abs()).oneMinus().mul(smoothstep(0.42, 0.5, p.x.abs()).oneMinus()).mul(fr);
+      return mix(mix(base, mix(color(IRIS), color(IRIS_RIM), rim), iris), color('#040405'), bar);
+    } });
+    const lidMat = MAT.make('skin', kit.shade(kit.blend(hideHex, BRUISE, 0.5), 0.5), { rough: 0.9, rim: 0.1, rimPow: 2.4 });
+    const balls = kit.instanced(new THREE.SphereGeometry(1, 20, 14), eyeMat, EYES.length), lids = kit.instanced(new THREE.TorusGeometry(1, 0.46, 8, 24), lidMat, EYES.length);
+    balls.frustumCulled = lids.frustumCulled = false;
+    H.add(balls, lids);
+    {
+      const bx = V(), by = V(), mb = new THREE.Matrix4(), qt = new THREE.Quaternion(), UP = V(0, 1, 0), ZA = V(0, 0, 1);
+      for (const e of EYES) {
+        // the way the skin faces there, from the skin without its socket
+        const p0 = skullAt(e.d, V(), false);
+        bx.crossVectors(UP, e.d).normalize(); by.crossVectors(e.d, bx);
+        skullAt(tv.copy(e.d).addScaledVector(bx, 0.07).normalize(), tv2, false).sub(p0);
+        skullAt(tv.copy(e.d).addScaledVector(by, 0.07).normalize(), tv3, false).sub(p0);
+        const n = V().crossVectors(tv2, tv3).normalize();
+        bx.crossVectors(UP, n).normalize(); by.crossVectors(n, bx);
+        e.qs.setFromRotationMatrix(mb.makeBasis(bx, by, n));
+        e.ql.copy(e.qs).multiply(qt.setFromAxisAngle(ZA, e.tilt));
+        e.c.copy(p0).addScaledVector(n, -1.0 * e.R);
+        e.lid.copy(p0).addScaledVector(n, -0.45 * e.R);
+        e.T = new Float32Array(NT);
+        const p = pulseOf(e.d, e.T, 0);
+        e.w = p.w; e.ph = p.ph;
+      }
+    }
+    const em = new THREE.Matrix4(), eq = new THREE.Quaternion(), es = V(), eg = V(), camL = V(), hInv = new THREE.Matrix4(), Z1 = V(0, 0, 1);
+    /** the eyes at t: each rides the skin, and turns in its socket to whoever is looking, as far as the socket
+     * lets it. The two large ones never leave you; the small ones look about, a jump and then a hold, each on its
+     * own clock. k 0 puts them back exactly as they were built */
+    function setEyes(t, k) {
+      const c = k > 0 ? kit.camera() : null;
+      if (c) camL.fromArray(c.position).applyMatrix4(hInv.copy(H.matrix).invert());
+      EYES.forEach((e, i) => {
+        const m = 1 + (k > 0 ? swell(e.w, e.ph, e.T, 0, t) : 0);
+        tv.copy(e.c).multiplyScalar(m);
+        if (c) eg.copy(camL).sub(tv).normalize().applyQuaternion(eq.copy(e.qs).invert()); else eg.set(0, 0, 1);
+        if (k > 0 && i > 1) {
+          const n = Math.floor(t * e.rate + 7 * e.ph);
+          eg.x += 0.55 * kit.noise1(n * 3.7, 30 + i); eg.y += 0.3 * kit.noise1(n * 5.3, 50 + i);
+          eg.normalize();
+        }
+        const h = Math.hypot(eg.x, eg.y), lim = 0.46;
+        if (eg.z < 0 || h > lim) { const s = lim / Math.max(h, 1e-5); eg.set(eg.x * s, eg.y * s, Math.sqrt(1 - lim * lim)); }
+        eq.setFromUnitVectors(Z1, eg).premultiply(e.qs);
+        balls.setMatrixAt(i, em.compose(tv, eq, es.setScalar(e.R)));
+        tv.copy(e.lid).multiplyScalar(m);
+        lids.setMatrixAt(i, em.compose(tv, e.ql, es.set(e.R * 1.2, e.R * 0.72, e.R * 1.1)));
+      });
+      balls.instanceMatrix.needsUpdate = lids.instanceMatrix.needsUpdate = true;
+    }
+    setEyes(0, 0);
+
+    /* ---- the beard: the tentacles of its face, thirteen of them in one mesh ---- */
+    const BS = 14, BR = 6, BV = BS * BR + 1;       // rings along a strand, points round a ring, points in a strand
+    // [where on the face it grows from (x, y), how long it is]: a row under the eyes, a longer row under that
+    const BEARD = [[-0.7, -0.29, 0.5], [-0.46, -0.26, 0.62], [-0.2, -0.2, 0.46], [0.08, -0.27, 0.66], [0.34, -0.21, 0.5], [0.6, -0.25, 0.44],
+      [-0.6, -0.5, 0.95], [-0.36, -0.6, 1.2], [-0.12, -0.52, 0.82], [0.12, -0.62, 1.08], [0.36, -0.52, 0.9], [0.56, -0.48, 0.7], [-0.02, -0.8, 1]]
+      .map(([x, y, L]) => {
+        const d = V(x, y, Math.sqrt(Math.max(0.05, 1 - x * x - y * y))).normalize();
+        return { d, at: skullAt(d, V()).multiplyScalar(0.95), L, r0: 0.05 + 0.04 * L, rate: rnd.range(1.3, 2.4), ph: rnd.range(0, 6.3), amp: rnd.range(0.5, 0.9), sx: rnd.range(-0.2, 0.2) + 0.25 * x, curl: rnd.range(0.2, 0.9), P: [...Array(BS + 1)].map(() => V()) };
+      });
+    const BN = BEARD.length;
+    const bg = new THREE.BufferGeometry(), bPos = new Float32Array(BN * BV * 3), bRest = new Float32Array(BN * BV * 3), bTone = new Float32Array(BN * BV);
+    {
+      const ix = [];
+      BEARD.forEach((b, s) => {
+        const o = s * BV;
+        for (let i = 0; i < BS; i++) for (let j = 0; j < BR; j++) {
+          const v = o + i * BR + j, a = (j / BR) * Math.PI * 2, u = i / BS;
+          bRest[v * 3] = Math.cos(a) * 0.07 + s; bRest[v * 3 + 1] = Math.sin(a) * 0.07; bRest[v * 3 + 2] = u * b.L + 1.7 * s;
+          bTone[v] = 0.05 + 0.25 * u;
+          const v1 = o + i * BR + ((j + 1) % BR);
+          if (i < BS - 1) ix.push(v, v1, v + BR, v1, v1 + BR, v + BR); else ix.push(v, v1, o + BV - 1);
+        }
+        bRest[(o + BV - 1) * 3] = s; bRest[(o + BV - 1) * 3 + 2] = b.L + 1.7 * s; bTone[o + BV - 1] = 0.3;
+      });
+      bg.setIndex(ix);
+    }
+    bg.setAttribute('position', new THREE.BufferAttribute(bPos, 3));
+    bg.setAttribute('rest', new THREE.BufferAttribute(bRest, 3));
+    bg.setAttribute('tone', new THREE.BufferAttribute(bTone, 1));
+    bg.setAttribute('crease', new THREE.BufferAttribute(new Float32Array(BN * BV), 1));
+    const beard = kit.mesh(bg, skin);
+    beard.frustumCulled = false;
+    root.add(beard);
+    const bd = V(), bT = V(), bN = V(), bB = V();
+    /** the beard at t, hanging from the head where setHead last put it. Each strand leaves the face the way the
+     * skin faces, turns to hang, and writhes along its length at its own rate with the end curled up. It is
+     * dragged the way the head has just come from (lagA, lagB: where the head was a moment ago, less where it
+     * is), more towards its end, so the ends arrive after the head has stopped. No strand changes length, and
+     * every point is kept off the calendar. live 0 lays it exactly as it was built */
+    function layBeard(t, live, lagA, lagB) {
+      BEARD.forEach((b, s) => {
+        const P = b.P, o = s * BV, step = b.L / BS;
+        tv2.copy(b.d).transformDirection(H.matrix);
+        P[0].copy(b.at).applyMatrix4(H.matrix);
+        for (let i = 1; i <= BS; i++) {
+          const u = i / BS, w = smooth(0, 0.5, u), a = live * b.amp * (0.2 + 0.8 * u), ph = t * b.rate - 6.5 * u + b.ph;
+          const hook = b.curl * smooth(0.55, 1, u) * (0.75 + 0.25 * live * Math.sin(0.7 * t + b.ph));
+          bd.set(tv2.x * (1 - w) + b.sx * w + a * Math.sin(ph), tv2.y * (1 - w) - w + 1.1 * hook, tv2.z * (1 - w) + 0.1 * w + a * Math.cos(0.83 * ph + 1.3) + 0.3 * hook);
+          if (live) bd.addScaledVector(lagA, 1.5 * u).addScaledVector(lagB, 0.9 * u * u);
+          P[i].copy(P[i - 1]).addScaledVector(bd.normalize(), step);
+        }
+        for (let i = 1; i <= BS; i++) keepOff(P[i], b.r0 * (1 - 0.8 * (i / BS)) + 0.008);
+        for (let i = 0; i < BS; i++) {
+          bT.subVectors(P[i + 1], P[Math.max(0, i - 1)]).normalize();
+          if (Math.abs(bT.z) > 0.95) bN.set(1, 0, 0); else bN.set(0, 0, 1);
+          bN.addScaledVector(bT, -bN.dot(bT)).normalize();
+          bB.crossVectors(bT, bN);
+          const r = b.r0 * (1 - 0.8 * (i / BS));
+          for (let j = 0; j < BR; j++) {
+            const a = (j / BR) * Math.PI * 2, cs = Math.cos(a) * r, sn = Math.sin(a) * r, v = (o + i * BR + j) * 3;
+            bPos[v] = P[i].x + bN.x * cs + bB.x * sn; bPos[v + 1] = P[i].y + bN.y * cs + bB.y * sn; bPos[v + 2] = P[i].z + bN.z * cs + bB.z * sn;
+          }
+        }
+        const v = (o + BV - 1) * 3;
+        bPos[v] = P[BS].x; bPos[v + 1] = P[BS].y; bPos[v + 2] = P[BS].z;
+      });
+      bg.attributes.position.needsUpdate = true;
+      bg.computeVertexNormals();
+    }
     const pose = { x: 0, y: 0, z: 0, yaw: 0, pitch: 0, roll: 0, s: HEAD_S, sq: 0 };
     function setHead(p) {
       H.position.set(p.x, p.y, p.z);
@@ -402,7 +577,7 @@ export default {
       pp.setXYZ(i, x, y, PIV.z + Math.max(0, z));
     }
     pg.computeVertexNormals();
-    const patch = kit.mesh(pg, skin);
+    const patch = kit.mesh(pg, patchMat);
     const doorEye = makeEye(kit, { radius: 0.125, pupil: 'keyhole', seed: 3, inner: -1, palette: { skin: eyeSkin } });
     doorEye.group.position.copy(EYE_D);
     doorEye.group.quaternion.setFromUnitVectors(V(0, 0, 1), V(0.3, 0.04, 1).normalize());
@@ -469,7 +644,14 @@ export default {
     ];
     const G0 = 0.22;   // this much of the way out, a tentacle is still wholly behind the calendar
     // the head: behind the calendar's plane the whole time, from wholly hidden behind the corner to peering round it
-    const HID = V(X0 + 1.5, Y1 - 1.5, Z0 - 0.92), PEEK = V(X0 - 0.3, Y1 + 0.3, Z0 - 0.92), hp = V();
+    // where the head is kept, where the first pull leaves it (out round the side, low: the mantle is still behind
+    // the calendar) and where it ends up, over the corner
+    const HID = V(X0 + 1.5, Y1 - 1.5, Z0 - 0.92), SIDE = V(X0 - 0.6, Y1 - 1.45, Z0 - 0.92), PEEK = V(X0 - 0.95, Y1 + 0.02, Z0 - 0.92), hp = V(), lagA = V(), lagB = V();
+    const E1 = HAUL[0][1];
+    const headPos = (E, o) => (E < E1 ? o.lerpVectors(HID, SIDE, E / E1) : o.lerpVectors(SIDE, PEEK, (E - E1) / (1 - E1)));
+    /** how far out the head is at t (0 hidden, 1 over the corner), for where it was a moment ago */
+    const haulE = (t, extra) => { let E = 0; for (const [th, to] of HAUL) E = lerp(E, to, ease.lunge((t - th) / 0.3)); return E * (1 - Math.max(ease.strike((t - T_VAN) / 0.3), extra)); };
+    let shown = true;
 
     /** Every blow the calendar takes (when, how hard, which way it goes in x and y, the twist it gets), in the
      * door's own seconds: the three goes at the small door, each tentacle landing, each haul, and the letting go.
@@ -507,17 +689,21 @@ export default {
       let E = 0, strain = 0;
       for (const [th, to] of HAUL) { E = lerp(E, to, ease.lunge((t - th) / 0.3)); strain = Math.max(strain, pulse(t - th, 5)); }
       E *= 1 - van; strain *= 1 - van;
-      hp.lerpVectors(HID, PEEK, E);
-      pose.x = hp.x; pose.y = hp.y; pose.z = hp.z;
-      pose.yaw = 0.4; pose.pitch = 0.1; pose.roll = lerp(0.3, 0.62, E); pose.s = HEAD_S; pose.sq = 0;
-      setHead(pose);
-      H.visible = skull.visible = E > 0.004;
-      if (H.visible) {
-        // the one part of it that moves the way a living thing does; everything else holds
+      headPos(E, hp);
+      // It comes round the side first, low, its face turned along the edge so that the eyes are what shows; then
+      // it rises over the corner and turns to us. Through the hold it leans out a little further, slowly
+      const turn = clamp01((E - E1) / (1 - E1)), lean = ease.creep((t - 6.35) / 1.7) * (1 - van);
+      pose.x = hp.x - 0.06 * lean; pose.y = hp.y - 0.02 * lean; pose.z = hp.z;
+      pose.yaw = lerp(-0.55, 0.32, turn) + 0.04 * lean; pose.pitch = lerp(0.1, 0.05, turn); pose.roll = lerp(0.15, 0.1, turn) + 0.05 * lean; pose.s = HEAD_S; pose.sq = 0;
+      if (E > 0.004) {
+        setHead(pose);
+        H.visible = skull.visible = balls.visible = lids.visible = beard.visible = true;
+        shown = true;
+        // the parts of it that move the way a living thing does: the skin, the beard, the small eyes. The rest holds
         pulseHead(t, 1);
-        for (const e of eyes) { e.setLids(lerp(0.82, 1, Math.min(1, strain)) * (1 - 0.3 * van)); e.setPupil(lerp(0.26, 0.15, clamp01((t - HAUL[2][0] - 0.3) / 1.6))); }
-        stare(eyes, H, t);
-      } else if (pulsed) pulseHead(0, 0);
+        setEyes(t, 1);
+        layBeard(t, 1, headPos(haulE(t - 0.1, extra), lagA).sub(hp).clampLength(0, 0.8), headPos(haulE(t - 0.26, extra), lagB).sub(hp).clampLength(0, 0.8));
+      } else hideTitan();
 
       WAYS.forEach((wy, h) => {
         const tn = ten[h], x = t - wy.at, back = Math.max(ease.creep((t - T_VAN - 0.02 * h) / 0.27), extra);
@@ -541,9 +727,14 @@ export default {
       // the small door, pulled to, rattles with the rest
       setDoor(TH_SHUT + 0.02 + clack(t * T_IN - T_CLACK) + 0.03 * Q * (0.5 + 0.5 * kit.noise1(t * 21, 3)), 0, 0, t, Q * kit.noise1(t * 9, 4));
     }
+    /** out of sight, and exactly as it was built */
     function hideTitan() {
-      H.visible = skull.visible = false;
-      if (pulsed) pulseHead(0, 0);
+      H.visible = skull.visible = balls.visible = lids.visible = beard.visible = false;
+      if (!shown) return;
+      pose.x = HID.x; pose.y = HID.y; pose.z = HID.z; pose.yaw = pose.pitch = pose.roll = pose.sq = 0; pose.s = HEAD_S;
+      setHead(pose);
+      pulseHead(0, 0); setEyes(0, 0); layBeard(0, 0);
+      shown = false;
     }
 
     /** the small door's angle through beats 1 and 2 (returned), and how it is being loaded (door.strain, door.rack):
@@ -641,6 +832,10 @@ export default {
       });
     }
 
+    // The one real lamp hangs just under this door's top board and casts no shadow, so it lit the pale undersides
+    // of whatever lay on the top rail from below. While the thing is outside the lamp is borrowed
+    // (root.userData.glow): the same light, lower in the room, its reach stopping at the top of the calendar
+    const lampLow = { k: 3.4, colour: '#F3DC92', at: V(0.04, -0.14, -0.03), distance: Y1 + 0.14, decay: 1.6 };
     function update(s) {
       if (s.phase === 'present') {
         const t = s.t;
@@ -653,6 +848,8 @@ export default {
         snap.t = t; snap.th = door.th; snap.pr = door.pr;
         for (const i of IN) ten[i].gSnap = ten[i].tube.visible ? ten[i].g : 0;
         root.userData.quake = quake;
+        // from the clack of the small door the lamp is the borrowed one, low in the room (lampLow)
+        root.userData.glow = t >= T_CLACK / T_IN ? lampLow : null;
         // the camera goes right in for the small door, then draws back and across for the corner
         root.userData.pull = 2 * (1 - smooth(T_GONE - 0.2, T_GONE - 0.03, t)) - 0.7 * smooth(T_GONE - 0.1, T_GONE + 0.25, t) * (1 - smooth(8.4, 9, t));
       } else {
@@ -661,6 +858,7 @@ export default {
         rest(s.phase === 'static' ? 1 : s.settle, s);
         placeCups();
         root.userData.quake = null;
+        root.userData.glow = null;
         root.userData.pull = 0;
       }
     }
@@ -696,10 +894,12 @@ export default {
       { name: 'hide', objects: [patch], probe: () => [[EYE_D.x, EYE_D.y, PIV.z + 0.1, 0.05]] },
       ...doorEye.parts(root, 'door eye'),
       { name: 'head', objects: [skull], probe: () => [[H.position.x, H.position.y, H.position.z, 0.9 * pose.s]] },
-      ...eyes.flatMap((e, i) => e.parts(root, i ? 'small eye' : 'large eye')),
+      { name: 'head eyes', objects: [balls, lids], probe: () => EYES.map((e) => V().copy(e.c).applyMatrix4(H.matrix).toArray().concat(e.R * pose.s)) },
+      { name: 'beard', objects: [beard], probe: () => BEARD.flatMap((b) => [4, 8, 11, BS].map((i) => b.P[i].toArray().concat(b.r0 * (1 - 0.8 * (i / BS))))) },
       ...IN.map((i) => ({ name: `face tentacle ${i + 1}`, objects: [ten[i].tube], probe: () => ten[i].P.map((p, n) => [p.x, p.y, p.z, ten[i].rad((1 - n / (PTS - 1)) * ten[i].vis) * ten[i].k]).reverse() })),
     ];
     root.userData.quake = null;
+    root.userData.glow = null;
     pose.x = HID.x; pose.y = HID.y; pose.z = HID.z; setHead(pose);
     hideTitan();
     update(still);

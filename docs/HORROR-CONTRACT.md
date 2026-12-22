@@ -94,6 +94,9 @@ things make that possible, and no other door uses them:
   framing and slides the view across and up towards door 24's corner, so what comes round it is on the
   screen: across by 0.42 of the way, up by 0.55 of the door's height and back by 15% on a desk screen; on
   an upright phone, where the calendar fills the width at home, across by 1.15, up by 0.45 and back by 40%.
+- `root.userData.glow` is lent from the small door's clack (3.0 s) to the end of `present`: the room's own
+  lamp, same colour, moved low in the room with its reach stopping at the calendar's top, so the head and
+  tentacles outside the box are never lit from below. It is null in `settle` and `static`.
 
 Its interior is the `void` space as master had it: a plaster vestibule, a wall with a doorway in an iron
 frame, and the black beyond. The horror builds the small plank door that hangs in that doorway, and the
