@@ -443,7 +443,7 @@ export default {
       const c = smooth(0.1, 0.9, E);
       for (let h = 0; h < 3; h++) {
         const tn = ten[h], d = HER[h], x = t - T_HER[h], g = easeOut(clamp01(x / 0.62)) * stay;
-        if (g < 0.02) { tn.tube.visible = false; continue; }
+        if (g < 0.18) { tn.tube.visible = false; continue; }
         tn.k = 1;
         rootOf(h, tn.W[0]);
         fanOf(h, 0.34, tn.W[1]);
@@ -455,6 +455,9 @@ export default {
           rigM.compose(H.position, H.quaternion, ONE);
           for (let k = 0; k < 2; k++) {
             tn.W[k + 2].copy(RIG[h][k]).applyMatrix4(rigM);
+            // lifted up and out past the corner while the head swings round it, both by the same amount
+            const up = 1.1 * arch * (k ? 1 : 0.55);
+            tn.W[k + 2].x -= up; tn.W[k + 2].y += up;
             // from the back edge of the top (hidden) forward to its front edge (out)
             const a = d.hid[k ? 3 : 1], b = d.out[k + 2];
             tn.W[k + 4].set(X0 + lerp(a[0], b[0], c), Y1 + lerp(a[1], b[1], c), lerp(a[2], b[2], c));
