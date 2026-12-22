@@ -455,8 +455,10 @@ export default {
           rigM.compose(H.position, H.quaternion, ONE);
           for (let k = 0; k < 2; k++) {
             tn.W[k + 2].copy(RIG[h][k]).applyMatrix4(rigM);
-            // lifted up and out past the corner while the head swings round it, both by the same amount
-            const up = 1.1 * arch * (k ? 1 : 0.55);
+            // lifted up and out past the corner while the head swings round it, both by the same amount, and held
+            // until the stretch is in front of the face (c 0.965): the line between the two points has to pass
+            // outside the box's top left edge by more than the tube is thick
+            const up = 0.42 * Math.min(1, Math.sin(Math.PI * c) / 0.11);
             tn.W[k + 2].x -= up; tn.W[k + 2].y += up;
             // from the back edge of the top (hidden) forward to its front edge (out)
             const a = d.hid[k ? 3 : 1], b = d.out[k + 2];
