@@ -551,9 +551,12 @@ renderer.setAnimationLoop((ms) => {
   }
   // Door 24 only (the one horror with a negative pull): on an upright phone the calendar fills the width, and what
   // comes round its top left corner would be off the screen, so the view slides across to that corner and back a little.
-  if (PORTRAIT && pullK < 0 && lean.day) {
-    const k = Math.min(1, -pullK * 2.2), dx = (focus.x - lookAt.x) * 1.15 * k;
-    camera.position.x += dx; lookAt.x += dx; camera.position.z *= 1 + 0.12 * k;
+  // On a desk screen the calendar sits mid-frame with less room to its left than the thing is wide, so the view
+  // slides the same way, by less.
+  if (pullK < 0 && lean.day) {
+    const k = Math.min(1, -pullK * 2.2), dx = (focus.x - lookAt.x) * (PORTRAIT ? 1.15 : 0.55) * k;
+    camera.position.x += dx; lookAt.x += dx;
+    if (PORTRAIT) camera.position.z *= 1 + 0.12 * k;
   }
   if (isMobile) {
     const rate = pinching ? 18 : 0.5;

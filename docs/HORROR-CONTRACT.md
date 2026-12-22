@@ -86,12 +86,14 @@ corner, far outside x, y within 1.5. Three things make that possible, and no oth
   and 0.03 rad. It falls away in about a quarter of a second when the value drops, is 0 outside
   `present`, and is ignored under reduced motion.
 - `root.userData.pull` may be negative, which takes the camera back towards its home framing so the
-  corner of the calendar is in view while a door is open. On an upright phone, where the calendar fills
-  the width at home, a negative pull also slides the view across to door 24's corner and back by 12%, so
-  what comes round it is on the screen.
+  corner of the calendar is in view while a door is open. A negative pull also slides the view across
+  towards door 24's corner, so what comes round it is on the screen: by 0.55 of the way on a desk screen,
+  and on an upright phone, where the calendar fills the width at home, by 1.15 and back by 12%.
 
-Its interior is the `void` space with `wall: false`: no vestibule and no wall with a hole in it, so the
-black fills the box and the horror has somewhere to have gone.
+Its interior is the `void` space as master had it: a plaster vestibule, a wall with a doorway in an iron
+frame, and the black beyond. The horror builds the small plank door that hangs in that doorway, and the
+chain that stops it. Besides `kit.keepOut` it keeps its own limbs off the wall's two jambs and lintel and
+off the leaf where the leaf is that frame, since the kit knows neither.
 
 ## The static form
 
@@ -439,7 +441,7 @@ picture and rock the chair. Props do not keep the horror out; place them beside 
 
 ### The twenty-four
 
-Seventeen dressed and seven beyond (day 24 is the void with no wall, see "Door 24"). Of the two built beyond spaces, `universe` is day 17's;
+Seventeen dressed and seven beyond (day 24 is the void behind its small door, see "Door 24"). Of the two built beyond spaces, `universe` is day 17's;
 `corridor` has been free since day 4 became dressed.
 
 | Day | Horror | Interior | Why it suits |
@@ -467,7 +469,7 @@ Seventeen dressed and seven beyond (day 24 is the void with no wall, see "Door 2
 | 21 | The choir | Beyond, specified: drowned cathedral. A flooded nave, arches going back under the water line, a rose window lit from far behind | The hoods rise as a rose window; the cathedral they sing in is drowned. |
 | 22 | The fold beast | Dressed: maroon and cream paint | An office, where paper is kept and something has unfolded out of it. |
 | 23 | The lure | Dressed: near-black planking | A lightless hold; the lure is the only light in it. |
-| 24 | Cthulhu | Beyond, built: the void with no wall. Black space filling the whole box, nothing in it but what looks out | The last door opens onto the space the other twenty-three were small views of, and what lives there is bigger than the calendar. |
+| 24 | Cthulhu | Beyond, built: the void. A plaster vestibule, a wall with a small chained plank door in it, and black space behind | The last door opens onto the space the other twenty-three were small views of, and what lives there is bigger than the calendar. |
 
 Days 5 to 24 have their surface and no props yet; a prop goes in when its horror is tuned to touch it.
 
