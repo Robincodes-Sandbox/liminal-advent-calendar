@@ -177,7 +177,7 @@ fit();
 
 const today = new Date();
 const allowAll = params.has('all') || today.getMonth() !== 11 || /(^|\.)localhost$/.test(location.hostname);
-const LAST_READY = 23; // (D128) doors open on the visitor's own date, faking it is fine; 24 stays shut until Robin says (Robin, 14 Dec 2026)
+const LAST_READY = 24; // (D128) doors open on the visitor's own date, faking it is fine; 24 released by Robin on 22 Dec 2026 ("ship it")
 const allowed = (day) => allowAll || (day <= today.getDate() && day <= LAST_READY);
 
 let precompile = null;
