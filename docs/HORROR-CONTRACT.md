@@ -70,6 +70,27 @@ on the front face of the calendar.
   brightly, and fades to a dim glow once the horror is static. Horrors are lit from above-front inside
   the box, so an eye or a face turned up into it catches the light.
 
+### Door 24
+
+Door 24 is the one exception to the limits above (Robin, 2026-12-22: *"yes this is day 24 it's allowed"*).
+Its horror leaves the cavity, goes round behind the calendar and comes back over the calendar's top left
+corner, far outside x, y within 1.5. Three things make that possible, and no other door uses them:
+
+- `kit.calendar()` gives the whole box in door units. The horror keeps every part off that box by the
+  part's radius, lying on the front face, the top and the left side or hanging in the open air behind and
+  beside them. Once it has left its own cavity it treats the door opening as solid too, so nothing
+  crossing the front face dips into it. "Never pass through anything solid" still holds in full, and
+  `tools/clip.mjs 24` tests it against the whole calendar.
+- `root.userData.quake`, 0 to 1, read by `main.js` every frame while the horror is live: the calendar's
+  holder (the box, every door and every horror in it) is shaken by that much, up to about 0.2 world units
+  and 0.03 rad. It falls away in about a quarter of a second when the value drops, is 0 outside
+  `present`, and is ignored under reduced motion.
+- `root.userData.pull` may be negative, which takes the camera back towards its home framing so the
+  corner of the calendar is in view while a door is open.
+
+Its interior is the `void` space with `wall: false`: no vestibule and no wall with a hole in it, so the
+black fills the box and the horror has somewhere to have gone.
+
 ## The static form
 
 When the performance ends the horror settles, over 1.6 s, into a small, cut-back version of itself,
@@ -234,6 +255,7 @@ be heard. It is a no-op while sound is off or not yet started, so call it freely
 | `'wet'` | a mouth, a membrane, a sucker letting go, an eye opening | a short wet click |
 | `'creak'` | strain: a part pressing and holding | a low groan, slow to start |
 | `'crumble'` | something breaks and falls: plaster off a wall, grit, rubble | a trickle of grit falling, about a second |
+| `'rumble'` | the whole calendar shaken (door 24's `quake`); cue once as it starts | a sub rumble with a hull groan over it, about two and a half seconds |
 
 - `o.p`: where, in horror units (a Vector3 or `{x, y, z}`); it places the sound left to right and
   front to back. Read at once and never kept, so scratch vectors are fine.
@@ -415,7 +437,7 @@ picture and rock the chair. Props do not keep the horror out; place them beside 
 
 ### The twenty-four
 
-Seventeen dressed, six beyond and one plain (day 24). Of the two built beyond spaces, `universe` is day 17's;
+Seventeen dressed and seven beyond (day 24 is the void with no wall, see "Door 24"). Of the two built beyond spaces, `universe` is day 17's;
 `corridor` has been free since day 4 became dressed.
 
 | Day | Horror | Interior | Why it suits |
@@ -443,7 +465,7 @@ Seventeen dressed, six beyond and one plain (day 24). Of the two built beyond sp
 | 21 | The choir | Beyond, specified: drowned cathedral. A flooded nave, arches going back under the water line, a rose window lit from far behind | The hoods rise as a rose window; the cathedral they sing in is drowned. |
 | 22 | The fold beast | Dressed: maroon and cream paint | An office, where paper is kept and something has unfolded out of it. |
 | 23 | The lure | Dressed: near-black planking | A lightless hold; the lure is the only light in it. |
-| 24 | The last door | Beyond, specified: the void and its eye. Black space, rings turning far off, the vast eye opening behind them | The last door opens onto the space the other twenty-three were small views of. |
+| 24 | Cthulhu | Beyond, built: the void with no wall. Black space filling the whole box, nothing in it but what looks out | The last door opens onto the space the other twenty-three were small views of, and what lives there is bigger than the calendar. |
 
 Days 5 to 24 have their surface and no props yet; a prop goes in when its horror is tuned to touch it.
 

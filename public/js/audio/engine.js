@@ -658,6 +658,10 @@ export function makeEngine(ctx, { seed = 7, bank = {}, mix = {} } = {}) {
       return;
     }
     switch (name) {
+      case 'rumble':                               // door 24: the whole calendar shaken
+        play('sub-rumble', at, { gain: g(-5), pan: pan * 0.3, rate: pickR(0.8, 0.95), lp: 160, send: 0.05, len: 2.6, fadeIn: 0.08, fadeOut: 1.1 });
+        play('hull-groan', at + 0.05, { gain: g(-11), pan, rate: pickR(0.6, 0.75), lp: 700, len: 2.4, fadeOut: 1, from: pickR(0, 2) });
+        break;
       case 'tick': if (!play('tick', at, { gain: g(-8), pan, rate: rate * pickR(0.9, 1.1), lp })) tick(at, g(-12), pan, 1600 / rate); break;
       case 'snap':
         if (!play('tick', at, { gain: g(-4), pan, rate: rate * 0.8, lp })) tick(at, g(-8), pan, 1000);

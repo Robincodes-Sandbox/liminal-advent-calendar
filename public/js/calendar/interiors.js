@@ -1704,10 +1704,12 @@ const BEYOND = {
    * the doorway, thin rings of light turn on held frames, each its own way, their notches ticking
    * round; specks hang in the black, and a dim warm haze lies at the centre where something is.
    * opts.door: the doorway in horror units (x0, x1, top; the floor is the bottom), and the wall's
-   * front and back. Kept in step with day24.js's DW. */
-  void(ctx, { door = { x0: -0.17, x1: 0.27, top: 0.3, front: -0.26, back: -0.29 }, eye = [0.05, -0.1, -0.445] } = {}) {
+   * front and back.
+   * opts.wall false leaves the room and the wall out: the black space fills the whole box (day 24's Cthulhu). */
+  void(ctx, { door = { x0: -0.17, x1: 0.27, top: 0.3, front: -0.26, back: -0.29 }, eye = [0.05, -0.1, -0.445], wall = true } = {}) {
     const { W, H, u } = ctx, m = 1 / u;           // horror units to metres
     const zF = door.front * m, zB = door.back * m;
+    if (wall) {
     // the room in front of the wall and the wall itself: plaster gone dark with damp, flags underfoot
     const surf = (size) => SURFACES.plaster({ st: planarST(positionLocal, normalLocal), P: positionLocal, n: normalLocal, size },
       { baseHex: '#5F584C', dampHex: '#2E2A24', seed: 24 });
@@ -1735,6 +1737,7 @@ const BEYOND = {
       const g = new THREE.BoxGeometry(b - a, d - c, fd, 1, 1, 1);
       g.translate((a + b) / 2, (c + d) / 2, zF + fd / 2);
       const f = new THREE.Mesh(g, iron); f.castShadow = f.receiveShadow = true; ctx.w.add(f);
+    }
     }
     // the space: everything laid out round the line from the (slowly following) eye to the eye behind
     // the doorway, so it sits at infinity and stays centred on it
@@ -1881,7 +1884,7 @@ export const INTERIORS = {
   21: { kind: 'beyond', space: ['drowned', {}] },
   22: { kind: 'dressed', surface: ['paint', { lowHex: '#4B3B36', highHex: '#A39C88', seed: 22 }], props: [['ring', { x: 0.08, z: 0.4 }]] },
   23: { kind: 'dressed', surface: ['planks', { woodHex: '#2F2A25', seed: 23 }], props: [] },
-  24: { kind: 'beyond', space: ['void', {}] },
+  24: { kind: 'beyond', space: ['void', { wall: false }] },
 };
 
 /* ---------------------------------------------------------------- building */

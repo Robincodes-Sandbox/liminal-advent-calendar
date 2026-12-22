@@ -1,583 +1,631 @@
-/* Day 24: the last door. Inside the box is a wall, and in the wall a second door, small, of the same amber
- * planks as the calendar's own (the wall and the black beyond it are the room, interiors.js 'void').
- * Something behind it knocks, twice; a tip comes through the crack and curls round the edge, and the door
- * is dragged open on held frames, groaning, then flung back against the wall. Beyond is black space, and
- * in it, filling the doorway, a vast closed eye ringed by three toothed wheels. The arms pour out through
- * the doorway: one over the sill and down the calendar's face, one to the folded boards, one up onto the
- * face above, one at you. The wheels turn, each on its own clock and its own way, and lock one by one,
- * their red marks under the pawls: clack, clack, CLACK. Everything stops. Then the eye opens, in held
- * frames, a keyhole for a pupil, and looks at you, and keeps looking wherever the pointer goes, while
- * the wheels spin again and the arms reach and slap. Settling, the arms slide back the way they came,
- * the eye shuts and the door swings to, ajar.
- * Static form: the inner door ajar, the eye closed behind it, the arms coiled round it, the wheels
- * stopped with their marks astray. Woken, the lids part a little and the eye follows the pointer
- * through the gap; the door gives a few degrees, a wheel creeps, a tip twitches. */
+/* Day 24: Cthulhu (Robin, 2026-12-22).
+ *
+ * 1. The door opens on black space. A head swells up out of it and presses at the opening, which is too small
+ *    for it: one eye against the gap, the boards shoved, face tentacles out over the lip and flapping.
+ * 2. It gives up and goes back into the black.
+ * 3. A tentacle comes over the calendar's top edge by the top left corner, a second round the left side, a
+ *    third over the top further along. Then the whole of it heaves round the corner: head, the rest of the
+ *    face tentacles, two wings, a hand on the top edge and a hand on the left edge.
+ * 4. It shakes the calendar (root.userData.quake, read by main.js: door 24's exception in the contract).
+ * 5. It is snatched away as fast as it came. At rest the head sits small in the black behind the door.
+ *
+ * Outside the door nothing passes through the calendar: every point of every tentacle, finger and arm goes
+ * through solid(), which keeps it off the calendar's box (kit.calendar) and off this door's lip and boards;
+ * the head and body travel a path that swings round the box's back left edge. */
+import * as THREE from 'three';
 import { makeEye } from './eye.js';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
-// The inner doorway, horror units: interiors.js 'void' cuts it in the wall it builds (keep the two alike).
-const DW = { x0: -0.17, x1: 0.27, top: 0.3, front: -0.26, back: -0.29 };
-const LW = DW.x1 - DW.x0 - 0.01, LT = 0.018, LY0 = -0.494, LY1 = DW.top - 0.006;   // the leaf
-const AJAR = 0.42, OPEN = 1.72;            // radians, swung out towards the viewer, hinged on the left
-const EYE = { x: 0.05, y: -0.1, z: -0.445, fwd: -0.405, R: 0.14, keep: 0.168 };
-const RINGS = [
-  { r0: 0.215, r1: 0.25, z: -0.5, rest: 5, dir: -1, align: 2.45 },
-  { r0: 0.27, r1: 0.305, z: -0.53, rest: -8, dir: 1, align: 2.6 },
-  { r0: 0.325, r1: 0.36, z: -0.56, rest: 11, dir: 1, align: 2.75 },
-];
-const TOOTH = (Math.PI * 2) / 24;
-const STOP = 2.75, STOP_FOR = 0.3;          // the dead stop, after the last wheel locks
-const N = 16;                               // points down an arm
+const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
+const FACE = 8, PTS = 24, SUCK = 12, RW = 6, SUB = 3;
+const T_GONE = 3.95, T_HER = [4.4, 4.95, 5.5], T_FORM = 6.1, T_VAN = 8.0;
+const KEYS = ['x', 'y', 'z', 'yaw', 'pitch', 'roll', 's', 'sq'];
 
 export default {
-  name: 'The last door',
-  presentFor: 5,
-  // a replay starts as the door is dragged open (the knocks are for a first opening)
-  replayFrom: 0.95,
+  name: 'Cthulhu',
+  presentFor: 9,
+  replayFrom: 0.3,
 
   build(kit) {
-    const { THREE, PALETTE, clamp01, lerp, cavity } = kit;
-    const M = kit.motion;
-    const V = (x, y, z) => new THREE.Vector3(x, y, z);
+    const { PALETTE, cavity, smooth, lerp, clamp01 } = kit;
     const root = new THREE.Group();
-    const P = 5;
-    const mtOf = M.freeze([[STOP, STOP_FOR, 0]]);
+    const w2 = cavity.w / 2, h2 = cavity.h / 2;
+    const c0 = kit.calendar();
+    // the calendar's box in this door's units; door 24 is its top left corner
+    const B = c0 ? { ...c0 } : { x0: -0.73, x1: 3.48, y0: -2.41, y1: 0.73, z0: -0.79, z1: 0.045 };
+    const X0 = B.x0, Y1 = B.y1, Z0 = B.z0, ZF = B.z1 + 0.006;
+    // a little air all round it, so nothing rests exactly on the surface
+    B.x0 -= 0.012; B.x1 += 0.012; B.y0 -= 0.012; B.y1 += 0.012; B.z0 -= 0.012; B.z1 += 0.006;
 
-    /* ---- materials ------------------------------------------------------------------------------ */
-    const plankMat = kit.mat(kit.shade(PALETTE.amber, 0.18), { rough: 0.78, print: 'rows', printScale: 46 });
-    const ironMat = kit.mat(kit.shade(PALETTE.slate, 0.45), { rough: 0.5, metal: 0.45 });
-    const inkMat = kit.mat(PALETTE.ink, { rough: 0.9 });
-    const ringMat = kit.mat(kit.shade(kit.blend(PALETTE.bone, PALETTE.amber, 0.3), 0.35), { rough: 0.42, metal: 0.4, print: 'rows', printScale: 70 });
-    const markMat = kit.mat(PALETTE.red, { rough: 0.4, emissive: 0.55, glow: PALETTE.red });
-    const flesh = kit.blend(PALETTE.redDark, PALETTE.purple, 0.35);
-    const armMat = kit.mat(kit.shade(flesh, 0.15), { rough: 0.5, print: 'dots', printScale: 30, under: kit.tint(kit.blend(PALETTE.red, PALETTE.bone, 0.3), 0.25) });
+    const hide = kit.blend(PALETTE.green, PALETTE.slate, 0.6);
+    const skin = kit.mat(kit.shade(hide, 0.22), { rough: 0.6, print: 'dots', printScale: 22 });
+    const armMat = kit.mat(kit.shade(hide, 0.3), { rough: 0.55, print: 'dots', printScale: 26, under: kit.blend(kit.tint(hide, 0.25), PALETTE.bone, 0.4) });
+    const limbMat = kit.mat(kit.shade(hide, 0.36), { rough: 0.62, print: 'dots', printScale: 20 });
+    const bulkMat = kit.mat(kit.shade(hide, 0.45), { rough: 0.7, print: 'dots', printScale: 14 });
+    const boneMat = kit.mat(kit.tint(PALETTE.bone, 0.05), { rough: 0.7 });
+    const wingMat = kit.mat(kit.shade(kit.blend(hide, PALETTE.purple, 0.3), 0.3), { rough: 0.8, print: 'hatch', printScale: 14, side: 'double' });
 
-    /* ---- the inner door: five planks, two straps, hinge knuckles, a lock plate and a ring --------- */
-    const leaf = new THREE.Group();
-    leaf.position.set(DW.x0 + 0.004, 0, DW.front);
-    root.add(leaf);
-    {
-      const bw = LW / 5, LH = LY1 - LY0, g = [];
-      for (let i = 0; i < 5; i++) {
-        const h = LH - 0.006 * ((i * 7) % 3);
-        const b = new THREE.BoxGeometry(bw - 0.004, h, LT, 1, 1, 1);
-        b.translate(bw * (i + 0.5), LY0 + h / 2, -LT / 2);
-        g.push(b);
-      }
-      const planks = kit.mesh(mergeGeometries(g), plankMat);
-      const ig = [];
-      for (const y of [LY0 + 0.14, LY1 - 0.14]) {
-        const s = new THREE.BoxGeometry(LW * 0.9, 0.032, 0.005); s.translate(LW * 0.45, y, 0.0025); ig.push(s);
-        const k = new THREE.CylinderGeometry(0.011, 0.011, 0.07, 10); k.translate(0, y, -LT / 2); ig.push(k);
-      }
-      const plate = new THREE.BoxGeometry(0.05, 0.085, 0.005); plate.translate(LW - 0.06, -0.07, 0.0025); ig.push(plate);
-      const ring = new THREE.TorusGeometry(0.024, 0.0055, 6, 16); ring.translate(LW - 0.06, -0.14, 0.008); ig.push(ring);
-      for (const p of ig) { if (p.index) continue; }
-      const iron = kit.mesh(mergeGeometries(ig.map((x) => x.index ? x.toNonIndexed() : x)), ironMat);
-      const hole = kit.mesh(new THREE.BoxGeometry(0.009, 0.026, 0.002), inkMat);
-      hole.position.set(LW - 0.06, -0.064, 0.0058);
-      leaf.add(planks, iron, hole);
+    /* ---- keeping off the calendar ---- */
+    function keepOff(v, r) {
+      const cx = Math.max(B.x0, Math.min(B.x1, v.x)), cy = Math.max(B.y0, Math.min(B.y1, v.y)), cz = Math.max(B.z0, Math.min(B.z1, v.z));
+      const dx = v.x - cx, dy = v.y - cy, dz = v.z - cz, d = Math.hypot(dx, dy, dz);
+      if (d >= r) return v;
+      if (d > 1e-6) { const k = r / d; return v.set(cx + dx * k, cy + dy * k, cz + dz * k); }
+      // inside it: out by the nearest of the front, the left side, the top and the back
+      const f = B.z1 - v.z, l = v.x - B.x0, tp = B.y1 - v.y, bk = v.z - B.z0, m = Math.min(f, l, tp, bk);
+      if (m === f) v.z = B.z1 + r; else if (m === l) v.x = B.x0 - r; else if (m === tp) v.y = B.y1 + r; else v.z = B.z0 - r;
+      return v;
     }
-    const leafObjects = leaf.children.slice();
-    const hingeAt = leaf.position;
-    const ex = V(1, 0, 0), ez = V(0, 0, 1);
-    const setLeaf = (th) => { leaf.rotation.y = -th; ex.set(Math.cos(th), 0, Math.sin(th)); ez.set(-Math.sin(th), 0, Math.cos(th)); };
-    /** a point on the leaf: s along it from the hinge, y, z' off its front face */
-    const leafPt = (out, s, y, zz) => out.copy(hingeAt).addScaledVector(ex, s).addScaledVector(ez, zz).setY(y);
-
-    /* ---- the eye ------------------------------------------------------------------------------- */
-    const theEye = makeEye(kit, {
-      radius: EYE.R, pupil: 'keyhole', seed: 24, width: 1.05, thick: 0.2,
-      palette: { iris: kit.blend(PALETTE.amber, PALETTE.red, 0.2), skin: kit.shade(kit.blend(PALETTE.redDark, PALETTE.slate, 0.5), 0.15), wet: kit.blend(PALETTE.redDark, PALETTE.ink, 0.3) },
-    });
-    const eye = theEye.group;
-    root.add(eye);
-    const Ec = V(EYE.x, EYE.y, EYE.z);
-
-    /* ---- the wheels: toothed bands round the eye, 24 teeth, a red mark each, a pawl over each ------ */
-    const rings = RINGS.map((g, i) => {
-      const sh = new THREE.Shape();
-      const T = 24, tooth = 0.013;
-      for (let k = 0; k < T; k++) {
-        const a0 = (k / T) * Math.PI * 2, a1 = ((k + 0.42) / T) * Math.PI * 2, a2 = ((k + 0.58) / T) * Math.PI * 2, a3 = ((k + 1) / T) * Math.PI * 2;
-        const pts = [[a0, g.r1], [a1, g.r1], [a1 + 0.01, g.r1 + tooth], [a2 - 0.01, g.r1 + tooth], [a2, g.r1], [a3, g.r1]];
-        for (const [a, r] of pts) { const x = Math.cos(a + Math.PI / 2) * r, y = Math.sin(a + Math.PI / 2) * r; if (k === 0 && a === a0) sh.moveTo(x, y); else sh.lineTo(x, y); }
-      }
-      const hole = new THREE.Path();
-      hole.absarc(0, 0, g.r0, 0, Math.PI * 2, true);
-      sh.holes.push(hole);
-      const geo = new THREE.ExtrudeGeometry(sh, { depth: 0.011, bevelEnabled: false, curveSegments: 48 });
-      geo.translate(0, 0, -0.0055);
-      const grp = new THREE.Group();
-      grp.position.set(EYE.x, EYE.y, g.z);
-      const band = kit.mesh(geo, ringMat);
-      // the mark: a red inlay on the band's face at the top, under the pawl when the wheel is home
-      const mark = kit.mesh(new THREE.BoxGeometry(0.014, (g.r1 - g.r0) * 0.8, 0.004), markMat);
-      mark.position.set(0, (g.r0 + g.r1) / 2, 0.0065);
-      grp.add(band, mark);
-      root.add(grp);
-      // the pawl: an iron tooth fixed over the top of the wheel
-      const pawl = kit.mesh(new THREE.BoxGeometry(0.016, 0.03, 0.013), ironMat);
-      pawl.position.set(EYE.x, EYE.y + g.r1 + 0.026, g.z);
-      root.add(pawl);
-      return { g, i, grp, band, mark, pawl, n: g.rest };
-    });
-
-    /* ---- the arms ------------------------------------------------------------------------------ */
-    // out: rooted behind the eye's rim, through the doorway at `gate`, then wherever their outer points
-    // go; wreath: rooted the same, coiled round the eye and never through the doorway. Each keeps to its
-    // own sector of the rim, so none crosses another as the camera sees them.
-    const SPEC = [
-      { id: 'A', kind: 'out', a: 0.42, thick: 0.034, gate: [0.23, 0.05], seed: 11, curl0: 0.9, n: 2, ph: 0 },
-      { id: 'B', kind: 'out', a: -2.12, thick: 0.03, gate: [-0.115, -0.425], seed: 23, curl0: -0.8, n: 3, ph: 1 },
-      { id: 'C', kind: 'out', a: -1.02, thick: 0.031, gate: [0.215, -0.425], seed: 37, curl0: 0.85, n: 2, ph: 1 },
-      { id: 'G', kind: 'out', a: 1.02, thick: 0.027, gate: [0.215, 0.215], seed: 41, curl0: -0.9, n: 3, ph: 2 },
-      { id: 'D', kind: 'wreath', a: 2.05, sweep: 0.5, thick: 0.024, seed: 53, curl0: 0.7, n: 2, ph: 0 },
-      { id: 'E', kind: 'wreath', a: 2.92, sweep: 1.05, thick: 0.026, seed: 67, curl0: -0.6, n: 3, ph: 0 },
-      { id: 'F', kind: 'wreath', a: -0.78, sweep: 0.4, thick: 0.022, seed: 79, curl0: 0.8, n: 2, ph: 1 },
-    ];
-    const arms = SPEC.map((sp, i) => {
-      const radius = (u) => sp.thick * Math.pow(1 - u, 1.15) + 0.0055;
-      const m = kit.tube(armMat, { segments: 52, radial: 10, radius, crease: 0.3, under: true });
-      root.add(m);
-      const ctl = Array.from({ length: 8 }, () => V(0, 0, 0));
-      const curve = new THREE.CatmullRomCurve3(ctl, false, 'centripetal');
-      curve.arcLengthDivisions = 140;
-      return {
-        ...sp, i, m, radius, ctl, curve,
-        pts: Array.from({ length: N }, () => V(0, 0, 0)),
-        held: Array.from({ length: N }, () => V(0, 0, 0)),
-        last: Array.from({ length: N }, () => V(0, 0, 0)),
-        A: V(0, 0, 0), B: V(0, 0, 0), live: Array.from({ length: 8 }, () => V(0, 0, 0)), stat: Array.from({ length: 8 }, () => V(0, 0, 0)),
-      };
-    });
-    const byId = Object.fromEntries(arms.map((a) => [a.id, a]));
-    // the smooth layer: every control point but the root goes round a small loop of its own, the tip
-    // ahead of the root, so no part of an arm is ever quite still while it plays
-    function sway(arm, C, mt, k) {
-      if (k <= 0) return;
-      const w = 2.2 + 0.23 * arm.i, out = arm.kind === 'out';
-      for (let j = 1; j < 8; j++) {
-        const u = j / 7, a = k * (out ? 0.004 + 0.012 * u : 0.003 + 0.006 * u), ph = mt * w + u * 1.6 + arm.seed;
-        C[j].x += a * Math.cos(ph);
-        C[j].y += a * 0.9 * Math.sin(ph);
-        C[j].z += a * 0.5 * Math.sin(ph * 0.7 + 1.3);
+    const inDoor = (v) => Math.abs(v.x) < w2 && Math.abs(v.y) < h2;
+    /** off every solid: this door's lip, walls and boards inside its opening, the calendar's box everywhere else.
+     * Once it is outside (beats 3 to 5) the opening counts as solid too: nothing of it goes back in that way */
+    let outside = false;
+    const solid = (v, r) => (!outside && inDoor(v) ? kit.keepOut(v, r) : keepOff(v, r));
+    /** the stretch between two points of a limb cuts the corner the points went round: push each pair off by its middle */
+    const mid = V(), was = V();
+    function relax(P, rOf, from = 1) {
+      for (let it = 0; it < 2; it++) for (let k = from; k < P.length - 1; k++) {
+        was.copy(mid.addVectors(P[k], P[k + 1]).multiplyScalar(0.5));
+        solid(mid, rOf((k + 0.5) / (P.length - 1)));
+        if (mid.distanceToSquared(was) < 1e-10) continue;
+        mid.sub(was);
+        P[k].add(mid); P[k + 1].add(mid);
       }
     }
-    const rim = (out, a, r, z) => out.set(EYE.x + Math.cos(a) * r, EYE.y + Math.sin(a) * r, z);
+    /** the way out from the nearest surface */
+    function outward(v, o) {
+      if (inDoor(v)) return o.set(0, 0, 1);
+      const dx = v.x - Math.max(B.x0, Math.min(B.x1, v.x)), dy = v.y - Math.max(B.y0, Math.min(B.y1, v.y)), dz = v.z - Math.max(B.z0, Math.min(B.z1, v.z));
+      const d = Math.hypot(dx, dy, dz);
+      return d > 1e-5 ? o.set(dx / d, dy / d, dz / d) : o.set(0, 0, 1);
+    }
 
-    // the outer points of each out arm, live: three after the doorway (Q1..Q3), as a function of time
-    const tmp = V(0, 0, 0), tmp2 = V(0, 0, 0), tmp3 = V(0, 0, 0);
-    const doorPhase = M.track([[1.56, 0], [1.7, 1, 'lunge']]);   // A lets go of the door and comes out
-    const A_REACH = M.track([[1.6, 0], [2.1, 1, 'creep'], [3.6, 1], [3.95, 1.08, 'jhk'], [4.6, 0.8, 'creep']]);
-    // a slow wander on the smooth layer, -1..1, never still
-    const wander = (t, seed) => 0.6 * Math.sin(t * 1.7 + seed) + 0.4 * Math.sin(t * 2.9 + seed * 2.3);
-    function outer(arm, t, mt, th, C) {
-      const gx = arm.gate[0], gy = arm.gate[1];
-      // the inside: root, along the eye's side, up to the doorway
-      rim(C[0], arm.a, 0.165, -0.505);
-      rim(C[1], arm.a + 0.08, 0.198, -0.44);
-      rim(C[2], arm.a + 0.12, 0.222, -0.37);
-      C[3].set(lerp(C[2].x, gx, 0.6), lerp(C[2].y, gy, 0.6), -0.318);
-      C[4].set(gx, gy, (DW.front + DW.back) / 2);
-      const gl = wander(mt, arm.seed + 3), gl2 = wander(mt, arm.seed + 5);
-      if (arm.id === 'A') {
-        // on the door: behind the leaf, round its free edge, onto its face
-        const r = 0.022;
-        leafPt(C[5], LW - 0.1, 0.05, -LT - r - 0.006);
-        leafPt(C[6], LW + r + 0.004, 0.035, -LT / 2);
-        leafPt(C[7], LW - 0.06, 0.02, r + 0.006);
-        // and out: low and to the right, over the calendar's face, then at you (down as it comes,
-        // so that on screen it stays clear of the arms round the eye)
-        const w = doorPhase(t);
-        if (w > 0) {
-          const reach = A_REACH(t);
-          tmp.set(0.31, -0.01, -0.12);
-          tmp2.set(0.46 + 0.02 * gl, -0.05 + 0.02 * gl2, 0.12);
-          tmp3.set(lerp(0.6, 0.66, reach) + 0.03 * gl, lerp(-0.06, -0.22, reach) + 0.03 * gl2, lerp(0.2, 0.55, reach));
-          C[5].lerp(tmp, w); C[6].lerp(tmp2, w); C[7].lerp(tmp3, w);
+    /* ---- the head ---- */
+    const EYE_A = V(0.44, -0.04, 0.9).normalize(), EYE_B = V(-0.5, 0.02, 0.86).normalize();
+    const rnd = kit.rng(24);
+    const LUMPS = Array.from({ length: 10 }, () => ({ d: V(rnd.range(-1, 1), rnd.range(-0.5, 1), rnd.range(-0.7, 1)).normalize(), a: rnd.range(0.025, 0.065), w: rnd.range(0.02, 0.05) }));
+    /** a direction to the point of the skull that way: a swollen mantle leaning back, a brow, two sockets, a pad the tentacles root in */
+    function skullAt(d, out) {
+      const { x, y, z } = d;
+      const up = smooth(0, 0.9, y), front = smooth(-0.1, 0.5, z);
+      let r = 1;
+      r += Math.exp(-(((y - 0.1) / 0.1) ** 2)) * front * (0.07 + 0.07 * Math.abs(x)) * (1 - 0.7 * Math.exp(-((x / 0.14) ** 2)));
+      r -= 0.15 * Math.exp(-(1 - d.dot(EYE_A)) / 0.022) + 0.12 * Math.exp(-(1 - d.dot(EYE_B)) / 0.014);
+      r += 0.02 * Math.sin(y * 24 + 3 * Math.sin(x * 4 + z * 3)) * smooth(0.22, 0.6, y);
+      r += 0.1 * Math.exp(-(((y + 0.52) / 0.26) ** 2)) * front;
+      for (const l of LUMPS) r += l.a * Math.exp(-(1 - d.dot(l.d)) / l.w);
+      const wide = 0.84 + 0.1 * up + (x > 0 ? 0.05 * x : 0);
+      return out.set(x * wide * r, y * (0.9 + 0.4 * up) * r, z * (0.76 + 0.06 * up) * r - 0.16 * up * up);
+    }
+    const tv = V(), tv2 = V();
+    const sg = new THREE.SphereGeometry(1, 56, 40);
+    sg.rotateY(-Math.PI / 2);                       // the seam to the back
+    for (let i = 0, sp = sg.attributes.position; i < sp.count; i++) { skullAt(tv.fromBufferAttribute(sp, i).normalize(), tv); sp.setXYZ(i, tv.x, tv.y, tv.z); }
+    sg.computeVertexNormals();
+    const H = new THREE.Group();
+    H.matrixAutoUpdate = false;
+    const skull = kit.mesh(sg, skin);
+    H.add(skull);
+    root.add(H);
+    const eyeSkin = kit.shade(hide, 0.3);
+    // two eyes, one much the larger
+    const eyes = [[EYE_A, 0.2, 3], [EYE_B, 0.135, 11]].map(([d, R, seed], i) => {
+      const e = makeEye(kit, { radius: R, pupil: 'keyhole', seed, inner: i ? 1 : -1, palette: { skin: eyeSkin } });
+      skullAt(d, tv);
+      e.group.position.copy(tv).addScaledVector(d, -R * 0.42);
+      e.group.quaternion.setFromUnitVectors(V(0, 0, 1), d);
+      H.add(e.group);
+      return e;
+    });
+    // where the face tentacles root, under the eyes: 0, 1, 2 are the three that come round the corner first
+    const ROOT = [[0.28, -0.4, 0.87], [0.12, -0.7, 0.7], [0.56, -0.4, 0.73], [0.42, -0.7, 0.58], [-0.18, -0.7, 0.69], [-0.02, -0.4, 0.92], [-0.34, -0.4, 0.85], [-0.42, -0.78, 0.46]]
+      .map((d) => skullAt(tv.set(...d).normalize(), V()).multiplyScalar(0.86));
+    const rootOf = (i, out) => out.copy(ROOT[i]).applyMatrix4(H.matrix);
+    /** a little way straight out of the face from tentacle i's root, so they part before each goes its own way */
+    const fanOf = (i, len, out) => out.copy(ROOT[i]).multiplyScalar(1 + len / (ROOT[i].length() * pose.s)).applyMatrix4(H.matrix);
+
+    const pose = { x: 0, y: 0, z: 0, yaw: 0, pitch: 0, roll: 0, s: 1, sq: 0 };
+    const zBack = -cavity.d + 0.03;
+    const VOID = { x: 0.06, y: -0.04, z: zBack + 0.08, yaw: -0.15, pitch: 0, roll: 0.1, s: 0.07, sq: 0 };
+    const REST = { x: 0.08, y: -0.06, z: Math.min(-0.3, zBack + 0.27), yaw: -0.4, pitch: 0.05, roll: 0.16, s: 0.26, sq: 0 };
+    const PRESS = { x: 0.085, y: -0.075, z: zBack + 0.385, yaw: -0.34, pitch: 0.04, roll: 0.22, s: 0.38, sq: 0 };
+    const mixPose = (o, a, b, k) => { for (const n of KEYS) o[n] = a[n] + (b[n] - a[n]) * k; return o; };
+    function setHead(p) {
+      H.position.set(p.x, p.y, p.z);
+      H.rotation.set(p.pitch, p.yaw, p.roll, 'YXZ');
+      H.scale.set(p.s * (1 + 0.5 * p.sq), p.s * (1 + 0.4 * p.sq), p.s * (1 - p.sq));
+      H.updateMatrix();
+    }
+    function stare(t) {
+      const c = kit.camera();
+      if (!c) { for (const e of eyes) e.setGaze(0.1, 0); return; }
+      root.localToWorld(tv.fromArray(c.position));
+      H.updateMatrixWorld(true);
+      for (const e of eyes) e.aim(tv, t);
+    }
+
+    /* ---- the face tentacles ---- */
+    const cupGeo = new THREE.LatheGeometry([[0, 0.02], [0.32, 0.05], [0.6, 0.2], [0.86, 0.5], [1, 0.42], [1.02, 0.12], [0.9, -0.2], [0.6, -0.3]].reverse().map(([x, y]) => new THREE.Vector2(x, y)), 12);
+    const cups = kit.instanced(cupGeo, boneMat, FACE * SUCK);
+    cups.frustumCulled = false;
+    root.add(cups);
+    const ten = [...Array(FACE)].map((_, i) => {
+      const r0 = i < 3 ? 0.105 : 0.075, rad = (u) => r0 * Math.pow(1 - u, 0.85) + 0.007;
+      const tube = kit.tube(armMat, { segments: i < 3 ? 44 : 32, radial: 8, radius: rad, under: true });
+      tube.visible = false;
+      root.add(tube);
+      return { tube, rad, k: 1, kSet: 1, ph: 1.7 * i + 0.4, rate: 4.3 + 0.37 * ((i * 5) % 4),
+        P: [...Array(PTS)].map(() => V()), snap: [...Array(PTS)].map(() => V()), W: [...Array(9)].map(() => V()), W2: [...Array(9)].map(() => V()), was: 0 };
+    });
+    function crAt(W, n, s, out) {
+      const i = Math.max(0, Math.min(n - 2, Math.floor(s))), f = s - i, f2 = f * f, f3 = f2 * f;
+      const a = W[Math.max(0, i - 1)], b = W[i], c = W[i + 1], d = W[Math.min(n - 1, i + 2)];
+      const w = (p0, p1, p2, p3) => 0.5 * (2 * p1 + (p2 - p0) * f + (2 * p0 - 5 * p1 + 4 * p2 - p3) * f2 + (3 * p1 - p0 - 3 * p2 + p3) * f3);
+      return out.set(w(a.x, b.x, c.x, d.x), w(a.y, b.y, c.y, d.y), w(a.z, b.z, c.z, d.z));
+    }
+    const nv = V(), sd = V(), dr = V();
+    /** lay a tentacle along the first g of its n waypoints; the outer part lifts off the surface and sways */
+    function lay(tn, n, g, t, lift, sway, from = 0.5) {
+      const span = (n - 1) * g, P = tn.P;
+      for (let k = 0; k < PTS; k++) {
+        const u = k / (PTS - 1), p = crAt(tn.W, n, span * u, P[k]);
+        if (!k) continue;
+        const a = smooth(from, 1, u);
+        if (a > 0) {
+          outward(p, nv);
+          sd.crossVectors(nv, dr.subVectors(p, P[k - 1]));
+          const l = sd.length();
+          p.addScaledVector(nv, lift * a * a);
+          if (l > 1e-5) p.addScaledVector(sd, (sway * a * Math.sin(t * tn.rate * 0.6 + u * 5 + tn.ph)) / l);
         }
-      } else if (arm.id === 'B') {
-        // along the floor, out past the door's edge, round to the folded boards and against them
-        const drum = 0.03 * Math.max(0, Math.sin((mt - 3.4) * 9)) * (mt > 3.4 && mt < 4.6 ? 1 : 0);
-        C[5].set(-0.1, -0.455, -0.12);
-        C[6].set(-0.17 + 0.02 * gl, -0.455, 0.25);
-        C[7].set(-0.43, -0.38 + 0.03 * gl2, 0.05 + drum);
-      } else if (arm.id === 'C') {
-        // over the floor, over the sill, down the calendar's face; later it lifts and curls at you
-        const lift = M.track([[3.4, 0], [3.9, 1, 'jhk'], [4.6, 1], [4.9, 0.6, 'creep']])(t);
-        C[5].set(0.25, -0.46, -0.1);
-        C[6].set(0.37, -0.47 + 0.05 * lift, 0.07 + 0.1 * lift);
-        C[7].set(0.44 + 0.04 * gl + 0.1 * lift, lerp(-0.85, -0.45, lift) + 0.03 * gl2, lerp(0.05, 0.45, lift));
+        solid(p, tn.rad(u) * tn.k * 1.1 + 0.008);
+      }
+      relax(P, (u) => tn.rad(u) * tn.k * 1.1 + 0.008);
+      setTube(tn);
+    }
+    function setTube(tn) {
+      if (Math.abs(tn.k - tn.kSet) > 0.002) { const k = tn.k; tn.tube.setRadius((u) => tn.rad(u) * k); tn.kSet = k; }
+      tn.tube.visible = true;
+      tn.tube.setPoints(tn.P);
+      // pale and suckered on the side that faces the calendar
+      const U = tn.tube.under, seg = U.length - 1;
+      for (let i = 0; i <= seg; i++) U[i].copy(outward(tn.tube.frameAt(i / seg).p, nv)).negate();
+    }
+    const m4 = new THREE.Matrix4(), q4 = new THREE.Quaternion(), sc = V(), at = V(), uR = V(), out3 = V(), UP = V(0, 1, 0), ZERO = new THREE.Matrix4().makeScale(0, 0, 0);
+    function placeCups() {
+      let n = 0;
+      for (const tn of ten) for (let j = 0; j < SUCK; j++, n++) {
+        if (!tn.tube.visible) { cups.setMatrixAt(n, ZERO); continue; }
+        const pair = j >> 1, row = j & 1, u = 0.26 + ((pair + 0.5 * row) / (SUCK / 2)) * 0.64;
+        const fr = tn.tube.frameAt(u), i = Math.round(u * (tn.tube.under.length - 1)), uU = tn.tube.under[i];
+        uR.crossVectors(fr.t, uU);
+        if (uR.lengthSq() < 1e-8) { cups.setMatrixAt(n, ZERO); continue; }
+        uR.normalize();
+        out3.copy(uU).multiplyScalar(Math.cos(0.5)).addScaledVector(uR, row ? Math.sin(0.5) : -Math.sin(0.5)).normalize();
+        const size = fr.r * 0.4;
+        q4.setFromUnitVectors(UP, out3);
+        cups.setMatrixAt(n, m4.compose(at.copy(fr.p).addScaledVector(out3, fr.r * 0.84), q4, sc.set(size, size * 0.55, size)));
+      }
+      cups.instanceMatrix.needsUpdate = true;
+    }
+
+    // inside the door: the five that get out over the lip, and the way each goes (clear of the boards folded on the left)
+    const IN = [2, 3, 1, 4, 7], IN_A = { 2: 0.14, 3: -0.7, 1: -1.31, 4: -1.71, 7: -2.06 };
+    /** tentacle i inside: a short hook under the head (gk 0), out over the lip and along the face (gk 1) */
+    function inWay(tn, i, gk, t, wk) {
+      const a = IN_A[i], c = Math.cos(a), sn = Math.sin(a), W = tn.W, R = tn.W2, hs = pose.s / 0.26, side = c >= 0 ? 1 : -1;
+      rootOf(i, W[0]);
+      // the hook
+      let ang = a - side * 0.3, x = W[0].x, y = W[0].y, z = W[0].z;
+      for (let k = 1; k < 6; k++) {
+        x += Math.cos(ang) * 0.04 * hs; y += Math.sin(ang) * 0.04 * hs; z -= 0.004 * hs;
+        R[k].set(x, y, z);
+        ang += side * (0.34 + 0.1 * wk * Math.sin(t * 1.4 + i + k * 0.5));
+      }
+      if (gk <= 0) { for (let k = 1; k < 6; k++) W[k].copy(R[k]); return 6; }
+      const toRim = Math.min((w2 - 0.06) / Math.max(1e-3, Math.abs(c)), (h2 - 0.06) / Math.max(1e-3, Math.abs(sn)));
+      const sw = 0.07 * Math.sin(t * 2.6 + tn.ph);
+      W[1].copy(W[0]); W[1].x += c * 0.07; W[1].y += sn * 0.07; W[1].z += 0.06;
+      W[2].set(c * toRim * 0.82, sn * toRim * 0.82, 0.07);
+      W[3].set(c * (toRim + 0.2) - sn * sw * 0.4, sn * (toRim + 0.2) + c * sw * 0.4, ZF);
+      W[4].set(c * (toRim + 0.42) - sn * sw, sn * (toRim + 0.42) + c * sw, ZF);
+      W[5].set(c * (toRim + 0.6) + sn * sw * 1.4, sn * (toRim + 0.6) - c * sw * 1.4, ZF);
+      for (let k = 1; k < 6; k++) W[k].lerpVectors(R[k], W[k], gk);
+      return 6;
+    }
+    function insideTentacles(t, grow, flap, wk) {
+      for (let o = 0; o < FACE; o++) if (!IN.includes(o)) ten[o].tube.visible = false;
+      IN.forEach((i, o) => {
+        const tn = ten[i], gk = grow(o);
+        tn.k = pose.s / 0.72;
+        const n = inWay(tn, i, gk, t, wk);
+        const beat = Math.pow(Math.max(0, Math.sin(t * tn.rate + tn.ph)), 2) * flap * gk;
+        lay(tn, n, 1, t, 0.015 * gk + 0.2 * beat, 0.05 * flap * gk, 0.45);
+        tn.beat = beat;
+      });
+    }
+
+    /* ---- the rest of it, which only the outside sees ---- */
+    const titanMeshes = [];
+    const show = (list, v) => { for (const m of list) m.visible = v; };
+    const tg = new THREE.SphereGeometry(1, 30, 22);
+    for (let i = 0, sp = tg.attributes.position; i < sp.count; i++) {
+      tv.fromBufferAttribute(sp, i).normalize();
+      let r = 1 + 0.05 * Math.sin(tv.x * 7 + tv.y * 5) * Math.sin(tv.z * 6 + tv.y * 3);
+      r += 0.16 * Math.exp(-(1 - tv.dot(tv2.set(0.55, 0.62, 0.1).normalize())) / 0.08) + 0.13 * Math.exp(-(1 - tv.dot(tv2.set(-0.6, 0.6, -0.1).normalize())) / 0.08);
+      sp.setXYZ(i, tv.x * 0.7 * r, tv.y * r, tv.z * 0.55 * r);
+    }
+    tg.computeVertexNormals();
+    const torso = kit.mesh(tg, bulkMat);
+    root.add(torso); titanMeshes.push(torso);
+
+    // hands: the edge each takes hold of, the way out from the surface behind that edge, and the way the fingers spread
+    const clawGeo = new THREE.ConeGeometry(0.036, 0.17, 7); clawGeo.translate(0, 0.085, 0);
+    const claws = kit.instanced(clawGeo, boneMat, 8);
+    claws.frustumCulled = false;
+    root.add(claws); titanMeshes.push(claws);
+    const palmGeo = new THREE.SphereGeometry(1, 14, 10);
+    const GRIP = [[0.11, -0.3], [0.13, -0.05], [0.07, 0.115], [-0.14, 0.125], [-0.32, 0.07]];
+    const OPEN = [[0.55, -0.75], [0.7, -0.6], [0.84, -0.42], [0.93, -0.22], [0.97, 0.0]];
+    const hands = [
+      { E: V(X0 + 1.95, Y1, ZF), N: V(0, 1, 0), S: V(-1, 0, 0), sh: V(0.3, 0.7, -0.25), bend: 1.1, back: 0.35 },
+      { E: V(X0, Y1 - 1.9, ZF), N: V(-1, 0, 0), S: V(0, -1, 0), sh: V(0.2, -0.45, -1.0), bend: 0.55, back: 0.5 },
+    ].map((h, n) => {
+      h.fing = [...Array(4)].map(() => kit.tube(limbMat, { segments: 12, radial: 7, radius: (u) => 0.052 - 0.018 * u }));
+      h.F = h.fing.map(() => [...Array(5)].map(() => V()));
+      h.palm = kit.mesh(palmGeo, limbMat);
+      h.palm.quaternion.setFromRotationMatrix(m4.makeBasis(tv.copy(h.S).negate(), h.N, tv2.set(0, 0, 1)));
+      h.palm.scale.set(0.22, 0.085, 0.2);
+      h.arm = kit.tube(limbMat, { segments: 16, radial: 9, radius: (u) => 0.15 - 0.045 * u });
+      h.A = [...Array(11)].map(() => V());
+      h.meshes = [...h.fing, h.palm, h.arm];
+      h.c0 = n * 4; h.on = false;
+      root.add(...h.meshes); titanMeshes.push(...h.meshes);
+      return h;
+    });
+    const shp = V(), elb = V(), wrs = V();
+    function poseHand(h, rise, grip, torsoAt) {
+      h.on = rise > 0.01;
+      show(h.meshes, h.on);
+      if (!h.on) { for (let j = 0; j < 4; j++) claws.setMatrixAt(h.c0 + j, ZERO); return; }
+      // it comes up from behind the calendar (rise), then down onto the edge (grip)
+      const dn = (rise - 1) * 1.0, df = (rise - 1) * 0.9;
+      for (let j = 0; j < 4; j++) {
+        const o = (j - 1.5) * 0.115, P = h.F[j];
+        for (let k = 0; k < 5; k++) {
+          const sp = o * (1.4 - 0.35 * grip) * (1 + 0.04 * k);
+          P[k].copy(h.E).addScaledVector(h.S, sp).addScaledVector(h.N, lerp(OPEN[k][0], GRIP[k][0], grip) + dn);
+          P[k].z += lerp(OPEN[k][1], GRIP[k][1], grip) + df;
+          keepOff(P[k], 0.062);
+        }
+        relax(P, () => 0.062, 0);
+        h.fing[j].setPoints(P);
+        dr.subVectors(P[4], P[3]).normalize();
+        claws.setMatrixAt(h.c0 + j, m4.compose(P[4], q4.setFromUnitVectors(UP, dr), sc.set(1, 1, 1)));
+      }
+      h.palm.position.copy(h.E).addScaledVector(h.N, lerp(0.5, 0.1, grip) + dn);
+      h.palm.position.z += lerp(-0.92, -0.45, grip) + df;
+      keepOff(h.palm.position, 0.095);
+      // the arm: from the shoulder, bent away from the calendar, to the wrist
+      shp.copy(torsoAt).add(h.sh);
+      wrs.copy(h.palm.position); wrs.z -= 0.2;
+      elb.lerpVectors(shp, wrs, 0.5).addScaledVector(h.N, h.bend); elb.z -= h.back;
+      for (let k = 0; k < 11; k++) {
+        const u = k / 10, a = (1 - u) * (1 - u), b = 2 * (1 - u) * u, c = u * u;
+        h.A[k].set(a * shp.x + b * elb.x + c * wrs.x, a * shp.y + b * elb.y + c * wrs.y, a * shp.z + b * elb.z + c * wrs.z);
+        if (k) keepOff(h.A[k], 0.17 - 0.045 * u);
+      }
+      relax(h.A, (u) => 0.17 - 0.045 * u);
+      h.arm.setPoints(h.A);
+    }
+
+    // wings: an arm to a wrist, four fingers fanned from it, a membrane across them and down to the body.
+    // The near one spreads behind the calendar and above its top edge, the far one up and away to the left
+    const COLS = 4 * SUB + 1;
+    const wings = [
+      { sh: V(0.15, 0.8, -0.5), reach: V(0.9, 1.15, -0.5), ang: [1.08, 0.7, 0.32, -0.07], len: [2.3, 2.7, 2.6, 2.2], fold: 1.3, body: V(0.2, -0.6, -0.55), ph: 0 },
+      { sh: V(-0.35, 0.75, -0.45), reach: V(-0.25, 1.0, -0.2), ang: [1.66, 2.1, 2.5, 2.95], len: [2.0, 2.3, 2.2, 1.8], fold: 1.85, body: V(-0.3, -0.6, -0.5), ph: 1.3 },
+    ].map((w) => {
+      const g = new THREE.BufferGeometry(), idx = [], uv = new Float32Array(COLS * RW * 2);
+      for (let c = 0; c < COLS; c++) for (let r = 0; r < RW; r++) {
+        uv[(c * RW + r) * 2] = c / (COLS - 1); uv[(c * RW + r) * 2 + 1] = r / (RW - 1);
+        if (c < COLS - 1 && r < RW - 1) { const a = c * RW + r, b = a + RW; idx.push(a, b, a + 1, b, b + 1, a + 1); }
+      }
+      g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(COLS * RW * 3), 3).setUsage(THREE.DynamicDrawUsage));
+      g.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(COLS * RW * 3), 3).setUsage(THREE.DynamicDrawUsage));
+      g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+      g.setIndex(idx);
+      w.mem = kit.mesh(g, wingMat);
+      w.mem.frustumCulled = false;
+      w.arm = kit.tube(limbMat, { segments: 8, radial: 6, radius: (u) => 0.08 - 0.035 * u });
+      w.fing = [...Array(4)].map(() => kit.tube(limbMat, { segments: 10, radial: 5, radius: (u) => 0.036 * (1 - u) + 0.008 }));
+      w.A = [...Array(5)].map(() => [...Array(RW)].map(() => V()));
+      w.armP = [V(), V(), V()];
+      w.meshes = [w.mem, w.arm, ...w.fing];
+      root.add(...w.meshes); titanMeshes.push(...w.meshes);
+      return w;
+    });
+    const wr = V(), ws = V();
+    function poseWing(w, un, t, torsoAt) {
+      const on = un > 0.01;
+      show(w.meshes, on);
+      if (!on) return;
+      ws.copy(torsoAt).add(w.sh);
+      ws.z = Math.min(ws.z, Z0 - 0.25);            // wholly behind the calendar, whatever the body does
+      wr.copy(ws).addScaledVector(w.reach, 0.25 + 0.75 * un);
+      w.armP[0].copy(ws); w.armP[1].lerpVectors(ws, wr, 0.5); w.armP[1].y += 0.1; w.armP[2].copy(wr);
+      w.arm.setPoints(w.armP);
+      const beat = 0.07 * Math.sin(t * 2.4 + w.ph) * un;
+      for (let i = 0; i < 4; i++) {
+        const ang = lerp(w.fold + 0.05 * (i - 1.5), w.ang[i], un) + beat * (1 + 0.3 * i), L = w.len[i] * (0.2 + 0.8 * un);
+        for (let r = 0; r < RW; r++) { const u = r / (RW - 1); w.A[i][r].set(wr.x + Math.cos(ang) * L * u, wr.y + Math.sin(ang) * L * u - 0.05 * u * u * L, wr.z - 0.12 * u * L); }
+        w.fing[i].setPoints(w.A[i]);
+      }
+      tv.copy(torsoAt).add(w.body);
+      tv.z = Math.min(tv.z, Z0 - 0.25);
+      for (let r = 0; r < RW; r++) w.A[4][r].lerpVectors(ws, tv, r / (RW - 1));
+      // the membrane: between each pair of spars, drawn in towards the wrist at its free edge
+      const pos = w.mem.geometry.attributes.position;
+      for (let c = 0; c < COLS; c++) {
+        const i = Math.min(3, Math.floor(c / SUB)), f = (c - i * SUB) / SUB;
+        for (let r = 0; r < RW; r++) {
+          tv.lerpVectors(w.A[i][r], w.A[i + 1][r], f);
+          const pull = 1 - 0.2 * Math.sin(Math.PI * f) * (r / (RW - 1));
+          pos.setXYZ(c * RW + r, wr.x + (tv.x - wr.x) * pull, wr.y + (tv.y - wr.y) * pull, wr.z + (tv.z - wr.z) * pull);
+        }
+      }
+      pos.needsUpdate = true;
+      w.mem.geometry.computeVertexNormals();
+    }
+
+    // the three that come round the corner first, as offsets from the corner (x from the left edge, y from the top
+    // edge, z as it is): behind the calendar while the body hides there (hid), from the face once it is out (out),
+    // and where each ends up lying (end). Each leaves the face straight out first (fanOf)
+    const ARCH = [1, 0.5, 0.2, 0];
+    const HER = [
+      { // over the top edge above its own door, the end hanging down in front of the opening
+        hid: [[0.85, 0.0, Z0 - 0.3], [0.82, 0.16, Z0 - 0.06], [0.8, 0.14, -0.38], [0.8, 0.15, 0.1]],
+        out: [[0.35, -0.3, 1.25], [0.6, 0.1, 0.8], [0.78, 0.22, 0.4], [0.8, 0.22, 0.2]],
+        end: [[0.8, -0.1, ZF], [0.8, -0.34, 0.1], [0.84, -0.62, 0.12]], arch: [-0.8, 1] },
+      { // round the left side and flat across the door below
+        hid: [[-0.05, -1.5, Z0 - 0.42], [-0.16, -1.52, Z0 - 0.06], [-0.15, -1.53, -0.4], [-0.15, -1.53, 0.1]],
+        out: [[-0.2, -1.3, 1.0], [-0.4, -1.45, 0.55], [-0.38, -1.52, 0.3], [-0.24, -1.53, 0.14]],
+        end: [[0.12, -1.5, ZF], [0.55, -1.56, ZF], [0.95, -1.42, ZF]], arch: [-1, 0] },
+      { // over the top further along, down across two doors
+        hid: [[1.5, 0.0, Z0 - 0.32], [1.52, 0.16, Z0 - 0.06], [1.53, 0.15, -0.38], [1.53, 0.16, 0.1]],
+        out: [[0.75, -0.55, 1.05], [1.2, 0.1, 0.8], [1.47, 0.5, 0.45], [1.5, 0.34, 0.17]],
+        end: [[1.5, -0.15, ZF], [1.42, -0.6, ZF], [1.6, -0.98, ZF]], arch: [-1.4, 1.2] },
+    ];
+    // one of the rest lies along the frame under its own door; four hang in the air in front of the corner
+    const DRAPE = { 3: [[0.3, -1.2, 0.75], [0.34, -1.27, 0.4], [0.4, -1.27, ZF], [0.6, -1.27, ZF], [0.85, -1.22, ZF]] };
+    const HANG = { 4: [-1.62, 0.02], 5: [-1.85, -0.1], 6: [-2.5, -0.22], 7: [-2.0, -0.08] };
+    // the body's way out: from behind the calendar, swung wide round its back left edge, to beside the corner
+    const PA = V(X0 - 0.3, Y1 - 0.75, -1.64), PB = V(X0 - 2.0, Y1 - 0.4, -2.0), PC = V(X0 - 0.45, Y1 - 0.35, 0.72);
+    const hp = V(), tp = V();
+    // The two over the top leave the face the same way wherever the head is: their first stretch is fixed to the
+    // head (where the finished pose puts it), so the head can swing round the corner without crossing them.
+    const ONE = V(1, 1, 1), rigM = new THREE.Matrix4();
+    const RIG = (() => {
+      const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(0.18, 0.5, -0.18, 'YXZ'));
+      const inv = new THREE.Matrix4().compose(V(PC.x, PC.y, PC.z + 0.14), q, ONE).invert();
+      return HER.map((d) => d.out.slice(0, 2).map((a) => V(X0 + a[0], Y1 + a[1], a[2]).applyMatrix4(inv)));
+    })();
+    const pulse = (x, k = 5.5) => (x < 0 ? 0 : Math.exp(-x * k));
+    const easeOut = (x) => 1 - Math.pow(1 - x, 3);
+
+    const fired = new Set();
+    let lastT = 0, Q = 0;
+    const once = (key, when, t) => { if (t >= when && !fired.has(key)) { fired.add(key); return t - when < 0.3; } return false; };
+    const cue = (s, quiet, name, p, strength, bulk = 1) => { if (!quiet && s.cue) s.cue(name, { p, strength, bulk }); };
+
+    /** beats 3 to 5: outside. `extra` pulls everything back out of sight (the settle, if it is cut short) */
+    function titan(t, s, extra, quiet) {
+      outside = true;
+      const v0 = clamp01((t - T_VAN) / 0.4), vk = Math.max(v0 * v0, extra), stay = 1 - vk;
+      const arr = clamp01((t - T_FORM) / 0.65), Ein = Math.pow(arr, 2.4), E = Ein * stay, e1 = 1 - E;
+      hp.set(e1 * e1 * PA.x + 2 * e1 * E * PB.x + E * E * PC.x, e1 * e1 * PA.y + 2 * e1 * E * PB.y + E * E * PC.y, e1 * e1 * PA.z + 2 * e1 * E * PB.z + E * E * PC.z);
+      tp.set(hp.x - 0.55, hp.y - 1.2, hp.z - 0.95);
+      // the shaking it gives the calendar once both hands are on
+      const hold = smooth(6.78, 6.95, t) * (1 - smooth(7.55, 7.95, t)) * stay, heave = Math.abs(Math.sin((t - 6.9) * 8));
+      const tau = t - (T_FORM + 0.65), land = tau > 0 ? Math.exp(-tau * 7) * Math.cos(tau * 16) * stay : 0;
+      const loom = smooth(6.9, 7.6, t) * stay;
+      pose.x = hp.x; pose.y = hp.y - 0.05 * land + 0.02 * hold * Math.sin(t * 16); pose.z = hp.z + 0.07 * land + 0.14 * loom;
+      pose.yaw = 0.5; pose.pitch = 0.12 + 0.06 * loom; pose.roll = -0.18 * E + 0.04 * hold * Math.sin(t * 8); pose.s = 0.72; pose.sq = 0;
+      setHead(pose);
+      H.visible = E > 0.004;
+      torso.visible = E > 0.004;
+      torso.position.copy(tp);
+      torso.rotation.set(0.1, 0.3, -0.12 + 0.03 * hold * Math.sin(t * 8));
+      for (const e of eyes) { e.setLids(lerp(0.75, 1, pulse(tau, 2))); e.setPupil(0.2); }
+      if (H.visible) stare(t);
+
+      Q = 0;
+      // the three round the corner
+      const c = smooth(0.1, 0.9, E);
+      for (let h = 0; h < 3; h++) {
+        const tn = ten[h], d = HER[h], x = t - T_HER[h], g = easeOut(clamp01(x / 0.62)) * stay;
+        if (g < 0.02) { tn.tube.visible = false; continue; }
+        tn.k = 1;
+        rootOf(h, tn.W[0]);
+        fanOf(h, 0.34, tn.W[1]);
+        const arch = 0.7 * Math.sin(Math.PI * c);   // clear of the calendar while the root swings round it
+        if (h === 1) for (let k = 0; k < 4; k++) {
+          const a = d.hid[k], b = d.out[k], ar = arch * ARCH[k];
+          tn.W[k + 2].set(X0 + lerp(a[0], b[0], c) + d.arch[0] * ar, Y1 + lerp(a[1], b[1], c) + d.arch[1] * ar, lerp(a[2], b[2], c));
+        } else {
+          rigM.compose(H.position, H.quaternion, ONE);
+          for (let k = 0; k < 2; k++) {
+            tn.W[k + 2].copy(RIG[h][k]).applyMatrix4(rigM);
+            // from the back edge of the top (hidden) forward to its front edge (out)
+            const a = d.hid[k ? 3 : 1], b = d.out[k + 2];
+            tn.W[k + 4].set(X0 + lerp(a[0], b[0], c), Y1 + lerp(a[1], b[1], c), lerp(a[2], b[2], c));
+          }
+        }
+        for (let k = 0; k < 3; k++) { const a = d.end[k]; tn.W[k + 6].set(X0 + a[0], Y1 + a[1], a[2]); }
+        const down = smooth(0.34, 0.5, x);
+        lay(tn, 9, g, t, 0.34 * (1 - down) + 0.012 * (1 + Math.sin(t * 2.3 + h)) + 0.03 * hold * heave, 0.03 + 0.06 * (1 - down), 0.5);
+        if (once('land' + h, T_HER[h] + 0.5, t)) { cue(s, quiet, 'thud', tn.P[PTS - 4], 0.9, 1); cue(s, quiet, 'wet', tn.P[PTS - 2], 0.8, 0.8); }
+        Q = Math.max(Q, 0.42 * pulse(x - 0.5) * stay);
+      }
+      // the rest of the face, with the head
+      const gr = smooth(0, 1, (t - 6.55) / 0.45) * smooth(0.7, 1, stay);
+      for (let i = 3; i < FACE; i++) {
+        const tn = ten[i], W = tn.W;
+        if (gr < 0.02) { tn.tube.visible = false; continue; }
+        tn.k = 1;
+        rootOf(i, W[0]);
+        fanOf(i, 0.3, W[1]);
+        if (DRAPE[i]) DRAPE[i].forEach((a, k) => W[k + 2].set(X0 + a[0], Y1 + a[1], a[2]));
+        else {
+          let ang = HANG[i][0], x = W[1].x, y = W[1].y;
+          for (let k = 2; k < 7; k++) {
+            x += Math.cos(ang) * 0.16; y += Math.sin(ang) * 0.16;
+            W[k].set(x, y, W[1].z + 0.05 * (k - 1) + 0.03 * Math.sin(t * 1.7 + k + i));
+            ang += 0.12 * Math.sin(t * 1.1 + tn.ph) + HANG[i][1];
+          }
+        }
+        lay(tn, 7, gr, t, DRAPE[i] ? 0.012 + 0.03 * hold * heave : 0, DRAPE[i] ? 0.02 : 0.05, 0.5);
+      }
+      // the hands: the top edge, then the left
+      const hk = [[6.3, 6.55, 6.72], [6.45, 6.68, 6.85]];
+      hands.forEach((h, n) => {
+        const [a, b, d] = hk[n], rise = smooth(a, b, t) * (1 - smooth(0, 0.6, vk)), gp = clamp01((t - b) / (d - b));
+        poseHand(h, rise * smooth(0.25, 0.6, Ein), gp * gp * (1 - smooth(0, 0.35, vk)), tp);
+        if (once('slam' + n, d, t)) { cue(s, quiet, 'thud', h.palm.position, 1.3, 1); cue(s, quiet, 'creak', h.E, 1, 1); }
+        Q = Math.max(Q, (n ? 0.9 : 1) * pulse(t - d, 4) * stay);
+      });
+      claws.instanceMatrix.needsUpdate = true;
+      const un = smooth(6.45, 7.1, t) * stay;
+      for (const w of wings) poseWing(w, un, t, tp);
+      Q = Math.max(Q, hold * (0.6 + 0.4 * heave), 0.55 * pulse(t - T_VAN - 0.05, 4) * (t < T_VAN + 0.05 ? 0 : 1));
+      if (once('rumble', 6.68, t)) cue(s, quiet, 'rumble', hp, 1.2, 1);
+      if (once('strain', 7.25, t)) cue(s, quiet, 'creak', hands[1].E, 1.1, 1);
+      if (once('gone', T_VAN + 0.1, t)) cue(s, quiet, 'thud', hp, 0.8, 1);
+    }
+    function hideTitan() {
+      show(titanMeshes, false);
+      for (let j = 0; j < 8; j++) claws.setMatrixAt(j, ZERO);
+      claws.instanceMatrix.needsUpdate = true;
+    }
+
+    /** beats 1 and 2: at its own door */
+    function inside(t, s) {
+      outside = false;
+      hideTitan();
+      const from = s.fromStatic || 0;
+      const a = smooth(0.15, 0.95, t), x = clamp01((t - 3.2) / 0.7), back = x * x;
+      mixPose(pose, mixPose(pose, VOID, REST, from), PRESS, a);
+      mixPose(pose, pose, VOID, back);
+      // three shoves at the opening
+      let shove = 0, n = 0;
+      for (const ts of [1.15, 1.85, 2.55]) {
+        const d = t - ts;
+        if (d > 0 && d < 0.55) shove = Math.max(shove, d < 0.1 ? d / 0.1 : 1 - smooth(0.1, 0.55, d));
+        if (once('shove' + n++, ts + 0.1, t)) { cue(s, false, 'thud', H.position, 0.9, 1); cue(s, false, 'creak', H.position, 0.9, 0.9); }
+      }
+      shove *= a * (1 - back);
+      const st = a * (1 - back);
+      pose.z += 0.05 * shove; pose.sq = 0.1 * shove;
+      pose.x += 0.012 * kit.noise1(t * 3, 5) * st; pose.y += 0.01 * kit.noise1(t * 2.6, 9) * st;
+      pose.roll += 0.05 * Math.sin(t * 2.3) * st; pose.yaw += (0.06 * Math.sin(t * 1.7 + 1) + 0.08 * shove) * st;
+      setHead(pose);
+      H.visible = t < T_GONE - 0.03;
+      if (shove > 0.05 && s.touch) s.touch(tv.set(-w2 + 0.1, 0, -0.08), 0.8 * shove);
+      for (const e of eyes) { e.setLids(lerp(0.3 + 0.6 * a, 1, shove)); e.setPupil(0.25); }
+      stare(t);
+      insideTentacles(t, (o) => easeOut(clamp01((t - 0.75 - 0.16 * o) / 0.55)) * (1 - smooth(3.0, 3.55, t)), 1 - smooth(2.95, 3.3, t), 0);
+      for (const i of IN) { const tn = ten[i]; if (tn.was > 0.1 && tn.beat <= 0.1 && t < 3.1) cue(s, false, 'wet', tn.P[PTS - 3], 0.7, 0.7); tn.was = tn.beat; }
+      if (t > T_GONE - 0.03) for (const tn of ten) tn.tube.visible = false;
+      Q = 0.2 * shove;
+    }
+
+    /** at rest (k 1) and on the way to it: small in the black behind the door, lids low, tentacles hooked under it */
+    const snap = { mode: 'gone', t: 0, pose: { ...REST } };
+    const look = { k: 0, yaw: 0, pitch: 0, t: 0 };
+    function rest(k, s) {
+      let b = smooth(0, 1, k);
+      if (snap.mode === 'out' && k < 0.3) { titan(snap.t, s, Math.max(0.02, smooth(0, 0.28, k)), true); placeCups(); return; }
+      hideTitan();
+      outside = false;
+      if (snap.mode === 'in') mixPose(pose, snap.pose, REST, b);
+      else { b = smooth(snap.mode === 'out' ? 0.32 : 0.05, 1, k); mixPose(pose, VOID, REST, b); }
+      pose.yaw += 0.3 * look.yaw; pose.pitch -= 0.22 * look.pitch;
+      pose.z += 0.012 * look.k * Math.sin(look.t * 1.1);
+      setHead(pose);
+      H.visible = pose.s > 0.074;
+      const lid = lerp(0.36, 0.92, look.k) * (snap.mode === 'in' ? 1 : smooth(0, 0.6, b));
+      eyes.forEach((e, i) => { e.setLids(lid * (i ? 0.8 : 1)); e.setPupil(lerp(0.3, 0.55, look.k)); e.setGaze(0.12 + 0.8 * look.yaw, -0.05 + 0.7 * look.pitch); });
+      insideTentacles(look.t, () => 0, 0, look.k);
+      if (snap.mode === 'in' && b < 1) for (const i of IN) {
+        const tn = ten[i];
+        for (let n = 1; n < PTS; n++) solid(tn.P[n].lerpVectors(tn.snap[n], tn.P[n], b), tn.rad(n / (PTS - 1)) * tn.k + 0.005);
+        setTube(tn);
+      }
+      if (!H.visible) for (const tn of ten) tn.tube.visible = false;
+    }
+
+    function update(s) {
+      if (s.phase === 'present') {
+        const t = s.t;
+        if (t < lastT - 0.05) fired.clear();
+        lastT = t;
+        if (t < T_GONE) inside(t, s); else titan(t, s, 0, false);
+        placeCups();
+        snap.mode = t < T_GONE - 0.05 ? 'in' : t < T_VAN + 0.4 ? 'out' : 'gone';
+        snap.t = t;
+        Object.assign(snap.pose, pose);
+        if (snap.mode === 'in') for (const i of IN) for (let n = 0; n < PTS; n++) ten[i].snap[n].copy(ten[i].P[n]);
+        root.userData.quake = Q;
+        root.userData.screen = t > 6.6 ? { shake: 0.5 * Q } : null;
+        // the camera draws back for the corner, so there is room for it
+        root.userData.pull = -0.45 * smooth(4.1, 4.8, t) * (1 - smooth(8.4, 9, t));
       } else {
-        // G: up and out over the top of the opening, flat on the face above; later it lifts and slaps again
-        const lift = M.track([[3.3, 0], [3.8, 1, 'creep'], [4.25, 1], [4.33, 0, 'strike']])(t);
-        C[5].set(0.27, 0.27, -0.1);
-        C[6].set(0.37, 0.46, 0.06 + 0.12 * lift);
-        C[7].set(0.6 + 0.05 * gl, 0.78 + 0.05 * gl2, 0.02 + 0.35 * lift);
-      }
-    }
-    // the static path of an out arm: the inside as above, then straight on through the doorway
-    function outerStatic(arm, C) {
-      rim(C[0], arm.a, 0.165, -0.505);
-      rim(C[1], arm.a + 0.08, 0.198, -0.44);
-      rim(C[2], arm.a + 0.12, 0.222, -0.37);
-      C[3].set(lerp(C[2].x, arm.gate[0], 0.6), lerp(C[2].y, arm.gate[1], 0.6), -0.318);
-      C[4].set(arm.gate[0], arm.gate[1], (DW.front + DW.back) / 2);
-      for (let k = 5; k < 8; k++) C[k].copy(C[4]).setZ(C[4].z + 0.08 * (k - 4));
-    }
-    // a wreath arm: coiled round the eye at the rim; unwound, its outer half lifts off and rears
-    function wreath(arm, u, mt, C) {
-      rim(C[0], arm.a, 0.165, -0.505);
-      rim(C[1], arm.a + 0.06 * Math.sign(arm.sweep), 0.2, -0.455);
-      const gl = wander(mt, arm.seed + 7);
-      for (let j = 1; j <= 6; j++) {
-        const f = j / 6, uu = u * f * f;
-        const a = arm.a + arm.sweep * f * (1 - 0.35 * uu) + 0.12 * uu * gl;
-        rim(C[j + 1], a, 0.207 + 0.09 * uu, -0.425 + 0.07 * uu + 0.012 * Math.sin(j * 1.7 + arm.seed));
+        rest(s.phase === 'static' ? 1 : s.settle, s);
+        placeCups();
+        root.userData.quake = 0;
+        root.userData.screen = null;
+        root.userData.pull = 0;
       }
     }
 
-    // when each out arm comes out, as a control index along its path (2.2 coiled by the eye, 4 at the
-    // doorway, 7 at its outer point; past 7 it carries on straight)
-    const EIDX = {
-      A: M.track([[0, 2.2], [0.3, 2.2], [0.42, 5.0, 'lunge'], [0.58, 4.85, 'creep'], [0.7, 4.85], [0.8, 6.0, 'lunge'], [0.95, 6.0],
-        [1.4, 6.9, 'creep'], [1.56, 6.9], [1.7, 6.4, 'lunge'], [2.15, 7.25, 'jhk'], [3.6, 7.25], [3.95, 7.6, 'jhk'], [4.6, 7.2, 'creep']]),
-      B: M.track([[0, 2.2], [1.66, 2.2], [1.8, 4.3, 'lunge'], [2.15, 7.25, 'creep'], [3.3, 7.25], [3.55, 6.9, 'creep'], [4.7, 7.15, 'creep']]),
-      C: M.track([[0, 2.2], [1.76, 2.2], [1.98, 4.4, 'creep'], [2.36, 7.1, 'creep'], [4.0, 7.1], [4.4, 6.9, 'creep']]),
-      G: M.track([[0, 2.2], [1.86, 2.2], [2.08, 4.5, 'creep'], [2.42, 7.2, 'creep'], [5.2, 7.2]]),
+    const follow = kit.follow();
+    const still = { phase: 'static', settle: 1, t: 0, dt: 0 };
+    function lookAt(s) {
+      // woken: the lids lift, the eyes and a little of the head go to the pointer, the hooks stir
+      const f = follow.update(Math.atan2(s.pointer.x - REST.x, 0.7), Math.atan2(s.pointer.y - REST.y, 0.7), s);
+      look.k = s.wake; look.yaw = f.yaw; look.pitch = f.pitch; look.t = s.t;
+      const m = snap.mode;
+      snap.mode = 'gone';
+      update(still);
+      snap.mode = m;
+      look.k = 0; look.yaw = 0; look.pitch = 0; look.t = 0;
+    }
+
+    // for the checks
+    const chainOf = (name, tube, collar) => {
+      const pts = [], seg = tube.under ? tube.under.length - 1 : 12;
+      for (let i = 0; i <= seg; i += 2) { const fr = tube.frameAt(i / seg); pts.push([fr.p.x, fr.p.y, fr.p.z, fr.r]); }
+      return { name, collar, pts };
     };
-    const ESTAT = 2.2;
-    const UNWIND = {
-      D: M.track([[0, 0], [1.7, 0], [2.1, 0.7, 'jhk'], [3.1, 0.7], [3.35, 1, 'lunge'], [4.4, 1], [4.7, 0.6, 'creep']]),
-      E: M.track([[0, 0], [1.95, 0], [2.4, 0.85, 'creep'], [3.3, 0.85], [3.65, 1.15, 'creep'], [4.8, 0.9, 'creep']]),
-      F: M.track([[0, 0], [1.6, 0], [1.75, 0.5, 'lunge'], [3.1, 0.5], [3.4, 0.7, 'creep'], [4.1, 0.7], [4.2, 0.45, 'snap']]),
+    root.userData.chains = () => {
+      const list = [], hc = [H.position.x, H.position.y, H.position.z, 1.12 * pose.s];
+      ten.forEach((tn, i) => { if (tn.tube.visible) list.push(chainOf(`face tentacle ${i + 1}`, tn.tube, hc)); });
+      hands.forEach((h, n) => {
+        if (!h.on) return;
+        const p = h.palm.position, pc = [p.x, p.y, p.z, p.x, p.y, p.z - 0.2, 0.3];   // the palm and the wrist
+        h.fing.forEach((f, j) => list.push(chainOf(`${n ? 'left' : 'top'} hand finger ${j + 1}`, f, pc)));
+        list.push(chainOf(`${n ? 'left' : 'top'} arm`, h.arm, pc));
+      });
+      return list;
     };
-    const CURL = {
-      A: M.track([[0, 0.9], [0.42, 0.2, 'lunge'], [0.8, 1.4, 'lunge'], [1.56, 1.4], [1.7, -0.2, 'lunge'], [2.2, 0.4, 'creep'], [3.5, 0.4], [3.85, 1.1, 'creep'], [4.7, 1.0, 'creep']]),
-      B: M.track([[0, -0.8], [1.78, -0.8], [1.95, 0.1, 'creep'], [2.3, 0.9, 'creep'], [3.4, 0.9], [3.75, -0.6, 'creep'], [4.8, 0.2, 'creep']]),
-      C: M.track([[0, 0.85], [1.9, 0.85], [2.05, 0, 'creep'], [2.4, 0.6, 'creep'], [3.5, 0.6], [3.95, 0.95, 'creep'], [4.9, 0.75, 'creep']]),
-      G: M.track([[0, -1.1], [2.02, -1.1], [2.15, 0, 'creep'], [2.45, 0.5, 'creep'], [3.3, 0.5], [3.8, 1.7, 'creep'], [4.25, 1.7], [4.33, 0.2, 'snap']]),
-      D: M.track([[0, 0.7], [1.7, 0.7], [2.1, -0.6, 'jhk'], [3.1, -0.6], [3.4, 0.8, 'creep'], [4.5, -0.5, 'creep']]),
-      E: M.track([[0, -0.6], [1.95, -0.6], [2.4, 0.9, 'creep'], [3.3, 0.9], [3.65, -0.8, 'creep'], [4.8, 0.4, 'creep']]),
-      F: M.track([[0, 0.8], [1.6, 0.8], [1.75, -0.7, 'lunge'], [3.1, -0.7], [3.4, 0.9, 'creep'], [4.1, 0.9], [4.2, 1.7, 'snap']]),
-    };
-    const WIG = M.track([[0, 0], [1.6, 0], [1.9, 1, 'creep']]);
-
-    /* ---- the door, the eye, the wheels over time ---------------------------------------------- */
-    // knocked from behind twice, held a crack open, dragged open on held frames, flung back
-    const DOOR = M.track([[0, 0], [0.42, 0], [0.46, 0.07, 'strike'], [0.58, 0, 'snap'], [0.7, 0], [0.74, 0.13, 'strike'], [0.86, 0.09, 'snap'],
-      [0.95, 0.09], [1.4, 0.52, 'step6'], [1.56, 0.52], [1.69, OPEN, 'strike']]);
-    const LIDS = M.track([[0, 0], [3.05, 0], [3.09, 0.16, 'snap'], [3.22, 0.16], [3.27, 0.5, 'snap'], [3.38, 0.5], [3.46, 0.95, 'step3'], [4.42, 0.95], [4.46, 0, 'snap'], [4.52, 0, 'cut'], [4.58, 0.9, 'snap']]);
-    const PUPIL = M.track([[0, 0.3], [3.4, 0.3], [3.5, 0.08, 'snap'], [3.9, 0.08], [3.95, 0.7, 'snap'], [4.6, 0.7], [5.0, 0.4, 'step3']]);
-    const EYEZ = M.track([[0, EYE.z], [1.7, EYE.z], [2.2, EYE.fwd, 'jhk']]);
-    const ringN = (i, t, mt) => {
-      const g = RINGS[i];
-      // before: turning slowly far off; then each makes for home on its own clock, locks; after the eye
-      // opens they spin again, each its own way, with stutters
-      const c = M.onGrid(mt, 3 + i, i);
-      let n = g.rest + 0.6 * g.dir * Math.sin(c * (0.7 + 0.3 * i) + i);
-      const home = M.track([[1.4, 0], [g.align - 0.04, 0.93, 'creep'], [g.align, 1, 'snap']])(t);
-      const before = g.rest + 0.6 * g.dir * Math.sin(M.onGrid(1.4, 3 + i, i) * (0.7 + 0.3 * i) + i);
-      if (t >= 1.4) n = lerp(before, 0, home);
-      // spinning again: faster inside, the middle one the other way
-      const spin = [1.9, -2.6, 1.3][i];
-      if (t > 3.3) n += spin * Math.max(0, M.onGrid(t, 2 + i, i) - 3.3) + 0.5 * M.yank(mt, 90 + i, { every: 0.7, chance: 0.5, hold: 0.12, back: 0.3, from: 3.5 });
-      // before they lock, a strain on every pose
-      if (t < g.align) n += 0.05 * M.boil(mt, 70 + i, 3, i);
-      else if (t < STOP || t > STOP + STOP_FOR) n += 0.03 * M.boil(mt, 80 + i, 4, i) * (t < 3.3 ? 1 : 0.5);
-      return n;
-    };
-
-    // It watches you as it plays (s.pointerNow): fixes where the pointer is, holds, re-aims in a
-    // three-frame cut when it has moved far enough and the hold is up; back to you when it leaves.
-    const pAim = { y0: 0, p0: 0, y1: 0, p1: 0, at: -1e9, hold: 0, t: -1e9, n: 0 };
-    const pAimAt = (t) => { const k = Math.min(1, Math.floor(Math.max(0, t - pAim.at) * 60 + 1e-6) / 3); return [lerp(pAim.y0, pAim.y1, k), lerp(pAim.p0, pAim.p1, k)]; };
-    const aimAt = (p) => [
-      Math.max(-0.55, Math.min(0.55, Math.atan2(p.x - eye.position.x, p.z - eye.position.z))),
-      Math.max(-0.42, Math.min(0.42, Math.atan2(p.y - eye.position.y, Math.hypot(p.x - eye.position.x, p.z - eye.position.z)))),
-    ];
-    const VIEW = V(0.25, 0.05, 3);
-    function pointerAim(s, t) {
-      if (t < pAim.t || s.phase === 'static') { pAim.y0 = pAim.p0 = pAim.y1 = pAim.p1 = 0; pAim.at = -1e9; }
-      pAim.t = t;
-      const [wy, wp] = aimAt(s.pointerNow || VIEW);
-      const far = Math.abs(wy - pAim.y1) + Math.abs(wp - pAim.p1);
-      if (far > 0.04 && t - pAim.at > pAim.hold) {
-        [pAim.y0, pAim.p0] = pAimAt(t);
-        pAim.y1 = wy; pAim.p1 = wp; pAim.at = t; pAim.n++;
-        pAim.hold = 0.28 + 0.3 * M.hash(pAim.n, 47);
-      }
-      return pAimAt(t);
-    }
-
-    /* ---- settling: everything goes home on its own schedule ------------------------------------ */
-    const S_ARM = M.track([[0, 0], [0.62, 1, 'creep']]);
-    const S_PATH = M.track([[0, 0], [0.3, 0], [0.75, 1, 'creep']]);
-    const S_CURL = M.track([[0, 0], [0.55, 0], [0.95, 1, 'step6']]);
-    const S_WIG = M.track([[0, 0], [0.4, 1, 'creep']]);
-    const S_DOOR = M.track([[0, 0], [0.62, 0.15, 'creep'], [0.7, 0.4, 'snap'], [0.8, 0.4], [0.88, 0.75, 'step3'], [0.95, 1, 'strike']]);
-    const S_LIDS = M.track([[0, 0], [0.5, 0], [0.56, 0.55, 'snap'], [0.74, 0.55], [0.8, 1, 'snap']]);
-    const S_EYE = M.track([[0, 0], [0.25, 0], [0.7, 1, 'creep']]);
-    const S_RING = [M.track([[0, 0], [0.15, 0], [0.6, 1, 'step6']]), M.track([[0, 0], [0.25, 0], [0.75, 1, 'step6']]), M.track([[0, 0], [0.35, 0], [0.9, 1, 'step6']])];
-
-    /* ---- posing an arm ------------------------------------------------------------------------- */
-    const Tn = V(0, 0, 0), side = V(0, 0, 0), side2 = V(0, 0, 0), axis = V(0, 0, 0), seg = V(0, 0, 0), qq = new THREE.Quaternion();
-    const lengths = [];
-    function sampleArm(arm, eIdx, curl, wig, mt) {
-      const { curve, ctl, pts } = arm;
-      curve.needsUpdate = true;
-      const L = curve.getLengths(), D = curve.arcLengthDivisions, Lt = L[D];
-      lengths.length = 0;
-      for (let j = 0; j < 8; j++) lengths.push(L[Math.round((j / 7) * D)]);
-      const j0 = Math.max(0, Math.min(6, Math.floor(eIdx)));
-      const E = eIdx >= 7 ? Lt + (eIdx - 7) * (lengths[7] - lengths[6]) : lerp(lengths[j0], lengths[j0 + 1], eIdx - j0);
-      const gateS = arm.kind === 'out' ? lengths[4] : 1e9;
-      curve.getTangentAt(1, Tn);
-      for (let k = 0; k < N; k++) {
-        const s = (E * k) / (N - 1);
-        if (s <= Lt) curve.getPointAt(Math.max(0, s / Lt), pts[k]);
-        else pts[k].copy(ctl[7]).addScaledVector(Tn, s - Lt);
-      }
-      // the travelling wave down the outer length: the root on smooth time, the tip on its grid, late
-      if (wig > 0) for (let k = 2; k < N; k++) {
-        const s = (E * k) / (N - 1), u = k / (N - 1);
-        const amp = wig * clamp01((s - gateS - 0.06) / 0.25) * (0.008 + 0.018 * u) + (arm.kind === 'wreath' ? wig * 0.01 * u : 0);
-        if (amp <= 0) continue;
-        const tg = mt - 0.12 * (1 - u);
-        seg.subVectors(pts[Math.min(N - 1, k + 1)], pts[k - 1]).normalize();
-        side.set(-seg.y, seg.x, 0); if (side.lengthSq() < 1e-6) side.set(1, 0, 0); side.normalize();
-        side2.crossVectors(seg, side).normalize();
-        const w1 = Math.sin(tg * 1.9 + arm.seed - u * 3.1), w2 = Math.sin(tg * 2.6 + arm.seed * 2 - u * 4.3);
-        pts[k].addScaledVector(side, amp * w1).addScaledVector(side2, amp * 0.6 * w2);
-      }
-      // the tip curls: the last third bends round, more towards the end
-      if (Math.abs(curl) > 1e-4) {
-        const kc = Math.floor(N * 0.5);
-        seg.subVectors(pts[kc], pts[kc - 1]).normalize();
-        side.set(-seg.y, seg.x, 0.25 * Math.sign(arm.a || 1)); if (side.lengthSq() < 1e-6) side.set(1, 0, 0);
-        axis.crossVectors(seg, side).normalize();
-        let ang = 0;
-        const prev = arm.A.copy(pts[kc]);
-        for (let k = kc + 1; k < N; k++) {
-          // each step as it was before bending, turned, and laid on from the bent point before
-          seg.subVectors(arm.B.copy(pts[k]), prev);
-          prev.copy(arm.B);
-          ang += curl * 0.5 * ((k - kc) / (N - kc));
-          qq.setFromAxisAngle(axis, ang);
-          seg.applyQuaternion(qq);
-          pts[k].copy(pts[k - 1]).add(seg);
-        }
-      }
-    }
-
-    // keep a point clear of the eye, the inner door, the wall round the doorway and the box itself
-    const lp = V(0, 0, 0);
-    function keepArm(arm, k, press) {
-      const p = arm.pts[k], r = arm.radius(k / (N - 1)) + 0.004;
-      for (let pass = 0; pass < 2; pass++) {
-        // the eye (its lids and all)
-        const d = tmp.subVectors(p, eye.position), dl = d.length(), need = EYE.keep + r;
-        if (dl < need) p.copy(eye.position).addScaledVector(d, need / Math.max(1e-6, dl));
-        // the leaf: into its frame, out of its slab by the nearest way
-        lp.subVectors(p, hingeAt);
-        const lx = lp.dot(ex), lz = lp.dot(ez);
-        if (lx > -r && lx < LW + r && p.y > LY0 - r && p.y < LY1 + r && lz > -LT - r && lz < r) {
-          const toF = r - lz, toB = lz + LT + r, toE = LW + r - lx;
-          if (toE < toF && toE < toB && lx > LW * 0.5) p.addScaledVector(ex, toE);
-          else if (toF < toB) p.addScaledVector(ez, toF);
-          else p.addScaledVector(ez, -toB);
-        }
-        // the wall: anything near its plane is in the doorway
-        if (arm.kind === 'out' && p.z > DW.back - 0.06 && p.z < DW.front + 0.06) {
-          p.x = Math.max(DW.x0 + r, Math.min(DW.x1 - r, p.x));
-          p.y = Math.min(DW.top - r, p.y);
-        }
-        // at the face the tube between two points cuts the lip's corner: keep a little more room there
-        kit.keepOut(p, Math.abs(p.z) < 0.1 ? r + 0.014 : r, press);
-      }
-      // the eye last: the folding boards can push a point towards it, never into it
-      const d = tmp.subVectors(p, eye.position), dl = d.length(), need = EYE.keep + r;
-      if (dl < need) p.copy(eye.position).addScaledVector(d, need / Math.max(1e-6, dl));
-    }
-
-    /* ---- what was last on screen at rest, for a replay to start from --------------------------- */
-    const held = { th: AJAR, lids: 0, pupil: 0.3, yaw: 0, pitch: 0, ez: EYE.z, n: RINGS.map((g) => g.rest) };
-    function hold(th, lids, pupil, yaw, pitch) {
-      Object.assign(held, { th, lids, pupil, yaw, pitch, ez: eye.position.z });
-      held.n = rings.map((r) => r.n);
-      for (const arm of arms) for (let k = 0; k < N; k++) arm.held[k].copy(arm.pts[k]);
-    }
-
-    const woke = { on: false, wake: 0, yaw: 0, pitch: 0, t: 0 };
-    const heard = { t: -1e9, minor: -1e9, last: null, scrape: -1e9 };
-    let probe = {};
-    root.userData.probe = () => probe;
     root.userData.parts = [
-      ...arms.map((arm) => ({ name: `arm ${arm.id}${arm.kind === 'wreath' ? ' (round the eye)' : ''}`, objects: [arm.m],
-        probe: () => arm.pts.map((p, k) => [p.x, p.y, p.z, arm.radius(k / (N - 1))]) })),
-      ...theEye.parts(root),
-      { name: 'inner door', objects: leafObjects, probe: () => [leafPt(V(0, 0, 0), LW, LY1, 0).toArray().concat(0.02), leafPt(V(0, 0, 0), LW, LY0 + 0.1, 0).toArray().concat(0.02)] },
-      ...rings.map((r) => ({ name: `wheel ${r.i + 1}`, objects: [r.band, r.mark], probe: () => { r.mark.getWorldPosition(tmp3); root.worldToLocal(tmp3); return [[tmp3.x, tmp3.y, tmp3.z, 0.012]]; } })),
+      { name: 'head', objects: [skull], probe: () => [[H.position.x, H.position.y, H.position.z, 0.9 * pose.s]] },
+      ...eyes.flatMap((e, i) => e.parts(root, i ? 'small eye' : 'large eye')),
+      ...IN.map((i) => ({ name: `face tentacle ${i + 1}`, objects: [ten[i].tube], probe: () => ten[i].P.map((p, n) => [p.x, p.y, p.z, ten[i].rad(n / (PTS - 1)) * ten[i].k]).reverse() })),
     ];
+    root.userData.quake = 0;
+    hideTitan();
+    update(still);
 
-    const self = {
-      root,
-      update(s) {
-        const isStatic = s.phase === 'static';
-        const st = isStatic ? 1 : s.phase === 'settle' ? clamp01(s.settle) : 0;
-        const t = isStatic || s.phase === 'settle' ? P : Math.max(0, s.t);
-        const mt = mtOf(t) + (s.phase === 'settle' ? st * 1.6 : 0);
-        const fs = isStatic ? 0 : s.fromStatic || 0;
-        const W = woke.on ? woke.wake : 0;
-
-        // the door
-        // pressed on from behind until it gives; flung open, it shivers against the wall
-        const strain = t < 1.69 ? 0.01 * (1 + Math.sin(mt * 7.1)) + 0.007 * (1 + Math.sin(mt * 11.3 + 1)) : -clamp01((t - 1.69) / 0.3) * (0.05 * M.heave(mt, 5, 1.7) + 0.03 * (1 + Math.sin(mt * 4.7)) + 0.01 * (1 + Math.sin(mt * 7.3 + 2)));
-        let th = lerp(DOOR(t) + strain, AJAR, S_DOOR(st));
-        if (woke.on) th += 0.05 * W + 0.01 * W * M.boil(woke.t, 7, 6);
-        th = lerp(th, held.th, fs);
-        setLeaf(th);
-
-        // the eye: where it is, how open, where it looks
-        const eL = isStatic ? 0 : 1 - S_EYE(st);
-        eye.position.set(EYE.x + eL * (0.005 * Math.cos(mt * 2.7) + 0.002 * Math.sin(mt * 5.3)), EYE.y + eL * (0.006 * Math.sin(mt * 2.3) + 0.002 * Math.cos(mt * 4.9)), lerp(EYEZ(t), EYE.z, S_EYE(st)));
-        eye.position.x = lerp(eye.position.x, EYE.x, fs); eye.position.y = lerp(eye.position.y, EYE.y, fs);
-        eye.position.z = lerp(eye.position.z, held.ez, fs);
-        let lids = lerp(LIDS(t), 0, S_LIDS(st)), pupil = lerp(PUPIL(t), 0.3, S_EYE(st));
-        // closed, it still moves under the lids: slow drift and quick jumps (dreaming)
-        const rem = (1 - S_EYE(st)) * (t < 3.05 ? 1 : 0);
-        let yaw = rem * (0.22 * M.glance(mt, 31, { every: 0.45 }) + 0.05 * M.fixate(mt, 3)), pitch = rem * 0.12 * M.glance(mt, 33, { every: 0.6 });
-        if (t >= 3.05 && !isStatic) {
-          const [py, pp] = pointerAim(s, t), k = 1 - S_EYE(st);
-          yaw = (py + 0.012 * M.fixate(mt, 24)) * k; pitch = (pp + 0.009 * M.fixate(mt, 27)) * k;
-        }
-        if (woke.on) { lids = 0.32 * W; pupil = 0.3 + 0.15 * W; yaw = woke.yaw; pitch = woke.pitch; }
-        theEye.setGaze(lerp(yaw, held.yaw, fs), lerp(pitch, held.pitch, fs));
-        theEye.setLids(lerp(lids, held.lids, fs));
-        theEye.setPupil(lerp(pupil, held.pupil, fs));
-
-        // the wheels
-        for (const r of rings) {
-          let n = r.g.rest;
-          if (!isStatic) {
-            const live = ringN(r.i, t, mt);
-            // home to the rest angle by the nearest way round
-            const goal = r.g.rest + 24 * Math.round((live - r.g.rest) / 24);
-            n = lerp(live, goal, S_RING[r.i](st));
-          }
-          if (woke.on && r.i === 0) n += 0.8 * W * M.onGrid(woke.t, 4) * 0.5;
-          n = lerp(n, held.n[r.i], fs);
-          r.n = n;
-          r.grp.rotation.z = n * TOOTH;
-        }
-
-        // the arms
-        const wigOn = WIG(t) * (1 - S_WIG(st)) * (isStatic ? 0 : 1);
-        const live = isStatic ? 0 : 1 - S_WIG(st);
-        for (const arm of arms) {
-          const C = arm.ctl;
-          if (arm.kind === 'out') {
-            outer(arm, t, mt, th, arm.live);
-            outerStatic(arm, arm.stat);
-            const k = S_PATH(st);
-            for (let j = 0; j < 8; j++) C[j].copy(arm.live[j]).lerp(arm.stat[j], k);
-            sway(arm, C, mt, live);
-            let eIdx = lerp(EIDX[arm.id](t), ESTAT, S_ARM(st));
-            const curl = lerp(CURL[arm.id](t), arm.curl0, S_CURL(st));
-            if (woke.on && arm.id === 'C') eIdx += 0.15 * W;
-            sampleArm(arm, eIdx, curl + (woke.on ? 0.2 * W * M.yank(woke.t, arm.seed, { every: 0.8, chance: 0.7 }) : 0), wigOn, mt);
-          } else {
-            let u = lerp(UNWIND[arm.id](t), 0, S_PATH(st));
-            if (woke.on && arm.id === 'D') u += 0.35 * W * Math.abs(M.yank(woke.t, 5, { every: 0.9, chance: 0.6, hold: 0.2, back: 0.5 }));
-            wreath(arm, u, mt, C);
-            sway(arm, C, mt, live);
-            const curl = lerp(CURL[arm.id](t), arm.curl0, S_CURL(st));
-            sampleArm(arm, 7, curl, wigOn, mt);
-          }
-          const press = arm.id === 'B' && !isStatic && st < 0.3 ? 0.7 : 0;
-          for (let k = 1; k < N; k++) keepArm(arm, k, press);
-          if (fs > 0) for (let k = 0; k < N; k++) arm.pts[k].lerp(arm.held[k], fs);
-          arm.m.setPoints(arm.pts);
-        }
-        if (isStatic) hold(th, lids, pupil, yaw, pitch);
-
-        // contact with the room: the tips that lie on the sill, the face and the boards press on them
-        const tipsOut = !isStatic && st < 0.4 && t > 2.1;
-        if (tipsOut && kit.interior) for (const id of ['B', 'C', 'G']) {
-          const a = byId[id], tp = a.pts[N - 2];
-          if (tp.z > -0.02 || id === 'B') kit.interior.touch(tp, 0.5, a.radius(0.9));
-        }
-
-        const es = theEye.state();
-        probe = { th, lids: es.upper, pupil: es.pupil, n: rings.map((r) => +r.n.toFixed(3)), tipA: byId.A.pts[N - 1].toArray().map((x) => +x.toFixed(3)) };
-
-        // Sound: once per change, on the frame it happens; never from the static pose or a replay backwards
-        const T = s.phase === 'settle' ? P + st * 1.6 : t;
-        const sound = s.phase !== 'static' && st < 1 && (s.dt ?? 0) > 0 && T > heard.t && fs < 0.5;
-        if (sound && heard.last) {
-          const crossed = (x) => heard.t < x && T >= x;
-          const cue = (name, o, minor = false) => {
-            if (minor && T - heard.minor < 0.12) return;
-            if (minor) heard.minor = T;
-            kit.cue(name, o);
-          };
-          const door = leafPt(tmp2, LW * 0.8, -0.1, 0), eyeP = eye.position;
-          // the knocks, the crack, the drag, the door flung open
-          if (crossed(0.32)) cue('thud', { p: door, strength: 0.55, bulk: 0.6 });
-          if (crossed(0.74)) cue('thud', { p: door, strength: 0.75, bulk: 0.7 });
-          if (crossed(0.8)) cue('wet', { p: byId.A.pts[N - 1], strength: 0.45, bulk: 0.2 });
-          if (crossed(0.96)) cue('creak', { p: door, strength: 0.7, bulk: 0.7 });
-          if (crossed(1.56)) cue('wet', { p: byId.A.pts[N - 1], strength: 0.4, bulk: 0.3 });
-          if (crossed(1.63)) cue('thud', { p: door, strength: 0.95, bulk: 0.9 });
-          // the arms pour through the doorway: one wet slap each as it comes
-          if (crossed(1.67)) cue('wet', { p: byId.B.pts[8], strength: 0.45, bulk: 0.5 });
-          if (crossed(2.23)) cue('wet', { p: byId.C.pts[N - 1], strength: 0.3, bulk: 0.35 });
-          if (crossed(1.92)) cue('wet', { p: byId.B.pts[N - 1], strength: 0.25, bulk: 0.3 });
-          if (crossed(1.77)) cue('wet', { p: byId.C.pts[8], strength: 0.4, bulk: 0.5 });
-          if (crossed(1.87)) cue('wet', { p: byId.G.pts[8], strength: 0.35, bulk: 0.4 });
-          if (crossed(2.15)) cue('scrape', { p: byId.B.pts[N - 1], strength: 0.35, bulk: 0.4 });
-          // the wheels lock: clack, clack, CLACK, and everything stops
-          if (crossed(RINGS[0].align - 0.02)) cue('snap', { p: rings[0].pawl.position, strength: 0.45, bulk: 0.3 });
-          if (crossed(RINGS[1].align - 0.02)) cue('snap', { p: rings[1].pawl.position, strength: 0.6, bulk: 0.45 });
-          if (crossed(RINGS[2].align - 0.02)) cue('thud', { p: rings[2].pawl.position, strength: 1, bulk: 1 });
-          // the eye opens, wet, in two cracks; the wheels grind round again
-          if (crossed(3.06)) cue('wet', { p: eyeP, strength: 0.7, bulk: 0.6 });
-          if (crossed(3.23)) cue('wet', { p: eyeP, strength: 0.45, bulk: 0.4 });
-          if (crossed(3.32)) cue('creak', { p: rings[1].pawl.position, strength: 0.4, bulk: 0.8 });
-          if (crossed(3.38)) cue('wet', { p: eyeP, strength: 0.35, bulk: 0.3 });
-          if (crossed(3.5)) cue('snap', { p: eyeP, strength: 0.3, bulk: 0.2 });
-          if (crossed(3.95)) cue('wet', { p: byId.A.pts[N - 1], strength: 0.4, bulk: 0.3 });
-          if (crossed(4.07)) cue('wet', { p: byId.B.pts[N - 1], strength: 0.3, bulk: 0.3 });
-          if (crossed(4.15)) cue('snap', { p: byId.F.pts[N - 1], strength: 0.35, bulk: 0.2 });
-          if (crossed(4.28)) cue('thud', { p: byId.G.pts[N - 1], strength: 0.7, bulk: 0.5 });
-          if (crossed(4.42)) cue('wet', { p: eyeP, strength: 0.5, bulk: 0.4 });
-          // its saccades as it follows you, now and then
-          if (T > 3.6 && heard.last.sacc !== pAim.n && T - heard.minor > 0.4) { heard.minor = T; kit.cue('tick', { p: eyeP, strength: 0.15, bulk: 0.05 }); }
-          // settling: the arms slide back, the door swings to, the lids shut, the wheels go home
-          if (crossed(P + 0.02)) cue('wet', { p: byId.A.pts[N - 1], strength: 0.3, bulk: 0.4 });
-          if (crossed(P + 0.62 * 1.6)) cue('creak', { p: door, strength: 0.6, bulk: 0.6 });
-          if (crossed(P + 0.95 * 1.6)) cue('thud', { p: door, strength: 0.6, bulk: 0.7 });
-          if (crossed(P + 0.56 * 1.6)) cue('wet', { p: eyeP, strength: 0.35, bulk: 0.3 });
-          if (crossed(P + 0.8 * 1.6)) cue('wet', { p: eyeP, strength: 0.3, bulk: 0.3 });
-        }
-        if (T < heard.t) heard.minor = heard.scrape = -1e9;
-        heard.t = T;
-        heard.last = { sacc: pAim.n };
-      },
-
-      // Posed from the static form every frame, so it settles back to it exactly.
-      look(s) {
-        const p = s.pointer || VIEW;
-        eye.position.set(EYE.x, EYE.y, EYE.z);
-        const [wy, wp] = aimAt(p);
-        const g = aim.update(wy, wp, s);
-        woke.on = true; woke.wake = s.wake; woke.yaw = g.yaw; woke.pitch = g.pitch; woke.t = s.t;
-        try { self.update({ phase: 'static', settle: 1, t: 0, dt: 0 }); } finally { woke.on = false; }
-      },
-    };
-    const aim = kit.follow({ hold: 0.3, cut: 0.85, rate: 1.6 });
-    self.update({ phase: 'static', settle: 1, t: 0, dt: 0 });
-    return self;
+    return { root, update, look: lookAt };
   },
 };

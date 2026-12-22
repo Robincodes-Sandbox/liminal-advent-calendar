@@ -345,6 +345,7 @@ const still = params.has('still');
 const focus = new THREE.Vector3(), focusTarget = new THREE.Vector3(), lookAt = new THREE.Vector3();
 let focusK = 0;
 let pullK = 0;
+let quakeK = 0;      // door 24 shaking the whole calendar (root.userData.quake)
 // (D112) the dolly zoom a horror asks for (root.userData.dolly, 0 to 1, on a point root.userData.focus in its own units)
 let dollyK = 0;
 const dollyAt = new THREE.Vector3();
@@ -425,6 +426,14 @@ renderer.setAnimationLoop((ms) => {
   const drift = still ? 0 : 1;
   holder.position.y = Math.sin(t * 0.11) * 0.05 * drift;
   holder.rotation.z = Math.sin(t * 0.07 + 1.3) * 0.005 * drift;
+  // Door 24 only (HORROR-CONTRACT.md, "Door 24"): the horror takes hold of the calendar and shakes all of it.
+  holder.position.x = 0; holder.rotation.x = 0;
+  if (quakeK > 0) {
+    holder.position.x = 0.16 * quakeK * (Math.sin(t * 71) + 0.6 * Math.sin(t * 113 + 1));
+    holder.position.y += 0.2 * quakeK * (Math.sin(t * 83 + 2) + 0.6 * Math.sin(t * 127));
+    holder.rotation.z += 0.03 * quakeK * (Math.sin(t * 59 + 0.5) + 0.6 * Math.sin(t * 101));
+    holder.rotation.x = 0.02 * quakeK * Math.sin(t * 67 + 3);
+  }
   // Upright on a phone the box squares up to the door it zooms to, so the room is seen straight on.
   // (D133) the turn to the pointer at 30% of what it was: 0.09 rad yaw and 0.042 pitch at the screen's edge, from 0.3 and 0.14
   const TURN = chosen('D133') ? 0.3 : 1;
@@ -496,6 +505,10 @@ renderer.setAnimationLoop((ms) => {
   // It follows the horror in, and eases back out in about half a second when the horror lets go
   const pullTo = live ? director.runtimeFor(a.day)?.horror?.root.userData.pull || 0 : 0;
   pullK += (pullTo - pullK) * (1 - Math.exp(-dt * (pullTo > pullK ? 8 : 5)));
+  // door 24's shake (0 to 1), applied to the holder above: up at once, down in a fraction of a second, none under
+  // reduced motion and none once the horror stops being the live door
+  const quakeTo = live && !REDUCE ? director.runtimeFor(a.day)?.horror?.root.userData.quake || 0 : 0;
+  quakeK = quakeTo >= quakeK ? quakeTo : Math.max(quakeTo, quakeK < 1e-3 ? 0 : quakeK * Math.exp(-dt * 12));
   // (D112) day 6's stare: the horror shapes it on its own clock; once it stops being the live door (cut by another,
   // frozen, settled) the camera is back in about 0.2 s of real time
   const hold = live ? director.runtimeFor(a.day)?.horror?.root : null;

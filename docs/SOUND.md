@@ -212,7 +212,9 @@ The bed reacts to the scene ten times a second:
   by door, 80 to 500 Hz holding 26 to 72% of the swing's energy and 500 Hz to 1.5 kHz 12 to 54%, no rising
   glide in the peak.
 - **Horror cues** (`kit.cue`, see `HORROR-CONTRACT.md`, "Sound"): tick, snap, thud, wet, creak, crumble,
-  and scrape as a held loop that lasts while the cues keep coming. Each day has a material in
+  and scrape as a held loop that lasts while the cues keep coming. `rumble` is door 24's alone: the
+  `sub-rumble` recording (low-passed at 160 Hz, 2.6 s) under `hull-groan` (700 Hz, 2.4 s), cued once as the
+  calendar starts to shake. Each day has a material in
   `DAY_MATERIAL` (`engine.js`), and `MATERIALS` maps every cue kind to layered recordings for it (name,
   level, rate range, slice and filter). The synthesised clicks only stand in until the recordings load.
 - **Materials for days 1 to 5**: 1 flesh (`wet-click`, `flesh-slap`, `sucker`), 2 ooze (`bubble`,
