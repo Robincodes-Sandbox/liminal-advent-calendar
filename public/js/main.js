@@ -345,7 +345,7 @@ const still = params.has('still');
 const focus = new THREE.Vector3(), focusTarget = new THREE.Vector3(), lookAt = new THREE.Vector3();
 let focusK = 0;
 let pullK = 0;
-let quakeK = 0;      // door 24 shaking the whole calendar (root.userData.quake)
+const quake = { x: 0, y: 0, rz: 0, rx: 0 };   // door 24 shaking the whole calendar (root.userData.quake)
 // (D112) the dolly zoom a horror asks for (root.userData.dolly, 0 to 1, on a point root.userData.focus in its own units)
 let dollyK = 0;
 const dollyAt = new THREE.Vector3();
@@ -428,11 +428,9 @@ renderer.setAnimationLoop((ms) => {
   holder.rotation.z = Math.sin(t * 0.07 + 1.3) * 0.005 * drift;
   // Door 24 only (HORROR-CONTRACT.md, "Door 24"): the horror takes hold of the calendar and shakes all of it.
   holder.position.x = 0; holder.rotation.x = 0;
-  if (quakeK > 0) {
-    holder.position.x = 0.16 * quakeK * (Math.sin(t * 71) + 0.6 * Math.sin(t * 113 + 1));
-    holder.position.y += 0.2 * quakeK * (Math.sin(t * 83 + 2) + 0.6 * Math.sin(t * 127));
-    holder.rotation.z += 0.03 * quakeK * (Math.sin(t * 59 + 0.5) + 0.6 * Math.sin(t * 101));
-    holder.rotation.x = 0.02 * quakeK * Math.sin(t * 67 + 3);
+  if (quake.x || quake.y || quake.rz || quake.rx) {
+    holder.position.x = quake.x; holder.position.y += quake.y;
+    holder.rotation.z += quake.rz; holder.rotation.x = quake.rx;
   }
   // Upright on a phone the box squares up to the door it zooms to, so the room is seen straight on.
   // (D133) the turn to the pointer at 30% of what it was: 0.09 rad yaw and 0.042 pitch at the screen's edge, from 0.3 and 0.14
@@ -505,10 +503,14 @@ renderer.setAnimationLoop((ms) => {
   // It follows the horror in, and eases back out in about half a second when the horror lets go
   const pullTo = live ? director.runtimeFor(a.day)?.horror?.root.userData.pull || 0 : 0;
   pullK += (pullTo - pullK) * (1 - Math.exp(-dt * (pullTo > pullK ? 8 : 5)));
-  // door 24's shake (0 to 1), applied to the holder above: up at once, down in a fraction of a second, none under
-  // reduced motion and none once the horror stops being the live door
-  const quakeTo = live && !REDUCE ? director.runtimeFor(a.day)?.horror?.root.userData.quake || 0 : 0;
-  quakeK = quakeTo >= quakeK ? quakeTo : Math.max(quakeTo, quakeK < 1e-3 ? 0 : quakeK * Math.exp(-dt * 12));
+  // door 24's shake, applied to the holder above. The horror says where each blow puts the calendar (x and y in
+  // its door's widths, rz and rx in radians), so the blows are its own and land with what it does. None under
+  // reduced motion; once the horror stops being the live door what is left dies away in a fraction of a second
+  const quakeTo = live && !REDUCE ? director.runtimeFor(a.day)?.horror?.root.userData.quake : null;
+  if (quakeTo) {
+    const u = doors.get(a.day).hole.w;
+    quake.x = quakeTo.x * u; quake.y = quakeTo.y * u; quake.rz = quakeTo.rz; quake.rx = quakeTo.rx;
+  } else for (const k in quake) quake[k] = Math.abs(quake[k]) < 1e-5 ? 0 : quake[k] * Math.exp(-dt * 12);
   // (D112) day 6's stare: the horror shapes it on its own clock; once it stops being the live door (cut by another,
   // frozen, settled) the camera is back in about 0.2 s of real time
   const hold = live ? director.runtimeFor(a.day)?.horror?.root : null;
@@ -546,17 +548,27 @@ renderer.setAnimationLoop((ms) => {
     camera.position.copy(CAM_HOME).lerp(focus.clone().setZ(focus.z + dist * (1 - 0.22 * pullK)), focusK);
     lookAt.copy(LOOK_HOME).lerp(focus, focusK);
   } else {
-    camera.position.copy(CAM_HOME).lerp(focus.clone().setZ(focus.z + CAM_HOME.z * 0.62), focusK * (0.28 + 0.44 * pullK));
-    lookAt.copy(LOOK_HOME).lerp(focus, focusK * (0.35 + 0.5 * pullK));
+    const pk = Math.min(1, pullK);
+    camera.position.copy(CAM_HOME).lerp(focus.clone().setZ(focus.z + CAM_HOME.z * 0.62), focusK * (0.28 + 0.44 * pk));
+    lookAt.copy(LOOK_HOME).lerp(focus, focusK * (0.35 + 0.5 * pk));
+    // Door 24 only (the one horror that pulls past 1): what it has behind its outer door is a second, smaller door,
+    // too small to read from where a pull of 1 leaves the camera, so the part above 1 takes it on in, square to it
+    if (pullK > 1 && lean.day) {
+      const k = Math.min(1, pullK - 1) * focusK;
+      camera.position.lerp(focus.clone().setZ(focus.z + CAM_HOME.z * 0.42), k);
+      lookAt.lerp(focus, k);
+    }
   }
   // Door 24 only (the one horror with a negative pull): on an upright phone the calendar fills the width, and what
   // comes round its top left corner would be off the screen, so the view slides across to that corner and back a little.
   // On a desk screen the calendar sits mid-frame with less room to its left than the thing is wide, so the view
-  // slides the same way, by less.
+  // slides the same way, by less. The head stands above the top edge as well, so the view goes up and back too.
   if (pullK < 0 && lean.day) {
-    const k = Math.min(1, -pullK * 2.2), dx = (focus.x - lookAt.x) * (PORTRAIT ? 1.15 : 0.55) * k;
+    const k = Math.min(1, -pullK * 2.2), dx = (focus.x - lookAt.x) * (PORTRAIT ? 1.15 : 0.42) * k;
+    const dy = doors.get(lean.day).hole.h * (PORTRAIT ? 0.45 : 0.55) * k;
     camera.position.x += dx; lookAt.x += dx;
-    if (PORTRAIT) camera.position.z *= 1 + 0.12 * k;
+    camera.position.y += dy; lookAt.y += dy;
+    camera.position.z *= 1 + (PORTRAIT ? 0.4 : 0.15) * k;
   }
   if (isMobile) {
     const rate = pinching ? 18 : 0.5;

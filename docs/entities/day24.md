@@ -1,13 +1,13 @@
 # Day 24: Cthulhu
 
 **The idea:** inside the box is a small plank door in a wall, on a chain. Cthulhu is behind it. It tries to force
-its way out through that door, can't, and creeps round the outside of the calendar instead: one tentacle over the
-top left corner, then another, then another, then all of it, and the whole calendar shakes. Then it is gone as fast
-as it came.
+its way out through that door, can't, and creeps round the outside of the calendar instead: one tentacle round the
+top left corner, then another, then another, then its head, huge and slowly pulsing, peering round the corner
+while the whole calendar jolts. Then it is gone as fast as it came.
 
 Door: 2x2. Room: void (the vestibule, the wall with its doorway and iron frame, and the black beyond are room,
-interiors.js; unchanged from master). Code: `public/js/horrors/day24.js`, branch r15-d24. Material: one wet hide
-(`materials.js` 'wet') for head, body, tentacles and hands. presentFor 9, replayFrom 0.3.
+interiors.js; unchanged from master). Code: `public/js/horrors/day24.js`, branch r15-d24. Material: one matte hide
+(`materials.js` 'skin' at roughness 0.86) for head and tentacles. presentFor 9, replayFrom 0.3.
 The build notes, measurements and open questions are in `docs/rounds/r15/r15-d24.md`.
 
 ## Robin's words
@@ -20,6 +20,8 @@ The build notes, measurements and open questions are in `docs/rounds/r15/r15-d24
   critical review phases. it looks ok but too weird and artifical. movement isn't great. also keep the door that
   was there before (the door inside the door from previous 24) - cthulu tries to get out of that, can't, creeps
   round outside."*
+- 22 Dec 2026, on the second build: *"24 - better, buut the big cthulu reveal looks ridiculous haha. do a better
+  cthulu, maybe just its bulbous pulsating head peeking round"*
 - 2026-12-05-153426: *"Oh, put a lot of effort into 24 as well and cover the old bridge tentacle."* The frame
   (153430) shows door 24 open with the old placeholder ball. Ticket #47 read the second clause as a
   transcription slip.
@@ -34,19 +36,25 @@ two changes. Each plank is its own piece, so the leaf can bow, part between the 
 leant on. And a chain of 14 links runs from a staple on the wall to a plate by the lock: its length is the gap at
 0.5 rad, so that is as far as the door goes, and the chain sags and swings when the door is nearer shut.
 
-At rest the door is ajar 0.38 rad on a slack chain, an eye at the crack with its lids low and two tentacle tips
-curled round the door's edge. Master's rest was the same idea at 0.42 rad without the chain.
+At rest the door is ajar 0.44 rad on a slack chain, an eye at the crack with its lids low and five tentacles out
+round the door's edge, blunt ends and pale suckered undersides showing. Master's rest was 0.42 rad without the chain.
 
 ## Beats (present, 9 s)
 
-1. 0 to 0.75: the door is drawn to; the boards bow as the weight comes on behind them.
-2. 0.78, 1.5, 2.22: three shoves, each harder. The door is thrown to the end of its chain, bounces, is held hard,
-   and falls back as the thing gathers itself. Hide and an eye fill the crack. Tentacles come through the gap
-   between the leaf and the jamb: two take hold of the door, one gropes up the wall, one goes out over the lip,
-   one along the floor. The third shove racks the leaf on its hinges.
-3. 2.95 to 3.6: it gives up. The tentacles go back in, the last one pulls the door to, and the door clacks shut.
-4. 4.15, 4.7, 5.25: three tentacles over the top left corner, one at a time, each landing with a thud.
-5. 5.85 to 6.75: the head comes round the corner, the body a moment behind it; the hands take the top and left
-   edges; the wings open one finger after another.
-6. 6.75 to 7.95: it has hold of the calendar and hauls on it three times. Each haul draws back first.
-7. 8.0: gone, the body a moment before the head.
+The camera is right in on the small door for beats 1 to 3 (`pull` 2), then draws back, across and up for the corner.
+
+1. 0 to 0.6: the door is drawn to; the boards bow as the weight comes on behind them.
+2. 0.65, 1.25, 1.85: three shoves, each harder. The door is thrown to the end of its chain, held hard, and falls
+   back. Hide and an eye fill the crack. Tentacles slide out through the gap between the leaf and the jamb: two
+   take hold of the door, one gropes up the wall, one goes out over the lip, one along the floor.
+3. 2.45 to 3.0: it gives up. The tentacles slide back in, the last one pulls the door to, and the door clacks shut.
+4. 3.2, 3.8, 4.4: three tentacles round the top left corner, one at a time: down the corner post, along the top
+   rail, over the corner itself with its end hanging into the opening. Each takes half a second to slide round,
+   slaps down and jolts the calendar.
+5. 5.1, 5.55, 6.0: three pulls on them, each one a jolt, and the head rises from behind the corner a third at a
+   time. Only the head: the calendar hides the rest. Two more tentacles drop over the top and the left side.
+6. 6.3 to 8.1: it holds, still but for the slow swell of the skull, the throbs under the skin and its eyes.
+7. 8.1: gone in 0.3 s, head first, the tentacles sliding back round the corner tip last.
+
+A tentacle never changes length: each slides along a fixed path from a hidden root. No springs, overshoot or
+draw-backs anywhere; the timing is linear slides that stop dead, `ease.lunge` pulls and an `ease.strike` exit.

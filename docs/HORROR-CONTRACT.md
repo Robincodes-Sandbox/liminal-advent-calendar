@@ -73,22 +73,27 @@ on the front face of the calendar.
 ### Door 24
 
 Door 24 is the one exception to the limits above (Robin, 2026-12-22: *"yes this is day 24 it's allowed"*).
-Its horror leaves the cavity, goes round behind the calendar and comes back over the calendar's top left
-corner, far outside x, y within 1.5. Three things make that possible, and no other door uses them:
+Its horror leaves the cavity, goes round behind the calendar and comes back round the calendar's top left
+corner, far outside x, y within 1.5: three tentacles over the corner, then its head from behind it. Three
+things make that possible, and no other door uses them:
 
 - `kit.calendar()` gives the whole box in door units. The horror keeps every part off that box by the
   part's radius, lying on the front face, the top and the left side or hanging in the open air behind and
   beside them. Once it has left its own cavity it treats the door opening as solid too, so nothing
   crossing the front face dips into it. "Never pass through anything solid" still holds in full, and
   `tools/clip.mjs 24` tests it against the whole calendar.
-- `root.userData.quake`, 0 to 1, read by `main.js` every frame while the horror is live: the calendar's
-  holder (the box, every door and every horror in it) is shaken by that much, up to about 0.2 world units
-  and 0.03 rad. It falls away in about a quarter of a second when the value drops, is 0 outside
-  `present`, and is ignored under reduced motion.
-- `root.userData.pull` may be negative, which takes the camera back towards its home framing so the
-  corner of the calendar is in view while a door is open. A negative pull also slides the view across
-  towards door 24's corner, so what comes round it is on the screen: by 0.55 of the way on a desk screen,
-  and on an upright phone, where the calendar fills the width at home, by 1.15 and back by 12%.
+- `root.userData.quake`, an object `{ x, y, rz, rx }` or null, read by `main.js` every frame while the
+  horror is live: where the calendar's holder (the box, every door and every horror in it) has been knocked
+  to, x and y in door widths and the two twists in radians. The horror works it out as a sum of single
+  blows, each one lurch that swings back and dies, so the shake is a row of jolts and never a steady buzz;
+  door 24 keeps it under about 0.06 door widths. It dies away in about a quarter of a second when the
+  value goes, is null outside `present`, and is ignored under reduced motion.
+- `root.userData.pull` may go outside 0 to 1. Above 1 (door 24 uses up to 2, for its small inner door) a
+  desk camera goes on past the usual lean towards a point 0.42 of its home distance straight out from the
+  door; other doors' 0 to 1 behaves exactly as before. Negative takes the camera back towards its home
+  framing and slides the view across and up towards door 24's corner, so what comes round it is on the
+  screen: across by 0.42 of the way, up by 0.55 of the door's height and back by 15% on a desk screen; on
+  an upright phone, where the calendar fills the width at home, across by 1.15, up by 0.45 and back by 40%.
 
 Its interior is the `void` space as master had it: a plaster vestibule, a wall with a doorway in an iron
 frame, and the black beyond. The horror builds the small plank door that hangs in that doorway, and the
