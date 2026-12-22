@@ -86,7 +86,9 @@ corner, far outside x, y within 1.5. Three things make that possible, and no oth
   and 0.03 rad. It falls away in about a quarter of a second when the value drops, is 0 outside
   `present`, and is ignored under reduced motion.
 - `root.userData.pull` may be negative, which takes the camera back towards its home framing so the
-  corner of the calendar is in view while a door is open.
+  corner of the calendar is in view while a door is open. On an upright phone, where the calendar fills
+  the width at home, a negative pull also slides the view across to door 24's corner and back by 12%, so
+  what comes round it is on the screen.
 
 Its interior is the `void` space with `wall: false`: no vestibule and no wall with a hole in it, so the
 black fills the box and the horror has somewhere to have gone.

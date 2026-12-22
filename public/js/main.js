@@ -549,6 +549,12 @@ renderer.setAnimationLoop((ms) => {
     camera.position.copy(CAM_HOME).lerp(focus.clone().setZ(focus.z + CAM_HOME.z * 0.62), focusK * (0.28 + 0.44 * pullK));
     lookAt.copy(LOOK_HOME).lerp(focus, focusK * (0.35 + 0.5 * pullK));
   }
+  // Door 24 only (the one horror with a negative pull): on an upright phone the calendar fills the width, and what
+  // comes round its top left corner would be off the screen, so the view slides across to that corner and back a little.
+  if (PORTRAIT && pullK < 0 && lean.day) {
+    const k = Math.min(1, -pullK * 2.2), dx = (focus.x - lookAt.x) * 1.15 * k;
+    camera.position.x += dx; lookAt.x += dx; camera.position.z *= 1 + 0.12 * k;
+  }
   if (isMobile) {
     const rate = pinching ? 18 : 0.5;
     pinchScale += (pinchGoal - pinchScale) * (1 - Math.exp(-dt * rate));
